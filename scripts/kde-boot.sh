@@ -58,12 +58,16 @@ echo "  kwin script -> /usr/share/flarium/kwin-script"
 # applets in the bottom panel, plus the layout that places them.
 mkdir -p "$R/usr/share/flarium"
 install -m 0644 rootfs-kde/plasma-appletsrc "$R/usr/share/flarium/plasma-appletsrc"
+# Boot screen: a small wordmark and status line shown while Plasma starts.
+install -m 0644 rootfs-kde/bootscreen.qml          "$R/usr/share/flarium/bootscreen.qml"
+install -m 0755 rootfs-kde/flarium-wait-plasma    "$R/usr/local/bin/flarium-wait-plasma"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 # Package sources: the private Bitbucket flarium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
 echo "  nav bar -> minimizeall + showdesktop + windowlist panel layout"
+echo "  boot screen -> /usr/share/flarium/bootscreen.qml (qmlscene-qt5)"
 if ! grep -q 'flarium-session' "$R/etc/inittab"; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
 fi

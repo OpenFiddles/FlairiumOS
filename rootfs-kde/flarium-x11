@@ -106,12 +106,46 @@ if p.exists():
 PYCLEAN
 fi
 
+# Boot screen: the wordmark and one status line, on the screen until Plasma
+# draws its own. qmlscene-qt5 ships with the Plasma packages, so this adds no
+# dependency. It starts before KWin, so the window is mapped undecorated.
+BS_PID=""
+if [ -f /usr/share/flarium/bootscreen.qml ] && command -v qmlscene-qt5 >/dev/null 2>&1; then
+    QT_QUICK_BACKEND=software qmlscene-qt5 -platform xcb /usr/share/flarium/bootscreen.qml \
+        >/var/log/flarium-bootscreen.log 2>&1 &
+    BS_PID=$!
+    echo $BS_PID > /tmp/flarium-bootscreen.pid
+    echo "  boot screen: Flarium wordmark + status on $DISPLAY (pid $BS_PID)"
+else
+    echo "  boot screen: !! qmlscene-qt5 or /usr/share/flarium/bootscreen.qml missing"
+fi
+
 dbus-run-session -- /bin/sh -c '
     # KWin first: it owns compositing, and plasmashell will connect to it.
     env $FLARIUM_KWIN_ENV kwin_x11 --replace &
     sleep 3
     plasmashell --no-respawn &
     echo "  kwin + plasmashell started"
+    # Keep the boot screen up until Plasma has painted the desktop, not just
+    # until its process exists: on a machine without a GPU the shell takes a
+    # while. flarium-wait-plasma watches the uncovered strip at the bottom of
+    # the screen and returns when the wallpaper is there. It gives up after
+    # 180 s; the screen is closed either way, so it can never sit on top of the
+    # desktop for good.
+    (
+        /usr/local/bin/flarium-wait-plasma
+        pid=$(cat /tmp/flarium-bootscreen.pid 2>/dev/null)
+        [ -n "$pid" ] && kill "$pid" 2>/dev/null
+        sleep 1
+        # SIGKILL covers a window that a stale configuration keeps alive; it can
+        # never be left on top of the desktop.
+        [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null
+        if pgrep -f bootscreen.qml >/dev/null; then
+            echo "  boot screen: !! still running after kill"
+        else
+            echo "  boot screen: closed, Plasma has the screen"
+        fi
+    ) &
     # Backstop: a splash picked up from a stale config would sit on top of the
     # desktop forever, and plasmashell would wait for it before drawing.
     if [ -n "$FLARIUM_NO_SPLASH" ]; then
