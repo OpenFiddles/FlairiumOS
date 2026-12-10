@@ -31,7 +31,8 @@ sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
-rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script
+rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script,
+                             boot screen (bootscreen.qml) and its Plasma wait
 scripts/kde-rootfs.sh        Alpine minirootfs + Plasma packages in a chroot
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
@@ -88,9 +89,29 @@ FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 
 `kde-boot.sh` copies `rootfs-kde/flarium-session` and `rootfs-kde/flarium-x11`
 into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
-`packages.conf` as `/etc/aircake.conf`, and starts the session on tty1.
+`packages.conf` as `/etc/aircake.conf`, installs the boot screen, and starts the
+session on tty1.
 
 To change the image itself, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
+
+## Boot screen
+
+While KDE starts, the guest shows a small Flarium wordmark, a short accent bar
+and one status line, `Starting Plasma...`, instead of plain console text. Then
+Plasma takes the screen.
+
+- `rootfs-kde/bootscreen.qml` is the screen. It is drawn by `qmlscene-qt5`,
+  which comes with the Plasma packages, so it needs no new package.
+- `rootfs-kde/flarium-x11` starts it before KWin and stops it when the desktop
+  has painted. `rootfs-kde/flarium-wait-plasma` waits for that: the screen is
+  four pixels shorter than the display, and that last row tells the session when
+  the Plasma wallpaper is on screen. If Plasma never paints, the screen closes
+  after 180 seconds anyway, so it can never sit on top of the desktop.
+- The screen is portrait 720x1280 with the default orientation and 1280x720
+  with `FLARIUM_ORIENTATION=landscape`; it sizes itself to the display.
+
+`artifacts/flarium-bootscreen.png` was taken from the running guest with
+`scripts/shot.py`. It is scaled from 720x1280 to 360x640 to keep the file small.
 
 ## Packages: aircake and Bitbucket
 
@@ -150,6 +171,9 @@ Verified in the KDE guest:
 
 - Base image boots and the self-test passes.
 - KDE edition boots to Plasma 6, portrait 720x1280, noVNC on port 3000.
+- The boot screen shows the Flarium wordmark and the `Starting Plasma...` line
+  on the guest display, then Plasma replaces it (see
+  `artifacts/flarium-bootscreen.png`).
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
 
