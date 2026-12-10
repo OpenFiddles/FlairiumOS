@@ -161,5 +161,5 @@ $ ls -l /usr/local/bin/hello /usr/local/share/applications/aircake-hello.desktop
 -rwxr-xr-x    1 252128358 1001            46 Dec 10 12:45 /usr/local/bin/hello
 -rw-r--r--    1 252128358 1001           187 Dec 10 12:45 /usr/local/share/applications/aircake-hello.desktop
 
-=== DONE ===
+=== done ===
 DONE
