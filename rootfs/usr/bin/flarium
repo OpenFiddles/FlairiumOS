@@ -1,0 +1,43 @@
+#!/bin/sh
+# The Flarium control command. Small on purpose: version, summary, power.
+VERSION="0.1 (Ember)"
+
+case "${1:-help}" in
+	version)
+		echo "Flarium $VERSION"
+		;;
+	info)
+		. /etc/os-release
+		echo "$PRETTY_NAME"
+		echo "kernel   $(uname -r) $(uname -m)"
+		echo "hostname $(hostname)"
+		echo "uptime   $(cut -d' ' -f1 /proc/uptime)s"
+		grep -E '^(MemTotal|MemAvailable)' /proc/meminfo | sed 's/^/memory   /'
+		echo "userland busybox $(busybox 2>&1 | head -1 | cut -d' ' -f2)"
+		;;
+	poweroff)
+		echo "Flarium: powering off"
+		poweroff -f
+		;;
+	reboot)
+		echo "Flarium: rebooting"
+		reboot -f
+		;;
+	help|-h|--help)
+		cat <<EOF
+Flarium $VERSION -- commands
+
+  flarium version    print the release
+  flarium info       system summary
+  flarium poweroff   power the machine off
+  flarium reboot     reboot
+
+BusyBox applets are on PATH: ls, cat, mount, ps, free, top, vi, ...
+EOF
+		;;
+	*)
+		echo "flarium: unknown command '$1'" >&2
+		echo "try: flarium help" >&2
+		exit 1
+		;;
+esac

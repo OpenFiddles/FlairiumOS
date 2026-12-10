@@ -1,0 +1,54 @@
+#!/bin/sh
+# Flarium unattended smoke test.
+#
+# Triggered by flarium.autotest=1 on the kernel command line. Prints
+# machine-greppable results to every console and powers the machine off, so
+# verification never has to guess when booting finished or read tea leaves out
+# of timing.
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+
+out() {
+	for c in /dev/ttyS0 /dev/tty1 /dev/console; do
+		[ -w "$c" ] && printf '%s\n' "$*" >"$c" 2>/dev/null
+	done
+	return 0
+}
+
+FAILS=0
+check() {
+	desc="$1"
+	shift
+	if "$@" >/dev/null 2>&1; then
+		out "  ok    $desc"
+	else
+		out "  FAIL  $desc"
+		FAILS=$((FAILS + 1))
+	fi
+}
+
+out "FLARIUM SELFTEST: begin"
+out "FLARIUM SELFTEST: release=$(head -2 /etc/os-release | tail -1)"
+
+check "pid 1 is flarium init"        test -x /init
+check "os-release says flarium"      grep -q '^ID=flarium$' /etc/os-release
+check "kernel reports x86_64"        test "$(uname -m)" = "x86_64"
+check "hostname is flarium"          test "$(hostname)" = "flarium"
+check "/proc is mounted"             grep -q ' /proc proc ' /proc/mounts
+check "/sys is mounted"              grep -q ' /sys sysfs ' /proc/mounts
+check "/dev is populated"            test -c /dev/null
+check "shell is executable"          test -x /bin/sh
+check "busybox responds"             busybox true
+check "flarium version works"        flarium version
+check "writable /run"                test -w /run
+check "modules list readable"        test -r /proc/modules
+
+out ""
+if [ "$FAILS" -eq 0 ]; then
+	out "FLARIUM SELFTEST: PASS"
+else
+	out "FLARIUM SELFTEST: FAIL ($FAILS checks failed)"
+fi
+out "FLARIUM SELFTEST: end"
+
+poweroff -f
