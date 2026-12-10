@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Flarium KDE edition: an Alpine-based rootfs with KDE Plasma 6 on Wayland.
+#
+#   scripts/kde-rootfs.sh base      fetch + unpack the Alpine minirootfs
+#   scripts/kde-rootfs.sh packages  install the Plasma/Wayland stack in a chroot
+#   scripts/kde-rootfs.sh display   add Xvfb + x11vnc (headless/portrait display)
+#   scripts/kde-rootfs.sh status    show what is in the rootfs
+#
+# We have no root, but user namespaces are enabled, so `unshare -r` gives us a
+# throwaway uid 0 that can chroot and run package maintainer scripts. That is
+# what makes a real desktop possible at all: a BusyBox initramfs cannot host
+# Qt + KWin + dbus, so the userspace base is replaced wholesale.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+ALPINE_VER="3.22"
+R="$ROOT/base/kde-rootfs"
+LOCK="$ROOT/sources.lock"
+CACHE="$ROOT/cache"
+
+# The desktop stack. Plasma 6 on Wayland, software-renderable, no systemd.
+# python3 is part of the base image on purpose: the Flarium package manager is
+# written in Python, and a shell without an interpreter cannot ship one.
+PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3"
+PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
+# A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
+# screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
+PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
+
+pin() { grep -m1 "^$1 " "$LOCK" 2>/dev/null | awk '{print $2}' || true; }
+
+pin_write() { printf '%s %s\n' "$1" "$2" >> "$LOCK"; }
+
+cmd_base() {
+    echo "== [1/3] Alpine $ALPINE_VER minirootfs =="
+    mkdir -p "$ROOT/base" "$CACHE"
+    local listing tgz
+    listing=$(curl -fsSL --retry 3 "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/")
+    tgz=$(printf '%s' "$listing" | grep -oE "alpine-minirootfs-${ALPINE_VER}\.[0-9]+-x86_64\.tar\.gz" | sort -V | tail -1)
+    [ -n "$tgz" ] || { echo "FATAL: could not find a minirootfs in the listing" >&2; exit 1; }
+    echo "  $tgz"
+
+    local f="$CACHE/$tgz"
+    if [ ! -s "$f" ]; then
+        curl -fL --retry 3 -o "$f.part" "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/$tgz"
+        mv "$f.part" "$f"
+    fi
+
+    local actual expect
+    actual=$(sha256sum "$f" | awk '{print $1}')
+    expect=$(pin alpine.minirootfs)
+    if [ -z "$expect" ]; then
+        pin_write alpine.minirootfs "$actual"; echo "  PINNED alpine.minirootfs = $actual"
+    elif [ "$actual" != "$expect" ]; then
+        echo "FATAL: minirootfs hash mismatch (expected $expect, got $actual)" >&2; exit 1
+    else
+        echo "  verified alpine.minirootfs"
+    fi
+
+    echo "== [2/3] unpack =="
+    rm -rf "$R"
+    mkdir -p "$R"
+    tar -xzf "$f" -C "$R"
+    echo "  $(du -sh "$R" | cut -f1) in $R"
+
+    echo "== [3/3] repos + resolv =="
+    cat > "$R/etc/apk/repositories" <<EOF
+https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/main
+https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/community
+EOF
+    cp /etc/resolv.conf "$R/etc/resolv.conf"
+    echo flarium > "$R/etc/hostname"
+    cat "$R/etc/apk/repositories" | sed 's/^/  /'
+}
+
+# Run a command as fake-root inside the rootfs. -m gives us a mount namespace so
+# /proc can be mounted for the package scripts; -r maps us to uid 0.
+in_rootfs() {
+    # /dev cannot be bind-mounted from the host without real privileges, but a
+    # tmpfs mounted inside our own namespace belongs to our userns, so mknod
+    # works there. apk's maintainer scripts need at least /dev/null.
+    unshare -rm /bin/sh -c "
+        mount -t proc  proc  '$R/proc' 2>/dev/null || true
+        mount -t sysfs sysfs '$R/sys'  2>/dev/null || true
+        mount -t tmpfs tmpfs '$R/dev'  2>/dev/null || true
+        for n in 'null c 1 3' 'zero c 1 5' 'full c 1 7' 'random c 1 8' 'urandom c 1 9' 'tty c 5 0'; do
+            set -- \$n
+            mknod -m 666 \"'$R'/dev/\$1\" \$2 \$3 \$4 2>/dev/null || true
+        done
+        exec chroot '$R' /bin/sh -c '$1'
+    "
+}
+
+cmd_packages() {
+    [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
+    echo "== sanity =="
+    in_rootfs 'cat /etc/alpine-release; apk --version | head -1'
+
+    echo "== core system packages =="
+    in_rootfs "apk add --no-cache $PACKAGES_CORE"
+
+    echo "== plasma =="
+    in_rootfs "apk add --no-cache $PACKAGES_PLASMA"
+
+    echo "== display (Xvfb + x11vnc) =="
+    in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
+
+    cmd_status
+}
+
+cmd_display() {
+    [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
+    echo "== display packages =="
+    in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
+    cmd_status
+}
+
+cmd_status() {
+    [ -d "$R/etc" ] || { echo "no rootfs yet" >&2; exit 1; }
+    echo "== rootfs status =="
+    echo "  size:       $(du -sh "$R" 2>/dev/null | cut -f1)"
+    echo "  release:    $(cat "$R/etc/alpine-release" 2>/dev/null || echo '?')"
+    echo "  packages:   $(ls "$R/lib/apk/db/installed" >/dev/null 2>&1 && grep -c '^P:' "$R/lib/apk/db/installed" || echo 0)"
+    for b in /usr/bin/startplasma-wayland /usr/bin/kwin_wayland /usr/bin/kwin_x11 /usr/bin/plasmashell \
+             /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon; do
+        if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
+    done
+    echo "  kernel mods: $(ls "$R/lib/modules" 2>/dev/null | tr '\n' ' ' || echo none)"
+}
+
+case "${1:-status}" in
+    base)     cmd_base ;;
+    packages) cmd_packages ;;
+    display)  cmd_display ;;
+    status)   cmd_status ;;
+    *) echo "usage: $0 {base|packages|display|status}" >&2; exit 1 ;;
+esac

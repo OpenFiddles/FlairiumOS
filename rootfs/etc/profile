@@ -1,0 +1,10 @@
+# Flarium shell defaults.
+PS1='flarium:\w# '
+export PS1
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+HOSTNAME=flarium
+export HOSTNAME
+alias ll='ls -l'
+alias la='ls -la'
+export PAGER=less

@@ -1,0 +1,11 @@
+NAME="Flarium"
+PRETTY_NAME="Flarium 0.1 (Ember)"
+ID=flarium
+ID_LIKE=linux
+VERSION="0.1 (Ember)"
+VERSION_ID=0.1
+VERSION_CODENAME=ember
+ANSI_COLOR="38;5;208"
+HOME_URL="https://flarium.invalid"
+SUPPORT_URL="https://flarium.invalid"
+BUG_REPORT_URL="https://flarium.invalid/bugs"
