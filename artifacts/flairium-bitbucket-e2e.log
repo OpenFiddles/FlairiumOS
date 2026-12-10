@@ -1,0 +1,94 @@
+
+=== aircake commands ===
+$ aircake --help
+usage: aircake [-h] {init,install,remove,fetch,search,list,index} ...
+
+FlairiumOS Package Manager (musl + Plasma 6)
+
+positional arguments:
+  {init,install,remove,fetch,search,list,index}
+
+options:
+  -h, --help            show this help message and exit
+
+=== no token set ===
+$ env
+KDE_FULL_SESSION=true
+PROFILEHOME=
+FLARIUM_FULLSCREEN=1
+LANGUAGE=
+USER=root
+XDG_SESSION_TYPE=x11
+FLARIUM_KWIN_ENV=XDG_CONFIG_HOME=/root/.config/flarium-kwin
+KONSOLE_VERSION=250402
+LIBGL_ALWAYS_SOFTWARE=1
+QT_WAYLAND_RECONNECT=1
+SHLVL=6
+XDG_CACHE_HOME=/root/.cache
+HOME=/root
+KDE_SESSION_VERSION=6
+SHELL_SESSION_ID=c8b44a4dfb474ab6aad15c806c1cfa11
+KONSOLE_DBUS_SESSION=/Sessions/1
+DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-vl4JpnSaec,guid=3a510a1911ce30e36ba6947d6b1a9ce0
+COLORTERM=truecolor
+KONSOLE_DBUS_WINDOW=/Windows/1
+FLARIUM_ORIENTATION=portrait
+WINDOWID=27262988
+COLORFGBG=15;0
+TERM=xterm-256color
+WINDOWPATH=7
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+XDG_RUNTIME_DIR=/run/user/0
+DISPLAY=:0
+QT_QUICK_BACKEND=software
+XDG_CURRENT_DESKTOP=KDE
+XDG_CONFIG_HOME=/root/.config
+SHELL=/bin/sh
+FLARIUM_SERVER=xorg
+KONSOLE_DBUS_SERVICE=:1.15
+PWD=/
+QT_QPA_PLATFORM=xcb
+FLARIUM_NO_SPLASH=1
+$ aircake search
+Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the read:repository:bitbucket scope.
+  exit=1
+$ aircake list
+Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the read:repository:bitbucket scope.
+  exit=1
+$ aircake install bitbucket:openfiddles/flairium-packages/hello@main
+[AirCake] Install of bitbucket:openfiddles/flairium-packages/hello failed, rolling back.
+Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the read:repository:bitbucket scope.
+  exit=1
+$ aircake fetch bitbucket:openfiddles/flairium-packages@main README.md
+Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the read:repository:bitbucket scope.
+  exit=1
+
+=== wrong token ===
+[AirCake] Install of bitbucket:openfiddles/flairium-packages/hello failed, rolling back.
+Error: Bitbucket rejected the token (HTTP 401). Check AIRCAKE_BITBUCKET_TOKEN: it must be an Atlassian API token with the read:repository:bitbucket scope.
+  exit=0
+
+=== nothing written ===
+$ cat /var/lib/aircake/aircake.json
+{
+  "os": "FlairiumOS",
+  "de": "Plasma6",
+  "libc": "musl",
+  "arch": "x86_64",
+  "dependencies": {}
+}
+$ cat /var/lib/aircake/aircake-lock.json
+{
+  "packages": {}
+}
+$ ls -l /usr/local/bin
+total 36
+-rwxr-xr-x    1 252128358 1001         16974 Dec 10 12:59 aircake
+-rwxr-xr-x    1 252128358 1001          6473 Dec 10 12:36 flarium-session
+-rwxr-xr-x    1 252128358 1001          5421 Dec 10 12:36 flarium-x11
+$ find /opt/aircake
+/opt/aircake
+/opt/aircake/xi-self13
+
+=== done ===
+DONE

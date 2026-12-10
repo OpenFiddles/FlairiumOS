@@ -1,0 +1,47 @@
+=== public Bitbucket fetch (no token) ===
+$ aircake fetch bitbucket:osrf/gazebo_models@master README.md
+# REPOSITORY MOVED
+
+## This repository has moved to
+
+https://github.com/osrf/gazebo_models
+
+## Issues and pull requests are backed up at
+
+https://osrf-migration.github.io/gazebo_models-gh-pages/#!/osrf/gazebo_models
+
+## Until BitBucket removes Mercurial support, this read-only mercurial repository will be at
+
+https://bitbucket.org/osrf-migrated/gazebo_models
+
+## More info at
+
+https://community.gazebosim.org/t/important-gazebo-and-ignition-are-going-to-github/533
+
+
+  exit=0
+
+=== install and remove a whole public repo as a package ===
+$ aircake install bitbucket:osrf/gazebo_models@master
+[AirCake] Installing bitbucket:osrf/gazebo_models (e0c48a7)...
+  exit=0
+$ cat /var/lib/aircake/aircake-lock.json
+{
+  "packages": {
+    "bitbucket:osrf/gazebo_models": {
+      "ref": "master",
+      "commit": "e0c48a785e2038291b5a9f37be48e92d2933235a",
+      "sha256": "7d730c6b7f601ec0f10933a9e983bb98d9ff13832e3df2ea939d633f340f56b2",
+      "files": []
+    }
+  }
+}
+$ aircake remove bitbucket:osrf/gazebo_models
+[AirCake] Removed bitbucket:osrf/gazebo_models
+  exit=0
+$ find /opt/aircake
+/opt/aircake
+/opt/aircake/osrf
+/opt/aircake/xi-self13
+
+DONE

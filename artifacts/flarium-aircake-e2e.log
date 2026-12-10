@@ -1,0 +1,165 @@
+
+=== guest ===
+$ id
+uid=0(root) gid=0(root)
+$ cat /etc/alpine-release
+3.22.8
+$ uname -r
+6.12.119-0-lts
+$ python3 -V
+Python 3.12.16
+$ sh -c command -v aircake hello konsole
+/usr/local/bin/aircake
+
+=== remove the older install (lock has no file list) ===
+$ aircake remove github:xi-self13/aircake-hello
+[AirCake] Removed github:xi-self13/aircake-hello
+  exit=0
+$ ls -l /usr/local/bin/hello
+-rwxr-xr-x    1 252128358 1001            46 Dec 10 12:42 /usr/local/bin/hello
+$ ls -l /usr/local/share/applications/aircake-hello.desktop
+ls: /usr/local/share/applications/aircake-hello.desktop: No such file or directory
+$ ls -l /usr/local/share/icons/hicolor/scalable/apps/hello.svg
+ls: /usr/local/share/icons/hicolor/scalable/apps/hello.svg: No such file or directory
+$ find /opt/aircake -mindepth 2
+
+=== aircake init ===
+$ aircake init
+  exit=0
+$ cat /var/lib/aircake/aircake.json
+{
+  "os": "FlairiumOS",
+  "de": "Plasma6",
+  "libc": "musl",
+  "arch": "x86_64",
+  "dependencies": {}
+}
+
+=== install github:xi-self13/aircake-hello@main ===
+$ aircake install github:xi-self13/aircake-hello@main
+[AirCake] Installing github:xi-self13/aircake-hello (aa4eb33)...
+  exit=0
+
+=== binary on PATH ===
+$ ls -l /usr/local/bin/hello
+-rwxr-xr-x    1 252128358 1001            46 Dec 10 12:44 /usr/local/bin/hello
+$ hello
+Hello from FlariumOS AirCake
+  exit=0
+
+=== Plasma launcher and icon ===
+$ ls -l /usr/local/share/applications/aircake-hello.desktop
+-rw-r--r--    1 252128358 1001           187 Dec 10 12:44 /usr/local/share/applications/aircake-hello.desktop
+$ cat /usr/local/share/applications/aircake-hello.desktop
+[Desktop Entry]
+Type=Application
+Name=Hello Flarium
+Comment=Test package installed by aircake
+Exec=/opt/aircake/xi-self13/aircake-hello/hello
+Icon=hello
+Terminal=true
+Categories=Utility;
+$ ls -l /usr/local/share/icons/hicolor/scalable/apps/hello.svg
+-rw-r--r--    1 252128358 1001           252 Dec 10 12:44 /usr/local/share/icons/hicolor/scalable/apps/hello.svg
+
+=== manifest and package tree ===
+$ cat /var/lib/aircake/aircake.json
+{
+  "os": "FlairiumOS",
+  "de": "Plasma6",
+  "libc": "musl",
+  "arch": "x86_64",
+  "dependencies": {
+    "github:xi-self13/aircake-hello": "main"
+  }
+}
+$ cat /var/lib/aircake/aircake-lock.json
+{
+  "packages": {
+    "github:xi-self13/aircake-hello": {
+      "ref": "main",
+      "commit": "aa4eb332eb61b677260c1094c01765e9bcd7f1b8",
+      "sha256": "db585e2db717a330050bfb3cb765b987734303e990885fac0a99a8f0dbe242ff",
+      "files": [
+        "/usr/local/bin/hello",
+        "/usr/local/share/applications/aircake-hello.desktop",
+        "/usr/local/share/icons/hicolor/scalable/apps/hello.svg"
+      ]
+    }
+  }
+}
+$ find /opt/aircake -maxdepth 4
+/opt/aircake
+/opt/aircake/xi-self13
+/opt/aircake/xi-self13/aircake-hello
+/opt/aircake/xi-self13/aircake-hello/hello.desktop
+/opt/aircake/xi-self13/aircake-hello/README.md
+/opt/aircake/xi-self13/aircake-hello/hello.svg
+/opt/aircake/xi-self13/aircake-hello/aircake.sh
+/opt/aircake/xi-self13/aircake-hello/hello
+
+=== remove ===
+$ aircake remove github:xi-self13/aircake-hello
+[AirCake] Removed github:xi-self13/aircake-hello
+  exit=0
+
+=== after remove ===
+$ cat /var/lib/aircake/aircake.json
+{
+  "os": "FlairiumOS",
+  "de": "Plasma6",
+  "libc": "musl",
+  "arch": "x86_64",
+  "dependencies": {}
+}
+$ cat /var/lib/aircake/aircake-lock.json
+{
+  "packages": {}
+}
+$ ls -l /usr/local/bin/hello
+ls: /usr/local/bin/hello: No such file or directory
+$ ls -l /usr/local/share/applications/aircake-hello.desktop
+ls: /usr/local/share/applications/aircake-hello.desktop: No such file or directory
+$ ls -l /usr/local/share/icons/hicolor/scalable/apps/hello.svg
+ls: /usr/local/share/icons/hicolor/scalable/apps/hello.svg: No such file or directory
+$ find /opt/aircake -mindepth 2
+
+=== failed install must roll back ===
+$ aircake install github:xi-self13/aircake-hello@broken
+[AirCake] Installing github:xi-self13/aircake-hello (d5804fc)...
+aircake.sh: pretending the build failed
+[AirCake] Install of github:xi-self13/aircake-hello failed, rolling back.
+Error: Command '['/bin/sh', '/opt/aircake/xi-self13/aircake-hello/aircake.sh']' returned non-zero exit status 1.
+  exit=1
+$ cat /var/lib/aircake/aircake.json
+{
+  "os": "FlairiumOS",
+  "de": "Plasma6",
+  "libc": "musl",
+  "arch": "x86_64",
+  "dependencies": {}
+}
+$ cat /var/lib/aircake/aircake-lock.json
+{
+  "packages": {}
+}
+$ ls -l /usr/local/bin/hello
+ls: /usr/local/bin/hello: No such file or directory
+$ ls -l /usr/local/share/applications/aircake-hello.desktop
+ls: /usr/local/share/applications/aircake-hello.desktop: No such file or directory
+$ find /opt/aircake -mindepth 2
+
+=== zip slip guard ===
+blocked: Unsafe path in archive: aircake-evil-1234/../../../tmp/aircake-pwned
+escaped file exists: False
+
+=== leave the working package installed ===
+$ aircake install github:xi-self13/aircake-hello@main
+[AirCake] Installing github:xi-self13/aircake-hello (aa4eb33)...
+  exit=0
+$ ls -l /usr/local/bin/hello /usr/local/share/applications/aircake-hello.desktop
+-rwxr-xr-x    1 252128358 1001            46 Dec 10 12:45 /usr/local/bin/hello
+-rw-r--r--    1 252128358 1001           187 Dec 10 12:45 /usr/local/share/applications/aircake-hello.desktop
+
+=== DONE ===
+DONE
