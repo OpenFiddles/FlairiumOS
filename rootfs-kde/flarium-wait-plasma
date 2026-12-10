@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Wait until Plasma has painted its desktop, then exit 0.
+
+The boot screen is four pixels shorter than the screen (see bootscreen.qml),
+so the last row of the screen never shows the boot screen until Plasma paints
+over it. Black means Plasma has not painted yet; any other colour means the
+desktop is there.
+
+Only the X library that Xorg already brings is used, so this adds no package.
+"""
+import ctypes
+import sys
+import time
+
+X11 = ctypes.CDLL("libX11.so.6")
+X11.XOpenDisplay.restype = ctypes.c_void_p
+X11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+X11.XDefaultRootWindow.restype = ctypes.c_ulong
+X11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+X11.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+X11.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+X11.XGetImage.restype = ctypes.c_void_p
+X11.XGetImage.argtypes = [
+    ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+    ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int,
+]
+X11.XGetPixel.restype = ctypes.c_ulong
+X11.XGetPixel.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+X11.XDestroyImage.argtypes = [ctypes.c_void_p]
+
+ALL_PLANES = ctypes.c_ulong(-1).value
+ZPIXMAP = 2
+
+# The boot screen background, and black for the empty root window. Neither
+# means Plasma is on screen.
+BOX_COLOURS = {0x000000, 0x0B0F14}
+
+SAMPLES = 16
+
+
+def main() -> int:
+    dpy = X11.XOpenDisplay(None)
+    if not dpy:
+        print("cannot open the display", file=sys.stderr)
+        return 2
+    root = X11.XDefaultRootWindow(dpy)
+    w = X11.XDisplayWidth(dpy, 0)
+    h = X11.XDisplayHeight(dpy, 0)
+
+    deadline = time.time() + 180
+    while time.time() < deadline:
+        img = X11.XGetImage(dpy, root, 0, h - 1, w, 1, ALL_PLANES, ZPIXMAP)
+        if img:
+            seen = [X11.XGetPixel(img, x, 0) for x in range(0, w, w // SAMPLES)]
+            X11.XDestroyImage(img)
+            for pixel in seen:
+                if pixel not in BOX_COLOURS:
+                    print(f"plasma painted the desktop (bottom pixel 0x{pixel:06x})")
+                    return 0
+        time.sleep(0.5)
+    print("plasma did not paint within 180 s", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
