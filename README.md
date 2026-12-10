@@ -1,93 +1,157 @@
 # FlairiumOS
 
+Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
+installs its applications with `aircake` from a package repository on Bitbucket.
 
+The build makes two images:
 
-## Getting started
+- **base** — BusyBox userspace, a prebuilt Alpine kernel, one initramfs. Boots in
+  about a second and proves the toolchain works.
+- **KDE edition** — the Alpine rootfs with Plasma 6, shared into the guest over
+  virtio-9p, shown in a browser with noVNC on port 3000.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Facts
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+| Item | Value |
+| --- | --- |
+| Base | Alpine Linux 3.22.8 |
+| Kernel | 6.12.119-lts (Alpine `vmlinuz-lts`) |
+| Arch | amd64 (x86_64) |
+| Screen | 720x1280 portrait (`FLARIUM_ORIENTATION=landscape` gives 1280x720) |
+| Desktop | KDE Plasma 6, X11 session, KWin + plasmashell |
+| Package manager | `aircake` (Python 3, musl) |
+| Preview | noVNC on port 3000, QEMU VNC on 127.0.0.1:5900 |
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Repository layout
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/openfiddles/flairiumos.git
-git branch -M main
-git push -uf origin main
+build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
+detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
+sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
+aircake.py                   the package manager, installed as /usr/local/bin/aircake
+packages.conf                aircake package sources, installed as /etc/aircake.conf
+rootfs/                      BusyBox image: /init, os-release, motd, flarium command
+rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script
+scripts/kde-rootfs.sh        Alpine minirootfs + Plasma packages in a chroot
+scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
+scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
+scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
+scripts/fetch-sources.sh     downloads and verifies the pinned kernel and BusyBox
+scripts/boot.sh              headless self-test boot of the base image
+scripts/preview.sh           boot the base image and publish it over noVNC
+scripts/shot.py              save the QEMU screen as a PNG
+scripts/xwd2png.py           convert an XWD dump to PNG
 ```
 
-## Integrate with your tools
+`base/`, `cache/`, `dist/`, `run/`, `toolchain/`, `third_party/` and `.venv/` are
+build output and are not in this repository.
 
-* [Set up project integrations](https://gitlab.com/openfiddles/flairiumos/-/settings/integrations)
+## Host requirements
 
-## Collaborate with your team
+- Linux x86_64, bash, curl, python3 with `venv`, `dpkg-deb`
+- About 6 GB of free disk (the Plasma rootfs is 3.1 GiB)
+- `/dev/kvm` for speed. Without it QEMU uses TCG and boots slowly.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+No root is needed. QEMU is unpacked into `./toolchain`, noVNC into
+`./third_party/novnc`, and websockify into `./.venv`.
 
-## Test and Deploy
+## Build and boot the base image
 
-Use the built-in continuous integration in GitLab.
+```sh
+./scripts/setup-host.sh          # QEMU, noVNC, websockify
+./detect-arch.sh                 # writes .build/target.env
+./scripts/fetch-sources.sh       # kernel + BusyBox, hashes checked
+./build.sh                       # writes dist/flarium-0.1-amd64-initrd.gz
+./scripts/boot.sh                # headless boot, prints PASS or FAIL
+./scripts/preview.sh             # boot again, noVNC on port 3000
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+## Build and boot the KDE edition
 
-***
+```sh
+./scripts/setup-host.sh
+./scripts/kde-rootfs.sh base       # Alpine 3.22.8 minirootfs -> base/kde-rootfs
+./scripts/kde-rootfs.sh packages   # Plasma 6, python3, Xvfb, x11vnc (takes a while)
+bash scripts/kde-boot.sh vnc       # portrait 720x1280, noVNC on port 3000
+```
 
-# Editing this README
+Open <http://127.0.0.1:3000/vnc.html>. The console password is in
+`run/vnc.pass`; the serial log is `run/kde-serial.log`.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Other modes:
 
-## Suggestions for a good README
+```sh
+bash scripts/kde-boot.sh headless              # serial only, prints the boot log
+FLARIUM_ORIENTATION=landscape bash scripts/kde-boot.sh vnc
+FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+`kde-boot.sh` copies `rootfs-kde/flarium-session` and `rootfs-kde/flarium-x11`
+into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
+`packages.conf` as `/etc/aircake.conf`, and starts the session on tty1.
 
-## Name
-Choose a self-explaining name for your project.
+To change the image itself, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+## Packages: aircake and Bitbucket
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Packages come from the private Bitbucket repository
+`openfiddles/flairium-packages`. There is one folder per package under
+`packages/`, and `index.json` at the root lists them all:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```
+packages/<name>/package.json    name, version, description, icon, requires
+packages/<name>/aircake.sh      optional install script
+packages/<name>/<files>         the program, launcher and icon
+index.json                      what `aircake search` and `aircake list` read
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+`aircake` reads `/etc/aircake.conf` (from `packages.conf`):
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```
+index = bitbucket:openfiddles/flairium-packages@main
+bitbucket_token_env = AIRCAKE_BITBUCKET_TOKEN
+bitbucket_user_env = AIRCAKE_BITBUCKET_USER
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+The repository is private, so aircake needs a token in the environment. Set the
+secret **`AIRCAKE_BITBUCKET_TOKEN`** to an Atlassian API token that has the
+`read:repository:bitbucket` scope. If Bitbucket asks for basic auth, also set
+`AIRCAKE_BITBUCKET_USER` to the Atlassian account email.
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Tokens are read from the environment only. They are never written to the
+repository, to a manifest, or to a log. Do not commit a token to this project.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+In the guest:
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```sh
+aircake search                 # list every package in index.json
+aircake search hello           # filter
+aircake install bitbucket:openfiddles/flairium-packages/hello@main
+aircake remove  bitbucket:openfiddles/flairium-packages/hello@main
+aircake fetch   bitbucket:openfiddles/flairium-packages@main README.md
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+`aircake index --root <checkout of flairium-packages>` rebuilds `index.json`
+from the package folders. GitHub and GitLab work as sources too
+(`github:owner/repo/path@ref`, `gitlab:owner/repo/path@ref`); they use
+`AIRCAKE_TOKEN`.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+Without the token, aircake stops with a clear error that names the variable:
 
-## License
-For open source projects, say how it is licensed.
+```
+Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so
+aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the
+read:repository:bitbucket scope.
+```
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Status
+
+Verified in the KDE guest:
+
+- Base image boots and the self-test passes.
+- KDE edition boots to Plasma 6, portrait 720x1280, noVNC on port 3000.
+- `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
+- `aircake install` and `remove` work against a public Bitbucket repository.
+
+Not verified yet: install of a package from the private `flairium-packages`
+repository inside the guest, because that needs the real token.
