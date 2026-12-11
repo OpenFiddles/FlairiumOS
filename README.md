@@ -29,6 +29,7 @@ build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
 detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
 sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
+flarium                      host command: ./flarium doctor checks this machine
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
 rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script,
@@ -55,6 +56,32 @@ build output and are not in this repository.
 
 No root is needed. QEMU is unpacked into `./toolchain`, noVNC into
 `./third_party/novnc`, and websockify into `./.venv`.
+
+## flarium doctor
+
+One command checks this host before a build or a boot:
+
+```sh
+./flarium doctor
+```
+
+It prints one line per check, `PASS` or `FAIL`, with a short fix under each
+`FAIL` line, then a summary such as `4 checks passed, 1 failed`. It exits 0 when
+every check passes and 1 when any check fails. It uses only POSIX sh and makes
+no network calls.
+
+| Check | What it looks for |
+| --- | --- |
+| qemu | `qemu-system-x86_64` on `PATH`, or `./toolchain/bin/qemu-system-x86_64` |
+| python3 | `python3` on `PATH`, version 3.8 or newer |
+| novnc | the `novnc` or `websockify` command on `PATH`, or `./.venv/bin/websockify` |
+| disk | at least 4 GB free in this folder (`df -Pk .`) |
+| token | `AIRCAKE_BITBUCKET_TOKEN` is set; the token is never printed |
+
+The QEMU and websockify locations are the ones `scripts/setup-host.sh` uses, so
+a host it has prepared passes without changing `PATH`.
+
+`artifacts/flarium-doctor.log` is a real run of the command.
 
 ## Build and boot the base image
 
