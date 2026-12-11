@@ -55,6 +55,25 @@ install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 # Package sources: the private Bitbucket flarium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
+
+# The same look files the disk image gets, so this boot shows what a stick
+# shows: the Flarium wallpaper, the Flarium colour scheme and the About entry
+# with this build's version block.
+WALL="$ROOT/rootfs-kde/wallpapers/Flarium"
+if [ ! -r "$WALL/contents/images/flarium-wallpaper.svg" ]; then
+    echo "kde-boot: $WALL/contents/images/flarium-wallpaper.svg is missing" >&2
+    exit 1
+fi
+mkdir -p "$R/usr/share/wallpapers" "$R/usr/share/color-schemes" \
+         "$R/usr/share/applications" "$R/usr/share/flarium"
+rm -rf "$R/usr/share/wallpapers/Flarium"
+cp -a "$WALL" "$R/usr/share/wallpapers/Flarium"
+install -m 0644 rootfs-kde/color-schemes/Flarium.colors "$R/usr/share/color-schemes/Flarium.colors"
+install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about.qml"
+install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
+install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
+install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
+sh scripts/build-info.sh "$R"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
 echo "  boot splash -> plymouth, theme $(sed -n 's/^Theme=//p' rootfs-kde/plymouthd.conf)"
 if ! grep -q 'flarium-session' "$R/etc/inittab"; then
