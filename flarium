@@ -2,7 +2,8 @@
 # flarium -- the FlariumOS command on the build host.
 #
 #   ./flarium version      name the build: release, git commit, date, repo path
-#   ./flarium smoke        boot a built image with UEFI and look for Plasma
+#   ./flarium smoke        boot a built image and look for Plasma: UEFI by
+#                          default, or --bios for a legacy BIOS machine
 #   ./flarium doctor       check that this host can build and boot FlariumOS
 #   ./flarium image        build the disk image for a USB stick and real hardware
 #   ./flarium flash        write the image to a stick and check the copy
@@ -50,8 +51,10 @@ usage() {
 flarium -- FlariumOS on the build host
 
 usage: ./flarium version           name this build: release, commit, date, repo
-       ./flarium smoke [P]         boot P with UEFI in QEMU and pass only when
-                                   Plasma starts (default dist/flarium-disk.img)
+       ./flarium smoke [P] [--bios]  boot P in QEMU and pass only when Plasma
+                                   starts: UEFI with OVMF by default, or
+                                   SeaBIOS with --bios (default image
+                                   dist/flarium-disk.img)
        ./flarium doctor            check the host: python3, disk, token
                                    (qemu and noVNC are optional: the QEMU preview only)
        ./flarium image [--out P]   build the disk image for a USB stick
