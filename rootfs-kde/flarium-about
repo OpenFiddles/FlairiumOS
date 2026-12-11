@@ -10,6 +10,9 @@
 set -u
 
 BUILD=/etc/flarium-build
+QML=/usr/share/flarium/flarium-about.qml
+RUN=/run/flarium
+PLUGIN=org.flarium.about
 
 if [ ! -r "$BUILD" ]; then
     echo "About Flarium: $BUILD is missing; this is not a FlariumOS image" >&2
@@ -33,11 +36,8 @@ arch=$(value ARCH)
 [ -n "$built" ] || built=unknown
 [ -n "$arch" ] || arch=unknown
 
-block=$(printf 'Flarium %s, version %s, from VERSION
-commit  %s on %s
-date    %s
-built   %s
-arch    %s' "$name" "$id" "$commit" "$branch" "$date" "$built" "$arch")
+block=$(printf 'Flarium %s, version %s, from VERSION\ncommit  %s on %s\ndate    %s\nbuilt   %s\narch    %s' \
+    "$name" "$id" "$commit" "$branch" "$date" "$built" "$arch")
 
 printf '%s\n' "$block"
 
@@ -47,27 +47,37 @@ printf '%s\n' "$block"
     exit 0
 }
 
-# The window. qmlscene is Qt 6's own QML runner, so the text is drawn with the
-# same toolkit Plasma uses and no extra package is needed. The block is put
-# into a copy of the QML below, so what is on screen is this build's values.
-QML=/usr/share/flarium/flarium-about.qml
-if command -v qmlscene >/dev/null 2>&1 && [ -r "$QML" ]; then
-    tmp=$(mktemp /tmp/flarium-about-XXXXXX.qml) || tmp=""
-    if [ -n "$tmp" ] && python3 - "$QML" "$tmp" "$block" <<'PYABOUT'
-import json, sys
-src, dst, block = sys.argv[1], sys.argv[2], sys.argv[3]
-text = open(src, encoding="utf-8").read()
-if "@FLARIUM_BLOCK@" not in text:
-    sys.exit("no @FLARIUM_BLOCK@ in the QML")
-open(dst, "w", encoding="utf-8").write(text.replace("@FLARIUM_BLOCK@", json.dumps(block)))
-PYABOUT
+# The window is a Plasma applet, shown in its own window by plasmawindowed.
+# That is the toolkit the desktop already uses, so nothing extra is installed
+# for it. The applet reads the block from $RUN/about.txt, written here, so the
+# text on screen is the one printed above.
+if command -v plasmawindowed >/dev/null 2>&1 && [ -r "$QML" ]; then
+    pkg="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$PLUGIN"
+    if mkdir -p "$RUN" "$pkg/contents/ui" &&
+       printf '%s\n' "$block" > "$RUN/about.txt" &&
+       cp "$QML" "$pkg/contents/ui/main.qml" &&
+       cat > "$pkg/metadata.json" <<'META'
+{
+  "KPlugin": {
+    "Id": "org.flarium.about",
+    "Name": "About Flarium",
+    "Description": "The version block of this FlariumOS build",
+    "Icon": "help-about",
+    "Authors": [{ "Name": "FlariumOS" }],
+    "Category": "System Information",
+    "Version": "1.0",
+    "License": "MIT"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
+META
     then
-        exec qmlscene "$tmp"
+        exec plasmawindowed "$PLUGIN"
     fi
-    [ -n "$tmp" ] && rm -f "$tmp"
 fi
 
-# No QML runner: show the same block in a terminal window rather than nothing.
+# No Plasma window: show the same block in a terminal rather than nothing.
 if command -v konsole >/dev/null 2>&1; then
     exec konsole --hold -e sh -c "printf '%s\n' \"\$0\"" "$block"
 fi
