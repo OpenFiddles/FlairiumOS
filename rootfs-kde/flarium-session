@@ -57,6 +57,19 @@ mkdir -p /run/dbus /run/elogind /run/user/0 /var/log /tmp/.X11-unix /root/.confi
 chmod 1777 /tmp/.X11-unix
 chmod 700 /run/user/0
 
+# Boot messages for the bug report. This is the first thing root runs after the
+# initramfs, so the kernel ring still holds the whole boot. Saved here, readable
+# by every user, because `flarium report` runs as the desktop user and the
+# kernel refuses dmesg to a user without CAP_SYSLOG. kernel.dmesg_restrict is
+# left as the kernel and Alpine set it: nothing is opened to everyone.
+if command -v dmesg >/dev/null 2>&1; then
+    if dmesg > /var/log/flarium-dmesg.log 2>/dev/null && [ -s /var/log/flarium-dmesg.log ]; then
+        chmod 0644 /var/log/flarium-dmesg.log
+    else
+        rm -f /var/log/flarium-dmesg.log
+    fi
+fi
+
 export HOME=/root
 # inittab starts this from the initramfs PID 1, whose PATH is /bin:/sbin; without
 # this the desktop inherits it and nothing installed in /usr/local/bin (aircake)
