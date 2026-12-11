@@ -21,9 +21,14 @@
 #   * no DRM device (QEMU)    -> Xvfb; QEMU's own -vnc carries that screen out
 # FLARIUM_SESSION=wayland forces the Wayland path, which needs a real GPU.
 LOG=/var/log/flarium-session.log
+CONF=/etc/flarium/setup.conf
 
 # read a key=value from the kernel command line
 cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
+
+# read a key=value from what flarium-setup wrote. No file, no answer: an image
+# whose setup was skipped starts the session as root, as it always did.
+conf() { [ -r "$CONF" ] && sed -n "s/^$1=//p" "$CONF" | head -1; }
 
 # Plymouth owns the screen while it is up, so a line of text must not go to the
 # console until it has quit. Everything still goes to the log and the serial
@@ -37,7 +42,7 @@ fi
 
 say() {
     echo "$*" >> "$LOG" 2>/dev/null
-    echo "$*" >/dev/ttyS0 2>/dev/null
+    echo "$*" > /dev/ttyS0 2>/dev/null
     [ "$CONSOLE" = 1 ] || return 0
     [ "$SPLASH" = 1 ] || echo "$*" > /dev/tty1 2>/dev/null
 }
@@ -61,6 +66,29 @@ export XDG_RUNTIME_DIR=/run/user/0
 export XDG_CONFIG_HOME=/root/.config
 export XDG_CACHE_HOME=/root/.cache
 export QT_QPA_PLATFORM=xcb
+
+# Safe mode from the GRUB menu: no desktop, a root shell on the console with
+# the things that explain a failed boot. Nothing is repaired automatically.
+if [ "$(cmdline flarium.safe)" = 1 ]; then
+    if [ "$SPLASH" = 1 ]; then
+        plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+        SPLASH=0
+    fi
+    CONSOLE=1
+    say ""
+    say "  FLARIUM SAFE MODE  --  no desktop, a root shell"
+    say "  --------------------------------------------"
+    say "  host:   $(cat /etc/hostname 2>/dev/null)"
+    say "  kernel: $(uname -r)"
+    say "  drm:    $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
+    say "  mounts: $(awk '$2 == "/" { print $1 " " $3 }' /proc/mounts)"
+    say ""
+    say "  logs:   $LOG, /var/log/flarium-session.log"
+    say "  setup:  /etc/flarium/setup.conf   (delete it to see setup again)"
+    say "  repair: flarium-setup --force, then reboot"
+    say ""
+    exec sh -i
+fi
 
 # QEMU user networking. Only opt-in via flarium.emulated=1, so a real machine's
 # NIC is never touched.
@@ -134,26 +162,86 @@ if [ "$SPLASH" = 1 ]; then
     clear 2>/dev/null
 fi
 
+# Which user owns the desktop. flarium-setup writes USERNAME into the setup
+# record; an image that skipped setup has no file and keeps the old root
+# session, so the desktop still starts there.
+DESKTOP_USER=$(conf USERNAME)
+[ -n "$DESKTOP_USER" ] || DESKTOP_USER=root
+DESKTOP_UID=$(id -u "$DESKTOP_USER" 2>/dev/null || echo 0)
+DESKTOP_HOME=$(awk -F: -v u="$DESKTOP_USER" '$1 == u { print $6 }' /etc/passwd)
+[ -n "$DESKTOP_HOME" ] || DESKTOP_HOME=/root
+if [ "$DESKTOP_UID" != 0 ]; then
+    mkdir -p "/run/user/$DESKTOP_UID"
+    chown "$DESKTOP_UID:$DESKTOP_UID" "/run/user/$DESKTOP_UID" 2>/dev/null || true
+    chmod 700 "/run/user/$DESKTOP_UID"
+fi
+say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
+
+# X stays root: Xorg opens the DRM device and the VT, which needs root. The
+# desktop programs (kwin, plasmashell) run as the setup user, so the files it
+# writes are that user's. -ac lets that user's processes connect to the local
+# socket; the server is started with -nolisten tcp, so it is not reachable from
+# the network. The server is started here, not through xinit: that keeps the
+# server command and the session command separate and says in the log which of
+# the two failed.
+AC=""
+[ "$DESKTOP_UID" != 0 ] && AC="-ac"
+
 SESSION=${FLARIUM_SESSION:-x11}
+SERVER_CMD=""
 if [ "$SESSION" = "wayland" ]; then
     say "  session: wayland"
-    ( dbus-run-session -- startplasma-wayland ) 2>&1 | tee -a "$LOG" /dev/ttyS0
+    if [ "$DESKTOP_UID" != 0 ]; then
+        ( su -l "$DESKTOP_USER" -c 'dbus-run-session -- startplasma-wayland' ) 2>&1 \
+            | tee -a "$LOG" /dev/ttyS0
+    else
+        ( dbus-run-session -- startplasma-wayland ) 2>&1 | tee -a "$LOG" /dev/ttyS0
+    fi
 elif [ -e /dev/dri/card0 ]; then
     FLARIUM_SERVER=xorg
     say "  session: x11 on Xorg (real DRM device), vt7"
     export FLARIUM_SERVER
-    ( xinit /usr/local/bin/flarium-x11 -- /usr/bin/X :0 vt7 -nolisten tcp -keeptty ) 2>&1 \
-        | tee -a "$LOG" /dev/ttyS0
+    SERVER_CMD="/usr/bin/X :0 vt7 -nolisten tcp -keeptty"
 elif [ -x /usr/bin/Xvfb ]; then
     # No DRM device: KWin cannot even open the framebuffer, so render into
     # Xvfb's memory and serve that screen over VNC.
     FLARIUM_SERVER=xvfb
     say "  session: x11 on Xvfb (${W}x${H})"
     export FLARIUM_SERVER
-    ( xinit /usr/local/bin/flarium-x11 -- /usr/bin/Xvfb :0 -screen 0 "${W}x${H}x24" -nolisten tcp ) 2>&1 \
-        | tee -a "$LOG" /dev/ttyS0
+    SERVER_CMD="/usr/bin/Xvfb :0 -screen 0 ${W}x${H}x24 -nolisten tcp"
 else
     say "FATAL: no DRM device and no Xvfb; cannot start a desktop"
+fi
+
+if [ -n "$SERVER_CMD" ]; then
+    # The server's own log is collected while it starts and then copied to the
+    # session log and the serial port: when the screen stays black, the reason
+    # is in these lines and nowhere else.
+    # shellcheck disable=SC2086  # the command is a command line on purpose
+    $SERVER_CMD $AC > /tmp/flarium-x.log 2>&1 &
+    XPID=$!
+    say "  x:      $SERVER_CMD $AC (pid $XPID)"
+    n=0
+    while [ ! -S /tmp/.X11-unix/X0 ] && [ "$n" -lt 100 ]; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+    sleep 2
+    cp /tmp/flarium-x.log "$LOG" 2>/dev/null || true
+    cat /tmp/flarium-x.log > /dev/ttyS0 2>/dev/null || true
+    if [ ! -S /tmp/.X11-unix/X0 ]; then
+        say "FATAL: the X server did not create /tmp/.X11-unix/X0"
+    elif [ "$DESKTOP_UID" != 0 ]; then
+        # DISPLAY is set inside the target user's shell: su -l starts a clean
+        # environment, so it cannot be exported from here.
+        ( su -l "$DESKTOP_USER" -c 'DISPLAY=:0 exec /usr/local/bin/flarium-x11' ) 2>&1 \
+            | tee -a "$LOG" /dev/ttyS0
+        kill "$XPID" 2>/dev/null || true
+    else
+        ( DISPLAY=:0 exec /usr/local/bin/flarium-x11 ) 2>&1 \
+            | tee -a "$LOG" /dev/ttyS0
+        kill "$XPID" 2>/dev/null || true
+    fi
 fi
 
 CONSOLE=1

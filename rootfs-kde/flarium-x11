@@ -7,6 +7,12 @@
 # panel, under one session bus. No Flarium panel layout, no KWin script and no
 # hand-drawn splash are installed: the desktop is the stock Plasma 6 one.
 export QT_QPA_PLATFORM=xcb
+# A session that runs as the setup user does not get the root session's
+# environment, and Plasma needs a runtime directory that this user owns.
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+export XDG_RUNTIME_DIR
 export XDG_CURRENT_DESKTOP=KDE
 export XDG_SESSION_TYPE=x11
 export KDE_FULL_SESSION=true
