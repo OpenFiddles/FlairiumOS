@@ -37,6 +37,11 @@ MARKER_PATH = "/etc/flarium-disk"
 PLYMOUTH_BIN = "/usr/sbin/plymouthd"
 PLYMOUTH_CONF = "/etc/plymouth/plymouthd.conf"
 THEME_DIR = "/usr/share/plymouth/themes"
+SETUP_BIN = "/usr/local/bin/flarium-setup"
+INITTAB_PATH = "/etc/inittab"
+MENU_THEME_DIR = "/boot/grub/themes/flarium"
+MENU_THEME_CONF = f"{MENU_THEME_DIR}/theme.txt"
+MENU_BACKGROUND = f"{MENU_THEME_DIR}/background.png"
 
 passed = 0
 failed = 0
@@ -319,6 +324,24 @@ def debugfs_stat(tool: str, image: str, path: str) -> tuple[int, str] | None:
     return (int(size.group(1)) if size else 0, result.stdout)
 
 
+def debugfs_mode(tool: str, image: str, path: str) -> int | None:
+    result = subprocess.run([tool, "-R", f"stat {path}", image],
+                            capture_output=True, text=True, errors="replace")
+    match = re.search(r"\bMode:\s+0*([0-7]+)", result.stdout)
+    if not match:
+        return None
+    return int(match.group(1), 8)
+
+
+def debugfs_bytes(tool: str, image: str, path: str) -> bytes | None:
+    # Bytes, not text: this reads a PNG. No errors= or text= here, because
+    # either one would decode the output.
+    result = subprocess.run([tool, "-R", f"cat {path}", image], capture_output=True)
+    if result.returncode != 0 or not result.stdout:
+        return None
+    return result.stdout
+
+
 def debugfs_cat(tool: str, image: str, path: str) -> str | None:
     result = subprocess.run([tool, "-R", f"cat {path}", image],
                             capture_output=True, text=True, errors="replace")
@@ -480,6 +503,100 @@ def check_splash(image: Image, config: str) -> None:
            f"{binary[0]} bytes, theme '{theme}' ({theme_file} present)")
 
 
+def check_menu(image: Image, config: str) -> None:
+    """The boot selection screen: a themed GRUB menu, with a recovery entry."""
+    if "theme=" not in config or MENU_THEME_CONF not in config:
+        report("FAIL", "menu",
+               f"grub.cfg does not set the boot menu theme ({MENU_THEME_CONF}); the "
+               f"menu would be the plain text one",
+               "fix: rebuild the image; disk-image.sh writes the theme line into grub.cfg")
+        return
+    if "gfxmenu" not in config:
+        report("FAIL", "menu",
+               "grub.cfg never loads gfxmenu, so the theme cannot be drawn",
+               "fix: rebuild the image; disk-image.sh writes the module list into grub.cfg")
+        return
+
+    entries = re.findall(r"menuentry\s+\"([^\"]+)\"", config)
+    safe = [line for line in config.splitlines()
+            if "flarium.safe=1" in line.split()]
+    if not safe:
+        report("FAIL", "menu",
+               f"no menu entry boots with flarium.safe=1: {len(entries)} entries, "
+               f"none of them recovery",
+               "fix: rebuild the image; disk-image.sh writes the safe mode entry")
+        return
+
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "menu",
+               "grub.cfg asks for the theme, but there is no debugfs on this host to "
+               "look for its files in the root",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    conf = debugfs_stat(tool, fs, MENU_THEME_CONF)
+    if conf is None or conf[0] == 0:
+        report("FAIL", "menu",
+               f"grub.cfg sets the theme, but {MENU_THEME_CONF} is not on the root, "
+               f"so GRUB reports a missing theme instead of drawing a menu",
+               "fix: rebuild the image; disk-image.sh copies rootfs-disk/grub-theme")
+        return
+
+    background = debugfs_bytes(tool, fs, MENU_BACKGROUND)
+    if not background or not background.startswith(b"\x89PNG\r\n\x1a\n"):
+        report("FAIL", "menu",
+               f"{MENU_BACKGROUND} is missing or is not a PNG, so the menu has no "
+               f"background",
+               "fix: rebuild the image; scripts/boot-theme.py renders it")
+        return
+
+    report("PASS", "menu",
+           f"themed GRUB menu: {MENU_THEME_CONF} {conf[0]} bytes, background "
+           f"{len(background)} bytes PNG, {len(entries)} entries "
+           f"({', '.join(entries)}), one with flarium.safe=1")
+
+
+def check_setup(image: Image) -> None:
+    """The first-boot setup screen, and the inittab line that starts it."""
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "setup",
+               f"{SETUP_BIN} not checked: no debugfs on this host",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    found = debugfs_stat(tool, fs, SETUP_BIN)
+    if found is None or found[0] == 0:
+        report("FAIL", "setup",
+               f"{SETUP_BIN} is missing: a new stick would boot straight to Plasma "
+               f"with no host name, no user and no root password",
+               "fix: rebuild the image; disk-image.sh installs rootfs-kde/flarium-setup")
+        return
+    mode = debugfs_mode(tool, fs, SETUP_BIN)
+    if mode is None or not mode & 0o111:
+        report("FAIL", "setup",
+               f"{SETUP_BIN} is not executable (mode {mode:o})" if mode else
+               f"{SETUP_BIN} has no readable mode",
+               "fix: rebuild the image; the file must be 0755")
+        return
+
+    inittab = debugfs_cat(tool, fs, INITTAB_PATH)
+    tty1 = [line for line in (inittab or "").splitlines() if line.startswith("tty1")]
+    if not tty1 or "flarium-setup" not in tty1[0]:
+        report("FAIL", "setup",
+               f"{INITTAB_PATH} does not start the setup on tty1: "
+               f"{tty1[0] if tty1 else 'no tty1 line'}",
+               "fix: rebuild the image; disk-image.sh points tty1 at flarium-setup")
+        return
+
+    report("PASS", "setup",
+           f"{SETUP_BIN} {found[0]} bytes, mode {mode:o}, and inittab tty1 is "
+           f"'{tty1[0].split(':', 3)[-1]}'")
+
+
 def check_marker(image: Image) -> None:
     tool = debugfs()
     if tool is None:
@@ -516,12 +633,14 @@ def main() -> int:
     image = Image(path)
     try:
         if not check_file(image):
-            for name in ("gpt", "parts", "bios", "efi", "root", "label", "splash", "marker"):
+            for name in ("gpt", "parts", "bios", "efi", "root", "label", "splash",
+                         "menu", "setup", "marker"):
                 report("SKIP", name, "not checked: the image is too small to hold a disk")
         else:
             parts = check_gpt(image)
             if parts is None:
-                for name in ("parts", "bios", "efi", "root", "label", "splash", "marker"):
+                for name in ("parts", "bios", "efi", "root", "label", "splash",
+                             "menu", "setup", "marker"):
                     report("SKIP", name, "not checked: the partition table is not readable")
             else:
                 check_parts(image, parts)
@@ -531,9 +650,12 @@ def main() -> int:
                 if config is None:
                     report("SKIP", "label", "not checked: grub.cfg could not be read")
                     report("SKIP", "splash", "not checked: grub.cfg could not be read")
+                    report("SKIP", "menu", "not checked: grub.cfg could not be read")
                 else:
                     check_label(image, config[0])
                     check_splash(image, config[0])
+                    check_menu(image, config[0])
+                check_setup(image)
                 check_marker(image)
     finally:
         image.f.close()
