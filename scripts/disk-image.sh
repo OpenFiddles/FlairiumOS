@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# Build a single raw disk image that boots FlariumOS on a real x86_64 machine.
+#
+#   scripts/disk-image.sh                 -> dist/flarium-disk.img
+#   scripts/disk-image.sh --out /path/to/flarium.img
+#
+# Write the result to a USB stick with dd and boot it on a PC. The image is a
+# GPT disk:
+#
+#   1  BIOS boot     1 MiB   GRUB core.img, for a machine that boots in BIOS mode
+#   2  EFI system   64 MiB   FAT32 with /EFI/BOOT/BOOTX64.EFI, for UEFI
+#   3  Flarium      rest     ext4, LABEL=flarium: Plasma rootfs, kernel, initramfs
+#
+# Both bootloaders are real GRUB, built with grub-mkimage for i386-pc and
+# x86_64-efi, and both read the same /boot/grub/grub.cfg from the ext4
+# partition. The rootfs is the one scripts/kde-rootfs.sh builds, not a copy; the
+# kernel is the rootfs's own /boot/vmlinuz-lts.
+#
+# No root is needed: the ext4 filesystem is built in a plain file with
+# mke2fs -d, the FAT ESP is written into the image with mkfs.vfat --offset and
+# mtools, and the partition table with scripts/mkgpt.py. The QEMU/noVNC path is
+# not used here at all.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+R="$ROOT/base/kde-rootfs"
+WORK="$ROOT/.build/disk"
+OUT="$ROOT/dist/flarium-disk.img"
+KEEP_STAGE=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out) OUT="$2"; shift 2 ;;
+        --keep-stage) KEEP_STAGE=1; shift ;;
+        -h|--help)
+            sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *) echo "disk-image: unknown argument '$1'" >&2; exit 1 ;;
+    esac
+done
+
+[ -d "$R/etc" ] || {
+    echo "disk-image: no Plasma rootfs at $R" >&2
+    echo "  run: scripts/kde-rootfs.sh base packages" >&2
+    exit 1
+}
+[ -s "$R/boot/vmlinuz-lts" ] || {
+    echo "disk-image: $R/boot/vmlinuz-lts missing (install linux-lts in the rootfs)" >&2
+    exit 1
+}
+[ -x "$ROOT/cache/busybox" ] || {
+    echo "disk-image: cache/busybox missing: run ./scripts/fetch-sources.sh" >&2
+    exit 1
+}
+
+TOOLS="$ROOT/toolchain/disk"
+export LD_LIBRARY_PATH="$TOOLS/usr/lib/x86_64-linux-gnu:$TOOLS/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# GRUB, mkfs.vfat and mtools come from ./toolchain/disk (scripts/setup-disk-tools.sh).
+export PATH="$TOOLS/usr/bin:$TOOLS/usr/sbin:$PATH"
+MKE2FS=$(command -v mke2fs || true)
+[ -n "$MKE2FS" ] || { echo "disk-image: mke2fs not found (install e2fsprogs)" >&2; exit 1; }
+
+if [ ! -x "$TOOLS/usr/bin/grub-mkimage" ] || [ ! -x "$TOOLS/usr/sbin/mkfs.vfat" ] \
+   || [ ! -x "$TOOLS/usr/bin/mcopy" ]; then
+    echo "== [0/6] host tools for the disk image =="
+    bash scripts/setup-disk-tools.sh
+fi
+
+KVER=$(ls "$R/lib/modules" 2>/dev/null | head -1)
+[ -n "$KVER" ] || { echo "disk-image: no kernel modules in $R" >&2; exit 1; }
+
+echo "== [1/6] stage the root filesystem =="
+# The image must boot by itself, so it gets the same session files
+# scripts/kde-boot.sh installs into the rootfs before a QEMU boot.
+install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
+install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
+mkdir -p "$R/usr/share/flarium/kwin-script/contents/code"
+install -m 0644 rootfs-kde/kwin-script/metadata.json         "$R/usr/share/flarium/kwin-script/metadata.json"
+install -m 0644 rootfs-kde/kwin-script/contents/code/main.js "$R/usr/share/flarium/kwin-script/contents/code/main.js"
+install -m 0644 rootfs-kde/plasma-appletsrc "$R/usr/share/flarium/plasma-appletsrc"
+install -m 0644 rootfs-kde/bootscreen.qml   "$R/usr/share/flarium/bootscreen.qml"
+install -m 0755 rootfs-kde/flarium-wait-plasma "$R/usr/local/bin/flarium-wait-plasma"
+install -m 0755 aircake.py "$R/usr/local/bin/aircake"
+install -m 0644 packages.conf "$R/etc/aircake.conf"
+if ! grep -q 'flarium-session' "$R/etc/inittab" 2>/dev/null; then
+    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
+fi
+grep -q 'flarium-session' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-session" >> "$R/etc/inittab"
+
+echo "== [2/6] initramfs (busybox + storage drivers) =="
+I="$WORK/initramfs"
+rm -rf "$I"
+mkdir -p "$I/bin" "$I/sbin" "$I/lib/modules/$KVER" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
+install -m 0755 "$ROOT/cache/busybox" "$I/bin/busybox"
+for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname; do
+    ln -sf /bin/busybox "$I/bin/$a"
+done
+ln -sf /bin/busybox "$I/sbin/modprobe"
+ln -sf /bin/busybox "$I/sbin/switch_root"
+
+# Every driver a disk or a USB stick needs before the real root exists, with
+# its dependency closure taken from the rootfs's own module tree.
+# The transport modules matter as much as the drivers: virtio_blk alone gives
+# no device without virtio_pci, and a USB stick needs xhci-hcd plus usb-storage.
+modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev \
+         ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd"
+copied=0
+for m in $modules; do
+    for f in $(modprobe -S "$KVER" -d "$R" --show-depends "$m" 2>/dev/null | awk '/^insmod / { print $2 }'); do
+        rel=${f#"$R"}
+        dest="$I$rel"
+        dest=${dest%.gz}
+        [ -e "$dest" ] && continue
+        mkdir -p "$(dirname "$dest")"
+        case "$f" in
+            *.gz) gunzip -c "$f" > "$dest" ;;
+            *)    cp "$f" "$dest" ;;
+        esac
+        copied=$((copied + 1))
+    done
+done
+[ "$copied" -gt 0 ] || { echo "disk-image: no modules copied from $R/lib/modules/$KVER" >&2; exit 1; }
+depmod -b "$I" "$KVER" 2>/dev/null || true
+echo "  $copied modules ($KVER), modules.dep $(stat -c%s "$I/lib/modules/$KVER/modules.dep") bytes"
+
+install -m 0755 rootfs-disk/init "$I/init"
+mkdir -p dist
+INITRD="$WORK/flarium-initramfs.gz"
+( cd "$I" && find . -print | "$ROOT/cache/busybox" cpio -o -H newc ) | gzip -9 > "$INITRD"
+echo "  $INITRD $(du -h "$INITRD" | cut -f1)"
+
+echo "== [3/6] root filesystem tree =="
+S="$WORK/root"
+rm -rf "$S"
+cp -a --reflink=auto "$R/." "$S/"
+install -m 0644 "$INITRD" "$S/boot/flarium-initramfs.gz"
+printf 'FlariumOS disk image. Built by scripts/disk-image.sh; do not edit.\n' > "$S/etc/flarium-disk"
+
+cat > "$S/etc/fstab" <<'FSTAB'
+# FlariumOS disk image. The root is mounted by the initramfs.
+LABEL=flarium   /          ext4    rw,relatime              0 1
+proc            /proc      proc    defaults                 0 0
+sysfs           /sys       sysfs   defaults                 0 0
+devpts          /dev/pts   devpts  defaults                 0 0
+tmpfs           /dev/shm   tmpfs   mode=1777                0 0
+tmpfs           /tmp       tmpfs   mode=1777                0 0
+tmpfs           /run       tmpfs   mode=755                 0 0
+FSTAB
+
+mkdir -p "$S/boot/grub"
+cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
+# FlariumOS. Read by GRUB for both BIOS and UEFI, from the ext4 root partition.
+set timeout=5
+set default=0
+
+menuentry "FlariumOS" {
+    linux /boot/vmlinuz-lts flarium.root=auto console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+menuentry "FlariumOS (landscape desktop)" {
+    linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+GRUBCFG
+
+# Early config, built into both GRUB images: find the root by label, then read
+# the menu from it. No hard-coded partition numbers, so the stick can be sda,
+# sdb or an NVMe disk and the same image still boots. Keep this to plain
+# commands that are built into the image: the early config runs before the
+# normal shell, so if/else and friends are not available to it.
+cat > "$WORK/grub-early.cfg" <<'EARLY'
+serial --unit=0 --speed=115200
+terminal_input console serial
+terminal_output console serial
+search --no-floppy --label --set=root flarium
+configfile ($root)/boot/grub/grub.cfg
+EARLY
+
+need_kb=$(du -sk "$S" | cut -f1)
+# + 6% for ext4 metadata and the journal, + 384 MiB of slack.
+need_bytes=$((need_kb * 1024 * 106 / 100 + 384 * 1024 * 1024))
+echo "  $(du -sh "$S" | cut -f1) staged, root filesystem sized $((need_bytes / 1048576)) MiB"
+
+echo "== [4/6] ext4 root filesystem =="
+ROOTFS_IMG="$WORK/root.ext4"
+rm -f "$ROOTFS_IMG"
+truncate -s "$need_bytes" "$ROOTFS_IMG"
+# unshare -r maps us to uid 0, so the image records root-owned files even
+# though the build itself runs as an ordinary user.
+unshare -r "$MKE2FS" -q -F -t ext4 -L flarium -U "$(python3 -c 'import uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, "flarium-rootfs"))')" \
+    -m 0 -d "$S" "$ROOTFS_IMG"
+e2fsck -fn "$ROOTFS_IMG" >/dev/null 2>&1 || { echo "disk-image: e2fsck reports errors in $ROOTFS_IMG" >&2; exit 1; }
+echo "  ext4 LABEL=flarium, $(stat -c%s "$ROOTFS_IMG") bytes, e2fsck clean"
+
+echo "== [5/6] partition table, copy the filesystem in =="
+mkdir -p "$(dirname "$OUT")"
+rm -f "$OUT"
+layout=$(python3 scripts/mkgpt.py --image "$OUT" --root-bytes "$(stat -c%s "$ROOTFS_IMG")")
+eval "$layout"
+echo "  $OUT $((image_bytes / 1048576)) MiB, GPT, 3 partitions"
+dd if="$ROOTFS_IMG" of="$OUT" bs=512 seek="$root_lba" conv=notrunc status=none
+rm -f "$ROOTFS_IMG"
+
+MTOOLS_SKIP_CHECK=1
+export MTOOLS_SKIP_CHECK
+# mkfs.vfat writes the ESP inside the image at the partition offset, so the ESP
+# never has to be a separate file.
+mkfs.vfat --offset "$esp_lba" -F 32 -n FLARIUM "$OUT" >/dev/null
+mmd -i "$OUT@@$((esp_lba * 512))" ::/EFI ::/EFI/BOOT
+echo "  FAT32 ESP at LBA $esp_lba"
+
+echo "== [6/6] GRUB for BIOS and UEFI =="
+# GRUB 2.12 has no initrd module: the linux module provides both the linux and
+# the initrd command. Everything the menu needs is built into the image, so the
+# root partition does not have to carry a GRUB module directory.
+BIOS_MODULES="biosdisk part_gpt ext2 search search_label configfile normal linux echo test sleep boot minicmd serial terminal all_video video vga"
+EFI_MODULES="efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux echo test sleep boot minicmd serial terminal all_video video"
+
+grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
+    -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub $BIOS_MODULES
+grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
+    -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub $EFI_MODULES
+
+core_bytes=$(stat -c%s "$WORK/core.img")
+[ "$core_bytes" -le "$bios_bytes" ] || {
+    echo "disk-image: core.img is $core_bytes bytes, BIOS partition holds $bios_bytes" >&2
+    exit 1
+}
+
+# BIOS: boot.img in the MBR (its first 440 bytes; the partition table stays),
+# core.img at the start of the BIOS boot partition. boot.img reads the sector
+# number from offset 0x5c, which grub-bios-setup would normally patch.
+dd if="$TOOLS/usr/lib/grub/i386-pc/boot.img" of="$OUT" bs=440 count=1 conv=notrunc status=none
+dd if="$WORK/core.img" of="$OUT" bs=512 seek="$bios_lba" conv=notrunc status=none
+python3 - "$OUT" "$bios_lba" <<'PATCH'
+import struct, sys
+path, lba = sys.argv[1], int(sys.argv[2])
+with open(path, "r+b") as f:
+    f.seek(0x5c)
+    f.write(struct.pack("<I", lba))      # GRUB_BOOT_MACHINE_KERNEL_SECTOR
+PATCH
+
+# UEFI: the removable-media path, so no firmware boot entry is needed.
+mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+echo "  BIOS: boot.img in the MBR, core.img ($core_bytes bytes) at LBA $bios_lba"
+echo "  UEFI: /EFI/BOOT/BOOTX64.EFI ($(stat -c%s "$WORK/BOOTX64.EFI") bytes) on the ESP"
+
+[ "$KEEP_STAGE" -eq 1 ] || rm -rf "$S"
+sync
+echo
+echo "== image ready =="
+echo "  $OUT  $(du -h "$OUT" | cut -f1)"
+echo "  write it to a USB stick:"
+echo "    sudo dd if=$OUT of=/dev/sdX bs=4M status=progress oflag=sync"
