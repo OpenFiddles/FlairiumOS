@@ -5,6 +5,7 @@
 #   ./flarium smoke        boot a built image with UEFI and look for Plasma
 #   ./flarium doctor       check that this host can build and boot FlariumOS
 #   ./flarium image        build the disk image for a USB stick and real hardware
+#   ./flarium flash        write the image to a stick and check the copy
 #   ./flarium check-image  read a built image and say whether it can boot
 #
 # Plain POSIX sh. It reads the environment and the disk and calls no network.
@@ -55,9 +56,236 @@ usage: ./flarium version           name this build: release, commit, date, repo
                                    (qemu and noVNC are optional: the QEMU preview only)
        ./flarium image [--out P]   build the disk image for a USB stick
                                    (default dist/flarium-disk.img)
+       ./flarium flash [--force] [IMG] DEV    write IMG to a USB stick, read it
+                                   back and compare sha256 (default image
+                                   dist/flarium-disk.img); DEV is erased
        ./flarium check-image [P]   read a built image and say whether it can boot
                                    (default dist/flarium-disk.img)
 EOF
+}
+
+# flarium flash: write the image to a stick, then read the device back.
+# The guards run before anything is written, and the write waits for `yes`.
+flash_usage() {
+    cat <<'EOF'
+flarium flash -- write a disk image to a USB stick and check the copy
+
+usage: ./flarium flash [--force] [IMAGE] DEVICE
+
+  IMAGE    the disk image to write (default dist/flarium-disk.img)
+  DEVICE   the whole stick, for example /dev/sdb, not a partition
+  --force  allow a device that is not removable: a fixed disk
+
+WARNING: the target device is ERASED. Every byte on it is overwritten, and
+every other file or system on it is lost. There is no option that skips the
+`yes` prompt.
+
+The command refuses, and writes nothing when:
+  - the device is not removable (/sys/block/DEV/removable is 0),
+  - the device or one of its partitions is mounted,
+  - the device is smaller than the image.
+
+It writes with dd bs=4M conv=fsync oflag=sync status=progress, reads the
+first IMAGE-bytes of the device back, and compares sha256 with the image.
+Exit 0 means the hashes match. Exit 1 means they do not, or a check said no.
+EOF
+}
+
+# Sizes are printed in decimal units, the same numbers lsblk shows.
+human_size() {
+    awk -v b="$1" 'BEGIN {
+        split("bytes KB MB GB TB", unit, " ")
+        i = 1
+        while (b >= 1000 && i < 5) { b = b / 1000; i++ }
+        if (i == 1) printf "%d %s", b, unit[i]
+        else printf "%.2f %s", b, unit[i]
+    }'
+}
+
+flash() {
+    force=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --force)
+                force=1
+                shift
+                ;;
+            -h|--help)
+                flash_usage
+                return 0
+                ;;
+            -?*)
+                echo "flarium flash: unknown option '$1'" >&2
+                flash_usage >&2
+                return 2
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    case $# in
+        1)
+            image="$ROOT/dist/flarium-disk.img"
+            device="$1"
+            ;;
+        2)
+            image="$1"
+            device="$2"
+            ;;
+        *)
+            flash_usage >&2
+            return 2
+            ;;
+    esac
+
+    # The image: a file that holds more than zero bytes.
+    if [ ! -e "$image" ]; then
+        echo "flarium flash: no image at $image" >&2
+        echo "  build one with ./flarium image" >&2
+        return 1
+    fi
+    if [ ! -f "$image" ]; then
+        echo "flarium flash: $image is not a regular file" >&2
+        return 1
+    fi
+    # stat reads the size without reading the file; wc is the fallback.
+    size=$(stat -c %s "$image" 2>/dev/null | head -1)
+    case "$size" in
+        ''|*[!0-9]*) size=$(wc -c < "$image" | tr -d ' ') ;;
+    esac
+    case "$size" in
+        ''|*[!0-9]*) size=0 ;;
+    esac
+    if [ "$size" -eq 0 ]; then
+        echo "flarium flash: $image is empty" >&2
+        return 1
+    fi
+
+    # The device: sdb and /dev/sdb both name /dev/sdb.
+    dev=${device#/dev/}
+    devpath=/dev/$dev
+    if [ ! -e "$devpath" ]; then
+        echo "flarium flash: no device at $devpath" >&2
+        echo "  run lsblk to see the devices on this machine" >&2
+        return 1
+    fi
+    if [ ! -b "$devpath" ]; then
+        echo "flarium flash: $devpath is not a block device" >&2
+        return 1
+    fi
+
+    sysdir=/sys/block/$dev
+    [ -d "$sysdir" ] || sysdir=/sys/class/block/$dev
+    removable=$(cat "$sysdir/removable" 2>/dev/null || true)
+    sectors=$(cat "$sysdir/size" 2>/dev/null || true)
+    devsize=0
+    case "$sectors" in
+        ''|*[!0-9]*) ;;
+        *) devsize=$((sectors * 512)) ;;
+    esac
+    if [ "$devsize" -eq 0 ] && command -v blockdev >/dev/null 2>&1; then
+        devsize=$(blockdev --getsize64 "$devpath" 2>/dev/null || echo 0)
+        case "$devsize" in
+            ''|*[!0-9]*) devsize=0 ;;
+        esac
+    fi
+
+    # Which mounts sit on the device or on one of its partitions? The device
+    # is the first field of /proc/mounts, and a partition name adds digits:
+    # /dev/sda, /dev/sda1 and /dev/sda12 all belong to /dev/sda.
+    mounted=$(awk -v d="$devpath" '
+        substr($1, 1, length(d)) == d {
+            rest = substr($1, length(d) + 1)
+            if (rest == "" || rest ~ /^[0-9]+$/) { print $1 " on " $2; exit }
+        }' /proc/mounts 2>/dev/null)
+
+    if [ "$removable" = 1 ]; then
+        media=removable
+    else
+        media=fixed
+    fi
+    mounted_text="not mounted"
+    [ -n "$mounted" ] && mounted_text="mounted: $mounted"
+
+    echo "flarium flash"
+    echo
+    echo "  image   $image"
+    echo "          $(human_size "$size"), $size bytes"
+    echo "  device  $devpath"
+    if [ "$devsize" -gt 0 ]; then
+        echo "          $(human_size "$devsize"), $devsize bytes, $media, $mounted_text"
+    else
+        echo "          size unknown, $media, $mounted_text"
+    fi
+    echo
+
+    # Guard 1: a fixed disk is usually the machine's own disk.
+    if [ "$removable" != 1 ] && [ "$force" -eq 0 ]; then
+        echo "FAIL  ${devpath} is not a removable device (removable=${removable:-unknown})" >&2
+        echo "      nothing was written. A fixed disk is usually the system disk." >&2
+        echo "      Run lsblk, find the stick, and give its name. Use --force only" >&2
+        echo "      when you mean to erase a fixed disk." >&2
+        return 1
+    fi
+    [ "$removable" = 1 ] || echo "WARN  $devpath is not removable (removable=${removable:-unknown}): --force given" >&2
+
+    # Guard 2: a mounted device holds a filesystem in use.
+    if [ -n "$mounted" ]; then
+        echo "FAIL  $devpath is in use: mounted as $mounted" >&2
+        echo "      nothing was written. Unmount it first:" >&2
+        echo "      sudo umount ${mounted##* on }" >&2
+        return 1
+    fi
+
+    # Guard 3: the device must hold the whole image.
+    if [ "$devsize" -gt 0 ] && [ "$devsize" -lt "$size" ]; then
+        echo "FAIL  $devpath is too small for the image" >&2
+        echo "      image   $(human_size "$size") ($size bytes)" >&2
+        echo "      device  $(human_size "$devsize") ($devsize bytes)" >&2
+        echo "      nothing was written. Use a stick of $(human_size "$size") or more." >&2
+        return 1
+    fi
+
+    echo "  write   dd if=$image of=$devpath bs=4M conv=fsync oflag=sync status=progress"
+    echo
+    echo "The whole device is overwritten: every file and every system on it is"
+    echo "lost. This cannot be undone."
+    printf 'Type yes to write to %s: ' "$devpath"
+    answer=""
+    if ! IFS= read -r answer; then
+        answer=""
+    fi
+    if [ "$answer" != yes ]; then
+        echo "flarium flash: stopped, nothing was written"
+        return 1
+    fi
+
+    echo "writing $image to $devpath"
+    if ! dd if="$image" of="$devpath" bs=4M conv=fsync oflag=sync status=progress; then
+        echo "flarium flash: dd failed, $devpath does not hold the image" >&2
+        return 1
+    fi
+
+    # Read the same range back and compare. The last block is cut to the exact
+    # image size, so a device that pads the end of the image still matches.
+    blocks=$(( (size + 4194303) / 4194304 ))
+    echo "reading back the first $size bytes ($blocks blocks of 4M)"
+    image_sha=$(sha256sum "$image" | awk '{ print $1 }')
+    device_sha=$(dd if="$devpath" bs=4M count="$blocks" 2>/dev/null | head -c "$size" | sha256sum | awk '{ print $1 }')
+
+    echo
+    echo "  image   sha256  $image_sha"
+    echo "  device  sha256  ${device_sha:-none} (first $size bytes of $devpath)"
+    echo
+    if [ -n "$device_sha" ] && [ "$device_sha" = "$image_sha" ]; then
+        echo "PASS  $devpath holds exactly $image"
+        return 0
+    fi
+    echo "FAIL  $devpath does not hold $image" >&2
+    echo "      the write went wrong, or the stick is bad: flash it again" >&2
+    return 1
 }
 
 # Which build is this? The release is read from VERSION at the root instead of
@@ -188,6 +416,11 @@ case "${1:-}" in
     image)
         shift
         exec bash "$ROOT/scripts/disk-image.sh" "$@"
+        ;;
+    flash)
+        shift
+        flash "$@"
+        exit $?
         ;;
     check-image)
         [ $# -le 2 ] || { usage >&2; exit 2; }
