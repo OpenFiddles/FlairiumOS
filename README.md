@@ -51,7 +51,7 @@ scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
 scripts/check-image.py       reads a built image and says whether it can boot
-scripts/smoke.py             boots a built image with UEFI and proves Plasma starts
+scripts/smoke.py             boots a built image (UEFI or --bios) and proves Plasma starts
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
@@ -140,13 +140,27 @@ splash, the session starts Xorg on the guest's DRM device, and `kwin_x11` and
 and not a black screen. Exit code 0 means Plasma came up. On a timeout it exits
 1 and prints the last 40 lines of the log.
 
-The guest writes to the image as it boots, so the drive is opened with
-`snapshot=on`: the writes go to a temporary overlay and the image file is the
-same afterwards. `--timeout SECONDS` raises the 300 s limit.
+`--bios` boots the same image the other way, the one an older PC or a machine
+with CSM on uses:
 
-This boot needs `qemu-system-x86_64` and the OVMF firmware, so run
-`./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. CI cannot
-run it: the job has no image and no emulator.
+```sh
+./flarium smoke --bios
+```
+
+That run uses SeaBIOS on a plain i440fx PC machine, with an IDE disk and no OVMF
+firmware at all. It follows the same steps and the same pass rule, writes the
+console to `artifacts/flarium-smoke-bios.log`, and saves
+`artifacts/flarium-smoke-bios.png`, so the two proofs sit next to each other.
+
+Both boots write to the image as they run, so the drive is opened with
+`snapshot=on`: the writes go to a temporary overlay and the image file is the
+same afterwards. `--bios` can come before or after the image path.
+`--timeout SECONDS` raises the 300 s limit.
+
+The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
+`./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. The BIOS
+boot needs only QEMU and its own SeaBIOS. CI cannot run either: the job has no
+image and no emulator.
 
 ## flarium flash
 
@@ -380,13 +394,16 @@ the real image file:
   device. See `artifacts/flarium-hardware-boot.png` (an earlier running desktop,
   scaled from 1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a
   real build);
-- **BIOS boot is not verified.** In this build machine's QEMU, the BIOS disk
-  reads that every bootloader needs (`int 13h`) do not complete: a 20-byte test
-  boot sector on the same disk gets a valid answer for `AH=00h` and `AH=08h` and
-  then hangs on `AH=02h` and fails `AH=42h`. That stops GRUB's `boot.img` before
-  it can load `core.img`, with the same image on IDE, on virtio and on an
-  emulated USB stick, so it is this QEMU, not the image. The BIOS path is the
-  standard GRUB layout and can only be confirmed on a machine with a real BIOS.
+- `./flarium smoke --bios` boots that same image file with SeaBIOS on a plain
+  PC machine, with an IDE disk and no OVMF firmware: the guest reaches
+  Plymouth, Xorg on the DRM device and Plasma, and
+  `artifacts/flarium-smoke-bios.png` is the desktop it paints.
+  `artifacts/flarium-smoke-bios.log` is that boot's console. The BIOS boot
+  paints its first frame later than the UEFI one, so the check keeps taking
+  frames until the screen is drawn.
+- no physical PC and no stick were used for the BIOS path either: the proof is
+  a real SeaBIOS boot of the real image in QEMU, not a machine with a legacy
+  BIOS.
 
 If a real machine shows the GRUB menu but no desktop, the first places to look
 are the kernel command line (the `landscape` entry) and the graphics driver:
@@ -487,8 +504,9 @@ Verified in the KDE guest:
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
-  desktop, and `./flarium smoke` redoes that boot and passes. BIOS boot and bare
-  metal are not verified (see the section above).
+  desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
+  --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
+  is not verified (see the section above).
 - `./flarium check-image` reads the image back from disk and confirms every part
   of it; a copy with the GPT signature zeroed fails with exit 1.
 
