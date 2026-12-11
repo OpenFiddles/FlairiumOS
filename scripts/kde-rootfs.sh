@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Flarium KDE edition: an Alpine-based rootfs with KDE Plasma 6 on Wayland.
+# Flarium KDE edition: an Alpine-based rootfs with KDE Plasma 6.
 #
 #   scripts/kde-rootfs.sh base      fetch + unpack the Alpine minirootfs
-#   scripts/kde-rootfs.sh packages  install the Plasma/Wayland stack in a chroot
+#   scripts/kde-rootfs.sh packages  install the Plasma 6, X11 and Plymouth stack
 #   scripts/kde-rootfs.sh display   add Xvfb + x11vnc (headless/portrait display)
 #   scripts/kde-rootfs.sh status    show what is in the rootfs
 #
@@ -25,6 +25,10 @@ CACHE="$ROOT/cache"
 # written in Python, and a shell without an interpreter cannot ship one.
 PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
+# Plymouth is the boot splash. plymouth-drm draws it on the framebuffer and
+# plymouth-themes brings the stock themes, including the plain "spinner" one
+# that FlariumOS uses; nothing here is a Flarium-drawn screen.
+PACKAGES_BOOT="plymouth plymouth-drm plymouth-themes"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
 PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
@@ -101,8 +105,11 @@ cmd_packages() {
     echo "== core system packages =="
     in_rootfs "apk add --no-cache $PACKAGES_CORE"
 
-    echo "== plasma =="
+    echo "== plasma 6 =="
     in_rootfs "apk add --no-cache $PACKAGES_PLASMA"
+
+    echo "== boot splash (plymouth) =="
+    in_rootfs "apk add --no-cache $PACKAGES_BOOT"
 
     echo "== display (Xvfb + x11vnc) =="
     in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
@@ -128,7 +135,7 @@ cmd_status() {
     fi
     echo "  packages:   $pkgs"
     for b in /usr/bin/startplasma-wayland /usr/bin/kwin_wayland /usr/bin/kwin_x11 /usr/bin/plasmashell \
-             /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon; do
+             /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon /usr/sbin/plymouthd /usr/bin/plymouth; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done
     mods=""

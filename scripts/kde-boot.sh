@@ -46,28 +46,17 @@ PORT="${FLARIUM_PREVIEW_PORT:-3000}"
 echo "== [0/3] session launcher + inittab =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
-# The phone shell policy: apps open full screen with no title bar. Ships as a
-# KWin script so the same behaviour applies to Xorg on hardware and to the
-# emulator; the session copies it into place and enables it.
-mkdir -p "$R/usr/share/flarium/kwin-script/contents/code"
-install -m 0644 rootfs-kde/kwin-script/metadata.json            "$R/usr/share/flarium/kwin-script/metadata.json"
-install -m 0644 rootfs-kde/kwin-script/contents/code/main.js    "$R/usr/share/flarium/kwin-script/contents/code/main.js"
-echo "  kwin script -> /usr/share/flarium/kwin-script"
-
-# The navigation bar: Plasma's own minimise-all, show-desktop and window-list
-# applets in the bottom panel, plus the layout that places them.
-mkdir -p "$R/usr/share/flarium"
-install -m 0644 rootfs-kde/plasma-appletsrc "$R/usr/share/flarium/plasma-appletsrc"
-# Boot screen: a small wordmark and status line shown while Plasma starts.
-install -m 0644 rootfs-kde/bootscreen.qml          "$R/usr/share/flarium/bootscreen.qml"
-install -m 0755 rootfs-kde/flarium-wait-plasma    "$R/usr/local/bin/flarium-wait-plasma"
+# The desktop is the packaged Plasma 6 one: no Flarium panel layout, KWin script
+# or boot screen is installed here.
+# Plymouth reads its theme from this file, both in the initramfs and here.
+mkdir -p "$R/etc/plymouth"
+install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
-# Package sources: the private Bitbucket flarium-packages repo. The config names
+# Package sources: the private Bitbucket flairium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
-echo "  nav bar -> minimizeall + showdesktop + windowlist panel layout"
-echo "  boot screen -> /usr/share/flarium/bootscreen.qml (qmlscene-qt5)"
+echo "  boot splash -> plymouth, theme $(sed -n 's/^Theme=//p' rootfs-kde/plymouthd.conf)"
 if ! grep -q 'flarium-session' "$R/etc/inittab"; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
 fi

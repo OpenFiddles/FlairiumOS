@@ -2,9 +2,10 @@
 # Flarium session body -- runs *inside* xinit, with DISPLAY already set.
 #
 # Alpine's plasma-workspace has no /usr/bin/startplasma-x11 (it is built
-# Wayland-first), so the session is assembled from its parts: KWin for the
-# window manager and compositor, plasmashell for desktop and panel, under one
-# session bus.
+# Wayland-first), so the session is assembled from the packaged Plasma 6 parts:
+# kwin_x11 as window manager and compositor, plasmashell for the desktop and the
+# panel, under one session bus. No Flarium panel layout, no KWin script and no
+# hand-drawn splash are installed: the desktop is the stock Plasma 6 one.
 export QT_QPA_PLATFORM=xcb
 export XDG_CURRENT_DESKTOP=KDE
 export XDG_SESSION_TYPE=x11
@@ -41,38 +42,25 @@ if command -v xrandr >/dev/null 2>&1; then
 fi
 
 # The emulator has no GPU. KWin cannot composite there and exits when the mode
-# cannot be honoured -- and it takes the splash with it, leaving plasmashell
-# waiting forever on a black screen. Give the emulator its own KWin config with
-# compositing off; the real hardware config is never touched.
+# cannot be honoured, which leaves plasmashell waiting forever on a black
+# screen. Give the emulator its own KWin config with compositing off; the real
+# hardware config is never touched.
 FLARIUM_KWIN_ENV=""
 if [ "$EMULATED" = 1 ]; then
     export LIBGL_ALWAYS_SOFTWARE=1
     # KWin reads kwinrc from XDG_CONFIG_HOME, which is the only way to give the
     # emulator its own settings on this build (it has no --config option).
     mkdir -p "$HOME/.config/flarium-kwin"
-    {
-        printf '[Compositing]\nEnabled=false\n'
-        [ -n "$FLARIUM_FULLSCREEN" ] && printf '\n[Plugins]\nflarium-fullscreenEnabled=true\n'
-    } > "$HOME/.config/flarium-kwin/kwinrc"
-    # KWin starts the splash, and the splash only clears when ksmserver says the
-    # session is ready -- which never happens in a hand-assembled session. It
-    # then covers the screen with black, so the emulator goes without it.
+    printf '[Compositing]\nEnabled=false\n' > "$HOME/.config/flarium-kwin/kwinrc"
+    # KWin starts the Plasma splash, and that splash only clears when the
+    # session manager says the session is ready -- which never happens in a
+    # session assembled from parts. It then covers the screen with black, so
+    # the emulator goes without it.
     printf '[KSplash]\nEngine=none\n' > "$HOME/.config/flarium-kwin/ksplashrc"
     FLARIUM_KWIN_ENV="XDG_CONFIG_HOME=$HOME/.config/flarium-kwin"
     export FLARIUM_NO_SPLASH=1
 fi
 export FLARIUM_KWIN_ENV
-
-# Real hardware keeps its own kwinrc, so the switch goes through KConfig rather
-# than a file rewrite. The emulator's isolated kwinrc already has it above.
-if [ "$EMULATED" != 1 ] && [ -n "$FLARIUM_FULLSCREEN" ]; then
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
-        kwriteconfig6 --file kwinrc --group Plugins --key flarium-fullscreenEnabled true
-        echo "  full screen apps: enabled in ~/.config/kwinrc"
-    else
-        echo "  full screen apps: !! kwriteconfig6 missing, enable flarium-fullscreen by hand"
-    fi
-fi
 
 # Remote screen on :5901, for hardware with no local display. Not started in the
 # emulator: QEMU's -vnc already carries this framebuffer to the browser.
@@ -89,10 +77,9 @@ if [ "$EMULATED" != 1 ] && command -v x11vnc >/dev/null 2>&1 && [ "${FLARIUM_VNC
     fi
 fi
 
-# Panel visibility is plasmashell state, kept in plasmashellrc rather than in
-# the appletsrc layout. Autohide was measured unusable here (the top edge draws
-# its peek line but the panel never comes back out), so a leftover flag from an
-# earlier boot must not be able to hide the status bar for good.
+# A stale autohide flag from an older image keeps the panel hidden for good, so
+# it is cleared before Plasma reads it. Panel visibility stays Plasma's own
+# setting otherwise.
 if [ -f "$HOME/.config/plasmashellrc" ]; then
     python3 - <<'PYCLEAN'
 import pathlib, re
@@ -106,48 +93,14 @@ if p.exists():
 PYCLEAN
 fi
 
-# Boot screen: the wordmark and one status line, on the screen until Plasma
-# draws its own. qmlscene-qt5 ships with the Plasma packages, so this adds no
-# dependency. It starts before KWin, so the window is mapped undecorated.
-BS_PID=""
-if [ -f /usr/share/flarium/bootscreen.qml ] && command -v qmlscene-qt5 >/dev/null 2>&1; then
-    QT_QUICK_BACKEND=software qmlscene-qt5 -platform xcb /usr/share/flarium/bootscreen.qml \
-        >/var/log/flarium-bootscreen.log 2>&1 &
-    BS_PID=$!
-    echo $BS_PID > /tmp/flarium-bootscreen.pid
-    echo "  boot screen: Flarium wordmark + status on $DISPLAY (pid $BS_PID)"
-else
-    echo "  boot screen: !! qmlscene-qt5 or /usr/share/flarium/bootscreen.qml missing"
-fi
-
 dbus-run-session -- /bin/sh -c '
     # KWin first: it owns compositing, and plasmashell will connect to it.
     env $FLARIUM_KWIN_ENV kwin_x11 --replace &
     sleep 3
     plasmashell --no-respawn &
     echo "  kwin + plasmashell started"
-    # Keep the boot screen up until Plasma has painted the desktop, not just
-    # until its process exists: on a machine without a GPU the shell takes a
-    # while. flarium-wait-plasma watches the uncovered strip at the bottom of
-    # the screen and returns when the wallpaper is there. It gives up after
-    # 180 s; the screen is closed either way, so it can never sit on top of the
-    # desktop for good.
-    (
-        /usr/local/bin/flarium-wait-plasma
-        pid=$(cat /tmp/flarium-bootscreen.pid 2>/dev/null)
-        [ -n "$pid" ] && kill "$pid" 2>/dev/null
-        sleep 1
-        # SIGKILL covers a window that a stale configuration keeps alive; it can
-        # never be left on top of the desktop.
-        [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null
-        if pgrep -f bootscreen.qml >/dev/null; then
-            echo "  boot screen: !! still running after kill"
-        else
-            echo "  boot screen: closed, Plasma has the screen"
-        fi
-    ) &
-    # Backstop: a splash picked up from a stale config would sit on top of the
-    # desktop forever, and plasmashell would wait for it before drawing.
+    # A splash picked up from a stale config would sit on top of the desktop
+    # forever, and plasmashell would wait for it before drawing.
     if [ -n "$FLARIUM_NO_SPLASH" ]; then
         sleep 6
         pkill -x ksplashqml 2>/dev/null

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Flarium session -- KDE Plasma 6 on a phone-shaped screen, portrait or landscape.
+# Flarium session -- KDE Plasma 6 on the packaged session, portrait or landscape.
 #
 # Runs from inittab on tty1. Three things here are not optional:
 #   * /run, /tmp and /dev/shm must be tmpfs. The root is shared over 9p, and 9p
@@ -7,6 +7,10 @@
 #   * The user's runtime dir must exist before the session starts.
 #   * HOME must be set, or Plasma writes its config to /.config and dies part
 #     way through.
+#
+# Plasma itself is not configured here. There is no Flarium panel layout, no
+# KWin script and no hand-drawn boot screen: the desktop is the one the packaged
+# Plasma 6 files in the rootfs draw, and the boot splash is Plymouth.
 #
 # Orientation comes in two halves: this file picks the screen size, and
 # flarium-x11 rotates a panel whose native mode is the other way up. A panel that
@@ -21,7 +25,22 @@ LOG=/var/log/flarium-session.log
 # read a key=value from the kernel command line
 cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
 
-say() { echo "$*"; echo "$*" >/dev/ttyS0 2>/dev/null; }
+# Plymouth owns the screen while it is up, so a line of text must not go to the
+# console until it has quit. Everything still goes to the log and the serial
+# port, which is where a boot is debugged.
+SPLASH=0
+CONSOLE=1
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    SPLASH=1
+    plymouth update --status="Starting Plasma" >/dev/null 2>&1 || true
+fi
+
+say() {
+    echo "$*" >> "$LOG" 2>/dev/null
+    echo "$*" >/dev/ttyS0 2>/dev/null
+    [ "$CONSOLE" = 1 ] || return 0
+    [ "$SPLASH" = 1 ] || echo "$*" > /dev/tty1 2>/dev/null
+}
 
 # Normally already tmpfs from the initramfs; mounting again here would hide
 # whatever openrc's services have written into /run.
@@ -96,31 +115,23 @@ for m in evdev psmouse usbhid xhci_pci ehci_pci; do
 done
 say "  input:  $(ls /dev/input 2>/dev/null | tr '\n' ' ')"
 
-# Phone shell: install the KWin script that opens every app full screen. Copied
-# on each boot so edits in the image are picked up without a reset.
-if [ -d /usr/share/flarium/kwin-script ]; then
-    KS="$HOME/.local/share/kwin/scripts/flarium-fullscreen"
-    # A KWin script is a package: metadata.json at the top and the entry script
-    # under contents/, which is what KWin reads as X-Plasma-MainScript.
-    rm -rf "$KS"
-    mkdir -p "$KS/contents/code"
-    cp /usr/share/flarium/kwin-script/metadata.json "$KS/metadata.json" 2>/dev/null
-    cp /usr/share/flarium/kwin-script/contents/code/main.js "$KS/contents/code/main.js" 2>/dev/null
-    export FLARIUM_FULLSCREEN=1
-    say "  shell:  apps open borderless and maximised above the nav bar (flarium-fullscreen)"
-else
-    say "  shell:  !! kwin script missing, apps will open as windows"
-fi
-
-# Navigation bar layout. Installed once and then left alone, so a shell the user
-# has rearranged survives; a layout from before the nav bar is replaced.
-APL="$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
-if [ -f /usr/share/flarium/plasma-appletsrc ]; then
-    if ! grep -qF '[Containments][3][Applets][7]' "$APL" 2>/dev/null; then
-        mkdir -p "$HOME/.config"
-        cp /usr/share/flarium/plasma-appletsrc "$APL"
-        say "  shell:  nav bar panel installed"
+# Plymouth holds the framebuffer until it is told to quit, and Xorg cannot take
+# the DRM device over while it does. Tell it the desktop is next, then let go of
+# the screen: the console is free for the session from here on.
+if [ "$SPLASH" = 1 ]; then
+    plymouth update --status="Starting Plasma" >/dev/null 2>&1 || true
+    if plymouth quit >/dev/null 2>&1; then
+        say "  splash: plymouth released the screen"
+    else
+        say "  splash: plymouth did not quit; stopping it by pid"
+        pkill -x plymouthd 2>/dev/null || true
     fi
+    SPLASH=0
+    # The splash has gone but Plasma has not painted yet: keep the console
+    # blank until then, so no text appears between the two screens. A failed
+    # session puts the console back, below.
+    CONSOLE=0
+    clear 2>/dev/null
 fi
 
 SESSION=${FLARIUM_SESSION:-x11}
@@ -145,6 +156,7 @@ else
     say "FATAL: no DRM device and no Xvfb; cannot start a desktop"
 fi
 
+CONSOLE=1
 say ""
 say "  Plasma exited, restarting in 10s"
 sleep 10
