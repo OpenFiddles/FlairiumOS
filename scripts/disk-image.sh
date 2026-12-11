@@ -286,6 +286,19 @@ grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
 grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
     -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub "${EFI_MODULES[@]}"
 
+# The first sector of core.img is GRUB's diskboot, and grub-mkimage builds it
+# for a core image that starts at LBA 1: it reads the rest from LBA 2. This
+# image puts core.img in the BIOS boot partition instead, so write the real LBA
+# into that sector, the same field grub-bios-setup patches. Without this the
+# diskboot reads its own sectors from LBA 2 and the machine resets.
+python3 - "$WORK/core.img" "$bios_lba" <<'PATCH'
+import struct, sys
+path, lba = sys.argv[1], int(sys.argv[2])
+with open(path, "r+b") as f:
+    f.seek(0x1f4)
+    f.write(struct.pack("<Q", lba + 1))    # GRUB_DISKBOOT_BOOT_IMAGE_LBA + 1
+PATCH
+
 core_bytes=$(stat -c%s "$WORK/core.img")
 [ "$core_bytes" -le "$bios_bytes" ] || {
     echo "disk-image: core.img is $core_bytes bytes, BIOS partition holds $bios_bytes" >&2
