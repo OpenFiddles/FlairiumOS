@@ -3,6 +3,11 @@
 Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
 installs its applications with `aircake` from a package repository on Bitbucket.
 
+The desktop is the Plasma 6.3.6 set from Alpine's own packages (Qt 6.8, KDE
+Frameworks 6) and a Plymouth splash for the boot. No Plasma 5 session, theme,
+widget or boot-screen file is carried, and Flarium adds no panel layout or
+window-manager script of its own: what Plasma draws is what its packages ship.
+
 The build makes three images:
 
 - **base** — BusyBox userspace, a prebuilt Alpine kernel, one initramfs. Boots in
@@ -20,7 +25,8 @@ The build makes three images:
 | Kernel | 6.12.119-lts (Alpine `vmlinuz-lts`) |
 | Arch | amd64 (x86_64) |
 | Screen | 720x1280 portrait (`FLARIUM_ORIENTATION=landscape` gives 1280x720) |
-| Desktop | KDE Plasma 6, X11 session, KWin + plasmashell |
+| Desktop | KDE Plasma 6.3.6 from Alpine's packages, X11 session, KWin + plasmashell |
+| Boot splash | Plymouth 24.004.60, stock `spinner` theme, started before the root is mounted |
 | Package manager | `aircake` (Python 3, musl) |
 | Preview | noVNC on port 3000, QEMU VNC on 127.0.0.1:5900 |
 
@@ -34,11 +40,11 @@ aircake.py                   the package manager, installed as /usr/local/bin/ai
 flarium                      host command: ./flarium doctor, ./flarium image
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
-rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script,
-                             boot screen (bootscreen.qml) and its Plasma wait
+rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body
+                             and the Plymouth splash settings (plymouthd.conf)
 rootfs-disk/init             hardware boot: initramfs /init that finds the flarium
                              partition and switch_roots into it
-scripts/kde-rootfs.sh        Alpine minirootfs + Plasma packages in a chroot
+scripts/kde-rootfs.sh        Alpine minirootfs + Plasma 6 and Plymouth packages in a chroot
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
@@ -60,7 +66,7 @@ lives in `dist/` and is never committed.
 ## Host requirements
 
 - Linux x86_64, bash, curl, python3 with `venv`, `dpkg-deb`
-- About 6 GB of free disk (the Plasma rootfs is 3.1 GiB)
+- About 6 GB of free disk (the Plasma rootfs is 3.2 GiB)
 - `/dev/kvm` for speed. Without it QEMU uses TCG and boots slowly.
 
 No root is needed. QEMU is unpacked into `./toolchain`, noVNC into
@@ -113,7 +119,8 @@ What it checks:
   `detect-arch.sh` and `scripts/*.sh`;
 - `bash -n` on those same files, plus `sh -n flarium`, as the cheap syntax check;
 - `python3 -m py_compile` on `aircake.py`, `scripts/fetch-debs.py`,
-  `scripts/mkgpt.py`, `scripts/shot.py` and `scripts/xwd2png.py`;
+  `scripts/check-image.py`, `scripts/mkgpt.py`, `scripts/shot.py` and
+  `scripts/xwd2png.py`;
 - `sources.lock` is parsed as data. Every line must be `<key> <sha256>` with 64
   lowercase hex characters. A bad line fails the job and prints its line number,
   the key and the value it found. Nothing is fetched here, so a wrong pin is
@@ -161,7 +168,7 @@ exits 1: that image will not boot, so rebuild it with `./flarium image`.
 ```sh
 ./scripts/setup-host.sh
 ./scripts/kde-rootfs.sh base       # Alpine 3.22.8 minirootfs -> base/kde-rootfs
-./scripts/kde-rootfs.sh packages   # Plasma 6, python3, Xvfb, x11vnc (takes a while)
+./scripts/kde-rootfs.sh packages   # Plasma 6, Plymouth, python3, Xvfb, x11vnc (takes a while)
 bash scripts/kde-boot.sh vnc       # portrait 720x1280, noVNC on port 3000
 ```
 
@@ -178,8 +185,9 @@ FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 
 `kde-boot.sh` copies `rootfs-kde/flarium-session` and `rootfs-kde/flarium-x11`
 into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
-`packages.conf` as `/etc/aircake.conf`, installs the boot screen, and starts the
-session on tty1.
+`packages.conf` as `/etc/aircake.conf`, installs `rootfs-kde/plymouthd.conf` as
+`/etc/plymouth/plymouthd.conf`, and starts the session on tty1. It does not add
+any Plasma configuration: the desktop is the one the packages draw.
 
 To change the image itself, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
 
@@ -202,7 +210,7 @@ Requirements:
 Build it:
 
 ```sh
-./scripts/kde-rootfs.sh base packages   # once: the Plasma rootfs, 3.1 GiB
+./scripts/kde-rootfs.sh base packages   # once: the Plasma rootfs, 3.2 GiB
 ./flarium image                         # -> dist/flarium-disk.img, about 4 min
 ./flarium check-image                   # reads it back: can it boot?
 ```
@@ -245,11 +253,12 @@ Boot it:
 What you see on first boot:
 
 1. The GRUB menu, `FlariumOS` and `FlariumOS (landscape desktop)`, 5 seconds.
-2. The Flarium boot screen: the wordmark and `Starting Plasma...`.
-3. The Plasma desktop: wallpaper, a small status bar at the top and the nav bar
-   at the bottom. The session asks for portrait; a panel that cannot rotate
-   stays landscape, which is what the QEMU boot showed. The second GRUB entry
-   asks for landscape explicitly. Apps open full screen without a title bar.
+2. The Plymouth splash: a dark screen with a small spinner dot that turns.
+3. The Plasma desktop exactly as its packages ship it: Breeze wallpaper, the
+   default panel at the bottom, apps with normal window borders. There is no
+   Flarium panel layout and no KWin script. The session asks for portrait; a
+   panel that cannot rotate stays landscape. The second GRUB entry asks for
+   landscape explicitly.
 4. Nothing asks for a password or a network. Booting needs no network at all.
 
 The desktop runs on Xorg with the machine's own DRM device (`/dev/dri/card0`),
@@ -265,18 +274,22 @@ the real image file:
   hand-made image);
 - the image passes `./flarium check-image`: GPT checksums, all three partitions,
   both GRUB loaders, the EFI loader, the kernel and initramfs, the `flarium`
-  label and the `/etc/flarium-disk` marker are read back from the file;
+  label, the `quiet splash` boot line with `gfxpayload=keep`, Plymouth and its
+  theme on the root, and the `/etc/flarium-disk` marker are read back from the
+  file;
 - the ext4 root passes `e2fsck -fn` and its label is `flarium`;
 - the GPT is read back from the image: three partitions, correct types, valid
   header and entry checksums;
 - both GRUB images build from the installed GRUB: `i386-pc` `core.img`
-  (153 853 bytes, in the 1 MiB BIOS boot partition) and `x86_64-efi`
-  `BOOTX64.EFI` (PE32+ x86-64, 724 992 bytes, on the FAT ESP), both reading the
+  (182 188 bytes, in the 1 MiB BIOS boot partition) and `x86_64-efi`
+  `BOOTX64.EFI` (PE32+ x86-64, 843 776 bytes, on the FAT ESP), both reading the
   same `grub.cfg`;
-- QEMU with OVMF (UEFI) boots this image file: GRUB menu, kernel, initramfs,
-  `/dev/vda3` mounted as ext4, openrc, Xorg on the real DRM device, Plasma. See
-  `artifacts/flarium-hardware-boot.png` (the running desktop, scaled from
-  1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a real build);
+- QEMU with OVMF (UEFI) boots this image file and the boot was watched frame by
+  frame: the GRUB menu, the Plymouth spinner, then the Plasma desktop, with
+  `/dev/vda3` mounted as ext4 from the initramfs and Xorg on the real DRM
+  device. See `artifacts/flarium-hardware-boot.png` (an earlier running desktop,
+  scaled from 1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a
+  real build);
 - **BIOS boot is not verified.** In this build machine's QEMU, the BIOS disk
   reads that every bootloader needs (`int 13h`) do not complete: a 20-byte test
   boot sector on the same disk gets a valid answer for `AH=00h` and `AH=08h` and
@@ -291,24 +304,33 @@ are the kernel command line (the `landscape` entry) and the graphics driver:
 writes to the first serial port, so a null-modem cable shows the boot from the
 menu onwards.
 
-## Boot screen
+## Boot splash
 
-While KDE starts, the guest shows a small Flarium wordmark, a short accent bar
-and one status line, `Starting Plasma...`, instead of plain console text. Then
-Plasma takes the screen.
+The boot shows Plymouth, the same splash program Debian, Fedora and Ubuntu use,
+with its stock `spinner` theme: a plain dark screen with a small progress dot.
+There is no Flarium logo, no picture and no drawn mock art on the boot screen.
 
-- `rootfs-kde/bootscreen.qml` is the screen. It is drawn by `qmlscene-qt5`,
-  which comes with the Plasma packages, so it needs no new package.
-- `rootfs-kde/flarium-x11` starts it before KWin and stops it when the desktop
-  has painted. `rootfs-kde/flarium-wait-plasma` waits for that: the screen is
-  four pixels shorter than the display, and that last row tells the session when
-  the Plasma wallpaper is on screen. If Plasma never paints, the screen closes
-  after 180 seconds anyway, so it can never sit on top of the desktop.
-- The screen is portrait 720x1280 with the default orientation and 1280x720
-  with `FLARIUM_ORIENTATION=landscape`; it sizes itself to the display.
-
-`artifacts/flarium-bootscreen.png` was taken from the running guest with
-`scripts/shot.py`. It is scaled from 720x1280 to 360x640 to keep the file small.
+- The packages are Alpine's `plymouth`, `plymouth-drm` and `plymouth-themes`
+  (24.004.60). `scripts/kde-rootfs.sh packages` installs them.
+- `rootfs-kde/plymouthd.conf` is installed as `/etc/plymouth/plymouthd.conf`
+  and sets `Theme=spinner`, `ShowDelay=0` and `DeviceTimeout=8`.
+- `rootfs-disk/init` starts `plymouthd` from the real root with
+  `--mode=boot` once the Flarium partition is mounted, so the daemon runs with
+  that root's own libraries and needs nothing copied into the initramfs. It
+  needs `/proc`, `/sys` and `/dev` in the new root first, so those are moved
+  there before it starts.
+- GRUB passes `quiet splash` and `gfxpayload=keep` to the kernel, so the mode
+  GRUB set is the mode Plymouth draws in and the kernel log stays hidden.
+- While Plymouth is up, `rootfs-disk/init` and `rootfs-kde/flarium-session`
+  write their progress lines to the serial port and to
+  `/var/log/flarium-session.log` only: no Flarium text is painted over the
+  splash.
+- `flarium-session` sends `plymouth update --status=Starting Plasma`, then
+  `plymouth quit`, right before Xorg starts. Xorg needs the DRM device back, and
+  the screen then goes straight from the splash to the Plasma desktop.
+- A machine with no DRM or framebuffer device, such as an old BIOS PC with no
+  KMS driver, gets no splash: `plymouthd` fails to start, the initramfs says so
+  on the serial port, and the boot continues quietly.
 
 ## Packages: aircake and Bitbucket
 
@@ -368,9 +390,10 @@ Verified in the KDE guest:
 
 - Base image boots and the self-test passes.
 - KDE edition boots to Plasma 6, portrait 720x1280, noVNC on port 3000.
-- The boot screen shows the Flarium wordmark and the `Starting Plasma...` line
-  on the guest display, then Plasma replaces it (see
-  `artifacts/flarium-bootscreen.png`).
+- Plymouth draws its `spinner` splash on the guest display before the desktop
+  and quits as the session starts; the screen was checked frame by frame in
+  QEMU with UEFI. The Flarium progress lines appear on the serial port only
+  while the splash is up.
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
