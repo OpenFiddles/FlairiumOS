@@ -181,6 +181,8 @@ One command writes one bug-report bundle from the machine it runs on:
 ```sh
 ./flarium report            # folder ./flarium-report-2026-12-11-343d3aa
 ./flarium report --tar      # one file, flarium-report-2026-12-11-343d3aa.tar.gz
+./flarium report --serial   # also add the tail of this machine's boot log
+./flarium report --serial /var/log/Xorg.0.log   # or the file you name
 ```
 
 Run it inside the booted Flarium system, not on the build host: the bundle then
@@ -199,7 +201,7 @@ when the command runs:
 | `dmesg.txt` | `dmesg`, the kernel ring buffer of this boot |
 | `init.txt` | `systemctl --failed` when systemd is running, `rc-status` when OpenRC is, and "BusyBox init" for the Flarium image itself |
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
-| `serial-tail.txt` | the last 200 lines of a serial log, from `--serial PATH` or the paths it looks for |
+| `serial-tail.txt` | the last 200 lines of a serial log: the file from `--serial PATH`, or else the first readable one of `/var/log/flarium-session.log` (the log the image writes), `artifacts/flarium-smoke.log`, `artifacts/flarium-smoke-bios.log`, `/var/log/flarium-serial.log` and `/var/log/kde-serial.log`; the file read and its size are written in it |
 | `README.txt` | the header: date, host, build, the init it found, and the file list |
 
 Nothing is made up. A value that cannot be read on that machine says so in
@@ -207,6 +209,9 @@ plain words, both in its own file and in the header. The Flarium image runs
 BusyBox init: `/sbin/init` is a link to `/bin/busybox`, no service manager
 runs, and `flarium-session` starts dbus and elogind. `init.txt` says "BusyBox
 init" there, and holds `systemctl --failed` on a machine with systemd.
+`serial-tail.txt` names the file it read and its byte and line count, and says
+in one plain line when the machine has no serial log. The image keeps its boot
+log in `/var/log/flarium-session.log`, so `--serial` with no path finds it.
 `/etc/flarium-build`, written by `scripts/build-info.sh`, is where the guest
 reads the commit and date from: it has no `VERSION` file and no git.
 
@@ -647,6 +652,9 @@ Verified in the KDE guest:
 - `./flarium report` runs inside the booted image, from the installed
   `/usr/local/bin/flarium`, and writes a bundle with real guest values. See the
   section above for what the files hold.
+- `./flarium report --serial` with no path finds the image's own boot log,
+  `/var/log/flarium-session.log`, in a real UEFI boot, and `serial-tail.txt`
+  names that file and its size.
 - The cache carries a setuid `/bin/busybox` (mode 4755), so `/bin/su` works: a
   user made by the first-boot wizard logs in on the serial console, runs `su -`,
   and gets a root shell (`uid=0(root)`). The transcript is
