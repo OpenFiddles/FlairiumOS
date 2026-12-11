@@ -1,0 +1,118 @@
+#!/bin/busybox sh
+# FlariumOS hardware boot -- initramfs PID 1 for the disk image.
+#
+# scripts/disk-image.sh puts this in front of the Plasma rootfs. Its only job is
+# to find the Flarium partition, load the storage drivers the machine needs and
+# hand over to the real /sbin/init with switch_root. Nothing here knows about
+# QEMU or VNC: the same image boots a USB stick on a normal PC.
+#
+# The root is the ext4 filesystem labelled flarium, marked with
+# /etc/flarium-disk. Devices are tried in turn instead of trusting the kernel's
+# naming, because the same stick is /dev/sda on one machine and /dev/sdb on the
+# next, and a SATA disk is /dev/sda while an NVMe disk is /dev/nvme0n1p3.
+# flarium.root=/dev/sdb1 on the kernel command line skips the search.
+PATH=/bin:/sbin
+export PATH
+
+mount -t proc    proc    /proc 2>/dev/null
+mount -t sysfs   sysfs   /sys  2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || {
+    mount -t tmpfs tmpfs /dev
+    mknod /dev/console c 5 1 2>/dev/null
+    mknod /dev/null    c 1 3 2>/dev/null
+}
+
+say() {
+    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/console 2>/dev/null
+    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/ttyS0 2>/dev/null
+}
+
+cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
+
+# The directory name is the kernel version. Do not ask uname: the initramfs
+# carries only the BusyBox applets this script uses.
+KVER=$(ls /lib/modules 2>/dev/null | head -1)
+say "kernel modules: $KVER"
+say "root disk: $(cmdline flarium.root)"
+
+# The modules in this initramfs are uncompressed and listed in modules.dep, so
+# modprobe loads each driver with its dependencies in the right order. Modules
+# for hardware that is not present fail harmlessly.
+MD=/lib/modules/$KVER
+modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd"
+loaded=0
+wanted_mods=0
+for m in $modules; do
+    wanted_mods=$((wanted_mods + 1))
+    modprobe "$m" 2>/dev/null && loaded=$((loaded + 1))
+done
+say "drivers: $loaded of $wanted_mods loaded, ext4 registered: $(grep -c ext4 /proc/filesystems)"
+
+# Fallback for a kernel that refuses modprobe: insmod every module in the
+# initramfs, twice, so dependencies arrive before their users.
+if ! ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* >/dev/null 2>&1; then
+    say "no disk yet, loading every module in the initramfs"
+    for pass in 1 2; do
+        while read -r line; do
+            mod=${line%%:*}
+            [ -f "$MD/$mod" ] && insmod "$MD/$mod" 2>/dev/null
+        done < "$MD/modules.dep"
+    done
+fi
+say "partitions: $(cat /proc/partitions 2>/dev/null | tr '\n' ' ')"
+
+mkdir -p /newroot
+found=""
+wanted=$(cmdline flarium.root)
+[ "$wanted" = auto ] && wanted=""   # the default: look for the flarium root
+
+# Wait up to 30 s: a USB stick can take a moment to appear after the host
+# controller driver loads, and a slow disk can take longer than that.
+n=0
+while [ "$n" -lt 30 ]; do
+    for dev in "$wanted" /dev/vd* /dev/sd* /dev/nvme*n* /dev/mmcblk*; do
+        [ -b "$dev" ] || continue
+        [ -n "$wanted" ] && [ "$dev" != "$wanted" ] && continue
+        err=$(mount -t ext4 -o rw "$dev" /newroot 2>&1)
+        if [ $? -eq 0 ]; then
+            if [ -f /newroot/etc/flarium-disk ]; then
+                found=$dev
+                break
+            fi
+            say "$dev is ext4 but not a Flarium root (no /etc/flarium-disk)"
+            umount /newroot 2>/dev/null
+        else
+            say "mount $dev: $err"
+        fi
+    done
+    [ -n "$found" ] && break
+    [ -n "$wanted" ] && break
+    n=$((n + 1))
+    sleep 1
+done
+
+if [ -z "$found" ]; then
+    say "FATAL: no ext4 filesystem labelled flarium found"
+    say "devices: $(ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* 2>/dev/null | tr '\n' ' ')"
+    say "dropping to a shell on the console"
+    exec /bin/sh
+fi
+say "root filesystem: $found"
+
+if [ ! -x /newroot/sbin/init ]; then
+    say "FATAL: $found mounted but /sbin/init is missing"
+    exec /bin/sh
+fi
+
+# These must be tmpfs before openrc starts: udev and dbus write sockets there.
+mkdir -p /newroot/run /newroot/tmp /newroot/dev/shm
+mount -t tmpfs -o mode=755  tmpfs /newroot/run     2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp     2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
+
+mount --move /proc /newroot/proc 2>/dev/null
+mount --move /sys  /newroot/sys  2>/dev/null
+mount --move /dev  /newroot/dev  2>/dev/null
+
+say "handing over to $KVER userspace"
+exec switch_root /newroot /sbin/init

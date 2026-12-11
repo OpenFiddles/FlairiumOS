@@ -1,0 +1,20 @@
+== [1/6] stage the root filesystem ==
+== [2/6] initramfs (busybox + storage drivers) ==
+  32 modules (6.12.119-0-lts), modules.dep 2912 bytes
+  /workspace/chats/f05a5c6a8122de79547d9cf1/.build/disk/flarium-initramfs.gz 2.8M
+== [3/6] root filesystem tree ==
+  3.1G staged, root filesystem sized 3662 MiB
+== [4/6] ext4 root filesystem ==
+  ext4 LABEL=flarium, 3840059310 bytes, e2fsck clean
+== [5/6] partition table, copy the filesystem in ==
+  /workspace/chats/f05a5c6a8122de79547d9cf1/dist/flarium-disk.img 3730 MiB, GPT, 3 partitions
+  FAT32 ESP at LBA 4096
+== [6/6] GRUB for BIOS and UEFI ==
+  BIOS: boot.img in the MBR, core.img (153853 bytes) at LBA 2048
+  UEFI: /EFI/BOOT/BOOTX64.EFI (724992 bytes) on the ESP
+
+== image ready ==
+  /workspace/chats/f05a5c6a8122de79547d9cf1/dist/flarium-disk.img  3.6G
+  write it to a USB stick:
+    sudo dd if=/workspace/chats/f05a5c6a8122de79547d9cf1/dist/flarium-disk.img of=/dev/sdX bs=4M status=progress oflag=sync
+EXIT=0

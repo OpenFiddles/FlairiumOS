@@ -2,125 +2,155 @@
 # flarium -- the FlariumOS command on the build host.
 #
 #   ./flarium doctor   check that this host can build and boot FlariumOS
+#   ./flarium image    build the disk image for a USB stick and real hardware
 #
 # Plain POSIX sh. It reads the environment and the disk and calls no network.
-# The repository folders that scripts/setup-host.sh fills (./toolchain,
-# ./.venv) count as well as PATH, because that is where the tools live.
+# The repository folders that the setup scripts fill (./toolchain, ./.venv)
+# count as well as PATH, because that is where the tools live.
 set -u
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
 MIN_KB=4194304   # 4 GiB in 1K blocks, as `df -Pk` reports
 
 checks=0
+passed=0
 failed=0
+skipped=0
+optional_names=""
 
 pass() {
-	checks=$((checks + 1))
-	printf 'PASS  %-8s %s\n' "$1" "$2"
+    checks=$((checks + 1))
+    passed=$((passed + 1))
+    printf 'PASS  %-8s %s\n' "$1" "$2"
 }
 
 fail() {
-	checks=$((checks + 1))
-	failed=$((failed + 1))
-	printf 'FAIL  %-8s %s\n' "$1" "$2"
-	printf '      fix: %s\n' "$3"
+    checks=$((checks + 1))
+    failed=$((failed + 1))
+    printf 'FAIL  %-8s %s\n' "$1" "$2"
+    printf '      fix: %s\n' "$3"
+}
+
+# A check that only the QEMU/noVNC preview needs. A machine that builds the USB
+# disk image does not need qemu or websockify, so this is not a failure.
+optional() {
+    checks=$((checks + 1))
+    skipped=$((skipped + 1))
+    printf 'SKIP  %-8s %s\n' "$1" "$2"
+    printf '      note: %s\n' "$3"
+    optional_names="$optional_names $1"
 }
 
 usage() {
-	cat <<'EOF'
+    cat <<'EOF'
 flarium -- FlariumOS on the build host
 
-usage: ./flarium doctor    check the host: qemu, python3, noVNC, disk, token
+usage: ./flarium doctor            check the host: python3, disk, token
+                                   (qemu and noVNC are optional: the QEMU preview only)
+       ./flarium image [--out P]   build the disk image for a USB stick
+                                   (default dist/flarium-disk.img)
 EOF
 }
 
 doctor() {
-	echo "flarium doctor: host checks for this FlariumOS checkout"
+    echo "flarium doctor: host checks for this FlariumOS checkout"
 
-	# 1. qemu, on PATH or in the toolchain from scripts/setup-host.sh.
-	qemu=$(command -v qemu-system-x86_64 2>/dev/null || true)
-	if [ -z "$qemu" ] && [ -x "$ROOT/toolchain/bin/qemu-system-x86_64" ]; then
-		qemu="$ROOT/toolchain/bin/qemu-system-x86_64"
-	fi
-	if [ -n "$qemu" ]; then
-		pass qemu "qemu-system-x86_64 -> $qemu"
-	else
-		fail qemu "qemu-system-x86_64 not found" \
-			"run ./scripts/setup-host.sh to install QEMU into ./toolchain"
-	fi
+    # 1. qemu, on PATH or in the toolchain from scripts/setup-host.sh.
+    #    Optional: the USB disk image needs no emulator.
+    qemu=$(command -v qemu-system-x86_64 2>/dev/null || true)
+    if [ -z "$qemu" ] && [ -x "$ROOT/toolchain/bin/qemu-system-x86_64" ]; then
+        qemu="$ROOT/toolchain/bin/qemu-system-x86_64"
+    fi
+    if [ -n "$qemu" ]; then
+        pass qemu "qemu-system-x86_64 -> $qemu"
+    else
+        optional qemu "qemu-system-x86_64 not found" \
+            "optional, only the QEMU preview needs it; a hardware build does not"
+    fi
 
-	# 2. python3, 3.8 or newer.
-	py=$(command -v python3 2>/dev/null || true)
-	pv=""
-	if [ -n "$py" ] && "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; then
-		pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
-		pass python3 "python3 $pv -> $py"
-	elif [ -n "$py" ]; then
-		pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
-		fail python3 "python3 $pv is older than 3.8" \
-			"put python3 3.8 or newer on PATH"
-	else
-		fail python3 "python3 not found" \
-			"install python3 3.8 or newer, with the venv module"
-	fi
+    # 2. python3, 3.8 or newer. The build helpers are Python.
+    py=$(command -v python3 2>/dev/null || true)
+    pv=""
+    if [ -n "$py" ] && "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; then
+        pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
+        pass python3 "python3 $pv -> $py"
+    elif [ -n "$py" ]; then
+        pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
+        fail python3 "python3 $pv is older than 3.8" \
+            "put python3 3.8 or newer on PATH"
+    else
+        fail python3 "python3 not found" \
+            "install python3 3.8 or newer, with the venv module"
+    fi
 
-	# 3. noVNC: the novnc or websockify command.
-	nc=$(command -v novnc 2>/dev/null || true)
-	ws=$(command -v websockify 2>/dev/null || true)
-	if [ -z "$ws" ] && [ -x "$ROOT/.venv/bin/websockify" ]; then
-		ws="$ROOT/.venv/bin/websockify"
-	fi
-	if [ -n "$nc" ]; then
-		pass novnc "novnc -> $nc"
-	elif [ -n "$ws" ]; then
-		pass novnc "websockify -> $ws"
-	else
-		fail novnc "no novnc or websockify command found" \
-			"run ./scripts/setup-host.sh, or put novnc or websockify on PATH"
-	fi
+    # 3. noVNC: the novnc or websockify command. Optional, like qemu.
+    nc=$(command -v novnc 2>/dev/null || true)
+    ws=$(command -v websockify 2>/dev/null || true)
+    if [ -z "$ws" ] && [ -x "$ROOT/.venv/bin/websockify" ]; then
+        ws="$ROOT/.venv/bin/websockify"
+    fi
+    if [ -n "$nc" ]; then
+        pass novnc "novnc -> $nc"
+    elif [ -n "$ws" ]; then
+        pass novnc "websockify -> $ws"
+    else
+        optional novnc "no novnc or websockify command found" \
+            "optional, only the browser preview needs it; a hardware build does not"
+    fi
 
-	# 4. at least 4 GB free in the repository folder.
-	free=$(df -Pk "$ROOT" 2>/dev/null | awk 'NR == 2 { print $4 }')
-	[ -n "$free" ] || free=0
-	if [ "$free" -ge "$MIN_KB" ]; then
-		pass disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free in $ROOT"
-	else
-		fail disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free, need 4 GB" \
-			"free at least 4 GB in $ROOT (remove cache/, base/ or dist/ output)"
-	fi
+    # 4. free disk. The image build needs about 8 GB; 4 GB is the minimum for a
+    #    build of the base image and a boot test.
+    free=$(df -Pk "$ROOT" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    [ -n "$free" ] || free=0
+    if [ "$free" -ge "$MIN_KB" ]; then
+        pass disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free in $ROOT"
+    else
+        fail disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free, need 4 GB" \
+            "free at least 4 GB in $ROOT (remove cache/, base/ or dist/ output)"
+    fi
 
-	# 5. the Bitbucket token. Set or not set only, never the value.
-	if [ -n "${AIRCAKE_BITBUCKET_TOKEN:-}" ]; then
-		pass token "AIRCAKE_BITBUCKET_TOKEN is set"
-	else
-		fail token "AIRCAKE_BITBUCKET_TOKEN is not set" \
-			"create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN"
-	fi
+    # 5. the Bitbucket token. Set or not set only, never the value.
+    if [ -n "${AIRCAKE_BITBUCKET_TOKEN:-}" ]; then
+        pass token "AIRCAKE_BITBUCKET_TOKEN is set"
+    else
+        fail token "AIRCAKE_BITBUCKET_TOKEN is not set" \
+            "create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN"
+    fi
 
-	echo
-	if [ "$failed" -eq 0 ]; then
-		echo "$checks checks passed, 0 failed"
-		return 0
-	fi
-	echo "$((checks - failed)) checks passed, $failed failed"
-	return 1
+    echo
+    if [ "$failed" -eq 0 ]; then
+        echo "$passed checks passed, 0 failed"
+        if [ "$skipped" -gt 0 ]; then
+            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(echo $optional_names | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+        fi
+        return 0
+    fi
+    echo "$passed checks passed, $failed failed"
+    if [ "$skipped" -gt 0 ]; then
+        echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(echo $optional_names | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+    fi
+    return 1
 }
 
 case "${1:-}" in
-	doctor)
-		[ "$#" -le 1 ] || { usage >&2; exit 2; }
-		doctor
-		;;
-	help|-h|--help)
-		usage
-		;;
-	'')
-		usage >&2
-		exit 2
-		;;
-	*)
-		echo "flarium: unknown command '$1'" >&2
-		usage >&2
-		exit 2
-		;;
+    doctor)
+        [ $# -le 1 ] || { usage >&2; exit 2; }
+        doctor
+        ;;
+    image)
+        shift
+        exec bash "$ROOT/scripts/disk-image.sh" "$@"
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    '')
+        usage >&2
+        exit 2
+        ;;
+    *)
+        echo "flarium: unknown command '$1'" >&2
+        usage >&2
+        exit 2
+        ;;
 esac
