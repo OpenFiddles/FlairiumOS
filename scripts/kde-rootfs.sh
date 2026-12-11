@@ -23,7 +23,9 @@ CACHE="$ROOT/cache"
 # The desktop stack. Plasma 6 on Wayland, software-renderable, no systemd.
 # python3 is part of the base image on purpose: the Flarium package manager is
 # written in Python, and a shell without an interpreter cannot ship one.
-PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3"
+# linux-lts is here because the image boots from this rootfs: its kernel and
+# the modules in /lib/modules must match, and disk-image.sh reads both.
+PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
 # Plymouth is the boot splash. plymouth-drm draws it on the framebuffer and
 # plymouth-themes brings the stock themes, including the plain "spinner" one
@@ -37,6 +39,26 @@ PACKAGES_XORG="xorg-server xf86-input-libinput"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
 PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
+# apk runs under `unshare -r` here, and that namespace maps one gid. A package
+# file that belongs to a group (linux-pam's unix_chkpwd is group shadow) then
+# cannot be chowned: apk stops with "Failed to set ownership ... Invalid
+# argument" and does not install the file. The image build records this user as
+# root under its own `unshare -r`, so the owner is right without apk's chown.
+# --no-chown keeps the mode (setuid included) and leaves every file root, which
+# is what the image gets anyway.
+APK_ADD="apk add --no-cache --no-chown"
+
+# Alpine ships /bin/busybox as 0755 and nothing in the minirootfs or an apk
+# package sets the setuid bit. The image starts Plasma as the setup user, and
+# that user's su only works when the one busybox binary is setuid root. Run
+# this after every step that writes /bin/busybox. chmod works as the build user,
+# and scripts/disk-image.sh records the owner as root under `unshare -r`, so the
+# bit means root in the image.
+fix_busybox_suid() {
+    [ -f "$R/bin/busybox" ] || return 0
+    chmod 4755 "$R/bin/busybox"
+    echo "  busybox:    $(stat -c '%A' "$R/bin/busybox") ($(stat -c '%a' "$R/bin/busybox"))"
+}
 
 pin() { grep -m1 "^$1 " "$LOCK" 2>/dev/null | awk '{print $2}' || true; }
 
@@ -82,6 +104,7 @@ EOF
     cp /etc/resolv.conf "$R/etc/resolv.conf"
     echo flarium > "$R/etc/hostname"
     sed 's/^/  /' "$R/etc/apk/repositories"
+    fix_busybox_suid
 }
 
 # Run a command as fake-root inside the rootfs. -m gives us a mount namespace so
@@ -108,27 +131,30 @@ cmd_packages() {
     in_rootfs 'cat /etc/alpine-release; apk --version | head -1'
 
     echo "== core system packages =="
-    in_rootfs "apk add --no-cache $PACKAGES_CORE"
+    in_rootfs "$APK_ADD $PACKAGES_CORE"
 
     echo "== plasma 6 =="
-    in_rootfs "apk add --no-cache $PACKAGES_PLASMA"
+    in_rootfs "$APK_ADD $PACKAGES_PLASMA"
 
     echo "== boot splash (plymouth) =="
-    in_rootfs "apk add --no-cache $PACKAGES_BOOT"
+    in_rootfs "$APK_ADD $PACKAGES_BOOT"
 
     echo "== xorg (real hardware) =="
-    in_rootfs "apk add --no-cache $PACKAGES_XORG"
+    in_rootfs "$APK_ADD $PACKAGES_XORG"
 
     echo "== display (Xvfb + x11vnc) =="
-    in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
+    in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
 
+    # apk may replace /bin/busybox and reset the mode; set the bit again last.
+    fix_busybox_suid
     cmd_status
 }
 
 cmd_display() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== display packages =="
-    in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
+    in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
+    fix_busybox_suid
     cmd_status
 }
 
@@ -155,10 +181,16 @@ cmd_status() {
     echo "  kernel mods:${mods:- none}"
 }
 
-case "${1:-status}" in
-    base)     cmd_base ;;
-    packages) cmd_packages ;;
-    display)  cmd_display ;;
-    status)   cmd_status ;;
-    *) echo "usage: $0 {base|packages|display|status}" >&2; exit 1 ;;
-esac
+# One or more subcommands, in order, so the command the docs give works:
+# `scripts/kde-rootfs.sh base packages` unpacks the minirootfs and then
+# installs the Plasma stack. Before this loop only the first one ran.
+[ $# -gt 0 ] || set -- status
+for cmd in "$@"; do
+    case "$cmd" in
+        base)     cmd_base ;;
+        packages) cmd_packages ;;
+        display)  cmd_display ;;
+        status)   cmd_status ;;
+        *) echo "usage: $0 {base|packages|display|status}" >&2; exit 1 ;;
+    esac
+done

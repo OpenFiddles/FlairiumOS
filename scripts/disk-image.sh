@@ -132,6 +132,14 @@ if ! grep -q 'flarium-setup' "$R/etc/inittab" 2>/dev/null; then
 fi
 grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
+# A serial console login on ttyS0. The boot already writes its log to the first
+# serial port, and a machine with no working display can then still be reached
+# with a null-modem cable. Alpine ships the line commented; uncomment or add it.
+if ! grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" 2>/dev/null; then
+    sed -i 's|^#\?ttyS0::respawn:.*|ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100|' "$R/etc/inittab"
+fi
+grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" || echo "ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100" >> "$R/etc/inittab"
+echo "  ttyS0 -> $(grep '^ttyS0' "$R/etc/inittab")"
 
 echo "== [2/6] initramfs (busybox + storage drivers) =="
 I="$WORK/initramfs"
