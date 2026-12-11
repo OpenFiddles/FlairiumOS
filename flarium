@@ -1,8 +1,9 @@
 #!/bin/sh
 # flarium -- the FlariumOS command on the build host.
 #
-#   ./flarium doctor   check that this host can build and boot FlariumOS
-#   ./flarium image    build the disk image for a USB stick and real hardware
+#   ./flarium doctor       check that this host can build and boot FlariumOS
+#   ./flarium image        build the disk image for a USB stick and real hardware
+#   ./flarium check-image  read a built image and say whether it can boot
 #
 # Plain POSIX sh. It reads the environment and the disk and calls no network.
 # The repository folders that the setup scripts fill (./toolchain, ./.venv)
@@ -48,6 +49,8 @@ flarium -- FlariumOS on the build host
 usage: ./flarium doctor            check the host: python3, disk, token
                                    (qemu and noVNC are optional: the QEMU preview only)
        ./flarium image [--out P]   build the disk image for a USB stick
+                                   (default dist/flarium-disk.img)
+       ./flarium check-image [P]   read a built image and say whether it can boot
                                    (default dist/flarium-disk.img)
 EOF
 }
@@ -140,6 +143,15 @@ case "${1:-}" in
     image)
         shift
         exec bash "$ROOT/scripts/disk-image.sh" "$@"
+        ;;
+    check-image)
+        [ $# -le 2 ] || { usage >&2; exit 2; }
+        shift
+        command -v python3 >/dev/null 2>&1 || {
+            echo "flarium: python3 not found: run ./flarium doctor" >&2
+            exit 2
+        }
+        exec python3 "$ROOT/scripts/check-image.py" "$@"
         ;;
     help|-h|--help)
         usage
