@@ -86,7 +86,7 @@ One command checks this host before a build or a boot:
 
 It prints one line per check — `PASS`, `FAIL`, or `SKIP` for the two optional
 QEMU checks — with a short fix under each `FAIL` line, then a summary such as
-`4 checks passed, 1 failed`. It exits 0 when no required check fails and 1 when
+`9 checks passed, 1 failed`. It exits 0 when no required check fails and 1 when
 any does. It uses only POSIX sh and makes no network calls.
 
 | Check | What it looks for |
@@ -96,6 +96,17 @@ any does. It uses only POSIX sh and makes no network calls.
 | novnc | the `novnc` or `websockify` command on `PATH`, or `./.venv/bin/websockify` |
 | disk | at least 4 GB free in this folder (`df -Pk .`); the disk image build needs about 8 GB |
 | token | `AIRCAKE_BITBUCKET_TOKEN` is set; the token is never printed |
+| rootfs | `base/kde-rootfs` exists; `FLARIUM_KDE_ROOTFS` checks a copy instead |
+| dirs | every directory has group and other read and execute bits; `/root` stays 0700 |
+| busybox | `/bin/busybox` carries the setuid bit, so it is root in the image |
+| su | `/bin/su` resolves inside the rootfs and is setuid |
+| layout | the cached rootfs has `/etc` and `/usr/bin` |
+
+The last group reads the cached KDE rootfs the image is built from, not the
+host. A booted image runs Plasma as an ordinary user, so a 0700 directory or a
+`su` without setuid breaks the session while the image build still looks fine.
+The checks name the mode and path of the first failures and say how to fix the
+cache: `scripts/kde-rootfs.sh base packages`.
 
 The QEMU and websockify locations are the ones `scripts/setup-host.sh` uses, so
 a host it has prepared passes without changing `PATH`.
@@ -104,7 +115,7 @@ a host it has prepared passes without changing `PATH`.
 preview. When they are missing, doctor prints `SKIP` with a note and the
 command still exits 0, because a machine that builds the USB disk image needs
 neither. A machine with no qemu and no websockify therefore passes with
-`3 checks passed, 0 failed` and two skipped lines. A `FAIL` on python3, disk or
+`8 checks passed, 0 failed` and two skipped lines. A `FAIL` on python3, disk or
 token still exits 1.
 
 `artifacts/flarium-doctor.log` is a real run of the command.
