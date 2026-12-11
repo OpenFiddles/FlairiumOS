@@ -50,6 +50,7 @@ scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
 scripts/check-image.py       reads a built image and says whether it can boot
+scripts/smoke.py             boots a built image with UEFI and proves Plasma starts
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
@@ -121,6 +122,31 @@ build name one version. If git is not installed, or the folder is not a git
 repository, the commit line says so in one line and the release is still
 printed.
 
+## flarium smoke
+
+`check-image` reads the file. `smoke` starts it:
+
+```sh
+./flarium smoke
+```
+
+It boots `dist/flarium-disk.img` in QEMU with the OVMF UEFI firmware, with no
+window, and writes the guest console to `artifacts/flarium-smoke.log`. The check
+passes only when the guest itself reports all three steps: Plymouth draws the
+splash, the session starts Xorg on the guest's DRM device, and `kwin_x11` and
+`plasmashell` launch. Then it saves one screenshot of the guest screen as
+`artifacts/flarium-smoke.png`, and asks that the picture holds a drawn desktop
+and not a black screen. Exit code 0 means Plasma came up. On a timeout it exits
+1 and prints the last 40 lines of the log.
+
+The guest writes to the image as it boots, so the drive is opened with
+`snapshot=on`: the writes go to a temporary overlay and the image file is the
+same afterwards. `--timeout SECONDS` raises the 300 s limit.
+
+This boot needs `qemu-system-x86_64` and the OVMF firmware, so run
+`./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. CI cannot
+run it: the job has no image and no emulator.
+
 ## Checks
 
 Every push to `main` runs one GitLab CI job, `check`, from `.gitlab-ci.yml`. It
@@ -135,8 +161,8 @@ What it checks:
   `detect-arch.sh` and `scripts/*.sh`;
 - `bash -n` on those same files, plus `sh -n flarium`, as the cheap syntax check;
 - `python3 -m py_compile` on `aircake.py`, `scripts/fetch-debs.py`,
-  `scripts/check-image.py`, `scripts/mkgpt.py`, `scripts/shot.py` and
-  `scripts/xwd2png.py`;
+  `scripts/check-image.py`, `scripts/mkgpt.py`, `scripts/shot.py`,
+  `scripts/smoke.py` and `scripts/xwd2png.py`;
 - `sources.lock` is parsed as data. Every line must be `<key> <sha256>` with 64
   lowercase hex characters. A bad line fails the job and prints its line number,
   the key and the value it found. Nothing is fetched here, so a wrong pin is
@@ -293,6 +319,8 @@ the real image file:
   label, the `quiet splash` boot line with `gfxpayload=keep`, Plymouth and its
   theme on the root, and the `/etc/flarium-disk` marker are read back from the
   file;
+- `./flarium smoke` boots that same image with UEFI and sees the guest reach
+  Plymouth, Xorg and Plasma, with a screenshot of the desktop saved;
 - the ext4 root passes `e2fsck -fn` and its label is `flarium`;
 - the GPT is read back from the image: three partitions, correct types, valid
   header and entry checksums;
@@ -413,7 +441,8 @@ Verified in the KDE guest:
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
-  desktop. BIOS boot and bare metal are not verified (see the section above).
+  desktop, and `./flarium smoke` redoes that boot and passes. BIOS boot and bare
+  metal are not verified (see the section above).
 - `./flarium check-image` reads the image back from disk and confirms every part
   of it; a copy with the GPT signature zeroed fails with exit 1.
 
