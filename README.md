@@ -3,12 +3,14 @@
 Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
 installs its applications with `aircake` from a package repository on Bitbucket.
 
-The build makes two images:
+The build makes three images:
 
 - **base** — BusyBox userspace, a prebuilt Alpine kernel, one initramfs. Boots in
   about a second and proves the toolchain works.
 - **KDE edition** — the Alpine rootfs with Plasma 6, shared into the guest over
   virtio-9p, shown in a browser with noVNC on port 3000.
+- **disk image** — one raw disk with GRUB, the kernel and the same Plasma rootfs
+  on ext4. Write it to a USB stick and boot a normal PC, BIOS or UEFI.
 
 ## Facts
 
@@ -29,13 +31,18 @@ build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
 detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
 sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
-flarium                      host command: ./flarium doctor checks this machine
+flarium                      host command: ./flarium doctor, ./flarium image
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
 rootfs-kde/                  KDE edition: initramfs /init, session, X11 body, KWin script,
                              boot screen (bootscreen.qml) and its Plasma wait
+rootfs-disk/init             hardware boot: initramfs /init that finds the flarium
+                             partition and switch_roots into it
 scripts/kde-rootfs.sh        Alpine minirootfs + Plasma packages in a chroot
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
+scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
+scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
+scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
 scripts/fetch-sources.sh     downloads and verifies the pinned kernel and BusyBox
@@ -46,7 +53,8 @@ scripts/xwd2png.py           convert an XWD dump to PNG
 ```
 
 `base/`, `cache/`, `dist/`, `run/`, `toolchain/`, `third_party/` and `.venv/` are
-build output and are not in this repository.
+build output and are not in this repository. The disk image is 3.7 GiB, so it
+lives in `dist/` and is never committed.
 
 ## Host requirements
 
@@ -65,21 +73,28 @@ One command checks this host before a build or a boot:
 ./flarium doctor
 ```
 
-It prints one line per check, `PASS` or `FAIL`, with a short fix under each
-`FAIL` line, then a summary such as `4 checks passed, 1 failed`. It exits 0 when
-every check passes and 1 when any check fails. It uses only POSIX sh and makes
-no network calls.
+It prints one line per check — `PASS`, `FAIL`, or `SKIP` for the two optional
+QEMU checks — with a short fix under each `FAIL` line, then a summary such as
+`4 checks passed, 1 failed`. It exits 0 when no required check fails and 1 when
+any does. It uses only POSIX sh and makes no network calls.
 
 | Check | What it looks for |
 | --- | --- |
 | qemu | `qemu-system-x86_64` on `PATH`, or `./toolchain/bin/qemu-system-x86_64` |
 | python3 | `python3` on `PATH`, version 3.8 or newer |
 | novnc | the `novnc` or `websockify` command on `PATH`, or `./.venv/bin/websockify` |
-| disk | at least 4 GB free in this folder (`df -Pk .`) |
+| disk | at least 4 GB free in this folder (`df -Pk .`); the disk image build needs about 8 GB |
 | token | `AIRCAKE_BITBUCKET_TOKEN` is set; the token is never printed |
 
 The QEMU and websockify locations are the ones `scripts/setup-host.sh` uses, so
 a host it has prepared passes without changing `PATH`.
+
+**qemu and novnc are optional.** They are needed only for the QEMU/noVNC
+preview. When they are missing, doctor prints `SKIP` with a note and the
+command still exits 0, because a machine that builds the USB disk image needs
+neither. A machine with no qemu and no websockify therefore passes with
+`3 checks passed, 0 failed` and two skipped lines. A `FAIL` on python3, disk or
+token still exits 1.
 
 `artifacts/flarium-doctor.log` is a real run of the command.
 
@@ -120,6 +135,110 @@ into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
 session on tty1.
 
 To change the image itself, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
+
+## Boot on real hardware (USB stick)
+
+`dist/flarium-disk.img` is one raw disk image for a normal x86_64 PC. It holds
+GRUB for both firmware types, the kernel, the initramfs and the same Plasma
+rootfs the KDE edition uses, inside a GPT disk with an ext4 root partition.
+QEMU and VNC are not used on this path.
+
+Requirements:
+
+- x86_64 PC with 2 GB RAM or more
+- a USB stick of 4 GB or more, or a SATA disk
+- BIOS or UEFI firmware
+- on the build host: `e2fsprogs` (`mke2fs`, `e2fsck`) and python3. GRUB and the
+  FAT tools are unpacked into `./toolchain/disk` by
+  `scripts/setup-disk-tools.sh`, which `flarium image` runs when they are missing.
+
+Build it:
+
+```sh
+./scripts/kde-rootfs.sh base packages   # once: the Plasma rootfs, 3.1 GiB
+./flarium image                         # -> dist/flarium-disk.img, about 4 min
+```
+
+The image is a GPT disk with three partitions:
+
+| # | Name | Size | What is in it |
+| --- | --- | --- | --- |
+| 1 | BIOS boot | 1 MiB | GRUB `core.img`, for a machine that boots in BIOS mode |
+| 2 | EFI system | 64 MiB | FAT32, `/EFI/BOOT/BOOTX64.EFI`, for UEFI |
+| 3 | flarium | rest | ext4, LABEL=flarium: rootfs, `/boot/vmlinuz-lts`, initramfs, `/boot/grub/grub.cfg` |
+
+Both bootloaders are built with `grub-mkimage` (targets `i386-pc` and
+`x86_64-efi`) and both read the same `grub.cfg`. That file finds the root by
+label, so the stick can be `/dev/sda`, `/dev/sdb` or an NVMe disk without
+changes. The initramfs is small: BusyBox, the ext4 driver and the disk drivers
+(virtio, AHCI, SATA, USB storage, NVMe). The root filesystem is the real Plasma
+rootfs; nothing is simulated.
+
+Write it to a USB stick:
+
+> **Warning:** `dd` writes over the whole device. Every file on the stick is
+> lost, and the wrong device name can destroy your system disk. Run `lsblk`
+> first and check the size and the model. `/dev/sdX` below is the stick, not
+> your disk.
+
+```sh
+lsblk                                   # find the stick, e.g. /dev/sdb
+sudo dd if=dist/flarium-disk.img of=/dev/sdX bs=4M status=progress oflag=sync
+sync
+```
+
+Boot it:
+
+- **UEFI:** open the firmware boot menu (usually F12, F11 or Esc at power on)
+  and pick the stick. The image uses the removable-media path
+  `/EFI/BOOT/BOOTX64.EFI`, so no boot entry has to be added.
+- **BIOS:** set the stick as the first boot device, or open the boot menu.
+
+What you see on first boot:
+
+1. The GRUB menu, `FlariumOS` and `FlariumOS (landscape desktop)`, 5 seconds.
+2. The Flarium boot screen: the wordmark and `Starting Plasma...`.
+3. The Plasma desktop: wallpaper, a small status bar at the top and the nav bar
+   at the bottom. The session asks for portrait; a panel that cannot rotate
+   stays landscape, which is what the QEMU boot showed. The second GRUB entry
+   asks for landscape explicitly. Apps open full screen without a title bar.
+4. Nothing asks for a password or a network. Booting needs no network at all.
+
+The desktop runs on Xorg with the machine's own DRM device (`/dev/dri/card0`),
+not on Xvfb, so it uses the real graphics driver.
+
+### What was and was not checked
+
+No physical PC and no USB stick exist in this build environment, so **a boot on
+bare metal was not done and is not claimed here.** What was checked instead, on
+the real image file:
+
+- the image builds with `./flarium image` (run on this checkout, not on a
+  hand-made image);
+- the ext4 root passes `e2fsck -fn` and its label is `flarium`;
+- the GPT is read back from the image: three partitions, correct types, valid
+  header and entry checksums;
+- both GRUB images build from the installed GRUB: `i386-pc` `core.img`
+  (153 853 bytes, in the 1 MiB BIOS boot partition) and `x86_64-efi`
+  `BOOTX64.EFI` (PE32+ x86-64, 724 992 bytes, on the FAT ESP), both reading the
+  same `grub.cfg`;
+- QEMU with OVMF (UEFI) boots this image file: GRUB menu, kernel, initramfs,
+  `/dev/vda3` mounted as ext4, openrc, Xorg on the real DRM device, Plasma. See
+  `artifacts/flarium-hardware-boot.png` (the running desktop, scaled from
+  1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a real build);
+- **BIOS boot is not verified.** In this build machine's QEMU, the BIOS disk
+  reads that every bootloader needs (`int 13h`) do not complete: a 20-byte test
+  boot sector on the same disk gets a valid answer for `AH=00h` and `AH=08h` and
+  then hangs on `AH=02h` and fails `AH=42h`. That stops GRUB's `boot.img` before
+  it can load `core.img`, with the same image on IDE, on virtio and on an
+  emulated USB stick, so it is this QEMU, not the image. The BIOS path is the
+  standard GRUB layout and can only be confirmed on a machine with a real BIOS.
+
+If a real machine shows the GRUB menu but no desktop, the first places to look
+are the kernel command line (the `landscape` entry) and the graphics driver:
+`/var/log/flarium-session.log` inside the rootfs records the session. GRUB also
+writes to the first serial port, so a null-modem cable shows the boot from the
+menu onwards.
 
 ## Boot screen
 
@@ -203,6 +322,8 @@ Verified in the KDE guest:
   `artifacts/flarium-bootscreen.png`).
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
+- The hardware disk image builds and boots in QEMU with UEFI to the Plasma
+  desktop. BIOS boot and bare metal are not verified (see the section above).
 
 Not verified yet: install of a package from the private `flairium-packages`
 repository inside the guest, because that needs the real token.
