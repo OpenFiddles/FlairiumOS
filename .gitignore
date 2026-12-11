@@ -14,5 +14,7 @@ __pycache__/
 # The built Plasma rootfs (scripts/kde-rootfs.sh), same policy as cache/dist.
 base/
 
-# The screenshot `flarium smoke` takes of the guest. The log beside it is kept.
+# The screenshots `flarium smoke` takes of the guest. The logs beside them are
+# kept.
 artifacts/flarium-smoke.png
+artifacts/flarium-smoke-bios.png
