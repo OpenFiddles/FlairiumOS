@@ -1,0 +1,368 @@
+#!/bin/sh
+# flarium-setup -- FlariumOS first boot: name the machine, make the user, then
+# start Plasma.
+#
+# Runs from inittab on tty1, before the session. /etc/flarium/setup.conf marks
+# the work as done; when it is there this script does nothing but exec the
+# session, so every later boot goes straight to the desktop.
+#
+# It is a console wizard on purpose. A Plasma-based setup app would need a
+# compositor, a session bus and a working DRM device *before* a user exists --
+# on a 4 GB USB stick in an old PC that is the one thing most likely to fail.
+# This is plain shell text on the console: no Qt, no GPU, no network, and it is
+# readable over a serial port as well.
+#
+# Re-run it on a running system with:  flarium-setup --force
+set -u
+
+CONF=/etc/flarium/setup.conf
+CONF_DIR=/etc/flarium
+TTY=/dev/tty1
+SERIAL=/dev/ttyS0
+SESSION=/usr/local/bin/flarium-session
+
+cmdline() { tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n "s/^$1=//p" | head -1; }
+
+# Output goes to tty1 and, when the machine has one, to the serial port: a
+# machine with no working graphics is debugged over that cable. Input is always
+# the PC keyboard on tty1.
+out() {
+    printf '%s\n' "$*" >>"$TTY" 2>/dev/null
+    [ -e "$SERIAL" ] && printf '%s\n' "$*" >>"$SERIAL" 2>/dev/null
+    return 0
+}
+prompt() {
+    printf '%s' "$1" >>"$TTY" 2>/dev/null
+    [ -e "$SERIAL" ] && printf '%s' "$1" >>"$SERIAL" 2>/dev/null
+    return 0
+}
+
+force=0
+[ "${1:-}" = "--force" ] && force=1
+
+# Already set up, or asked to skip: straight to the desktop.
+if [ "$force" -eq 0 ]; then
+    if [ "$(cmdline flarium.setup)" = "skip" ]; then
+        exec "$SESSION"
+    fi
+    if [ -f "$CONF" ] && grep -q '^DONE=1$' "$CONF" 2>/dev/null; then
+        exec "$SESSION"
+    fi
+fi
+
+# tty1 stays open for the whole run: the console has no controlling terminal
+# here, so it is opened once and read and written through this descriptor.
+if ! exec 3<>"$TTY" 2>/dev/null; then
+    echo "flarium-setup: cannot open $TTY" >&2
+    exit 1
+fi
+
+# Plymouth still holds the screen from the initramfs. This is a console screen,
+# not a splash: text written on a terminal nobody can see is not a setup screen,
+# and the keyboard must belong to this console. So let the splash go first, then
+# clear the console for the questions.
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+    sleep 1
+fi
+printf '\033[2J\033[H' >>"$TTY" 2>/dev/null
+
+ask() {  # ask <question> <default> -> sets $answer
+    _q=$1 _d=$2
+    while :; do
+        if [ -n "$_d" ]; then
+            prompt "$_q [$_d]: "
+        else
+            prompt "$_q: "
+        fi
+        IFS= read -r answer <&3 || answer=""
+        [ -n "$answer" ] || answer=$_d
+        [ -n "$answer" ] && return 0
+        out "  a value is needed"
+    done
+}
+
+ask_hidden() {  # ask_hidden <question> -> sets $answer, nothing echoed
+    stty -echo <&3 2>/dev/null || true
+    prompt "$1: "
+    IFS= read -r answer <&3 || answer=""
+    stty echo <&3 2>/dev/null || true
+    out ""
+}
+
+menu() {  # menu <question> <count> -> sets $choice to 1..count
+    _q=$1 _n=$2
+    while :; do
+        prompt "$_q [1]: "
+        IFS= read -r choice <&3 || choice=""
+        [ -n "$choice" ] || choice=1
+        case $choice in
+            *[!0-9]*) choice="" ;;
+        esac
+        if [ -n "$choice" ] && [ "$choice" -ge 1 ] && [ "$choice" -le "$_n" ]; then
+            return 0
+        fi
+        out "  enter a number from 1 to $_n"
+    done
+}
+
+valid_host() {
+    case $1 in
+        ''|-*|*[!a-z0-9-]*) return 1 ;;
+    esac
+    [ ${#1} -le 63 ]
+}
+
+valid_user() {
+    case $1 in
+        ''|[!a-z_]*|*[!a-z0-9_-]*) return 1 ;;
+    esac
+    [ ${#1} -le 32 ]
+}
+
+# ---------------------------------------------------------------- questions
+out ""
+out "  FLARIUM SETUP"
+out "  --------------"
+out "  A few questions, then this machine starts Plasma."
+out "  Enter takes the default shown in [brackets]."
+out ""
+
+out "  Language"
+out "    1 English      2 Deutsch       3 Francais    4 Espanol"
+out "    5 Italiano     6 Portugues     7 Nederlands  8 Polski"
+out "    9 Russian     10 Japanese     11 Chinese"
+menu "  Language" 11
+case $choice in
+    1) LANG_CODE=en_US LANG_NAME=English ;;
+    2) LANG_CODE=de_DE LANG_NAME=Deutsch ;;
+    3) LANG_CODE=fr_FR LANG_NAME=Francais ;;
+    4) LANG_CODE=es_ES LANG_NAME=Espanol ;;
+    5) LANG_CODE=it_IT LANG_NAME=Italiano ;;
+    6) LANG_CODE=pt_BR LANG_NAME=Portugues ;;
+    7) LANG_CODE=nl_NL LANG_NAME=Nederlands ;;
+    8) LANG_CODE=pl_PL LANG_NAME=Polski ;;
+    9) LANG_CODE=ru_RU LANG_NAME=Russian ;;
+   10) LANG_CODE=ja_JP LANG_NAME=Japanese ;;
+   11) LANG_CODE=zh_CN LANG_NAME=Chinese ;;
+esac
+out "  language: $LANG_NAME ($LANG_CODE)"
+
+while :; do
+    ask "  Keyboard layout (us, de, fr, ...)" us
+    KB=$answer
+    # kbd keeps its layouts here; when the directory is absent the layout is
+    # not checked, so an image without kbd still lets setup finish.
+    if [ -d /usr/share/bkeymaps ] && [ ! -d "/usr/share/bkeymaps/$KB" ]; then
+        out "  no layout '$KB' in /usr/share/bkeymaps"
+        continue
+    fi
+    break
+done
+
+out "  Time zone"
+out "    1 UTC              2 Europe/London    3 Europe/Berlin"
+out "    4 Europe/Paris     5 Europe/Madrid    6 America/New_York"
+out "    7 America/Chicago  8 America/Los_Angeles"
+out "    9 America/Sao_Paulo  10 Asia/Tokyo    11 Asia/Shanghai"
+out "   12 Australia/Sydney  13 other: type it, e.g. Europe/Rome"
+menu "  Time zone" 13
+case $choice in
+    1) TZ=UTC ;;
+    2) TZ=Europe/London ;;
+    3) TZ=Europe/Berlin ;;
+    4) TZ=Europe/Paris ;;
+    5) TZ=Europe/Madrid ;;
+    6) TZ=America/New_York ;;
+    7) TZ=America/Chicago ;;
+    8) TZ=America/Los_Angeles ;;
+    9) TZ=America/Sao_Paulo ;;
+   10) TZ=Asia/Tokyo ;;
+   11) TZ=Asia/Shanghai ;;
+   12) TZ=Australia/Sydney ;;
+   13)
+        while :; do
+            ask "  Time zone name" UTC
+            TZ=$answer
+            [ -f "/usr/share/zoneinfo/$TZ" ] && break
+            out "  no zone '$TZ' in /usr/share/zoneinfo"
+        done
+        ;;
+esac
+
+while :; do
+    ask "  Host name" flarium
+    HOST=$answer
+    valid_host "$HOST" && break
+    out "  use lower-case letters, digits and '-', up to 63 characters"
+done
+
+while :; do
+    ask "  User name" flarium
+    USER_NAME=$answer
+    valid_user "$USER_NAME" && break
+    out "  use lower-case letters, digits, '-', '_', starting with a letter or '_'"
+done
+
+USER_PASS=""
+while :; do
+    ask_hidden "  Password for $USER_NAME (empty leaves it locked)"
+    first=$answer
+    [ -z "$first" ] && break
+    ask_hidden "  Repeat the password"
+    [ "$answer" = "$first" ] && { USER_PASS=$first; break; }
+    out "  the two passwords differ, try again"
+done
+
+ROOT_PASS=""
+while :; do
+    ask_hidden "  Root password (empty keeps root locked)"
+    first=$answer
+    [ -z "$first" ] && break
+    ask_hidden "  Repeat the password"
+    [ "$answer" = "$first" ] && { ROOT_PASS=$first; break; }
+    out "  the two passwords differ, try again"
+done
+
+out ""
+out "  host name   $HOST"
+out "  user        $USER_NAME"
+out "  language    $LANG_NAME ($LANG_CODE)"
+out "  keyboard    $KB"
+out "  time zone   $TZ"
+if [ -n "$USER_PASS" ]; then
+    out "  user pass   set"
+else
+    out "  user pass   locked (no login)"
+fi
+if [ -n "$ROOT_PASS" ]; then
+    out "  root pass   set"
+else
+    out "  root pass   locked"
+fi
+out ""
+while :; do
+    prompt "  Write this and start Plasma? [Y/n]: "
+    IFS= read -r answer <&3 || answer=""
+    case $answer in
+        ''|y|Y|yes|YES) break ;;
+        n|N|no|NO)
+            out "  setup cancelled, nothing was written"
+            exec "$SESSION"
+            ;;
+        *) out "  answer y or n" ;;
+    esac
+done
+
+# ---------------------------------------------------------------- apply
+echo "FLARIUM SETUP: applying" >>"$SERIAL" 2>/dev/null
+
+mkdir -p "$CONF_DIR" /etc/X11/xorg.conf.d /etc/conf.d
+
+# Machine name.
+printf '%s\n' "$HOST" > /etc/hostname
+hostname "$HOST" 2>/dev/null || true
+cat > /etc/hosts <<HOSTS
+127.0.0.1   localhost
+127.0.1.1   $HOST
+::1         localhost
+HOSTS
+
+# Keyboard: console layout for a VT, X layout for Plasma.
+printf 'keymap="%s"\n' "$KB" > /etc/conf.d/keymaps
+if [ -d /usr/share/bkeymaps ] && command -v loadkeys >/dev/null 2>&1; then
+    loadkeys "$KB" >/dev/null 2>&1 || true
+fi
+cat > /etc/X11/xorg.conf.d/20-flarium-keyboard.conf <<KEYBOARD
+# Written by flarium-setup at first boot.
+Section "InputClass"
+    Identifier "flarium keyboard"
+    MatchIsKeyboard "on"
+    Option "XkbLayout" "$KB"
+EndSection
+KEYBOARD
+
+# Time zone.
+if [ -f "/usr/share/zoneinfo/$TZ" ]; then
+    ln -sf "/usr/share/zoneinfo/$TZ" /etc/localtime
+    printf '%s\n' "$TZ" > /etc/timezone
+fi
+
+# Language. Alpine uses musl, so this is the language Plasma and the programs
+# read, not a glibc locale that has to be generated.
+printf 'LANG=%s.UTF-8\n' "$LANG_CODE" > /etc/locale.conf
+
+# The user account.
+if id "$USER_NAME" >/dev/null 2>&1; then
+    out "  user $USER_NAME exists, keeping it"
+else
+    adduser -D -s /bin/sh "$USER_NAME" >/dev/null 2>&1 || {
+        out "  FATAL: could not create user $USER_NAME"
+        exec sh -i <&3 >&3 2>&3
+    }
+fi
+for g in wheel audio video input tty; do
+    addgroup "$USER_NAME" "$g" >/dev/null 2>&1 || true
+done
+
+set_password() {  # set_password <user> <password>
+    printf '%s:%s\n' "$1" "$2" | chpasswd 2>/dev/null && return 0
+    # No chpasswd on this image: busybox passwd reads the password twice.
+    printf '%s\n%s\n' "$2" "$2" | passwd "$1" >/dev/null 2>&1
+}
+
+if [ -n "$USER_PASS" ]; then
+    set_password "$USER_NAME" "$USER_PASS" || out "  WARNING: the user password was not set"
+else
+    passwd -l "$USER_NAME" >/dev/null 2>&1 || true
+fi
+if [ -n "$ROOT_PASS" ]; then
+    set_password root "$ROOT_PASS" || out "  WARNING: the root password was not set"
+else
+    passwd -l root >/dev/null 2>&1 || true
+fi
+
+# Plasma's own language settings for this user. KDE reads these from the user's
+# config, so the language must be written into that home directory.
+USER_HOME=$(awk -F: -v u="$USER_NAME" '$1 == u { print $6 }' /etc/passwd)
+USER_UID=$(id -u "$USER_NAME" 2>/dev/null || echo 1000)
+if [ -n "$USER_HOME" ] && [ -d "$USER_HOME" ]; then
+    mkdir -p "$USER_HOME/.config"
+    cat > "$USER_HOME/.config/plasma-localerc" <<LOCALE
+[Formats]
+LANG=$LANG_CODE.UTF-8
+
+[Translations]
+LANGUAGE=$LANG_CODE
+LOCALE
+    cat > "$USER_HOME/.config/kxkbrc" <<KXKB
+[Layout]
+LayoutList=$KB
+Use=true
+KXKB
+    chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" 2>/dev/null || true
+fi
+
+# The record the session reads. No password ever goes in this file.
+cat > "$CONF" <<RECORD
+# Written by flarium-setup. Delete this file, or run flarium-setup --force,
+# to see the setup screen again on the next boot.
+DONE=1
+HOSTNAME=$HOST
+USERNAME=$USER_NAME
+LANGUAGE=$LANG_CODE
+KEYBOARD=$KB
+TIMEZONE=$TZ
+RECORD
+chmod 644 "$CONF"
+
+out ""
+out "  setup: complete"
+out "  user     $USER_NAME"
+out "  host     $HOST"
+out "  starting Plasma"
+out ""
+echo "FLARIUM SETUP: complete, user $USER_NAME, host $HOST" >>"$SERIAL" 2>/dev/null
+
+exec 3<&-
+exec "$SESSION"
