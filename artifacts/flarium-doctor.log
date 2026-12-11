@@ -1,0 +1,11 @@
+$ ./flarium doctor
+flarium doctor: host checks for this FlariumOS checkout
+PASS  qemu     qemu-system-x86_64 -> /workspace/chats/f05a5c6a8122de79547d9cf1/toolchain/bin/qemu-system-x86_64
+PASS  python3  python3 3.12.3 -> /usr/bin/python3
+PASS  novnc    websockify -> /workspace/chats/f05a5c6a8122de79547d9cf1/.venv/bin/websockify
+PASS  disk     27.1 GB free in /workspace/chats/f05a5c6a8122de79547d9cf1
+FAIL  token    AIRCAKE_BITBUCKET_TOKEN is not set
+      fix: create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN
+
+4 checks passed, 1 failed
+exit: 1
