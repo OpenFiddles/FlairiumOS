@@ -8,6 +8,7 @@
 #   ./flarium image        build the disk image for a USB stick and real hardware
 #   ./flarium flash        write the image to a stick and check the copy
 #   ./flarium check-image  read a built image and say whether it can boot
+#   ./flarium report       write one bug-report bundle from this machine
 #
 # Plain POSIX sh. It reads the environment and the disk and calls no network.
 # The repository folders that the setup scripts fill (./toolchain, ./.venv)
@@ -64,6 +65,10 @@ usage: ./flarium version           name this build: release, commit, date, repo
                                    dist/flarium-disk.img); DEV is erased
        ./flarium check-image [P]   read a built image and say whether it can boot
                                    (default dist/flarium-disk.img)
+       ./flarium report [--tar] [--out DIR] [--serial PATH]
+                                   write one bug-report bundle: build, uname,
+                                   os-release, Plasma and Qt, dmesg, init state,
+                                   session log, serial tail
 EOF
 }
 
@@ -294,27 +299,51 @@ flash() {
 # Which build is this? The release is read from VERSION at the root instead of
 # being copied into this script, and the commit and its date come from git. A
 # bug report that carries this block names the exact checkout it came from.
+# Inside a booted image there is no VERSION file and no git: there the block
+# scripts/build-info.sh writes into the image is the source.
 version() {
-    name=$(sed -n 's/^NAME=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
-    id=$(sed -n 's/^ID=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+    block=/etc/flarium-build
+    src=""
+    name=""
+    id=""
+    if [ -r "$ROOT/VERSION" ]; then
+        src=VERSION
+        name=$(sed -n 's/^NAME=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+        id=$(sed -n 's/^ID=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+    elif [ -r "$block" ]; then
+        src=$block
+        name=$(sed -n 's/^NAME=//p' "$block" 2>/dev/null | head -1)
+        id=$(sed -n 's/^ID=//p' "$block" 2>/dev/null | head -1)
+    fi
     [ -n "$name" ] || name=unknown
     [ -n "$id" ] || id=unknown
+    [ -n "$src" ] || src="nowhere: no VERSION file and no $block"
 
     echo "flarium version"
     echo
-    printf 'Flarium %s, version %s, from VERSION\n' "$name" "$id"
+    printf 'Flarium %s, version %s, from %s\n' "$name" "$id" "$src"
 
-    # One line when git cannot answer, so the release is still printed.
-    if ! command -v git >/dev/null 2>&1; then
-        echo "commit  no git on PATH: commit and date unknown"
-    elif ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
-        echo "commit  not a git repository: commit and date unknown"
-    else
+    if [ -r "$ROOT/VERSION" ] && command -v git >/dev/null 2>&1 \
+       && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
         commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)
         branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
         date=$(git -C "$ROOT" log -1 --format='%ci' 2>/dev/null || true)
         printf 'commit  %s on %s\n' "${commit:-unknown}" "${branch:-unknown}"
         printf 'date    %s\n' "${date:-unknown}"
+    elif [ -r "$block" ]; then
+        # The values the image was built with: no git needed here.
+        printf 'commit  %s on %s\n' \
+            "$(sed -n 's/^COMMIT=//p' "$block" | head -1)" \
+            "$(sed -n 's/^BRANCH=//p' "$block" | head -1)"
+        printf 'date    %s\n' "$(sed -n 's/^DATE=//p' "$block" | head -1)"
+        printf 'built   %s\n' "$(sed -n 's/^BUILT=//p' "$block" | head -1)"
+    elif ! command -v git >/dev/null 2>&1; then
+        # One line when git cannot answer, so the release is still printed.
+        echo "commit  no git on PATH: commit and date unknown"
+    elif ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "commit  not a git repository: commit and date unknown"
+    else
+        echo "commit  no VERSION file, no build block: commit and date unknown"
     fi
     printf 'repo    %s\n' "$ROOT"
 }
@@ -399,6 +428,347 @@ doctor() {
     return 1
 }
 
+# flarium report: one folder with the values a bug report needs.
+report_usage() {
+    cat <<'EOF'
+flarium report -- write one bug-report bundle from this machine
+
+usage: ./flarium report [--tar] [--out DIR] [--serial PATH]
+
+  --tar           write one .tar.gz instead of a folder
+  --out DIR       put the bundle in DIR (default: the current directory)
+  --serial PATH   read the tail of this serial log
+                  (default: artifacts/flarium-smoke.log, artifacts/flarium-smoke-bios.log,
+                  /var/log/flarium-serial.log, then /var/log/kde-serial.log)
+
+The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
+`flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
+apk package database records them; the dmesg of this boot; the init state
+(OpenRC or systemd); the Plasma session log; and the tail of a serial log.
+
+Every value is read on this machine when the command runs. A value that cannot
+be read here is written into the bundle in plain words: nothing is made up.
+Run it inside the booted Flarium system, so the bundle names that machine.
+Exit 0 means the bundle holds the version block and uname.
+EOF
+}
+
+# The version of one installed package, from the apk database. The records are
+# separated by a blank line and hold P:<name> and V:<version>.
+apk_version() {
+    awk -v want="$1" '
+        BEGIN { RS = ""; FS = "\n" }
+        {
+            name = ""; version = ""
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^P:/) name = substr($i, 3)
+                else if ($i ~ /^V:/) version = substr($i, 3)
+            }
+            if (name == want) { print version; exit }
+        }' /lib/apk/db/installed 2>/dev/null
+}
+
+# The short commit of this build: from git in a checkout, else from the
+# /etc/flarium-build block that scripts/build-info.sh writes into an image.
+build_commit() {
+    if [ -r "$ROOT/VERSION" ] && command -v git >/dev/null 2>&1 \
+       && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true
+    elif [ -r /etc/flarium-build ]; then
+        sed -n 's/^COMMIT=//p' /etc/flarium-build | head -1 | cut -c1-7
+    fi
+}
+
+report() {
+    tar_mode=0
+    out=""
+    serial=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --tar)
+                tar_mode=1
+                shift
+                ;;
+            --out|--serial)
+                if [ $# -lt 2 ]; then
+                    echo "flarium report: $1 needs a value" >&2
+                    report_usage >&2
+                    return 2
+                fi
+                if [ "$1" = --out ]; then out=$2; else serial=$2; fi
+                shift 2
+                ;;
+            -h|--help)
+                report_usage
+                return 0
+                ;;
+            *)
+                echo "flarium report: unknown option '$1'" >&2
+                report_usage >&2
+                return 2
+                ;;
+        esac
+    done
+
+    [ -n "$out" ] || out=$PWD
+    mkdir -p "$out" 2>/dev/null || {
+        echo "flarium report: cannot make $out" >&2
+        return 1
+    }
+    out=$(cd "$out" && pwd)
+
+    stamp=$(date -u '+%Y-%m-%d')
+    commit=$(build_commit)
+    [ -n "$commit" ] || commit=unknown
+    bundle_name="flarium-report-$stamp-$commit"
+    dir="$out/$bundle_name"
+    rm -rf "$dir"
+    mkdir -p "$dir" || {
+        echo "flarium report: cannot write $dir" >&2
+        return 1
+    }
+
+    # One line per value that could not be read. The header repeats them, so a
+    # reader sees them before opening any file.
+    notes="$dir/.notes"
+    : > "$notes"
+
+    echo "flarium report: gather the values, write $dir"
+
+    # 1. the build block. In a subshell, so the variables version() sets do not
+    #    overwrite the ones this function is using.
+    version_text=$(version 2>&1)
+    printf '%s\n' "$version_text" > "$dir/version.txt"
+
+    # 2. uname
+    uname -a > "$dir/uname.txt" 2>&1 || {
+        echo "uname: the command failed on this system" > "$dir/uname.txt"
+        echo "uname: the command failed" >> "$notes"
+    }
+
+    # 3. /etc/os-release
+    if [ -r /etc/os-release ]; then
+        cp /etc/os-release "$dir/os-release.txt"
+    else
+        echo "/etc/os-release: not found on this system" > "$dir/os-release.txt"
+        echo "os-release: /etc/os-release not found" >> "$notes"
+    fi
+
+    # 4. Plasma and Qt, from the apk package database. The package version is
+    #    the version that is installed; qmake6 is used when it is there.
+    {
+        echo "# Plasma and Qt as installed on this system."
+        echo "# Read from /lib/apk/db/installed, the record apk keeps of the packages"
+        echo "# that are installed: one block per package, with P:<name> and V:<version>."
+        if [ ! -r /lib/apk/db/installed ]; then
+            echo "/lib/apk/db/installed: not readable on this system, so no package version is listed"
+        else
+            for pkg in plasma-desktop plasma-workspace kwin qt6-qtbase; do
+                version=$(apk_version "$pkg")
+                if [ -n "$version" ]; then
+                    echo "$pkg $version"
+                else
+                    echo "$pkg: not installed (no record in /lib/apk/db/installed)"
+                fi
+            done
+        fi
+        if command -v qmake6 >/dev/null 2>&1; then
+            echo "qmake6 -query QT_VERSION: $(qmake6 -query QT_VERSION 2>&1)"
+        else
+            echo "qmake6: not installed; the Qt version above is the qt6-qtbase package version"
+        fi
+    } > "$dir/packages.txt" 2>&1
+    [ -r /lib/apk/db/installed ] || echo "packages: /lib/apk/db/installed not readable" >> "$notes"
+
+    # 5. dmesg of this boot: the kernel ring buffer, nothing else.
+    {
+        echo "# kernel ring buffer of this boot, from dmesg"
+        if command -v dmesg >/dev/null 2>&1; then
+            dmesg 2> "$dir/.dmesg.err"
+        else
+            echo "dmesg is not installed on this system"
+        fi
+    } > "$dir/dmesg.txt"
+    if [ -s "$dir/.dmesg.err" ]; then
+        {
+            echo ""
+            echo "# dmesg could not be read on this system. The command said:"
+            cat "$dir/.dmesg.err"
+        } >> "$dir/dmesg.txt"
+        echo "dmesg: not readable (see dmesg.txt)" >> "$notes"
+    fi
+    rm -f "$dir/.dmesg.err"
+
+    # 6. the init system, and the state of its services.
+    init_found="not identified"
+    {
+        if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+            init_found=systemd
+            echo "# init: systemd (/run/systemd/system is a directory)"
+            echo
+            systemctl --failed 2>&1
+        elif command -v rc-status >/dev/null 2>&1; then
+            init_found=OpenRC
+            echo "# init: OpenRC (rc-status is on PATH)"
+            echo
+            rc-status 2>&1
+        elif [ -x /sbin/openrc ] || [ -x /usr/sbin/openrc ]; then
+            init_found=OpenRC
+            echo "# init: OpenRC (/sbin/openrc exists)"
+            echo "# rc-status is not installed on this system, so the state of each"
+            echo "# service is not in this bundle. This is what the running system says:"
+            echo "#   softlevel: $(cat /run/openrc/softlevel 2>/dev/null || echo 'not readable')"
+            for lvl in /etc/runlevels/*; do
+                [ -d "$lvl" ] || continue
+                names=""
+                for s in "$lvl"/*; do
+                    [ -e "$s" ] || continue
+                    names="$names $(basename "$s")"
+                done
+                echo "#   $(basename "$lvl"):$names"
+            done
+        else
+            echo "# init: not identified: no systemctl, no rc-status and no /sbin/openrc"
+        fi
+    } > "$dir/init.txt" 2>&1
+
+    # 7. the Plasma session log: the real files, last 200 lines each.
+    {
+        echo "# Plasma session log, last 200 lines of each file that exists."
+        echo "# Looked for: /var/log/flarium-session.log /root/.xsession-errors"
+        echo "#             /root/.local/share/sddm/sddm.log /var/log/Xorg.0.log"
+        any=0
+        for f in /var/log/flarium-session.log /root/.xsession-errors \
+                 /root/.local/share/sddm/sddm.log /var/log/Xorg.0.log; do
+            if [ -r "$f" ]; then
+                any=1
+                echo ""
+                echo "== $f ($(wc -c < "$f") bytes) =="
+                tail -n 200 "$f" 2>&1
+            fi
+        done
+        if [ "$any" -eq 0 ]; then
+            echo ""
+            echo "No Plasma session log was found at those paths on this system."
+            echo "This bundle has no session log."
+        fi
+    } > "$dir/session-log.txt" 2>&1
+
+    # 8. the tail of a serial log, when there is one.
+    serial_found=""
+    if [ -n "$serial" ]; then
+        [ -r "$serial" ] && serial_found=$serial
+    else
+        for f in "$PWD/artifacts/flarium-smoke.log" "$PWD/artifacts/flarium-smoke-bios.log" \
+                 /var/log/flarium-serial.log /var/log/kde-serial.log; do
+            if [ -r "$f" ]; then
+                serial_found=$f
+                break
+            fi
+        done
+    fi
+    {
+        echo "# tail of the serial log, last 200 lines."
+        if [ -n "$serial_found" ]; then
+            echo "# file: $serial_found ($(wc -c < "$serial_found") bytes)"
+            echo
+            tail -n 200 "$serial_found" 2>&1
+        else
+            echo "# No serial log was found, so this bundle has none."
+            if [ -n "$serial" ]; then
+                echo "# --serial $serial was given, but that file is not readable here."
+            else
+                echo "# Looked for: $PWD/artifacts/flarium-smoke.log,"
+                echo "#             $PWD/artifacts/flarium-smoke-bios.log,"
+                echo "#             /var/log/flarium-serial.log, /var/log/kde-serial.log"
+                echo "# Pass one with: flarium report --serial PATH"
+            fi
+        fi
+    } > "$dir/serial-tail.txt" 2>&1
+    [ -n "$serial_found" ] || echo "serial: no serial log found" >> "$notes"
+
+    # 9. the header: what this is, which init was found, and what is inside.
+    files=0
+    for f in "$dir"/*; do
+        [ -f "$f" ] && files=$((files + 1))
+    done
+    total=$(find "$dir" -type f -exec ls -l {} + 2>/dev/null \
+        | awk '{ s += $5 } END { print s + 0 }')
+    case "$total" in
+        ''|*[!0-9]*)
+            total=$(du -sk "$dir" 2>/dev/null | awk '{ print $1 * 1024 }')
+            ;;
+    esac
+    [ -n "$total" ] || total=0
+
+    header="$dir/.header"
+    {
+        echo "FlariumOS bug report bundle"
+        echo
+        echo "written  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+        echo "host     $(uname -n 2>/dev/null || echo unknown)"
+        echo "build    $commit"
+        echo "init     $init_found"
+        echo "folder   $bundle_name"
+        echo
+        echo "Every value here was read on this machine when the command ran. A"
+        echo "value that could not be read says so in its own file."
+        if [ -s "$notes" ]; then
+            echo
+            echo "Values that could not be read:"
+            sed 's/^/  - /' "$notes"
+        fi
+    } > "$header"
+    {
+        cat "$header"
+        echo
+        echo "Files:"
+        for f in "$dir"/*; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            [ "$base" = README.txt ] && continue
+            printf '  %-20s %s bytes\n' "$base" "$(wc -c < "$f" | tr -d ' ')"
+        done
+        echo "  README.txt           this file"
+    } > "$dir/README.txt"
+    rm -f "$header" "$notes"
+    files=$((files + 1))
+
+    ok=1
+    if ! grep -q '^Flarium ' "$dir/version.txt" 2>/dev/null; then
+        ok=0
+        echo "FAIL  the bundle has no version block" >&2
+    fi
+    if [ ! -s "$dir/uname.txt" ]; then
+        ok=0
+        echo "FAIL  the bundle has no uname output" >&2
+    fi
+
+    if [ "$tar_mode" -eq 1 ]; then
+        tarball="$out/$bundle_name.tar.gz"
+        rm -f "$tarball"
+        if tar -czf "$tarball" -C "$out" "$bundle_name"; then
+            rm -rf "$dir"
+            size=$(stat -c %s "$tarball" 2>/dev/null || wc -c < "$tarball" | tr -d ' ')
+            echo "flarium report: $tarball"
+            echo "  $files files, $size bytes, one .tar.gz"
+        else
+            echo "flarium report: tar failed; the folder is still at $dir" >&2
+            return 1
+        fi
+    else
+        echo "flarium report: $dir"
+        echo "  $files files, $total bytes"
+    fi
+
+    if [ "$ok" -eq 1 ]; then
+        echo "OK: the bundle holds the version block and uname; init $init_found"
+        return 0
+    fi
+    echo "FAIL: the bundle is incomplete; see the lines above" >&2
+    return 1
+}
+
 case "${1:-}" in
     version)
         [ $# -le 1 ] || { usage >&2; exit 2; }
@@ -433,6 +803,11 @@ case "${1:-}" in
             exit 2
         }
         exec python3 "$ROOT/scripts/check-image.py" "$@"
+        ;;
+    report)
+        shift
+        report "$@"
+        exit $?
         ;;
     help|-h|--help)
         usage
