@@ -56,7 +56,8 @@ usage: ./flarium version           name this build: release, commit, date, repo
                                    starts: UEFI with OVMF by default, or
                                    SeaBIOS with --bios (default image
                                    dist/flarium-disk.img)
-       ./flarium doctor            check the host: python3, disk, token
+       ./flarium doctor            check the host and the cached KDE rootfs:
+                                   python3, disk, token, rootfs modes, setuid su
                                    (qemu and noVNC are optional: the QEMU preview only)
        ./flarium image [--out P]   build the disk image for a USB stick
                                    (default dist/flarium-disk.img)
@@ -411,6 +412,81 @@ doctor() {
     else
         fail token "AIRCAKE_BITBUCKET_TOKEN is not set" \
             "create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN"
+    fi
+
+    # 6. the cached KDE rootfs the image is built from. A booted image runs
+    #    Plasma as an ordinary user, so other users must be able to enter every
+    #    directory, and su must be setuid or the session cannot switch user.
+    #    scripts/disk-image.sh records the tree under `unshare -r`, so the file
+    #    owner on this host becomes root in the image; the setuid bit is what
+    #    the image keeps. Set FLARIUM_KDE_ROOTFS to inspect a copy instead.
+    rootfs=${FLARIUM_KDE_ROOTFS:-$ROOT/base/kde-rootfs}
+    fix_rootfs="rebuild the cache with scripts/kde-rootfs.sh base packages"
+    if [ ! -d "$rootfs" ]; then
+        fail rootfs "no cached KDE rootfs at $rootfs" "$fix_rootfs"
+    else
+        pass rootfs "cached KDE rootfs at $rootfs"
+
+        # 6a. every directory readable and enterable by group and other. /root
+        #     stays private: it is the root account's home, and no other user
+        #     belongs in it. Any other 0700 directory breaks a user session.
+        bad=$(find "$rootfs" -xdev -type d ! -perm -0055 \
+                  ! -path "$rootfs/root" -printf '%#m %P\n' 2>/dev/null)
+        nbad=$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)
+        if [ "$nbad" -eq 0 ]; then
+            pass dirs "every directory has group and other read and execute bits (not 0700)"
+        else
+            sample=$(printf '%s\n' "$bad" | head -3 | paste -sd ', ' -)
+            [ "$nbad" -gt 3 ] && sample="$sample, ..."
+            fail dirs "$nbad director$( if [ "$nbad" -eq 1 ]; then echo y; else echo ies; fi ) not enterable by other users: $sample" \
+                "$fix_rootfs"
+        fi
+
+        # 6b. /bin/busybox, the file that su and the other applets run as.
+        bb="$rootfs/bin/busybox"
+        if [ ! -e "$bb" ]; then
+            fail busybox "/bin/busybox is missing" "$fix_rootfs"
+        elif [ ! -u "$bb" ]; then
+            fail busybox "/bin/busybox is mode $(stat -c %a "$bb"), without setuid: a user cannot su" \
+                "$fix_rootfs"
+        else
+            pass busybox "/bin/busybox is setuid (mode $(stat -c %a "$bb")), root in the image"
+        fi
+
+        # 6c. /bin/su, usually a link to busybox: it must resolve and be
+        #     setuid. The link is read inside the rootfs: an absolute target
+        #     like /bin/busybox means that file in the image, not on this host.
+        su_path="$rootfs/bin/su"
+        hops=0
+        while [ -L "$su_path" ] && [ "$hops" -lt 8 ]; do
+            target=$(readlink "$su_path" 2>/dev/null || true)
+            [ -n "$target" ] || break
+            case "$target" in
+                /*) su_path="$rootfs$target" ;;
+                *)  su_path="$(dirname "$su_path")/$target" ;;
+            esac
+            hops=$((hops + 1))
+        done
+        if [ ! -e "$su_path" ]; then
+            fail su "/bin/su does not resolve inside the rootfs: no such file, or a broken link" \
+                "$fix_rootfs"
+        elif [ ! -u "$su_path" ]; then
+            fail su "/bin/su resolves to ${su_path#"$rootfs"} but is mode $(stat -c %a "$su_path"), without setuid: a user cannot switch user" \
+                "$fix_rootfs"
+        else
+            pass su "/bin/su -> ${su_path#"$rootfs"}, setuid (mode $(stat -c %a "$su_path"))"
+        fi
+
+        # 6d. the two directories the image's userspace needs.
+        missing=""
+        for d in /etc /usr/bin; do
+            [ -d "$rootfs$d" ] || missing="$missing $d"
+        done
+        if [ -z "$missing" ]; then
+            pass layout "the cached rootfs has /etc and /usr/bin"
+        else
+            fail layout "the cached rootfs is missing$missing" "$fix_rootfs"
+        fi
     fi
 
     echo

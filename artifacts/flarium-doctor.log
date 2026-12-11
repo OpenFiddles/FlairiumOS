@@ -1,11 +1,19 @@
 $ ./flarium doctor
 flarium doctor: host checks for this FlariumOS checkout
-PASS  qemu     qemu-system-x86_64 -> /workspace/chats/f05a5c6a8122de79547d9cf1/toolchain/bin/qemu-system-x86_64
+PASS  qemu     qemu-system-x86_64 -> /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final/toolchain/bin/qemu-system-x86_64
 PASS  python3  python3 3.12.3 -> /usr/bin/python3
-PASS  novnc    websockify -> /workspace/chats/f05a5c6a8122de79547d9cf1/.venv/bin/websockify
-PASS  disk     27.1 GB free in /workspace/chats/f05a5c6a8122de79547d9cf1
-FAIL  token    AIRCAKE_BITBUCKET_TOKEN is not set
-      fix: create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN
+SKIP  novnc    no novnc or websockify command found
+      note: optional, only the browser preview needs it; a hardware build does not
+PASS  disk     37.6 GB free in /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final
+PASS  token    AIRCAKE_BITBUCKET_TOKEN is set
+PASS  rootfs   cached KDE rootfs at /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final/base/kde-rootfs
+PASS  dirs     every directory has group and other read and execute bits (not 0700)
+FAIL  busybox  /bin/busybox is mode 755, without setuid: a user cannot su
+      fix: rebuild the cache with scripts/kde-rootfs.sh base packages
+FAIL  su       /bin/su resolves to /bin/busybox but is mode 755, without setuid: a user cannot switch user
+      fix: rebuild the cache with scripts/kde-rootfs.sh base packages
+PASS  layout   the cached rootfs has /etc and /usr/bin
 
-4 checks passed, 1 failed
+7 checks passed, 2 failed
+1 optional check skipped (novnc): QEMU preview only
 exit: 1
