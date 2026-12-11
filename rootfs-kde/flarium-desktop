@@ -6,6 +6,11 @@
 # wallpaper image and the colour scheme below are Flarium's, and Plasma writes
 # them to its own config like any user change.
 #
+# plasmashell reads its saved containment config while it starts and can write
+# it back after a change, so a single call made too early is lost. Each setting
+# is therefore checked in the config it belongs to and applied again until it
+# sticks, for up to 24 seconds.
+#
 #     /usr/local/bin/flarium-desktop            # apply both
 #     /usr/local/bin/flarium-desktop --status   # say what is installed
 set -u
@@ -14,6 +19,8 @@ PACKAGE=/usr/share/wallpapers/Flarium
 WALLPAPER=$PACKAGE/contents/images/flarium-wallpaper.svg
 SCHEME=Flarium
 SCHEME_FILE=/usr/share/color-schemes/$SCHEME.colors
+APPLETS=$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc
+KDE_GLOBALS=$HOME/.config/kdeglobals
 
 say() { echo "  look:   $*"; }
 
@@ -27,26 +34,45 @@ if [ "${1:-}" = "--status" ]; then
     exit 0
 fi
 
+# $1 command, $2 config file, $3 pattern that proves it stuck, $4 what it is.
+settle() {
+    _cmd=$1 _file=$2 _want=$3 _what=$4
+    _tries=0
+    _deadline=$(( $(date +%s) + 24 ))
+    while :; do
+        if ! grep -q "$_want" "$_file" 2>/dev/null; then
+            # $_cmd is a command and its arguments, split into words on purpose.
+            # shellcheck disable=SC2086
+            $_cmd >/dev/null 2>&1 || { say "$_what: did not run"; return 1; }
+            _tries=$((_tries + 1))
+        fi
+        sleep 3
+        if grep -q "$_want" "$_file" 2>/dev/null; then
+            if [ "$_tries" -gt 0 ]; then
+                say "$_what, after $_tries call(s)"
+            else
+                say "$_what"
+            fi
+            return 0
+        fi
+        [ "$(date +%s)" -lt "$_deadline" ] || { say "$_what: Plasma did not keep it"; return 1; }
+    done
+}
+
 if [ ! -r "$WALLPAPER" ]; then
     say "no wallpaper at $WALLPAPER, leaving Plasma's own"
-elif command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-    if plasma-apply-wallpaperimage "$WALLPAPER" >/dev/null 2>&1; then
-        say "wallpaper $WALLPAPER"
-    else
-        say "plasma-apply-wallpaperimage failed"
-    fi
-else
+elif ! command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
     say "plasma-apply-wallpaperimage not found"
+else
+    settle "plasma-apply-wallpaperimage $WALLPAPER" "$APPLETS" \
+        "$(basename "$WALLPAPER")" "wallpaper $WALLPAPER"
 fi
 
 if [ ! -r "$SCHEME_FILE" ]; then
     say "no colour scheme at $SCHEME_FILE, leaving Plasma's own"
-elif command -v plasma-apply-colorscheme >/dev/null 2>&1; then
-    if plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1; then
-        say "colour scheme $SCHEME"
-    else
-        say "plasma-apply-colorscheme failed"
-    fi
-else
+elif ! command -v plasma-apply-colorscheme >/dev/null 2>&1; then
     say "plasma-apply-colorscheme not found"
+else
+    settle "plasma-apply-colorscheme $SCHEME" "$KDE_GLOBALS" \
+        "ColorScheme=$SCHEME" "colour scheme $SCHEME"
 fi
