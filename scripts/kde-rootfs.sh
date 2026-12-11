@@ -29,6 +29,11 @@ PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-
 # plymouth-themes brings the stock themes, including the plain "spinner" one
 # that FlariumOS uses; nothing here is a Flarium-drawn screen.
 PACKAGES_BOOT="plymouth plymouth-drm plymouth-themes"
+# Xorg itself, for a real machine: the desktop starts on the machine's own DRM
+# device with the modesetting driver that xorg-server carries. The emulator path
+# below uses Xvfb instead, but a hardware boot needs this, or flarium-session
+# finds no X server and Plasma never starts.
+PACKAGES_XORG="xorg-server xf86-input-libinput"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
 PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
@@ -111,6 +116,9 @@ cmd_packages() {
     echo "== boot splash (plymouth) =="
     in_rootfs "apk add --no-cache $PACKAGES_BOOT"
 
+    echo "== xorg (real hardware) =="
+    in_rootfs "apk add --no-cache $PACKAGES_XORG"
+
     echo "== display (Xvfb + x11vnc) =="
     in_rootfs "apk add --no-cache $PACKAGES_DISPLAY"
 
@@ -135,7 +143,8 @@ cmd_status() {
     fi
     echo "  packages:   $pkgs"
     for b in /usr/bin/startplasma-wayland /usr/bin/kwin_wayland /usr/bin/kwin_x11 /usr/bin/plasmashell \
-             /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon /usr/sbin/plymouthd /usr/bin/plymouth; do
+             /usr/bin/Xorg /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon \
+             /usr/sbin/plymouthd /usr/bin/plymouth; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done
     mods=""

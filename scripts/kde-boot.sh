@@ -45,7 +45,9 @@ PORT="${FLARIUM_PREVIEW_PORT:-3000}"
 
 echo "== [0/3] session launcher + inittab =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
+install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
+mkdir -p "$R/etc/flarium"
 # The desktop is the packaged Plasma 6 one: no Flarium panel layout, KWin script
 # or boot screen is installed here.
 # Plymouth reads its theme from this file, both in the initramfs and here.
@@ -76,10 +78,12 @@ install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
 sh scripts/build-info.sh "$R"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
 echo "  boot splash -> plymouth, theme $(sed -n 's/^Theme=//p' rootfs-kde/plymouthd.conf)"
-if ! grep -q 'flarium-session' "$R/etc/inittab"; then
-    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
+# tty1 runs the first-boot setup, which execs the session once the machine is
+# named. On a boot whose /etc/flarium/setup.conf says DONE=1 it goes straight on.
+if ! grep -q 'flarium-setup' "$R/etc/inittab"; then
+    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
 fi
-grep -q 'flarium-session' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-session" >> "$R/etc/inittab"
+grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 
 mkdir -p "$R/home/flarium"
