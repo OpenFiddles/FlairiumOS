@@ -39,7 +39,8 @@ sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
 VERSION                      the release name and id: `flarium version` prints them
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
 flarium                      host command: ./flarium doctor, ./flarium image,
-                             ./flarium flash
+                             ./flarium flash, ./flarium report; installed into the
+                             image as /usr/local/bin/flarium
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
 rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body
@@ -162,6 +163,46 @@ The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
 boot needs only QEMU and its own SeaBIOS. CI cannot run either: the job has no
 image and no emulator.
 
+## flarium report
+
+One command writes one bug-report bundle from the machine it runs on:
+
+```sh
+./flarium report            # folder ./flarium-report-2026-12-11-343d3aa
+./flarium report --tar      # one file, flarium-report-2026-12-11-343d3aa.tar.gz
+```
+
+Run it inside the booted Flarium system, not on the build host: the bundle then
+names the machine and the build that failed. The command is installed in the
+image as `/usr/local/bin/flarium`, so the name is the same on both sides.
+
+It writes a folder `flarium-report-<date>-<commit>` with these files, all read
+when the command runs:
+
+| File | Where the value comes from |
+| --- | --- |
+| `version.txt` | `flarium version`: name, version, commit, branch, date |
+| `uname.txt` | `uname -a` |
+| `os-release.txt` | `/etc/os-release` |
+| `packages.txt` | the versions of `plasma-desktop`, `plasma-workspace`, `kwin` and `qt6-qtbase` from `/lib/apk/db/installed`, the apk database; `qmake6 -query QT_VERSION` when that command exists |
+| `dmesg.txt` | `dmesg`, the kernel ring buffer of this boot |
+| `init.txt` | `systemctl --failed` when systemd is running, else `rc-status` on OpenRC |
+| `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
+| `serial-tail.txt` | the last 200 lines of a serial log, from `--serial PATH` or the paths it looks for |
+| `README.txt` | the header: date, host, build, the init it found, and the file list |
+
+Nothing is made up. A value that cannot be read on that machine says so in
+plain words, both in its own file and in the header. FlariumOS runs OpenRC, so
+`init.txt` holds `rc-status`; on a machine with systemd it holds `systemctl
+--failed` instead. `/etc/flarium-build`, written by `scripts/build-info.sh`, is
+where the guest reads the commit and date from: it has no `VERSION` file and no
+git.
+
+The command prints the absolute path it wrote and the total size in bytes. With
+`--tar` it writes one `.tar.gz` instead of the folder, and prints that file.
+Exit 0 means the bundle holds the version block and the `uname` output; 1 means
+one of them is missing.
+
 ## flarium flash
 
 `check-image` reads the image and `smoke` boots it. `flash` writes it to a USB
@@ -241,9 +282,10 @@ A built image is checked on its own, because CI has no image to read: run
 `./flarium check-image [path]` on `dist/flarium-disk.img` before writing it to a
 stick. It reads the file as data and prints one `PASS` or `FAIL` line per thing
 that has to be right (GPT checksums, the three partitions, GRUB for BIOS and
-UEFI, the EFI loader, the kernel and initramfs on the ext4 root, the label and
-the initramfs marker). A red `FAIL` names the value it found, and the command
-exits 1: that image will not boot, so rebuild it with `./flarium image`.
+UEFI, the EFI loader, the kernel and initramfs on the ext4 root, the label, the
+initramfs marker, and the `flarium` command with its `report` subcommand). A red
+`FAIL` names the value it found, and the command exits 1: that image will not
+boot, so rebuild it with `./flarium image`.
 
 ## Build and boot the base image
 
@@ -385,8 +427,9 @@ the real image file:
   both GRUB loaders, the EFI loader, the kernel and initramfs, the `flarium`
   label, the `quiet splash` boot line with `gfxpayload=keep`, Plymouth and its
   theme on the root, the themed boot menu (theme file, background PNG and the
-  safe mode entry), the setup wizard and its inittab line, and the
-  `/etc/flarium-disk` marker are read back from the file;
+  safe mode entry), the setup wizard and its inittab line, the `flarium`
+  command with `report`, and the `/etc/flarium-disk` marker are read back from
+  the file;
 - `./flarium smoke` boots that same image with UEFI, types the answers to the
   first-boot setup on the guest console, and sees the guest reach Plymouth,
   Xorg, `kwin_x11` and `plasmashell` as the user it created, with a screenshot
@@ -585,6 +628,9 @@ Verified in the KDE guest:
   is not verified (see the section above).
 - `./flarium check-image` reads the image back from disk and confirms every part
   of it; a copy with the GPT signature zeroed fails with exit 1.
+- `./flarium report` runs inside the booted image, from the installed
+  `/usr/local/bin/flarium`, and writes a bundle with real guest values. See the
+  section above for what the files hold.
 
 Not verified yet: install of a package from the private `flairium-packages`
 repository inside the guest, because that needs the real token.
