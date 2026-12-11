@@ -55,9 +55,9 @@ fi
 
 say "root mounted, handing over to $KVER userspace"
 
-# /run, /tmp and /dev/shm must be tmpfs *before* openrc starts: 9p cannot hold
-# unix sockets, and if these are mounted later the services that already wrote
-# to them (udev, dbus) lose their state under the new mount.
+# /run, /tmp and /dev/shm must be tmpfs *before* /sbin/init starts: 9p cannot
+# hold unix sockets, and if these are mounted later the programs that already
+# wrote to them (dbus, elogind) lose their state under the new mount.
 mkdir -p /newroot/run /newroot/tmp /newroot/dev/shm 2>/dev/null
 mount -t tmpfs -o mode=755  tmpfs /newroot/run     2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp     2>/dev/null
@@ -66,6 +66,12 @@ mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 mount --move /proc /newroot/proc 2>/dev/null
 mount --move /sys  /newroot/sys  2>/dev/null
 mount --move /dev  /newroot/dev  2>/dev/null
+
+# ptys for the booted system. Alpine's openrc mounts devpts from its devfs
+# service; this image has no openrc, so the initramfs does it here. Without
+# this, /dev/pts is empty and every terminal program fails to open a pty.
+mkdir -p /newroot/dev/pts
+mount -t devpts devpts /newroot/dev/pts 2>/dev/null
 
 # Plymouth runs from the real root, so it keeps that root's libraries across
 # switch_root. It holds the screen until the session quits it.

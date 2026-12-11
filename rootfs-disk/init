@@ -128,7 +128,7 @@ if [ ! -x /newroot/sbin/init ]; then
     exec /bin/sh
 fi
 
-# These must be tmpfs before openrc starts: udev and dbus write sockets there.
+# These must be tmpfs before /sbin/init starts: dbus writes sockets there.
 mkdir -p /newroot/run /newroot/tmp /newroot/dev/shm
 mount -t tmpfs -o mode=755  tmpfs /newroot/run     2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp     2>/dev/null
@@ -172,6 +172,12 @@ start_splash() {
 mount --move /proc /newroot/proc 2>/dev/null
 mount --move /sys  /newroot/sys  2>/dev/null
 mount --move /dev  /newroot/dev  2>/dev/null
+
+# ptys for the booted system. Alpine's openrc mounts devpts from its devfs
+# service; this image has no openrc, so the initramfs does it here. Without
+# this, /dev/pts is empty and every terminal program fails to open a pty.
+mkdir -p /newroot/dev/pts
+mount -t devpts devpts /newroot/dev/pts 2>/dev/null
 
 start_splash
 
