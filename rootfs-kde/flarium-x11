@@ -77,55 +77,8 @@ if [ "$EMULATED" != 1 ] && command -v x11vnc >/dev/null 2>&1 && [ "${FLARIUM_VNC
     fi
 fi
 
-# Flarium colour scheme is the session default. Plasma reads the scheme name
-# from kdeglobals while it starts, so it is written here, before plasmashell
-# runs: a scheme applied to a running shell does not repaint the panel.
-if [ -r /usr/share/color-schemes/Flarium.colors ]; then
-    mkdir -p "$HOME/.config"
-    if python3 - "$HOME/.config/kdeglobals" <<'PYKDE'
-import sys
-
-path = sys.argv[1]
-try:
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
-except OSError:
-    lines = []
-
-start = None
-for i, line in enumerate(lines):
-    if line.strip() == "[General]":
-        start = i
-        break
-
-if start is None:
-    lines = ["[General]", "ColorScheme=Flarium", ""] + lines
-else:
-    end = len(lines)
-    for j in range(start + 1, len(lines)):
-        if lines[j].startswith("["):
-            end = j
-            break
-    keep = [l for l in lines[start + 1:end] if not l.startswith("ColorScheme=")]
-    lines = lines[:start + 1] + ["ColorScheme=Flarium"] + keep + lines[end:]
-
-try:
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-except OSError as exc:
-    print(f"  look:   cannot write {path}: {exc}")
-    raise SystemExit(1)
-print("  look:   colour scheme Flarium is the session default")
-PYKDE
-    then
-        :
-    else
-        echo "  look:   could not set the default colour scheme"
-    fi
-fi
-
 # A stale autohide flag from an older image keeps the panel hidden for good, so
-# it is cleared before Plasma reads it. Panel visibility stays the Plasma
+# it is cleared before Plasma reads it. Panel visibility stays Plasma's own
 # setting otherwise.
 if [ -f "$HOME/.config/plasmashellrc" ]; then
     python3 - <<'PYCLEAN'
@@ -144,6 +97,13 @@ fi
 # this script exported, and expands them there.
 # shellcheck disable=SC2016
 dbus-run-session -- /bin/sh -c '
+    # The Flarium colour scheme goes in first: Plasma reads its palette from
+    # kdeglobals while it starts, and a scheme applied to a running shell
+    # does not repaint the panel.
+    if [ -r /usr/share/color-schemes/Flarium.colors ]; then
+        plasma-apply-colorscheme Flarium >/dev/null 2>&1
+        echo "  look:   colour scheme Flarium is the session default"
+    fi
     # KWin first: it owns compositing, and plasmashell will connect to it.
     env $FLARIUM_KWIN_ENV kwin_x11 --replace &
     sleep 3
