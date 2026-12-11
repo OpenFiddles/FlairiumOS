@@ -36,6 +36,7 @@ The build makes three images:
 build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
 detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
 sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
+VERSION                      the release name and id: `flarium version` prints them
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
 flarium                      host command: ./flarium doctor, ./flarium image
 packages.conf                aircake package sources, installed as /etc/aircake.conf
@@ -104,6 +105,21 @@ neither. A machine with no qemu and no websockify therefore passes with
 token still exits 1.
 
 `artifacts/flarium-doctor.log` is a real run of the command.
+
+## flarium version
+
+One command names the build it came from:
+
+```sh
+./flarium version
+```
+
+It prints five things: the Flarium name, the value in `VERSION`, the git commit
+of this checkout, the date of that commit, and the folder the command ran from.
+The release is read from `VERSION`, so this command, `./detect-arch.sh` and the
+build name one version. If git is not installed, or the folder is not a git
+repository, the commit line says so in one line and the release is still
+printed.
 
 ## Checks
 
