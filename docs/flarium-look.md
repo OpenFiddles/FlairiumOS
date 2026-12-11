@@ -31,6 +31,19 @@ colour scheme uses the same four colours.
    config that owns them (`plasma-org.kde.plasma.desktop-appletsrc` and
    `kdeglobals`) and applies them again until they stick: plasmashell writes its
    containment config while it starts, so one early call can be lost.
+3. The wallpaper call talks to plasmashell, so it can lose that race. If it does
+   not apply, the log says why and the wallpaper is tried once more after ten
+   seconds, when the session has settled.
+
+## What the log says when it does not apply
+
+Every setting that is not on screen gets a line that starts `look:   ERROR` and
+names the real reason: the file is not readable, the tool is not installed, or
+the call failed with its exit code and the last line it printed. The wallpaper
+line comes first, and a wallpaper that fails twice ends with
+`ERROR wallpaper ...: still did not apply after the retry`. A run where it does
+work prints `look:   wallpaper ..., after 1 call(s)` or
+`look:   wallpaper applied on the retry`.
 
 Check what is installed, in a running session or on a mounted image:
 
