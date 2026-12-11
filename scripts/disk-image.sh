@@ -93,6 +93,27 @@ install -m 0644 packages.conf "$R/etc/aircake.conf"
 # Plymouth reads its theme from here, in the initramfs and in the booted system.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
+
+# Flarium's look: one wallpaper, one colour scheme, and the About entry with
+# this build's version block. The wallpaper is a real SVG in the repository, so
+# it is sharp at every screen size; nothing is drawn at boot.
+WALL="$ROOT/rootfs-kde/wallpapers/Flarium"
+if [ ! -r "$WALL/contents/images/flarium-wallpaper.svg" ]; then
+    echo "disk-image: $WALL/contents/images/flarium-wallpaper.svg is missing" >&2
+    exit 1
+fi
+mkdir -p "$R/usr/share/wallpapers" "$R/usr/share/color-schemes" \
+         "$R/usr/share/applications" "$R/usr/share/flarium"
+rm -rf "$R/usr/share/wallpapers/Flarium"
+cp -a "$WALL" "$R/usr/share/wallpapers/Flarium"
+install -m 0644 rootfs-kde/color-schemes/Flarium.colors "$R/usr/share/color-schemes/Flarium.colors"
+install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about.qml"
+install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
+install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
+install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
+sh scripts/build-info.sh "$R"
+echo "  look:   wallpaper Flarium (SVG), colour scheme Flarium, About Flarium menu entry"
+
 if [ ! -d "$R/usr/share/plymouth/themes/spinner" ]; then
     echo "disk-image: plymouth theme 'spinner' missing from $R" >&2
     echo "  run: scripts/kde-rootfs.sh base packages" >&2
@@ -295,4 +316,4 @@ echo
 echo "== image ready =="
 echo "  $OUT  $(du -h "$OUT" | cut -f1)"
 echo "  write it to a USB stick:"
-echo "    sudo dd if=$OUT of=/dev/sdX bs=4M status=progress oflag=sync"
+echo "    sudo ./flarium flash /dev/sdX"
