@@ -60,6 +60,23 @@ fix_busybox_suid() {
     echo "  busybox:    $(stat -c '%A' "$R/bin/busybox") ($(stat -c '%a' "$R/bin/busybox"))"
 }
 
+# The minirootfs ships Alpine's /etc/inittab, which is written for openrc:
+# three lines run /sbin/openrc and one runs it at shutdown. The minirootfs does
+# not contain openrc, so BusyBox init (PID 1 is /sbin/init -> /bin/busybox) tries
+# to run a program that is not there and prints "can't run '/sbin/openrc'" on
+# every boot. The image has no service manager on purpose: the initramfs mounts
+# /proc, /sys, /dev, /run, /tmp and /dev/shm before switch_root, and
+# flarium-session starts dbus and elogind. So drop the calls instead of adding
+# a manager the image does not use.
+fix_inittab() {
+    local f="$R/etc/inittab"
+    [ -f "$f" ] || return 0
+    grep -q '/sbin/openrc' "$f" || return 0
+    sed -i '/\/sbin\/openrc/d' "$f"
+    sed -i '1a # BusyBox init is PID 1 (/sbin/init -> /bin/busybox) and runs this file.\n# There is no service manager: the initramfs mounts /proc, /sys, /dev, /run,\n# /tmp and /dev/shm before switch_root, and flarium-session starts dbus and\n# elogind. openrc is not installed, so nothing calls it.' "$f"
+    echo "  inittab:    BusyBox init, no openrc lines"
+}
+
 pin() { grep -m1 "^$1 " "$LOCK" 2>/dev/null | awk '{print $2}' || true; }
 
 pin_write() { printf '%s %s\n' "$1" "$2" >> "$LOCK"; }
@@ -104,6 +121,7 @@ EOF
     cp /etc/resolv.conf "$R/etc/resolv.conf"
     echo flarium > "$R/etc/hostname"
     sed 's/^/  /' "$R/etc/apk/repositories"
+    fix_inittab
     fix_busybox_suid
 }
 
@@ -146,6 +164,7 @@ cmd_packages() {
     in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
 
     # apk may replace /bin/busybox and reset the mode; set the bit again last.
+    fix_inittab
     fix_busybox_suid
     cmd_status
 }
