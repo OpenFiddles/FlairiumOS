@@ -217,9 +217,10 @@ def check_bios(image: Image) -> None:
                "fix: rebuild the image; grub-mkimage for i386-pc did not run")
         return
 
-    # GRUB's i386-pc core image starts with its diskboot sector. Compare against
-    # the copy in ./toolchain/disk when it is there; the first bytes are fixed.
-    signature = "starts with a non-zero diskboot sector"
+    # GRUB's i386-pc core image starts with its diskboot sector. Compare it with
+    # the copy in ./toolchain/disk when that is there; without it the first
+    # sector is only known to be non-zero, and the line says so.
+    signature = "diskboot bytes not compared: ./toolchain/disk has no diskboot.img"
     diskboot = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "toolchain", "disk", "usr", "lib", "grub", "i386-pc", "diskboot.img")
     if os.path.exists(diskboot):
@@ -231,10 +232,6 @@ def check_bios(image: Image) -> None:
                    "fix: the BIOS core image is damaged; rebuild the image")
             return
         signature = "matches GRUB's i386-pc diskboot.img"
-    else:
-        report("SKIP", "bios", "core.img present, but ./toolchain/disk/usr/lib/grub/i386-pc/diskboot.img "
-               "is missing, so the diskboot bytes cannot be compared",
-               "note: run scripts/setup-disk-tools.sh to compare it")
 
     report("PASS", "bios",
            f"GRUB i386-pc: boot.img marker in the MBR, core.img {used} bytes at LBA "
