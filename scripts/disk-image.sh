@@ -20,6 +20,10 @@
 # mke2fs -d, the FAT ESP is written into the image with mkfs.vfat --offset and
 # mtools, and the partition table with scripts/mkgpt.py. The QEMU/noVNC path is
 # not used here at all.
+# image_bytes, root_lba, esp_lba, bios_lba and bios_bytes are set by the eval of
+# the scripts/mkgpt.py output below. shellcheck cannot follow that, so SC2154 is
+# off for this file.
+# shellcheck disable=SC2154
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -68,7 +72,12 @@ if [ ! -x "$TOOLS/usr/bin/grub-mkimage" ] || [ ! -x "$TOOLS/usr/sbin/mkfs.vfat" 
     bash scripts/setup-disk-tools.sh
 fi
 
-KVER=$(ls "$R/lib/modules" 2>/dev/null | head -1)
+KVER=""
+for d in "$R"/lib/modules/*/; do
+    [ -d "$d" ] || continue
+    KVER=$(basename "$d")
+    break
+done
 [ -n "$KVER" ] || { echo "disk-image: no kernel modules in $R" >&2; exit 1; }
 
 echo "== [1/6] stage the root filesystem =="
@@ -216,13 +225,15 @@ echo "== [6/6] GRUB for BIOS and UEFI =="
 # GRUB 2.12 has no initrd module: the linux module provides both the linux and
 # the initrd command. Everything the menu needs is built into the image, so the
 # root partition does not have to carry a GRUB module directory.
-BIOS_MODULES="biosdisk part_gpt ext2 search search_label configfile normal linux echo test sleep boot minicmd serial terminal all_video video vga"
-EFI_MODULES="efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux echo test sleep boot minicmd serial terminal all_video video"
+BIOS_MODULES=(biosdisk part_gpt ext2 search search_label configfile normal linux
+              echo test sleep boot minicmd serial terminal all_video video vga)
+EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux
+             echo test sleep boot minicmd serial terminal all_video video)
 
 grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
-    -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub $BIOS_MODULES
+    -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"
 grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
-    -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub $EFI_MODULES
+    -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub "${EFI_MODULES[@]}"
 
 core_bytes=$(stat -c%s "$WORK/core.img")
 [ "$core_bytes" -le "$bios_bytes" ] || {

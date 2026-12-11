@@ -72,7 +72,7 @@ https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/community
 EOF
     cp /etc/resolv.conf "$R/etc/resolv.conf"
     echo flarium > "$R/etc/hostname"
-    cat "$R/etc/apk/repositories" | sed 's/^/  /'
+    sed 's/^/  /' "$R/etc/apk/repositories"
 }
 
 # Run a command as fake-root inside the rootfs. -m gives us a mount namespace so
@@ -122,12 +122,21 @@ cmd_status() {
     echo "== rootfs status =="
     echo "  size:       $(du -sh "$R" 2>/dev/null | cut -f1)"
     echo "  release:    $(cat "$R/etc/alpine-release" 2>/dev/null || echo '?')"
-    echo "  packages:   $(ls "$R/lib/apk/db/installed" >/dev/null 2>&1 && grep -c '^P:' "$R/lib/apk/db/installed" || echo 0)"
+    pkgs=0
+    if [ -f "$R/lib/apk/db/installed" ]; then
+        pkgs=$(grep -c '^P:' "$R/lib/apk/db/installed" || true)
+    fi
+    echo "  packages:   $pkgs"
     for b in /usr/bin/startplasma-wayland /usr/bin/kwin_wayland /usr/bin/kwin_x11 /usr/bin/plasmashell \
              /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done
-    echo "  kernel mods: $(ls "$R/lib/modules" 2>/dev/null | tr '\n' ' ' || echo none)"
+    mods=""
+    for d in "$R"/lib/modules/*/; do
+        [ -d "$d" ] || continue
+        mods="$mods $(basename "$d")"
+    done
+    echo "  kernel mods:${mods:- none}"
 }
 
 case "${1:-status}" in

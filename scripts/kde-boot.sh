@@ -86,7 +86,12 @@ echo UTC > "$R/etc/timezone"
 mkdir -p "$R/run/dbus" "$R/run/user" "$R/dev/shm" "$R/var/log"
 
 echo "== [1/3] initramfs (busybox + 9p + drm modules) =="
-KVER=$(ls "$R/lib/modules" 2>/dev/null | head -1 || true)
+KVER=""
+for d in "$R"/lib/modules/*/; do
+    [ -d "$d" ] || continue
+    KVER=$(basename "$d")
+    break
+done
 if [ -z "$KVER" ]; then
     echo "FATAL: no kernel modules in the rootfs. Install linux-lts:" >&2
     echo "  scripts/kde-rootfs.sh packages   (includes linux-lts)" >&2
@@ -106,7 +111,9 @@ ln -sf /bin/busybox "$I/sbin/switch_root"
 
 # Only what the handoff needs, not 109 MB of modules.
 MD="$R/lib/modules/$KVER"
-[ -f "$MD/modules.dep" ] && cp "$MD/modules.dep" "$I/lib/modules/$KVER/modules.dep" 2>/dev/null || true
+if [ -f "$MD/modules.dep" ]; then
+    cp "$MD/modules.dep" "$I/lib/modules/$KVER/modules.dep" 2>/dev/null || true
+fi
 # Flat, predictable paths: the initramfs BusyBox does not reliably search a
 # deep module tree, and there are only four modules that matter here.
 mkdir -p "$I/lib/modules/$KVER/flarium"
@@ -160,7 +167,9 @@ echo "== [2/3] boot (${ORIENT} ${SCREEN}, 2 GiB, 4 cpus) =="
 for p in run/qemu.pid run/websockify.pid; do
     if [ -f "$p" ]; then
         pid=$(cat "$p" || true)
-        [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+        if [ -n "$pid" ]; then
+            kill "$pid" 2>/dev/null || true
+        fi
         rm -f "$p"
     fi
 done
@@ -189,7 +198,7 @@ nohup "$QEMU" \
     -device qemu-xhci,id=xhci \
     -device usb-tablet,bus=xhci.0 \
     -device usb-kbd,bus=xhci.0 \
-    -vga none -device bochs-display,xres=${SCREEN%x*},yres=${SCREEN#*x} \
+    -vga none -device "bochs-display,xres=${SCREEN%x*},yres=${SCREEN#*x}" \
     -display none -vnc 127.0.0.1:0 \
     -monitor unix:run/monitor.sock,server,nowait \
     -serial file:run/kde-serial.log \
