@@ -42,7 +42,7 @@ fi
 
 say() {
     echo "$*" >> "$LOG" 2>/dev/null
-    echo "$*" > /dev/ttyS0 2>/dev/null
+    echo "$*" >/dev/ttyS0 2>/dev/null
     [ "$CONSOLE" = 1 ] || return 0
     [ "$SPLASH" = 1 ] || echo "$*" > /dev/tty1 2>/dev/null
 }
