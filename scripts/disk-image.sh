@@ -88,6 +88,10 @@ echo "== [1/6] stage the root filesystem =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
+# The flarium command, so `flarium version` and `flarium report` work on the
+# booted machine: there is no VERSION file and no git there, so it reads the
+# build block scripts/build-info.sh writes below.
+install -m 0755 flarium "$R/usr/local/bin/flarium"
 mkdir -p "$R/etc/flarium"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
