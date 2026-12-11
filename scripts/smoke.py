@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Boot a FlariumOS disk image with UEFI and prove that Plasma comes up.
+"""Boot a FlariumOS disk image and prove that Plasma comes up.
 
-    flarium smoke [image] [--timeout SECONDS]
+    flarium smoke [image] [--bios] [--timeout SECONDS]
 
-The boot is the one a UEFI PC does from the stick: the OVMF firmware, the
-image's own GRUB, kernel and initramfs, and the quiet Plymouth splash. QEMU runs
-with no window (-display none), and the guest's console goes to
-artifacts/flarium-smoke.log, which is what the checks read.
+The boot is the one a real PC does from the stick: the firmware, the image's own
+GRUB, kernel and initramfs, and the quiet Plymouth splash. By default it is
+UEFI, with the OVMF firmware; --bios uses SeaBIOS on a plain PC machine, the
+CSM/legacy path, with no OVMF at all. QEMU runs with no window (-display none),
+and the guest's console goes to artifacts/flarium-smoke.log, or to
+artifacts/flarium-smoke-bios.log for --bios, which is what the checks read.
 
 The pass is the guest's own report, not a guess: the initramfs must say Plymouth
 is drawing, the session must say it started Xorg on the guest's DRM device, and
 kwin_x11 and plasmashell must say they launched. Then one screenshot of the
-guest framebuffer is saved as artifacts/flarium-smoke.png, and it must show a
-drawn desktop rather than the black screen a crashed session leaves.
+guest framebuffer is saved as artifacts/flarium-smoke.png (or
+artifacts/flarium-smoke-bios.png), and it must show a drawn desktop rather than
+the black screen a crashed session leaves.
 
 The guest writes to the image as it boots, so the drive is opened with
 snapshot=on: every write goes to a temporary overlay, and the image file is the
@@ -37,7 +40,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_IMAGE = "dist/flarium-disk.img"
 LOG_PATH = "artifacts/flarium-smoke.log"
 PNG_PATH = "artifacts/flarium-smoke.png"
-TIMEOUT = 300.0     # a UEFI boot to the desktop takes about a minute here
+BIOS_LOG_PATH = "artifacts/flarium-smoke-bios.log"
+BIOS_PNG_PATH = "artifacts/flarium-smoke-bios.png"
+TIMEOUT = 300.0     # a boot to the desktop takes about a minute here
 SETTLE = 12.0       # after plasmashell starts, before the screenshot
 
 # What the guest says when it gets further, in order. Each one is a line the
@@ -65,7 +70,8 @@ def report(kind: str, name: str, text: str, extra: str | None = None) -> None:
 
 
 def usage() -> None:
-    print("usage: flarium smoke [image] [--timeout SECONDS]\n"
+    print("usage: flarium smoke [image] [--bios] [--timeout SECONDS]\n"
+          "       --bios boots with SeaBIOS instead of OVMF, for a legacy PC;\n"
           f"       image defaults to {DEFAULT_IMAGE}, timeout to {TIMEOUT:.0f} s",
           file=sys.stderr)
 
@@ -175,10 +181,13 @@ def read_log(path: str) -> str:
 def main() -> int:
     image = DEFAULT_IMAGE
     timeout = TIMEOUT
+    bios = False
     args = sys.argv[1:]
     while args:
         arg = args.pop(0)
-        if arg == "--timeout":
+        if arg == "--bios":
+            bios = True
+        elif arg == "--timeout":
             if not args:
                 usage()
                 return 2
@@ -197,7 +206,10 @@ def main() -> int:
         else:
             image = arg
 
-    print(f"flarium smoke: boot {image} with UEFI and look for Plasma\n")
+    log_path = BIOS_LOG_PATH if bios else LOG_PATH
+    png_path = BIOS_PNG_PATH if bios else PNG_PATH
+    firmware = "BIOS (SeaBIOS, no OVMF)" if bios else "UEFI (OVMF)"
+    print(f"flarium smoke: boot {image} with {firmware} and look for Plasma\n")
 
     if not os.path.isfile(image):
         report("FAIL", "image", f"{image} does not exist",
@@ -214,21 +226,23 @@ def main() -> int:
         print("\n0 checks passed, 1 failed\nERROR: no emulator; nothing was booted")
         return 1
 
-    ovmf = find_ovmf()
-    if ovmf is None:
-        report("FAIL", "ovmf", "no OVMF_CODE_4M.fd and OVMF_VARS_4M.fd found",
-               "fix: run scripts/setup-disk-tools.sh (it unpacks OVMF into "
-               "./toolchain/disk), or install the OVMF firmware")
-        print("\n0 checks passed, 1 failed\nERROR: no UEFI firmware; nothing was booted")
-        return 1
-    code, variables = ovmf
+    code = variables = None
+    if not bios:
+        ovmf = find_ovmf()
+        if ovmf is None:
+            report("FAIL", "ovmf", "no OVMF_CODE_4M.fd and OVMF_VARS_4M.fd found",
+                   "fix: run scripts/setup-disk-tools.sh (it unpacks OVMF into "
+                   "./toolchain/disk), or install the OVMF firmware")
+            print("\n0 checks passed, 1 failed\nERROR: no UEFI firmware; nothing was booted")
+            return 1
+        code, variables = ovmf
 
-    for directory in {os.path.dirname(os.path.abspath(LOG_PATH)),
-                      os.path.dirname(os.path.abspath(PNG_PATH))}:
+    for directory in {os.path.dirname(os.path.abspath(log_path)),
+                      os.path.dirname(os.path.abspath(png_path))}:
         os.makedirs(directory, exist_ok=True)
     # Empty the log first: markers from an earlier run would otherwise count as
     # this boot's, and a boot that never started would look like a pass.
-    with open(LOG_PATH, "w"):
+    with open(log_path, "w"):
         pass
 
     work = tempfile.mkdtemp(prefix="flarium-smoke-")
@@ -236,25 +250,40 @@ def main() -> int:
     ppm = os.path.join(work, "screen.ppm")
     vars_copy = os.path.join(work, "OVMF_VARS.fd")
     qemu_log = os.path.join(work, "qemu.log")
-    shutil.copyfile(variables, vars_copy)
+    if variables is not None:
+        shutil.copyfile(variables, vars_copy)
 
     kvm: list[str] = []
     if os.access("/dev/kvm", os.R_OK | os.W_OK):
         kvm = ["-enable-kvm", "-cpu", "host"]
 
-    command = [
-        qemu, "-name", "flarium-smoke", "-machine", "q35", *kvm,
-        "-m", "3072", "-smp", "4", "-no-reboot",
-        "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
-        "-drive", f"if=pflash,format=raw,file={vars_copy}",
-        # snapshot=on: the guest may write to the image, the file on disk does not
-        # change, so the check never leaves the image in a new state.
-        "-drive", f"if=virtio,file={os.path.abspath(image)},format=raw,"
-                  "cache=writeback,snapshot=on",
-        "-vga", "std", "-display", "none",
-        "-monitor", f"unix:{sock},server,nowait",
-        "-serial", f"file:{LOG_PATH}",
-    ]
+    # snapshot=on: the guest may write to the image, the file on disk does not
+    # change, so the check never leaves the image in a new state.
+    drive = (f"if=ide,file={os.path.abspath(image)},format=raw,"
+             "cache=writeback,snapshot=on")
+    if bios:
+        # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
+        # old machine or a CSM boot uses. No -bios and no pflash firmware.
+        command = [
+            qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
+            "-m", "3072", "-smp", "4", "-no-reboot",
+            "-drive", drive,
+            "-vga", "std", "-display", "none",
+            "-monitor", f"unix:{sock},server,nowait",
+            "-serial", f"file:{log_path}",
+        ]
+    else:
+        command = [
+            qemu, "-name", "flarium-smoke", "-machine", "q35", *kvm,
+            "-m", "3072", "-smp", "4", "-no-reboot",
+            "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
+            "-drive", f"if=pflash,format=raw,file={vars_copy}",
+            "-drive", (f"if=virtio,file={os.path.abspath(image)},format=raw,"
+                      "cache=writeback,snapshot=on"),
+            "-vga", "std", "-display", "none",
+            "-monitor", f"unix:{sock},server,nowait",
+            "-serial", f"file:{log_path}",
+        ]
 
     with open(qemu_log, "wb") as errors:
         proc = subprocess.Popen(command, stdout=errors, stderr=errors)
@@ -264,8 +293,8 @@ def main() -> int:
     stage = "boot"
     try:
         report("PASS", "boot",
-               f"{os.path.basename(code)} UEFI firmware, {image}, "
-               f"serial -> {LOG_PATH}")
+               f"{firmware}: {os.path.basename(code) if code else 'QEMU SeaBIOS'}, "
+               f"{image}, serial -> {log_path}")
 
         # The guest prints these as it goes, so each marker is waited for in
         # turn. A FATAL line from the initramfs or the session ends the wait.
@@ -274,7 +303,7 @@ def main() -> int:
             deadline = started + timeout
             found = False
             while time.monotonic() < deadline:
-                text = read_log(LOG_PATH)
+                text = read_log(log_path)
                 if marker in text:
                     found = True
                     break
@@ -282,11 +311,11 @@ def main() -> int:
                 if fatal:
                     report("FAIL", name, fatal[-1].strip(),
                            "the guest stopped before Plasma started; "
-                           f"see {LOG_PATH}")
+                           f"see {log_path}")
                     break
                 if proc.poll() is not None:
                     report("FAIL", name, f"QEMU exited with status {proc.returncode}",
-                           f"see {LOG_PATH} and the emulator output")
+                           f"see {log_path} and the emulator output")
                     break
                 time.sleep(0.5)
             if not found:
@@ -302,25 +331,37 @@ def main() -> int:
 
         else:
             # Every marker was seen: let Plasma paint, then read the screen.
+            # The BIOS path paints its first full frame later, so there it keeps
+            # taking a frame until the screen is drawn, up to 120 s. The UEFI
+            # run keeps its one fixed wait.
             stage = "screen"
-            time.sleep(SETTLE)
-            data = screendump(sock, ppm)
-            if data is None:
+            attempts = 20 if bios else 1
+            data = None
+            stats = None
+            for _ in range(attempts):
+                time.sleep(SETTLE)
+                data = screendump(sock, ppm)
+                if data is None:
+                    break
+                stats = ppm_to_png(data, png_path)
+                if not bios or (stats[2] >= 32 and stats[3] >= 0.05):
+                    break
+            if data is None or stats is None:
                 report("FAIL", "screen",
                        "QEMU wrote no screendump: the guest has no framebuffer",
-                       f"see {LOG_PATH}")
+                       f"see {log_path}")
             else:
-                width, height, colours, lit = ppm_to_png(data, PNG_PATH)
+                width, height, colours, lit = stats
                 if colours >= 32 and lit >= 0.05:
                     report("PASS", "screen",
-                           f"{PNG_PATH} {width}x{height}, {colours} colours, "
+                           f"{png_path} {width}x{height}, {colours} colours, "
                            f"{lit * 100:.0f}% of it lit")
                     ok = True
                 else:
                     report("FAIL", "screen",
-                           f"{PNG_PATH} {width}x{height} has {colours} colours and "
+                           f"{png_path} {width}x{height} has {colours} colours and "
                            f"{lit * 100:.0f}% lit: that is a blank screen, not a desktop",
-                           f"see {PNG_PATH} and {LOG_PATH}")
+                           f"see {png_path} and {log_path}")
     finally:
         if proc.poll() is None:
             try:
@@ -339,13 +380,13 @@ def main() -> int:
 
     if ok:
         print(f"\n{passed} checks passed, 0 failed")
-        print(f"OK: Plasma came up in the guest; boot log {LOG_PATH}, "
-              f"screenshot {PNG_PATH}")
+        print(f"OK: Plasma came up in the guest ({firmware}); boot log {log_path}, "
+              f"screenshot {png_path}")
         return 0
 
     print(f"\n{passed} checks passed, {failed} failed")
-    print(f"FAIL: Plasma did not come up; the last 40 lines of {LOG_PATH}:\n")
-    for line in read_log(LOG_PATH).splitlines()[-40:]:
+    print(f"FAIL: Plasma did not come up; the last 40 lines of {log_path}:\n")
+    for line in read_log(log_path).splitlines()[-40:]:
         print(f"  {line}")
     return 1
 
