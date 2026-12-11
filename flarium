@@ -523,7 +523,8 @@ usage: ./flarium report [--tar] [--out DIR] [--serial PATH]
 The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
 `flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
 apk package database records them; the dmesg of this boot; the init state
-(OpenRC or systemd); the Plasma session log; and the tail of a serial log.
+(BusyBox init, OpenRC or systemd); the Plasma session log; and the tail of a
+serial log.
 
 Every value is read on this machine when the command runs. A value that cannot
 be read here is written into the bundle in plain words: nothing is made up.
@@ -706,8 +707,17 @@ report() {
                 done
                 echo "#   $(basename "$lvl"):$names"
             done
+        elif [ "$(cat /proc/1/comm 2>/dev/null)" = init ] \
+             && [ -L /sbin/init ] \
+             && readlink /sbin/init 2>/dev/null | grep -q busybox; then
+            # The Flarium image as it is built: BusyBox init is PID 1, there is
+            # no rc-status and no service manager. dbus and elogind are started
+            # by flarium-session, not by init.
+            init_found="BusyBox init"
+            echo "# init: BusyBox init (PID 1 is /sbin/init -> $(readlink /sbin/init 2>/dev/null))"
+            echo "# no service manager: flarium-session starts dbus and elogind"
         else
-            echo "# init: not identified: no systemctl, no rc-status and no /sbin/openrc"
+            echo "# init: not identified: no systemctl, no rc-status, no /sbin/openrc and /sbin/init is not BusyBox init"
         fi
     } > "$dir/init.txt" 2>&1
 
