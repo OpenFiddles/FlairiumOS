@@ -14,8 +14,10 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 
-FLARIUM_VERSION_ID="0.1"
-FLARIUM_VERSION_NAME="Ember"
+# The release comes from VERSION at the root, the same file `./flarium version`
+# prints, so the target file and the build cannot name different versions.
+FLARIUM_VERSION_ID=$(sed -n 's/^ID=//p' VERSION)
+FLARIUM_VERSION_NAME=$(sed -n 's/^NAME=//p' VERSION)
 ALPINE_BASE="https://dl-cdn.alpinelinux.org/alpine/v3.22/releases"
 
 usage() {
