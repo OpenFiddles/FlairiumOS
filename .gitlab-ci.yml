@@ -1,0 +1,27 @@
+# FlariumOS CI. One job, one stage: a push to main is checked before anyone
+# builds an image. Every step reads the files in the checkout only: no kernel or
+# BusyBox download, no Plasma rootfs, no disk image.
+#
+# Run the same checks by hand with: bash scripts/ci-check.sh
+# See "Checks" in README.md.
+
+stages:
+  - check
+
+check:
+  stage: check
+  # Pinned by date, not a moving tag: the same image gives the same result.
+  # Debian 12 (bookworm) slim, amd64.
+  image: debian:bookworm-20251229-slim
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    PYTHONDONTWRITEBYTECODE: "1"
+  before_script:
+    # shellcheck and python3 are the only packages installed. Debian's
+    # shellcheck is 0.9.0, the same version the checks were written against.
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends shellcheck python3
+    - shellcheck --version | sed -n '2p'
+    - python3 --version
+  script:
+    - bash scripts/ci-check.sh
