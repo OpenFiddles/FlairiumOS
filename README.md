@@ -42,6 +42,7 @@ scripts/kde-rootfs.sh        Alpine minirootfs + Plasma packages in a chroot
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
+scripts/check-image.py       reads a built image and says whether it can boot
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
@@ -136,6 +137,14 @@ The first group needs `shellcheck` on the host (`apt-get install shellcheck`,
 `pacman -S shellcheck`, `brew install shellcheck`). The file pin check is a few
 lines of Python inside `scripts/ci-check.sh`; run the script to use it.
 
+A built image is checked on its own, because CI has no image to read: run
+`./flarium check-image [path]` on `dist/flarium-disk.img` before writing it to a
+stick. It reads the file as data and prints one `PASS` or `FAIL` line per thing
+that has to be right (GPT checksums, the three partitions, GRUB for BIOS and
+UEFI, the EFI loader, the kernel and initramfs on the ext4 root, the label and
+the initramfs marker). A red `FAIL` names the value it found, and the command
+exits 1: that image will not boot, so rebuild it with `./flarium image`.
+
 ## Build and boot the base image
 
 ```sh
@@ -195,6 +204,7 @@ Build it:
 ```sh
 ./scripts/kde-rootfs.sh base packages   # once: the Plasma rootfs, 3.1 GiB
 ./flarium image                         # -> dist/flarium-disk.img, about 4 min
+./flarium check-image                   # reads it back: can it boot?
 ```
 
 The image is a GPT disk with three partitions:
@@ -253,6 +263,9 @@ the real image file:
 
 - the image builds with `./flarium image` (run on this checkout, not on a
   hand-made image);
+- the image passes `./flarium check-image`: GPT checksums, all three partitions,
+  both GRUB loaders, the EFI loader, the kernel and initramfs, the `flarium`
+  label and the `/etc/flarium-disk` marker are read back from the file;
 - the ext4 root passes `e2fsck -fn` and its label is `flarium`;
 - the GPT is read back from the image: three partitions, correct types, valid
   header and entry checksums;
@@ -362,6 +375,8 @@ Verified in the KDE guest:
 - `aircake install` and `remove` work against a public Bitbucket repository.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
   desktop. BIOS boot and bare metal are not verified (see the section above).
+- `./flarium check-image` reads the image back from disk and confirms every part
+  of it; a copy with the GPT signature zeroed fails with exit 1.
 
 Not verified yet: install of a package from the private `flairium-packages`
 repository inside the guest, because that needs the real token.
