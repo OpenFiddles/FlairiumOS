@@ -86,7 +86,9 @@ echo "== [1/6] stage the root filesystem =="
 # is the packaged Plasma 6 one: no panel layout, no KWin script and no
 # Flarium-drawn boot screen are installed.
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
+install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
+mkdir -p "$R/etc/flarium"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 
@@ -119,10 +121,13 @@ if [ ! -d "$R/usr/share/plymouth/themes/spinner" ]; then
     echo "  run: scripts/kde-rootfs.sh base packages" >&2
     exit 1
 fi
-if ! grep -q 'flarium-session' "$R/etc/inittab" 2>/dev/null; then
-    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
+# tty1 runs the first-boot setup, which execs the session once the machine is
+# named. A boot whose /etc/flarium/setup.conf says DONE=1 goes straight on.
+if ! grep -q 'flarium-setup' "$R/etc/inittab" 2>/dev/null; then
+    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
 fi
-grep -q 'flarium-session' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-session" >> "$R/etc/inittab"
+grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
+echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 
 echo "== [2/6] initramfs (busybox + storage drivers) =="
 I="$WORK/initramfs"
@@ -194,11 +199,41 @@ mkdir -p "$S/boot/grub"
 if [ -f "$TOOLS/usr/share/grub/unicode.pf2" ]; then
     install -m 0644 "$TOOLS/usr/share/grub/unicode.pf2" "$S/boot/grub/unicode.pf2"
 fi
+
+# The boot selection screen: the theme directory GRUB's gfxmenu reads. The
+# background is rendered from the wallpaper SVG, so the menu shows the same
+# picture the desktop does and follows it when it changes. Both are guarded in
+# grub.cfg, so an image built without them still boots with the text menu.
+THEME="$S/boot/grub/themes/flarium"
+if [ -f "$S/boot/grub/unicode.pf2" ]; then
+    install -d "$THEME"
+    install -m 0644 rootfs-disk/grub-theme/theme.txt "$THEME/theme.txt"
+    python3 scripts/boot-theme.py --svg "$WALL/contents/images/flarium-wallpaper.svg" \
+        --out "$THEME/background.png" >/dev/null
+    # A theme without its background is a black menu, which is worse than the
+    # text one: keep it only when the render produced a file.
+    if [ -s "$THEME/background.png" ]; then
+        echo "  boot menu: themed GRUB, $(stat -c%s "$THEME/background.png") byte background from the Flarium wallpaper"
+    else
+        rm -rf "$THEME"
+        echo "  boot menu: background render failed, GRUB keeps its text menu" >&2
+    fi
+fi
+
 # gfxpayload=keep passes the mode GRUB set to the kernel, so the firmware
 # framebuffer survives into the kernel and Plymouth has one surface from the
 # menu to the desktop. quiet hides the kernel log behind the splash; splash is
 # the word Plymouth and the initramfs act on. The serial console stays on for
 # a machine with no display, and Flarium's own progress lines then go there.
+#
+# Boot selection: a themed GRUB menu, on both firmware types. It is the
+# visible choice, with three short entries, instead of a hidden menu that
+# needs a key at the right moment: a stick that needs a held key to reach
+# recovery is a support call, and a menu nobody sees is not a screen.
+# gfxmenu is only loaded when the theme files are on the root, so a GRUB built
+# without the theme modules, or a machine with no usable video mode, keeps the
+# plain text menu and still boots. Plymouth then covers the wait after the
+# entry is chosen.
 cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
 # FlariumOS. Read by GRUB for both BIOS and UEFI, from the ext4 root partition.
 set timeout=5
@@ -209,17 +244,30 @@ set gfxpayload=keep
 insmod all_video
 insmod gfxterm
 insmod font
+insmod png
 if loadfont ($root)/boot/grub/unicode.pf2; then
     terminal_output gfxterm serial
+    if [ -f ($root)/boot/grub/themes/flarium/theme.txt ]; then
+        insmod gfxmenu
+        set theme=($root)/boot/grub/themes/flarium/theme.txt
+    fi
 fi
+export theme
 
-menuentry "FlariumOS" {
+menuentry "Start FlariumOS" {
     linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
 menuentry "FlariumOS (landscape desktop)" {
     linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+# Recovery: the same root, but the session stops at a root shell on the console
+# instead of starting Plasma. Nothing is repaired automatically.
+menuentry "FlariumOS safe mode" {
+    linux /boot/vmlinuz-lts flarium.root=auto flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 GRUBCFG
@@ -274,12 +322,14 @@ echo "== [6/6] GRUB for BIOS and UEFI =="
 # GRUB 2.12 has no initrd module: the linux module provides both the linux and
 # the initrd command. Everything the menu needs is built into the image, so the
 # root partition does not have to carry a GRUB module directory.
+# png is the module that reads the theme background; gfxmenu draws it. Both
+# are in every image, so the menu is the same on a BIOS and on a UEFI machine.
 BIOS_MODULES=(biosdisk part_gpt ext2 search search_label configfile normal linux
               echo test sleep boot minicmd serial terminal all_video video vga
-              gfxterm font gfxmenu)
+              gfxterm font gfxmenu png)
 EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux
              echo test sleep boot minicmd serial terminal all_video video
-             gfxterm font gfxmenu)
+             gfxterm font gfxmenu png)
 
 grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
     -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"
