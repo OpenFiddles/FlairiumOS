@@ -11,9 +11,10 @@ and the guest's console goes to artifacts/flarium-smoke.log, or to
 artifacts/flarium-smoke-bios.log for --bios, which is what the checks read.
 
 The pass is the guest's own report, not a guess: the initramfs must say Plymouth
-is drawing, the session must say it started Xorg on the guest's DRM device, and
-kwin_x11 and plasmashell must say they launched. Then one screenshot of the
-guest framebuffer is saved as artifacts/flarium-smoke.png (or
+is drawing, the first-boot setup wizard must appear on the console and take the
+answers this script types, the session must say it started Xorg on the guest's
+DRM device, and kwin_x11 and plasmashell must say they launched. Then one
+screenshot of the guest framebuffer is saved as artifacts/flarium-smoke.png (or
 artifacts/flarium-smoke-bios.png), and it must show a drawn desktop rather than
 the black screen a crashed session leaves.
 
@@ -50,9 +51,32 @@ SETTLE = 12.0       # after plasmashell starts, before the screenshot
 # this check.
 MARKERS = (
     ("splash", "splash: plymouthd running", "Plymouth is drawing the splash"),
+    ("setup", "FLARIUM SETUP", "the first-boot setup screen is on the console"),
     ("session", "session: x11 on Xorg", "the session started Xorg on the guest DRM device"),
     ("plasma", "kwin + plasmashell started", "kwin_x11 and plasmashell launched"),
 )
+
+# The first-boot setup is a console wizard, so it is answered the way a PC
+# answers it: the emulated keyboard, on tty1, by typing. Each pair is the tail of
+# a prompt the guest prints and the text to type after it. The defaults are
+# taken everywhere except the two passwords, so this also shows the defaults are
+# usable: host flarium, user flarium, layout us, UTC, English.
+SETUP_PROMPTS = (
+    ("Language [1]:", ""),
+    ("Keyboard layout (us, de, fr, ...) [us]:", ""),
+    ("Time zone [1]:", ""),
+    ("Host name [flarium]:", ""),
+    ("User name [flarium]:", ""),
+    ("Password for flarium (empty leaves it locked):", "flarium"),
+    ("Repeat the password:", "flarium"),
+    ("Root password (empty keeps root locked):", "flarium"),
+    ("Repeat the password:", "flarium"),
+    ("Write this and start Plasma? [Y/n]:", ""),
+)
+
+# QEMU key names for the characters the answers use.
+KEY_NAMES = {c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789"}
+KEY_NAMES.update({" ": "spc", "-": "minus", ".": "dot", "/": "slash"})
 
 passed = 0
 failed = 0
@@ -168,6 +192,61 @@ def ppm_to_png(data: bytes, out: str) -> tuple[int, int, int, float]:
     with open(out, "wb") as f:
         f.write(png)
     return width, height, len(colours), (lit / total if total else 0.0)
+
+
+def send_keys(sock: str, text: str) -> None:
+    """Type text on the guest's emulated keyboard, then press Enter."""
+    for char in text:
+        key = KEY_NAMES.get(char.lower())
+        if key is None:
+            raise ValueError(f"no QEMU key for {char!r}")
+        monitor(sock, f"sendkey {key}", wait=0.12)
+    monitor(sock, "sendkey ret", wait=0.5)
+
+
+def answer_setup(sock: str, log_path: str, deadline: float) -> tuple[bool, str]:
+    """Answer the first-boot wizard on tty1 and wait for it to finish.
+
+    A key press can land while the console is still settling -- Plymouth has
+    just released the screen -- so the answer is typed again when the guest has
+    not moved on. The check is the log growing, not a timer.
+    """
+    offset = 0
+    for question, answer in SETUP_PROMPTS:
+        while time.monotonic() < deadline:
+            text = read_log(log_path)
+            found = text.find(question, offset)
+            if found >= 0:
+                offset = found + len(question)
+                break
+            if "FATAL" in text[offset:]:
+                line = [ln for ln in text[offset:].splitlines() if "FATAL" in ln][-1]
+                return False, f"the guest stopped during setup: {line.strip()}"
+            time.sleep(0.3)
+        else:
+            return False, f"the setup wizard never asked {question!r}"
+
+        for attempt in range(4):
+            before = len(read_log(log_path))
+            send_keys(sock, answer)
+            waited = time.monotonic() + 5
+            while time.monotonic() < waited:
+                if len(read_log(log_path)) > before:
+                    break
+                time.sleep(0.3)
+            else:
+                if attempt == 3:
+                    return False, (f"the wizard did not take the answer to "
+                                   f"{question!r} after 4 tries")
+                continue
+            break
+
+    while time.monotonic() < deadline:
+        if "setup: complete" in read_log(log_path):
+            return True, (f"answered {len(SETUP_PROMPTS)} prompts on the console, "
+                          f"record written, session started")
+        time.sleep(0.3)
+    return False, "the setup wizard did not finish after the last answer"
 
 
 def read_log(path: str) -> str:
@@ -326,8 +405,15 @@ def main() -> int:
                            f"no '{marker}'",
                            f"timeout {timeout:.0f} s; raise it with --timeout")
                 break
-            report("PASS", name,
-                   f"{meaning} ({time.monotonic() - started:.0f} s)")
+            if name == "setup":
+                answered, detail = answer_setup(sock, log_path, started + timeout)
+                if not answered:
+                    report("FAIL", name, detail, f"see {log_path}")
+                    break
+                report("PASS", name, f"{detail} ({time.monotonic() - started:.0f} s)")
+            else:
+                report("PASS", name,
+                       f"{meaning} ({time.monotonic() - started:.0f} s)")
 
         else:
             # Every marker was seen: let Plasma paint, then read the screen.
