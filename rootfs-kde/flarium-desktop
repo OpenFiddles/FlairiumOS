@@ -10,7 +10,8 @@
 #     /usr/local/bin/flarium-desktop --status   # say what is installed
 set -u
 
-WALLPAPER=/usr/share/wallpapers/Flarium
+PACKAGE=/usr/share/wallpapers/Flarium
+WALLPAPER=$PACKAGE/contents/images/flarium-wallpaper.svg
 SCHEME=Flarium
 SCHEME_FILE=/usr/share/color-schemes/$SCHEME.colors
 
@@ -18,7 +19,7 @@ say() { echo "  look:   $*"; }
 
 if [ "${1:-}" = "--status" ]; then
     printf 'wallpaper  %s %s\n' "$WALLPAPER" \
-        "$([ -d "$WALLPAPER/contents/images" ] && echo present || echo MISSING)"
+        "$([ -r "$WALLPAPER" ] && echo present || echo MISSING)"
     printf 'scheme     %s %s\n' "$SCHEME_FILE" \
         "$([ -r "$SCHEME_FILE" ] && echo present || echo MISSING)"
     printf 'menu entry %s %s\n' /usr/share/applications/flarium-about.desktop \
@@ -26,7 +27,7 @@ if [ "${1:-}" = "--status" ]; then
     exit 0
 fi
 
-if [ ! -d "$WALLPAPER/contents/images" ]; then
+if [ ! -r "$WALLPAPER" ]; then
     say "no wallpaper at $WALLPAPER, leaving Plasma's own"
 elif command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
     if plasma-apply-wallpaperimage "$WALLPAPER" >/dev/null 2>&1; then
