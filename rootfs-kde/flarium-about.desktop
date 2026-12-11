@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=About Flarium
+Name[en_GB]=About Flarium
+GenericName=About this system
+Comment=Version and build of this FlariumOS
+Exec=/usr/local/bin/flarium-about
+Icon=help-about
+Terminal=false
+Categories=System;Settings;
+Keywords=Flarium;About;Version;Build;Release;
+StartupNotify=true

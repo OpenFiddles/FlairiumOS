@@ -1,0 +1,51 @@
+#!/bin/sh
+# Flarium desktop look -- the wallpaper and the one colour scheme.
+#
+# Run from the session after plasmashell is up. Both settings are applied with
+# Plasma's own tools, so the desktop is still the stock Plasma 6 one: only the
+# wallpaper image and the colour scheme below are Flarium's, and Plasma writes
+# them to its own config like any user change.
+#
+#     /usr/local/bin/flarium-desktop            # apply both
+#     /usr/local/bin/flarium-desktop --status   # say what is installed
+set -u
+
+WALLPAPER=/usr/share/wallpapers/Flarium
+SCHEME=Flarium
+SCHEME_FILE=/usr/share/color-schemes/$SCHEME.colors
+
+say() { echo "  look:   $*"; }
+
+if [ "${1:-}" = "--status" ]; then
+    printf 'wallpaper  %s %s\n' "$WALLPAPER" \
+        "$([ -d "$WALLPAPER/contents/images" ] && echo present || echo MISSING)"
+    printf 'scheme     %s %s\n' "$SCHEME_FILE" \
+        "$([ -r "$SCHEME_FILE" ] && echo present || echo MISSING)"
+    printf 'menu entry %s %s\n' /usr/share/applications/flarium-about.desktop \
+        "$([ -r /usr/share/applications/flarium-about.desktop ] && echo present || echo MISSING)"
+    exit 0
+fi
+
+if [ ! -d "$WALLPAPER/contents/images" ]; then
+    say "no wallpaper at $WALLPAPER, leaving Plasma's own"
+elif command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+    if plasma-apply-wallpaperimage "$WALLPAPER" >/dev/null 2>&1; then
+        say "wallpaper $WALLPAPER"
+    else
+        say "plasma-apply-wallpaperimage failed"
+    fi
+else
+    say "plasma-apply-wallpaperimage not found"
+fi
+
+if [ ! -r "$SCHEME_FILE" ]; then
+    say "no colour scheme at $SCHEME_FILE, leaving Plasma's own"
+elif command -v plasma-apply-colorscheme >/dev/null 2>&1; then
+    if plasma-apply-colorscheme "$SCHEME" >/dev/null 2>&1; then
+        say "colour scheme $SCHEME"
+    else
+        say "plasma-apply-colorscheme failed"
+    fi
+else
+    say "plasma-apply-colorscheme not found"
+fi

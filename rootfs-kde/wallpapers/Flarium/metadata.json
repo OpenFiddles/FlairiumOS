@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "Flarium",
+        "Name": "Flarium",
+        "Description": "FlariumOS ember wallpaper",
+        "License": "MIT",
+        "Version": "1.0",
+        "Authors": [
+            {
+                "Name": "FlariumOS"
+            }
+        ]
+    }
+}

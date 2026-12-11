@@ -1,0 +1,74 @@
+#!/bin/sh
+# About Flarium -- the window the "About Flarium" menu entry opens.
+#
+# The version block is read from /etc/flarium-build, which the image build
+# writes from VERSION and git: nothing here is typed in by hand. The same block
+# is printed on standard output, so the entry can be checked without a screen:
+#
+#     /usr/local/bin/flarium-about
+#     /usr/local/bin/flarium-about --text      # the block only, no window
+set -u
+
+BUILD=/etc/flarium-build
+
+if [ ! -r "$BUILD" ]; then
+    echo "About Flarium: $BUILD is missing; this is not a FlariumOS image" >&2
+    exit 1
+fi
+
+value() { sed -n "s/^$1=//p" "$BUILD" | head -1; }
+
+name=$(value NAME)
+id=$(value ID)
+commit=$(value COMMIT)
+branch=$(value BRANCH)
+date=$(value DATE)
+built=$(value BUILT)
+arch=$(value ARCH)
+[ -n "$name" ] || name=unknown
+[ -n "$id" ] || id=unknown
+[ -n "$commit" ] || commit=unknown
+[ -n "$branch" ] || branch=unknown
+[ -n "$date" ] || date=unknown
+[ -n "$built" ] || built=unknown
+[ -n "$arch" ] || arch=unknown
+
+block=$(printf 'Flarium %s, version %s, from VERSION
+commit  %s on %s
+date    %s
+built   %s
+arch    %s' "$name" "$id" "$commit" "$branch" "$date" "$built" "$arch")
+
+printf '%s\n' "$block"
+
+[ "${1:-}" = "--text" ] && exit 0
+[ "${1:-}" = "--help" ] && {
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+}
+
+# The window. qmlscene is Qt 6's own QML runner, so the text is drawn with the
+# same toolkit Plasma uses and no extra package is needed. The block is put
+# into a copy of the QML below, so what is on screen is this build's values.
+QML=/usr/share/flarium/flarium-about.qml
+if command -v qmlscene >/dev/null 2>&1 && [ -r "$QML" ]; then
+    tmp=$(mktemp /tmp/flarium-about-XXXXXX.qml) || tmp=""
+    if [ -n "$tmp" ] && python3 - "$QML" "$tmp" "$block" <<'PYABOUT'
+import json, sys
+src, dst, block = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(src, encoding="utf-8").read()
+if "@FLARIUM_BLOCK@" not in text:
+    sys.exit("no @FLARIUM_BLOCK@ in the QML")
+open(dst, "w", encoding="utf-8").write(text.replace("@FLARIUM_BLOCK@", json.dumps(block)))
+PYABOUT
+    then
+        exec qmlscene "$tmp"
+    fi
+    [ -n "$tmp" ] && rm -f "$tmp"
+fi
+
+# No QML runner: show the same block in a terminal window rather than nothing.
+if command -v konsole >/dev/null 2>&1; then
+    exec konsole --hold -e sh -c "printf '%s\n' \"\$0\"" "$block"
+fi
+exit 1
