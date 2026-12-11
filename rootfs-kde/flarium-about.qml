@@ -8,12 +8,19 @@
 // /etc/flarium-build holds to /run/flarium/about.txt before the window opens,
 // and the applet reads that file, so what is on screen is this build's values.
 import QtQuick
+import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 
 PlasmoidItem {
     id: root
 
     preferredRepresentation: fullRepresentation
+
+    // The window plasmawindowed opens takes its size from the applet.
+    implicitWidth: 560
+    implicitHeight: 330
+    Layout.minimumWidth: 560
+    Layout.minimumHeight: 330
     property string block: ""
     property string problem: ""
 
