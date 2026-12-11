@@ -1,6 +1,7 @@
 #!/bin/sh
 # flarium -- the FlariumOS command on the build host.
 #
+#   ./flarium version      name the build: release, git commit, date, repo path
 #   ./flarium doctor       check that this host can build and boot FlariumOS
 #   ./flarium image        build the disk image for a USB stick and real hardware
 #   ./flarium check-image  read a built image and say whether it can boot
@@ -46,13 +47,42 @@ usage() {
     cat <<'EOF'
 flarium -- FlariumOS on the build host
 
-usage: ./flarium doctor            check the host: python3, disk, token
+usage: ./flarium version           name this build: release, commit, date, repo
+       ./flarium doctor            check the host: python3, disk, token
                                    (qemu and noVNC are optional: the QEMU preview only)
        ./flarium image [--out P]   build the disk image for a USB stick
                                    (default dist/flarium-disk.img)
        ./flarium check-image [P]   read a built image and say whether it can boot
                                    (default dist/flarium-disk.img)
 EOF
+}
+
+# Which build is this? The release is read from VERSION at the root instead of
+# being copied into this script, and the commit and its date come from git. A
+# bug report that carries this block names the exact checkout it came from.
+version() {
+    name=$(sed -n 's/^NAME=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+    id=$(sed -n 's/^ID=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+    [ -n "$name" ] || name=unknown
+    [ -n "$id" ] || id=unknown
+
+    echo "flarium version"
+    echo
+    printf 'Flarium %s, version %s, from VERSION\n' "$name" "$id"
+
+    # One line when git cannot answer, so the release is still printed.
+    if ! command -v git >/dev/null 2>&1; then
+        echo "commit  no git on PATH: commit and date unknown"
+    elif ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "commit  not a git repository: commit and date unknown"
+    else
+        commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)
+        branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+        date=$(git -C "$ROOT" log -1 --format='%ci' 2>/dev/null || true)
+        printf 'commit  %s on %s\n' "${commit:-unknown}" "${branch:-unknown}"
+        printf 'date    %s\n' "${date:-unknown}"
+    fi
+    printf 'repo    %s\n' "$ROOT"
 }
 
 doctor() {
@@ -136,6 +166,10 @@ doctor() {
 }
 
 case "${1:-}" in
+    version)
+        [ $# -le 1 ] || { usage >&2; exit 2; }
+        version
+        ;;
     doctor)
         [ $# -le 1 ] || { usage >&2; exit 2; }
         doctor
