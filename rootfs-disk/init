@@ -139,6 +139,9 @@ mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 # across switch_root and draws on the framebuffer until the Plasma session quits
 # it (rootfs-kde/flarium-session). A machine with no DRM device, such as an old
 # BIOS PC, gets no splash: plymouthd says so and the boot continues, quiet.
+#
+# This runs before /dev is moved into the new root: after that move the
+# initramfs has no /dev/ttyS0 left to report on.
 start_splash() {
     [ "$SPLASH" = 1 ] || return 0
     if [ ! -x /newroot/usr/sbin/plymouthd ] || [ ! -x /newroot/usr/bin/plymouth ]; then

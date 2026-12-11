@@ -14,9 +14,17 @@ mount -t devtmpfs devtmpfs /dev  2>/dev/null || {
     mknod /dev/console c 5 1 2>/dev/null
 }
 
+# The serial port keeps its own device node: /dev is moved into the new root
+# below, and the initramfs then has no /dev/ttyS0 left.
+mknod /serial c 4 64 2>/dev/null || true
+
+# With "splash" on the kernel command line Plymouth owns the display, so these
+# lines go to the serial port only and never paint text over the splash.
+SPLASH=0
+grep -qw splash /proc/cmdline && SPLASH=1
 say() {
-    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/console 2>/dev/null
-    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/ttyS0 2>/dev/null
+    printf 'FLARIUM-INIT: %s\n' "$*" >> /serial 2>/dev/null
+    [ "$SPLASH" = 1 ] || printf 'FLARIUM-INIT: %s\n' "$*" >/dev/console 2>/dev/null
 }
 
 KVER=$(ls /lib/modules | head -1)
@@ -40,6 +48,7 @@ if [ $? -ne 0 ]; then
 fi
 
 if [ ! -x /newroot/sbin/init ]; then
+    SPLASH=0
     say "FATAL: root mounted but /sbin/init missing: $(ls /newroot | tr '\n' ' ')"
     exec /bin/sh
 fi
@@ -57,5 +66,17 @@ mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 mount --move /proc /newroot/proc 2>/dev/null
 mount --move /sys  /newroot/sys  2>/dev/null
 mount --move /dev  /newroot/dev  2>/dev/null
+
+# Plymouth runs from the real root, so it keeps that root's libraries across
+# switch_root. It holds the screen until the session quits it.
+if [ "$SPLASH" = 1 ] && [ -x /newroot/usr/sbin/plymouthd ]; then
+    mkdir -p /newroot/run/plymouth
+    if chroot /newroot /usr/sbin/plymouthd --mode=boot --pid-file=/run/plymouth/pid --daemonize 2>/dev/null; then
+        chroot /newroot /usr/bin/plymouth --show-splash 2>/dev/null || true
+        say "splash: plymouthd running, theme $(sed -n 's/^Theme=//p' /newroot/etc/plymouth/plymouthd.conf 2>/dev/null)"
+    else
+        say "splash: plymouthd did not start (no DRM or framebuffer device)"
+    fi
+fi
 
 exec switch_root /newroot /sbin/init
