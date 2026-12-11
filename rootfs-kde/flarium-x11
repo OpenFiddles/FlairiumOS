@@ -77,7 +77,7 @@ if [ "$EMULATED" != 1 ] && command -v x11vnc >/dev/null 2>&1 && [ "${FLARIUM_VNC
     fi
 fi
 
-# Flarium's colour scheme is the session default. Plasma reads the scheme name
+# Flarium colour scheme is the session default. Plasma reads the scheme name
 # from kdeglobals while it starts, so it is written here, before plasmashell
 # runs: a scheme applied to a running shell does not repaint the panel.
 if [ -r /usr/share/color-schemes/Flarium.colors ]; then
@@ -125,7 +125,7 @@ PYKDE
 fi
 
 # A stale autohide flag from an older image keeps the panel hidden for good, so
-# it is cleared before Plasma reads it. Panel visibility stays Plasma's own
+# it is cleared before Plasma reads it. Panel visibility stays the Plasma
 # setting otherwise.
 if [ -f "$HOME/.config/plasmashellrc" ]; then
     python3 - <<'PYCLEAN'
@@ -156,8 +156,9 @@ dbus-run-session -- /bin/sh -c '
         pkill -x ksplashqml 2>/dev/null
         pkill -x plasma_waitforname 2>/dev/null
     fi
-    # The wallpaper, applied by Plasma's own tool once the shell is there to
+    # The wallpaper, applied by the wallpaper tool once the shell is there to
     # take it. The colour scheme is already the session default (above).
+    # Nothing in this block may contain an apostrophe: it is one quoted string.
     sleep 2
     /usr/local/bin/flarium-desktop
     wait
