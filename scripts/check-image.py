@@ -1,1 +1,534 @@
-placeholder
+#!/usr/bin/env python3
+"""Check a FlariumOS disk image before it is written to a USB stick.
+
+    flarium check-image [path]      (default dist/flarium-disk.img)
+
+Every check reads the bytes of the image file: no root, no loop device, no
+mount, no QEMU. The layout constants come from scripts/mkgpt.py, the same
+module that writes the table, so the checker and the builder cannot drift.
+
+Output is the same shape as `flarium doctor`: one PASS / FAIL / SKIP line per
+check, the reason under a FAIL, a summary, and exit 0 only when nothing failed.
+A check that cannot run on this host (no mtools, no debugfs) prints SKIP and is
+not a failure.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mkgpt  # noqa: E402  (layout constants only; main() is behind __main__)
+
+SECTOR = mkgpt.SECTOR
+MIN_BYTES = 1024 ** 3
+
+LABEL = "flarium"
+KERNEL_PATH = "/boot/vmlinuz-lts"
+INITRAMFS_PATH = "/boot/flarium-initramfs.gz"
+GRUB_CFG_PATH = "/boot/grub/grub.cfg"
+MARKER_PATH = "/etc/flarium-disk"
+PLYMOUTH_BIN = "/usr/sbin/plymouthd"
+PLYMOUTH_CONF = "/etc/plymouth/plymouthd.conf"
+THEME_DIR = "/usr/share/plymouth/themes"
+
+passed = 0
+failed = 0
+skipped = 0
+
+
+def report(kind: str, name: str, text: str, extra: str | None = None) -> None:
+    global passed, failed, skipped
+    print(f"{kind:<4}  {name:<8} {text}")
+    if extra:
+        print(f"      {extra}")
+    if kind == "PASS":
+        passed += 1
+    elif kind == "FAIL":
+        failed += 1
+    else:
+        skipped += 1
+
+
+def human(n: int) -> str:
+    if n >= 1024 ** 3:
+        return f"{n / 1024 ** 3:.1f} GiB"
+    if n >= 1024 ** 2:
+        return f"{n / 1024 ** 2:.1f} MiB"
+    return f"{n} bytes"
+
+
+def guid(raw: bytes) -> str:
+    return str(__import__("uuid").UUID(bytes_le=raw))
+
+
+class Image:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.f = open(path, "rb")
+
+    def read(self, offset: int, size: int) -> bytes:
+        self.f.seek(offset)
+        return self.f.read(size)
+
+    @property
+    def size(self) -> int:
+        return os.path.getsize(self.path)
+
+
+def check_file(image: Image) -> bool:
+    size = image.size
+    if size < MIN_BYTES:
+        report("FAIL", "file", f"{image.path} is {human(size)}, smaller than 1 GiB",
+               f"fix: rebuild the image (flarium image); a bootable one is about 3.7 GiB")
+        return False
+    report("PASS", "file", f"{image.path}, {human(size)} ({size} bytes)")
+    return True
+
+
+def check_gpt(image: Image) -> list[tuple[int, int, str]] | None:
+    header = image.read(SECTOR, 92)
+    if header[0:8] != b"EFI PART":
+        found = header[0:8]
+        report("FAIL", "gpt", f"no GPT header at LBA 1: signature {found!r}, not b'EFI PART'",
+               "fix: the image has no partition table; rebuild it with flarium image")
+        return None
+    header_size = struct.unpack_from("<I", header, 12)[0]
+    if not 92 <= header_size <= SECTOR:
+        report("FAIL", "gpt", f"header says its size is {header_size} bytes, expected 92..512",
+               "fix: rebuild the image")
+        return None
+
+    stored = struct.unpack_from("<I", header, 16)[0]
+    body = bytearray(header[:header_size])
+    body[16:20] = b"\x00\x00\x00\x00"
+    actual = zlib.crc32(bytes(body)) & 0xFFFFFFFF
+    if actual != stored:
+        report("FAIL", "gpt",
+               f"header CRC is 0x{actual:08x} but the header says 0x{stored:08x}",
+               "fix: the GPT header is damaged; rebuild the image")
+        return None
+
+    entries_lba = struct.unpack_from("<Q", header, 72)[0]
+    count = struct.unpack_from("<I", header, 80)[0]
+    entry_size = struct.unpack_from("<I", header, 84)[0]
+    stored_crc = struct.unpack_from("<I", header, 88)[0]
+    if entry_size != mkgpt.ENTRY_SIZE or count < 3:
+        report("FAIL", "gpt", f"entries: size {entry_size}, count {count}; expected 128 and at least 3",
+               "fix: rebuild the image")
+        return None
+    raw = image.read(entries_lba * SECTOR, count * entry_size)
+    actual_crc = zlib.crc32(raw) & 0xFFFFFFFF
+    if actual_crc != stored_crc:
+        report("FAIL", "gpt",
+               f"entry array CRC is 0x{actual_crc:08x} but the header says 0x{stored_crc:08x}",
+               "fix: the partition entries are damaged; rebuild the image")
+        return None
+
+    mbr = image.read(0, SECTOR)
+    if mbr[450] != 0xEE or mbr[510:512] != b"\x55\xAA":
+        report("FAIL", "gpt",
+               f"protective MBR is wrong: type 0x{mbr[450]:02x}, signature {mbr[510:512].hex()}",
+               "fix: rebuild the image")
+        return None
+
+    parts = []
+    for i in range(count):
+        entry = raw[i * entry_size:(i + 1) * entry_size]
+        if entry[0:16] == b"\x00" * 16:
+            continue
+        first, last = struct.unpack_from("<QQ", entry, 32)
+        parts.append((first, last, guid(entry[0:16])))
+    report("PASS", "gpt",
+           f"header CRC 0x{stored:08x}, entry array CRC 0x{stored_crc:08x}, "
+           f"{len(parts)} partitions, protective MBR ok")
+    return parts
+
+
+def check_parts(image: Image, parts: list[tuple[int, int, str]]) -> None:
+    if len(parts) != 3:
+        report("FAIL", "parts", f"{len(parts)} partitions in the table, expected 3",
+               "fix: rebuild the image (BIOS boot, EFI system, flarium)")
+        return
+
+    want = [("BIOS boot", str(mkgpt.TYPE_BIOS), mkgpt.BIOS_LBA, mkgpt.BIOS_SECTORS),
+            ("EFI system", str(mkgpt.TYPE_ESP), mkgpt.ESP_LBA, mkgpt.ESP_SECTORS)]
+    for (first, last, kind), (name, want_type, want_first, want_sectors) in zip(parts, want):
+        sectors = last - first + 1
+        if kind != want_type:
+            report("FAIL", "parts",
+                   f"partition {name}: type {kind}, expected {want_type}",
+                   "fix: rebuild the image")
+            return
+        if first != want_first or sectors != want_sectors:
+            report("FAIL", "parts",
+                   f"partition {name}: starts at LBA {first} with {sectors} sectors, "
+                   f"expected LBA {want_first} with {want_sectors}",
+                   "fix: rebuild the image with the current scripts/mkgpt.py")
+            return
+
+    first, last, kind = parts[2]
+    sectors = last - first + 1
+    if kind != str(mkgpt.TYPE_LINUX):
+        report("FAIL", "parts", f"partition 3: type {kind}, expected Linux filesystem {mkgpt.TYPE_LINUX}",
+               "fix: rebuild the image")
+        return
+    if first != mkgpt.ROOT_LBA:
+        report("FAIL", "parts",
+               f"partition 3 (flarium): starts at LBA {first}, expected LBA {mkgpt.ROOT_LBA}",
+               "fix: rebuild the image")
+        return
+
+    boot = image.read(mkgpt.ESP_LBA * SECTOR, 512)
+    fat_type = boot[82:90]
+    if fat_type != b"FAT32   ":
+        report("FAIL", "parts",
+               f"the EFI partition is not FAT32: boot sector type {fat_type!r}, expected b'FAT32   '",
+               "fix: rebuild the image")
+        return
+
+    superblock = image.read(mkgpt.ROOT_LBA * SECTOR + 1024, 1024)
+    magic = superblock[56:58]
+    if magic != b"\x53\xef":
+        report("FAIL", "parts",
+               f"partition 3 is not ext4: superblock magic {magic.hex()}, expected 53ef",
+               "fix: rebuild the image")
+        return
+    report("PASS", "parts",
+           f"BIOS boot 1 MiB at LBA {mkgpt.BIOS_LBA}, EFI system 64 MiB FAT32 at LBA "
+           f"{mkgpt.ESP_LBA}, flarium ext4 ({human(sectors * SECTOR)}) at LBA {first}")
+
+
+def check_bios(image: Image) -> None:
+    mbr = image.read(0, 440)
+    if b"GRUB " not in mbr:
+        report("FAIL", "bios", "no GRUB i386-pc stage 1 in the MBR (marker 'GRUB ' not found)",
+               "fix: GRUB for BIOS was not installed; rebuild the image")
+        return
+
+    offset = mkgpt.BIOS_LBA * SECTOR
+    region = image.read(offset, mkgpt.BIOS_SECTORS * SECTOR)
+    used = len(region.rstrip(b"\x00"))
+    if used == 0:
+        report("FAIL", "bios", "the BIOS boot partition is empty: no core.img",
+               "fix: rebuild the image; grub-mkimage for i386-pc did not run")
+        return
+
+    # GRUB's i386-pc core image starts with its diskboot sector. Compare it with
+    # the copy in ./toolchain/disk when that is there; without it the first
+    # sector is only known to be non-zero, and the line says so.
+    signature = "diskboot bytes not compared: ./toolchain/disk has no diskboot.img"
+    diskboot = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "toolchain", "disk", "usr", "lib", "grub", "i386-pc", "diskboot.img")
+    if os.path.exists(diskboot):
+        with open(diskboot, "rb") as f:
+            head = f.read(16)
+        if region[:16] != head:
+            report("FAIL", "bios",
+                   f"core.img starts with {region[:16].hex()}, GRUB's diskboot.img starts with {head.hex()}",
+                   "fix: the BIOS core image is damaged; rebuild the image")
+            return
+        signature = "matches GRUB's i386-pc diskboot.img"
+
+    report("PASS", "bios",
+           f"GRUB i386-pc: boot.img marker in the MBR, core.img {used} bytes at LBA "
+           f"{mkgpt.BIOS_LBA} ({signature})")
+
+
+def mtools_path(tool: str) -> str | None:
+    found = shutil.which(tool)
+    if found:
+        return found
+    local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "toolchain", "disk", "usr", "bin", tool)
+    return local if os.path.exists(local) else None
+
+
+def check_efi(image: Image) -> None:
+    mcopy = mtools_path("mcopy")
+    if mcopy is None:
+        report("SKIP", "efi", "FAT32 ESP present, but no mcopy (mtools) on this host to read the file",
+               "note: run scripts/setup-disk-tools.sh, or install mtools; the bytes are not checked")
+        return
+
+    env = dict(os.environ)
+    prefix = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "toolchain", "disk")
+    if os.path.isdir(os.path.join(prefix, "usr", "lib")):
+        env["LD_LIBRARY_PATH"] = (os.path.join(prefix, "usr", "lib", "x86_64-linux-gnu") + ":"
+                                  + os.path.join(prefix, "usr", "lib")
+                                  + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
+    env["MTOOLS_SKIP_CHECK"] = "1"
+
+    # @@offset picks the partition inside the whole image, so no loop device.
+    source = f"{image.path}@@{mkgpt.ESP_LBA * SECTOR}"
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = os.path.join(tmp, "BOOTX64.EFI")
+        result = subprocess.run([mcopy, "-n", "-i", source, "::/EFI/BOOT/BOOTX64.EFI", dest],
+                                capture_output=True, text=True, env=env, errors="replace")
+        if result.returncode != 0 or not os.path.exists(dest):
+            report("FAIL", "efi",
+                   f"no /EFI/BOOT/BOOTX64.EFI on the ESP: {(result.stderr or result.stdout).strip()[:120]}",
+                   "fix: the UEFI loader is missing; rebuild the image")
+            return
+        size = os.path.getsize(dest)
+        with open(dest, "rb") as f:
+            head = f.read(2)
+        if size == 0 or head != b"MZ":
+            report("FAIL", "efi",
+                   f"/EFI/BOOT/BOOTX64.EFI is {size} bytes and starts with {head.hex()}, not a PE 'MZ'",
+                   "fix: the UEFI loader is empty or not an EFI binary; rebuild the image")
+            return
+    report("PASS", "efi", f"FAT32 ESP holds /EFI/BOOT/BOOTX64.EFI, {size} bytes, PE32+ 'MZ' header")
+
+
+def debugfs() -> str | None:
+    return shutil.which("debugfs")
+
+
+def debugfs_stat(tool: str, image: str, path: str) -> tuple[int, str] | None:
+    result = subprocess.run([tool, "-R", f"stat {path}", image],
+                            capture_output=True, text=True, errors="replace")
+    if result.returncode != 0 or "Inode:" not in result.stdout:
+        return None
+    # debugfs prints "User: 0  Group: 0  Project: 0  Size: 67" on one line.
+    size = re.search(r"\bSize:\s*(\d+)", result.stdout)
+    return (int(size.group(1)) if size else 0, result.stdout)
+
+
+def debugfs_cat(tool: str, image: str, path: str) -> str | None:
+    result = subprocess.run([tool, "-R", f"cat {path}", image],
+                            capture_output=True, text=True, errors="replace")
+    if result.returncode != 0 or not result.stdout:
+        return None
+    return result.stdout
+
+
+def check_root(image: Image) -> tuple[str, int] | None:
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "root", "ext4 present, but no debugfs on this host to read files inside it",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return None
+
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    sizes = {}
+    for path in (KERNEL_PATH, INITRAMFS_PATH, GRUB_CFG_PATH):
+        found = debugfs_stat(tool, fs, path)
+        if found is None or found[0] == 0:
+            report("FAIL", "root", f"{path} is missing from the ext4 root",
+                   "fix: rebuild the image; disk-image.sh copies these files in")
+            return None
+        sizes[path] = found[0]
+
+    config = debugfs_cat(tool, fs, GRUB_CFG_PATH)
+    if config is None:
+        report("FAIL", "root", f"{GRUB_CFG_PATH} exists but cannot be read",
+               "fix: rebuild the image")
+        return None
+    entries = re.findall(r"^\s*menuentry\s+(.+?)\s*\{", config, re.M)
+    kernels = re.findall(r"^\s*(?:linux|linuxefi)\s+(\S+)", config, re.M)
+    initrds = re.findall(r"^\s*(?:initrd|initrdefi)\s+(\S+)", config, re.M)
+    if not entries or not kernels or not initrds:
+        report("FAIL", "root",
+               f"{GRUB_CFG_PATH} has {len(entries)} menuentries, {len(kernels)} linux lines and "
+               f"{len(initrds)} initrd lines; needs at least one of each",
+               "fix: rebuild the image; the grub.cfg written by disk-image.sh is broken")
+        return None
+
+    for path in set(kernels) | set(initrds):
+        found = debugfs_stat(tool, fs, path)
+        if found is None or found[0] == 0:
+            report("FAIL", "root",
+                   f"grub.cfg points at {path}, which is not on the ext4 root",
+                   "fix: the menu names a file the image does not carry; rebuild the image")
+            return None
+
+    report("PASS", "root",
+           f"{KERNEL_PATH} {sizes[KERNEL_PATH]} bytes, {INITRAMFS_PATH} "
+           f"{sizes[INITRAMFS_PATH]} bytes, grub.cfg {sizes[GRUB_CFG_PATH]} bytes with "
+           f"{len(entries)} menuentries")
+    return config, sizes[GRUB_CFG_PATH]
+
+
+def check_label(image: Image, config: str) -> None:
+    superblock = image.read(mkgpt.ROOT_LBA * SECTOR + 1024, 1024)
+    actual = superblock[120:136].split(b"\x00")[0].decode("ascii", "replace")
+    if actual != LABEL:
+        report("FAIL", "label",
+               f"the ext4 volume name is '{actual}', expected '{LABEL}'",
+               f"fix: rebuild the image; the initramfs looks for the label {LABEL}")
+        return
+
+    # What the kernel command line offers: flarium.root=auto (find the label),
+    # or an explicit root=LABEL=... / root=/dev/...
+    named = set()
+    for line in config.splitlines():
+        for match in re.finditer(r"(?:flarium\.)?root=(?:LABEL=)?(\S+)", line):
+            value = match.group(1).strip('"')
+            if value.startswith("LABEL="):
+                value = value[len("LABEL="):]
+            named.add(value)
+
+    tool = debugfs()
+    fstab_label = None
+    if tool is not None:
+        text = debugfs_cat(tool, f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}", "/etc/fstab")
+        if text:
+            for line in text.splitlines():
+                match = re.match(r"LABEL=(\S+)\s+/\s", line)
+                if match:
+                    fstab_label = match.group(1)
+
+    mismatched = sorted(v for v in named if v not in ("auto", "flarium") and not v.startswith("/dev/"))
+    if fstab_label is not None and fstab_label != LABEL:
+        report("FAIL", "label",
+               f"/etc/fstab mounts LABEL={fstab_label}, but the ext4 volume name is '{actual}'",
+               "fix: rebuild the image; the root would not mount")
+        return
+    if mismatched:
+        report("FAIL", "label",
+               f"grub.cfg asks for root '{', '.join(mismatched)}', but the ext4 volume name is '{actual}'",
+               "fix: rebuild the image, or fix the root= in /boot/grub/grub.cfg")
+        return
+
+    how = "flarium.root=auto, the initramfs searches for it" if "auto" in named else \
+        f"grub.cfg names {', '.join(sorted(named))}"
+    extra = f"/etc/fstab mounts LABEL={fstab_label}" if fstab_label else "/etc/fstab has no LABEL= line"
+    report("PASS", "label", f"ext4 volume name '{actual}' matches ({how}; {extra})")
+
+
+def check_splash(image: Image, config: str) -> None:
+    """GRUB asks for the splash, and the root carries the Plymouth that draws it."""
+    kernel_lines = [line for line in config.splitlines()
+                    if re.match(r"\s*(?:linux|linuxefi)\s", line)]
+    plain = [line for line in kernel_lines if "splash" not in line.split()]
+    if not kernel_lines or plain:
+        report("FAIL", "splash",
+               f"{len(plain)} of {len(kernel_lines)} grub.cfg kernel lines do not say 'splash'; "
+               f"the boot would show console text instead of the Plymouth screen",
+               "fix: rebuild the image; disk-image.sh writes quiet splash into grub.cfg")
+        return
+    if "gfxpayload=keep" not in config:
+        report("FAIL", "splash",
+               "grub.cfg has no gfxpayload=keep, so the framebuffer GRUB set is not handed to "
+               "the kernel and Plymouth has no mode to draw in",
+               "fix: rebuild the image; disk-image.sh writes gfxpayload=keep into grub.cfg")
+        return
+
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "splash",
+               "grub.cfg asks for quiet splash, but there is no debugfs on this host to look "
+               "for Plymouth in the root",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    binary = debugfs_stat(tool, fs, PLYMOUTH_BIN)
+    if binary is None or binary[0] == 0:
+        report("FAIL", "splash",
+               f"grub.cfg boots with quiet splash, but {PLYMOUTH_BIN} is not on the root, so "
+               f"the screen stays black instead of showing the splash",
+               "fix: install plymouth in the rootfs (scripts/kde-rootfs.sh packages), then rebuild")
+        return
+
+    conf = debugfs_cat(tool, fs, PLYMOUTH_CONF)
+    theme = ""
+    if conf:
+        match = re.search(r"^\s*Theme\s*=\s*(\S+)", conf, re.M)
+        if match:
+            theme = match.group(1)
+    if not theme:
+        report("FAIL", "splash",
+               f"{PLYMOUTH_CONF} names no theme, so Plymouth would draw its fallback text screen",
+               "fix: rebuild the image; disk-image.sh installs the spinner theme setting")
+        return
+    theme_file = f"{THEME_DIR}/{theme}/{theme}.plymouth"
+    found = debugfs_stat(tool, fs, theme_file)
+    if found is None or found[0] == 0:
+        report("FAIL", "splash",
+               f"{PLYMOUTH_CONF} asks for theme '{theme}', but {theme_file} is not on the root",
+               "fix: install plymouth-themes in the rootfs, then rebuild the image")
+        return
+
+    report("PASS", "splash",
+           f"grub.cfg boots with quiet splash and gfxpayload=keep; {PLYMOUTH_BIN} "
+           f"{binary[0]} bytes, theme '{theme}' ({theme_file} present)")
+
+
+def check_marker(image: Image) -> None:
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "marker", f"{MARKER_PATH} not checked: no debugfs on this host",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    found = debugfs_stat(tool, fs, MARKER_PATH)
+    if found is None or found[0] == 0:
+        report("FAIL", "marker",
+               f"{MARKER_PATH} is missing: the initramfs would not find the root partition",
+               "fix: rebuild the image; disk-image.sh writes this marker for the initramfs")
+        return
+    report("PASS", "marker",
+           f"{MARKER_PATH} present, {found[0]} bytes - the file rootfs-disk/init looks for "
+           f"to recognise the Flarium partition")
+
+
+def main() -> int:
+    path = sys.argv[1] if len(sys.argv) > 1 else "dist/flarium-disk.img"
+    print(f"flarium check-image: can {path} boot?\n")
+
+    if not os.path.exists(path):
+        report("FAIL", "file", f"{path} does not exist",
+               "fix: build it with ./flarium image, or give the path: flarium check-image FILE")
+        print(f"\n0 checks passed, 1 failed\nERROR: {path} failed 1 check; do not write it to a stick")
+        return 1
+    if not os.path.isfile(path):
+        report("FAIL", "file", f"{path} is not a regular file",
+               "fix: give the path to the disk image, not a device or a directory")
+        print(f"\n0 checks passed, 1 failed\nERROR: {path} failed 1 check; do not write it to a stick")
+        return 1
+
+    image = Image(path)
+    try:
+        if not check_file(image):
+            for name in ("gpt", "parts", "bios", "efi", "root", "label", "splash", "marker"):
+                report("SKIP", name, "not checked: the image is too small to hold a disk")
+        else:
+            parts = check_gpt(image)
+            if parts is None:
+                for name in ("parts", "bios", "efi", "root", "label", "splash", "marker"):
+                    report("SKIP", name, "not checked: the partition table is not readable")
+            else:
+                check_parts(image, parts)
+                check_bios(image)
+                check_efi(image)
+                config = check_root(image)
+                if config is None:
+                    report("SKIP", "label", "not checked: grub.cfg could not be read")
+                    report("SKIP", "splash", "not checked: grub.cfg could not be read")
+                else:
+                    check_label(image, config[0])
+                    check_splash(image, config[0])
+                check_marker(image)
+    finally:
+        image.f.close()
+
+    total = passed + failed + skipped
+    print()
+    print(f"{passed} checks passed, {failed} failed, {skipped} skipped")
+    if failed:
+        print(f"ERROR: {path} failed {failed} of {total} checks; do not write it to a stick")
+        return 1
+    print(f"OK: {path} looks bootable; see the notes above for anything skipped")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
