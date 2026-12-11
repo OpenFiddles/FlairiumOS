@@ -106,5 +106,9 @@ dbus-run-session -- /bin/sh -c '
         pkill -x ksplashqml 2>/dev/null
         pkill -x plasma_waitforname 2>/dev/null
     fi
+    # Flarium wallpaper and colour scheme, applied by Plasma own tools once
+    # the shell is there to take them.
+    sleep 2
+    /usr/local/bin/flarium-desktop
     wait
 '
