@@ -1,10 +1,11 @@
 #!/bin/busybox sh
 # FlariumOS hardware boot -- initramfs PID 1 for the disk image.
 #
-# scripts/disk-image.sh puts this in front of the Plasma rootfs. Its only job is
-# to find the Flarium partition, load the storage drivers the machine needs and
-# hand over to the real /sbin/init with switch_root. Nothing here knows about
-# QEMU or VNC: the same image boots a USB stick on a normal PC.
+# scripts/disk-image.sh puts this in front of the Plasma rootfs. Its job is to
+# find the Flarium partition, load the storage drivers the machine needs, start
+# the Plymouth boot splash and hand over to the real /sbin/init with
+# switch_root. Nothing here knows about QEMU or VNC: the same image boots a USB
+# stick on a normal PC.
 #
 # The root is the ext4 filesystem labelled flarium, marked with
 # /etc/flarium-disk. Devices are tried in turn instead of trusting the kernel's
@@ -22,12 +23,22 @@ mount -t devtmpfs devtmpfs /dev 2>/dev/null || {
     mknod /dev/null    c 1 3 2>/dev/null
 }
 
-say() {
-    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/console 2>/dev/null
-    printf 'FLARIUM-INIT: %s\n' "$*" >/dev/ttyS0 2>/dev/null
-}
-
 cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
+
+# The serial port keeps its own device node: /dev is moved into the new root
+# below, and after that the initramfs has no /dev/ttyS0 left.
+mknod /serial c 4 64 2>/dev/null || true
+
+# GRUB passes "quiet splash" to the kernel. When splash is there, Plymouth owns
+# the display and anything written to the console would paint text over it, so
+# the progress lines go to the serial port only. Without splash they go to both,
+# as before.
+SPLASH=0
+grep -qw splash /proc/cmdline && SPLASH=1
+say() {
+    printf 'FLARIUM-INIT: %s\n' "$*" >> /serial 2>/dev/null
+    [ "$SPLASH" = 1 ] || printf 'FLARIUM-INIT: %s\n' "$*" > /dev/console 2>/dev/null
+}
 
 # The directory name is the kernel version. Do not ask uname: the initramfs
 # carries only the BusyBox applets this script uses.
@@ -37,9 +48,11 @@ say "root disk: $(cmdline flarium.root)"
 
 # The modules in this initramfs are uncompressed and listed in modules.dep, so
 # modprobe loads each driver with its dependencies in the right order. Modules
-# for hardware that is not present fail harmlessly.
+# for hardware that is not present fail harmlessly. drm, simpledrm and the two
+# emulator display drivers are here for Plymouth: the splash needs a DRM node
+# before the real root exists.
 MD=/lib/modules/$KVER
-modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd"
+modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd drm drm_kms_helper simpledrm bochs virtio-gpu"
 loaded=0
 wanted_mods=0
 for m in $modules; do
@@ -47,6 +60,15 @@ for m in $modules; do
     modprobe "$m" 2>/dev/null && loaded=$((loaded + 1))
 done
 say "drivers: $loaded of $wanted_mods loaded, ext4 registered: $(grep -c ext4 /proc/filesystems)"
+
+# The disk can show up a moment after its driver loads, so look again for a
+# few seconds before the expensive fallback below.
+n=0
+while [ "$n" -lt 3 ]; do
+    ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* >/dev/null 2>&1 && break
+    n=$((n + 1))
+    sleep 1
+done
 
 # Fallback for a kernel that refuses modprobe: insmod every module in the
 # initramfs, twice, so dependencies arrive before their users.
@@ -92,6 +114,7 @@ while [ "$n" -lt 30 ]; do
 done
 
 if [ -z "$found" ]; then
+    SPLASH=0   # the shell and the reason must be visible on the console
     say "FATAL: no ext4 filesystem labelled flarium found"
     say "devices: $(ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* 2>/dev/null | tr '\n' ' ')"
     say "dropping to a shell on the console"
@@ -100,6 +123,7 @@ fi
 say "root filesystem: $found"
 
 if [ ! -x /newroot/sbin/init ]; then
+    SPLASH=0
     say "FATAL: $found mounted but /sbin/init is missing"
     exec /bin/sh
 fi
@@ -110,9 +134,43 @@ mount -t tmpfs -o mode=755  tmpfs /newroot/run     2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp     2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 
+# Plymouth: start it from the real root, so the daemon runs with that root's own
+# libraries and needs nothing copied into this initramfs. It keeps running
+# across switch_root and draws on the framebuffer until the Plasma session quits
+# it (rootfs-kde/flarium-session). A machine with no DRM device, such as an old
+# BIOS PC, gets no splash: plymouthd says so and the boot continues, quiet.
+start_splash() {
+    [ "$SPLASH" = 1 ] || return 0
+    if [ ! -x /newroot/usr/sbin/plymouthd ] || [ ! -x /newroot/usr/bin/plymouth ]; then
+        SPLASH=0
+        say "splash: plymouth is not in the root, nothing to draw"
+        return 0
+    fi
+    mkdir -p /newroot/run/plymouth
+    if chroot /newroot /usr/sbin/plymouthd --mode=boot --pid-file=/run/plymouth/pid \
+            --daemonize 2>/dev/null; then
+        sleep 1
+        if chroot /newroot /usr/bin/plymouth --show-splash 2>/dev/null \
+           && chroot /newroot /usr/bin/plymouth --ping 2>/dev/null; then
+            say "splash: plymouthd running, theme $(sed -n 's/^Theme=//p' /newroot/etc/plymouth/plymouthd.conf 2>/dev/null)"
+            return 0
+        fi
+    fi
+    # No splash after all: let the console show the boot instead of a black
+    # screen that explains nothing.
+    SPLASH=0
+    chroot /newroot /usr/bin/plymouth --quit 2>/dev/null || true
+    say "splash: plymouthd did not start (no DRM or framebuffer device)"
+}
+
+# /proc, /sys and /dev go into the new root first: plymouthd reads
+# /proc/cmdline, /sys/class/tty and /dev/tty1, and it would find none of them
+# while they are still on this side of switch_root.
 mount --move /proc /newroot/proc 2>/dev/null
 mount --move /sys  /newroot/sys  2>/dev/null
 mount --move /dev  /newroot/dev  2>/dev/null
+
+start_splash
 
 say "handing over to $KVER userspace"
 exec switch_root /newroot /sbin/init
