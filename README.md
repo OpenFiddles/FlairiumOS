@@ -38,7 +38,8 @@ detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
 sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
 VERSION                      the release name and id: `flarium version` prints them
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
-flarium                      host command: ./flarium doctor, ./flarium image
+flarium                      host command: ./flarium doctor, ./flarium image,
+                             ./flarium flash
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
 rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body
@@ -146,6 +147,42 @@ same afterwards. `--timeout SECONDS` raises the 300 s limit.
 This boot needs `qemu-system-x86_64` and the OVMF firmware, so run
 `./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. CI cannot
 run it: the job has no image and no emulator.
+
+## flarium flash
+
+`check-image` reads the image and `smoke` boots it. `flash` writes it to a USB
+stick and then checks the copy:
+
+```sh
+./flarium flash /dev/sdb           # dist/flarium-disk.img -> /dev/sdb
+./flarium flash other.img /dev/sdb # any image file
+```
+
+It refuses, and writes nothing, when:
+
+- the device is not removable: `/sys/block/<dev>/removable` is `0`;
+- the device or one of its partitions is mounted: it checks `/proc/mounts` for
+  `/dev/<dev>` and `/dev/<dev><digits>`;
+- the device is smaller than the image. Both sizes are printed.
+
+Each refusal names the device, says nothing was written, and exits 1. `--force`
+allows one thing only: a device that is not removable, such as a SATA disk.
+When it is used, the run prints `WARN` and names the device.
+
+When the checks pass, it prints the image, the device, both sizes and the exact
+`dd` command, and then waits for `yes` on standard input. There is no option
+that skips that prompt. It writes with
+`dd if=<image> of=<device> bs=4M conv=fsync oflag=sync status=progress`, reads
+the first `<image size>` bytes back from the device, and compares sha256 with
+the image. Exit 0 means the hashes are equal. Exit 1 means they differ (both
+are printed), the answer was not `yes`, or a check refused.
+
+`./flarium flash --help` says the same in short form and warns that the target
+is erased. Writing to a device needs rights on it, so on a normal account:
+
+```sh
+sudo ./flarium flash /dev/sdb
+```
 
 ## Checks
 
@@ -274,14 +311,23 @@ rootfs; nothing is simulated.
 
 Write it to a USB stick:
 
-> **Warning:** `dd` writes over the whole device. Every file on the stick is
+> **Warning:** the write covers the whole device. Every file on the stick is
 > lost, and the wrong device name can destroy your system disk. Run `lsblk`
 > first and check the size and the model. `/dev/sdX` below is the stick, not
 > your disk.
 
 ```sh
 lsblk                                   # find the stick, e.g. /dev/sdb
-sudo dd if=dist/flarium-disk.img of=/dev/sdX bs=4M status=progress oflag=sync
+sudo ./flarium flash /dev/sdb           # writes, then reads back and compares
+```
+
+`flarium flash` refuses a fixed disk, a mounted device and a device that is too
+small, prints the command and the sizes, and waits for `yes`. After the write it
+reads the image back from the stick and compares sha256, so a write that went
+wrong is reported. The command it runs is the same `dd` a hand-typed flash uses:
+
+```sh
+sudo dd if=dist/flarium-disk.img of=/dev/sdX bs=4M conv=fsync oflag=sync status=progress
 sync
 ```
 
