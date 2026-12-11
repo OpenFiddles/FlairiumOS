@@ -98,6 +98,44 @@ token still exits 1.
 
 `artifacts/flarium-doctor.log` is a real run of the command.
 
+## Checks
+
+Every push to `main` runs one GitLab CI job, `check`, from `.gitlab-ci.yml`. It
+uses a Debian 12 slim image, pinned by date, and runs `bash scripts/ci-check.sh`.
+The job is quick: it installs `shellcheck` and `python3` and then reads the files
+in the checkout. It does not build an image, does not unpack the Plasma rootfs
+and does not download the pinned kernel or BusyBox.
+
+What it checks:
+
+- `shellcheck` on the host shell scripts: `flarium`, `build.sh`,
+  `detect-arch.sh` and `scripts/*.sh`;
+- `bash -n` on those same files, plus `sh -n flarium`, as the cheap syntax check;
+- `python3 -m py_compile` on `aircake.py`, `scripts/fetch-debs.py`,
+  `scripts/mkgpt.py`, `scripts/shot.py` and `scripts/xwd2png.py`;
+- `sources.lock` is parsed as data. Every line must be `<key> <sha256>` with 64
+  lowercase hex characters. A bad line fails the job and prints its line number,
+  the key and the value it found. Nothing is fetched here, so a wrong pin is
+  reported, not downloaded. That the pin matches the real file is still checked
+  by `scripts/fetch-sources.sh` when the source is fetched at build time.
+
+Any finding exits non-zero, so the job fails and the push is marked red. There
+is no `allow_failure` and no `|| true` in the pipeline.
+
+Run the same checks by hand:
+
+```sh
+bash scripts/ci-check.sh          # all four checks, exactly what CI runs
+
+shellcheck scripts/*.sh flarium build.sh detect-arch.sh
+bash -n scripts/*.sh flarium
+python3 -m py_compile aircake.py scripts/*.py
+```
+
+The first group needs `shellcheck` on the host (`apt-get install shellcheck`,
+`pacman -S shellcheck`, `brew install shellcheck`). The file pin check is a few
+lines of Python inside `scripts/ci-check.sh`; run the script to use it.
+
 ## Build and boot the base image
 
 ```sh
