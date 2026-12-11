@@ -354,14 +354,21 @@ Boot it:
 
 What you see on first boot:
 
-1. The GRUB menu, `FlariumOS` and `FlariumOS (landscape desktop)`, 5 seconds.
+1. The boot menu: the Flarium wallpaper with three entries, `Start FlariumOS`,
+   `FlariumOS (landscape desktop)` and `FlariumOS safe mode`, and a five-second
+   countdown. See [Boot selection screen](#boot-selection-screen).
 2. The Plymouth splash: a dark screen with a small spinner dot that turns.
-3. The Plasma desktop exactly as its packages ship it: Breeze wallpaper, the
-   default panel at the bottom, apps with normal window borders. There is no
+3. The first-boot setup on the console: language, keyboard layout, time zone,
+   host name, user name and password, root password. See
+   [First boot: setup](#first-boot-setup).
+4. The Plasma desktop exactly as its packages ship it: the Flarium wallpaper,
+   the default panel at the bottom, apps with normal window borders. There is no
    Flarium panel layout and no KWin script. The session asks for portrait; a
-   panel that cannot rotate stays landscape. The second GRUB entry asks for
-   landscape explicitly.
-4. Nothing asks for a password or a network. Booting needs no network at all.
+   panel that cannot rotate stays landscape. The second boot menu entry asks
+   for landscape explicitly.
+5. Nothing asks for a network. Booting needs no network at all.
+
+On every later boot the setup is skipped and the desktop starts straight away.
 
 The desktop runs on Xorg with the machine's own DRM device (`/dev/dri/card0`),
 not on Xvfb, so it uses the real graphics driver.
@@ -377,10 +384,16 @@ the real image file:
 - the image passes `./flarium check-image`: GPT checksums, all three partitions,
   both GRUB loaders, the EFI loader, the kernel and initramfs, the `flarium`
   label, the `quiet splash` boot line with `gfxpayload=keep`, Plymouth and its
-  theme on the root, and the `/etc/flarium-disk` marker are read back from the
-  file;
-- `./flarium smoke` boots that same image with UEFI and sees the guest reach
-  Plymouth, Xorg and Plasma, with a screenshot of the desktop saved;
+  theme on the root, the themed boot menu (theme file, background PNG and the
+  safe mode entry), the setup wizard and its inittab line, and the
+  `/etc/flarium-disk` marker are read back from the file;
+- `./flarium smoke` boots that same image with UEFI, types the answers to the
+  first-boot setup on the guest console, and sees the guest reach Plymouth,
+  Xorg, `kwin_x11` and `plasmashell` as the user it created, with a screenshot
+  of the desktop saved;
+- the boot menu was photographed from the guest framebuffer during that boot:
+  the wallpaper, the title and the three entries, on the firmware's 800x600
+  mode;
 - the ext4 root passes `e2fsck -fn` and its label is `flarium`;
 - the GPT is read back from the image: three partitions, correct types, valid
   header and entry checksums;
@@ -395,8 +408,8 @@ the real image file:
   scaled from 1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a
   real build);
 - `./flarium smoke --bios` boots that same image file with SeaBIOS on a plain
-  PC machine, with an IDE disk and no OVMF firmware: the guest reaches
-  Plymouth, Xorg on the DRM device and Plasma, and
+  PC machine, with an IDE disk and no OVMF firmware: the guest reaches the same
+  boot menu, the setup, Plymouth, Xorg on the DRM device and Plasma, and
   `artifacts/flarium-smoke-bios.png` is the desktop it paints.
   `artifacts/flarium-smoke-bios.log` is that boot's console. The BIOS boot
   paints its first frame later than the UEFI one, so the check keeps taking
@@ -410,6 +423,69 @@ are the kernel command line (the `landscape` entry) and the graphics driver:
 `/var/log/flarium-session.log` inside the rootfs records the session. GRUB also
 writes to the first serial port, so a null-modem cable shows the boot from the
 menu onwards.
+
+## Boot selection screen
+
+The boot menu is a themed GRUB menu: the Flarium wallpaper as the background,
+the title `FlariumOS`, three entries and a five-second countdown. It is drawn
+by GRUB on both UEFI and legacy BIOS, from the same `/boot/grub/grub.cfg`.
+
+| Entry | What it does |
+| --- | --- |
+| Start FlariumOS | normal boot |
+| FlariumOS (landscape desktop) | the same, with `flarium.orientation=landscape` |
+| FlariumOS safe mode | no desktop: a root shell on the console, with the logs and the devices printed |
+
+The background is rendered from the wallpaper SVG at image build time by
+`scripts/boot-theme.py`, so the menu and the desktop show the same picture. The
+theme is `rootfs-disk/grub-theme/theme.txt`, installed as
+`/boot/grub/themes/flarium/theme.txt` with `background.png` beside it.
+
+Why a visible themed menu and not a hidden GRUB with Plymouth doing the work:
+the recovery entry would then need a key held during a short window, which is
+exactly what a user with a machine that does not boot cannot manage. Why not a
+different loader: systemd-boot does not cover the legacy BIOS path, and every
+other loader is a new dependency and a new failure mode. GRUB is already built
+for both firmware types.
+
+The menu cannot stop a boot. `grub.cfg` loads `gfxmenu` and sets the theme only
+when the theme file is on the root and the font loaded; otherwise GRUB keeps its
+plain text menu with the same entries. `flarium check-image` reads the theme,
+the background and the safe mode entry back out of the image.
+
+`docs/boot-and-setup.md` has the full trade-offs and the list of things that can
+be changed (title, colours, positions, entry names, countdown).
+
+## First boot: setup
+
+A new stick boots into `flarium-setup`, a console wizard on tty1, before any
+desktop starts. It asks for the things a normal PC needs and writes them:
+
+| Question | Default | Written to |
+| --- | --- | --- |
+| Language | English | `/etc/locale.conf`, the user's `plasma-localerc` |
+| Keyboard layout | `us` | `/etc/conf.d/keymaps`, `/etc/X11/xorg.conf.d/20-flarium-keyboard.conf`, the user's `kxkbrc` |
+| Time zone | UTC | `/etc/localtime`, `/etc/timezone` |
+| Host name | `flarium` | `/etc/hostname`, `/etc/hosts` |
+| User name | `flarium` | `adduser`, groups `wheel audio video input tty` |
+| User password | empty = locked | `chpasswd` |
+| Root password | empty = locked | `chpasswd` |
+
+The record is `/etc/flarium/setup.conf`; no password is written into it. When it
+says `DONE=1`, later boots go straight to the desktop. To see the questions
+again, run `flarium-setup --force`; `flarium.setup=skip` on the kernel command
+line skips them for one boot.
+
+The desktop then runs as the user that was created. X stays root because it
+opens the DRM device and the virtual terminal; `kwin_x11` and `plasmashell` run
+as the setup user, and `/var/log/flarium-session.log` names that user.
+
+It is a console wizard, not a Plasma app, on purpose: a Plasma setup app needs a
+compositor, a session bus and a working DRM device before a user exists, which
+is the part most likely to fail on a 4 GB stick in an older PC. The console
+wizard needs no Qt, no GPU and no network, and it also prints to the serial
+port. `docs/boot-and-setup.md` has the full reasoning and the wording that can
+be changed.
 
 ## Boot splash
 
