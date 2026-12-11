@@ -66,7 +66,7 @@ usage: ./flarium version           name this build: release, commit, date, repo
                                    dist/flarium-disk.img); DEV is erased
        ./flarium check-image [P]   read a built image and say whether it can boot
                                    (default dist/flarium-disk.img)
-       ./flarium report [--tar] [--out DIR] [--serial PATH]
+       ./flarium report [--tar] [--out DIR] [--serial [PATH]]
                                    write one bug-report bundle: build, uname,
                                    os-release, Plasma and Qt, dmesg, init state,
                                    session log, serial tail
@@ -512,13 +512,15 @@ report_usage() {
     cat <<'EOF'
 flarium report -- write one bug-report bundle from this machine
 
-usage: ./flarium report [--tar] [--out DIR] [--serial PATH]
+usage: ./flarium report [--tar] [--out DIR] [--serial [PATH]]
 
   --tar           write one .tar.gz instead of a folder
   --out DIR       put the bundle in DIR (default: the current directory)
-  --serial PATH   read the tail of this serial log
-                  (default: artifacts/flarium-smoke.log, artifacts/flarium-smoke-bios.log,
-                  /var/log/flarium-serial.log, then /var/log/kde-serial.log)
+  --serial [PATH] read the tail of this serial log. With no path it reads the
+                  first readable file of: /var/log/flarium-session.log (the log
+                  the Flarium image writes), artifacts/flarium-smoke.log,
+                  artifacts/flarium-smoke-bios.log, /var/log/flarium-serial.log,
+                  /var/log/kde-serial.log
 
 The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
 `flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
@@ -569,14 +571,23 @@ report() {
                 tar_mode=1
                 shift
                 ;;
-            --out|--serial)
+            --out)
                 if [ $# -lt 2 ]; then
-                    echo "flarium report: $1 needs a value" >&2
+                    echo "flarium report: --out needs a value" >&2
                     report_usage >&2
                     return 2
                 fi
-                if [ "$1" = --out ]; then out=$2; else serial=$2; fi
+                out=$2
                 shift 2
+                ;;
+            --serial)
+                # The path is optional: with none, section 8 searches the list
+                # of logs a Flarium machine has, in order.
+                shift
+                if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+                    serial=$1
+                    shift
+                fi
                 ;;
             -h|--help)
                 report_usage
@@ -744,11 +755,17 @@ report() {
     } > "$dir/session-log.txt" 2>&1
 
     # 8. the tail of a serial log, when there is one.
+    # The image writes one log: /var/log/flarium-session.log, appended by the
+    # initramfs and by flarium-session, and printed to ttyS0 as well. The image
+    # has no /var/log/*serial.log; those names are what a build host saves from
+    # QEMU. Checked in this order, the first readable file wins.
     serial_found=""
     if [ -n "$serial" ]; then
         [ -r "$serial" ] && serial_found=$serial
     else
-        for f in "$PWD/artifacts/flarium-smoke.log" "$PWD/artifacts/flarium-smoke-bios.log" \
+        for f in /var/log/flarium-session.log \
+                 "$PWD/artifacts/flarium-smoke.log" \
+                 "$PWD/artifacts/flarium-smoke-bios.log" \
                  /var/log/flarium-serial.log /var/log/kde-serial.log; do
             if [ -r "$f" ]; then
                 serial_found=$f
@@ -757,24 +774,28 @@ report() {
         done
     fi
     {
-        echo "# tail of the serial log, last 200 lines."
+        echo "# tail of the serial log: the last 200 lines of one file."
         if [ -n "$serial_found" ]; then
-            echo "# file: $serial_found ($(wc -c < "$serial_found") bytes)"
+            nlines=$(wc -l < "$serial_found" 2>/dev/null)
+            echo "# read: $serial_found"
+            echo "# size: $(wc -c < "$serial_found" 2>/dev/null) bytes, ${nlines:-0} line$( [ "${nlines:-0}" -eq 1 ] || echo s ) in the file"
+            echo "# taken: the last 200 of those lines"
             echo
             tail -n 200 "$serial_found" 2>&1
+        elif [ -n "$serial" ]; then
+            echo "# No serial log was found on this machine."
+            echo "# --serial $serial was given, but that file is not readable here."
+            echo "# Pass a readable one with: flarium report --serial PATH"
         else
-            echo "# No serial log was found, so this bundle has none."
-            if [ -n "$serial" ]; then
-                echo "# --serial $serial was given, but that file is not readable here."
-            else
-                echo "# Looked for: $PWD/artifacts/flarium-smoke.log,"
-                echo "#             $PWD/artifacts/flarium-smoke-bios.log,"
-                echo "#             /var/log/flarium-serial.log, /var/log/kde-serial.log"
-                echo "# Pass one with: flarium report --serial PATH"
-            fi
+            echo "# No serial log was found on this machine."
+            echo "# Looked for, in this order, the first readable file wins:"
+            echo "#   /var/log/flarium-session.log   (the log the Flarium image writes)"
+            echo "#   $PWD/artifacts/flarium-smoke.log, $PWD/artifacts/flarium-smoke-bios.log"
+            echo "#   /var/log/flarium-serial.log, /var/log/kde-serial.log"
+            echo "# Pass one with: flarium report --serial PATH"
         fi
     } > "$dir/serial-tail.txt" 2>&1
-    [ -n "$serial_found" ] || echo "serial: no serial log found" >> "$notes"
+    [ -n "$serial_found" ] || echo "serial: no serial log found on this machine" >> "$notes"
 
     # 9. the header: what this is, which init was found, and what is inside.
     files=0
