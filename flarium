@@ -671,22 +671,39 @@ report() {
     } > "$dir/packages.txt" 2>&1
     [ -r /lib/apk/db/installed ] || echo "packages: /lib/apk/db/installed not readable" >> "$notes"
 
-    # 5. dmesg of this boot: the kernel ring buffer, nothing else.
+    # 5. the boot messages: the kernel ring buffer of this boot.
+    # A user without CAP_SYSLOG may not call dmesg (the kernel answers
+    # "klogctl: Operation not permitted"), so the image saves the ring to
+    # /var/log/flarium-dmesg.log from flarium-session at boot, readable by all.
+    # That file is read first; dmesg is used only when it is not there.
+    boot_src=""
     {
-        echo "# kernel ring buffer of this boot, from dmesg"
-        if command -v dmesg >/dev/null 2>&1; then
+        echo "# boot messages of this boot: the kernel ring buffer"
+        if [ -r /var/log/flarium-dmesg.log ]; then
+            boot_src=/var/log/flarium-dmesg.log
+            echo "# file: $boot_src (written by flarium-session at boot, before the session)"
+            echo "# size: $(wc -c < "$boot_src" 2>/dev/null) bytes, $(wc -l < "$boot_src" 2>/dev/null) lines"
+            age=$(awk -v m="$(date -r "$boot_src" +%s 2>/dev/null || echo 0)" \
+                      -v now="$(date +%s)" \
+                      -v up="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" \
+                      'BEGIN { print (m < now - up - 5) ? 1 : 0 }')
+            [ "$age" = 1 ] && echo "# note: that file is older than this boot, so it holds an earlier boot"
+            echo
+            cat "$boot_src" 2>&1
+        elif command -v dmesg >/dev/null 2>&1; then
             dmesg 2> "$dir/.dmesg.err"
         else
             echo "dmesg is not installed on this system"
         fi
     } > "$dir/dmesg.txt"
-    if [ -s "$dir/.dmesg.err" ]; then
+    if [ -z "$boot_src" ] && [ -s "$dir/.dmesg.err" ]; then
         {
             echo ""
-            echo "# dmesg could not be read on this system. The command said:"
+            echo "# the kernel refused dmesg to this user. The command said:"
             cat "$dir/.dmesg.err"
+            echo "# as root: su - , then flarium report"
         } >> "$dir/dmesg.txt"
-        echo "dmesg: not readable (see dmesg.txt)" >> "$notes"
+        echo "dmesg: the kernel refused it to this user (see dmesg.txt)" >> "$notes"
     fi
     rm -f "$dir/.dmesg.err"
 
