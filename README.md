@@ -97,7 +97,7 @@ any does. It uses only POSIX sh and makes no network calls.
 | disk | at least 4 GB free in this folder (`df -Pk .`); the disk image build needs about 8 GB |
 | token | `AIRCAKE_BITBUCKET_TOKEN` is set; the token is never printed |
 | rootfs | `base/kde-rootfs` exists; `FLARIUM_KDE_ROOTFS` checks a copy instead |
-| dirs | every directory has group and other read and execute bits; `/root` stays 0700 |
+| dirs | every directory has group and other read and execute bits; `/root` and `/var/lib` service state stay private |
 | busybox | `/bin/busybox` carries the setuid bit, so it is root in the image |
 | su | `/bin/su` resolves inside the rootfs and is setuid |
 | layout | the cached rootfs has `/etc` and `/usr/bin` |
@@ -426,6 +426,10 @@ On every later boot the setup is skipped and the desktop starts straight away.
 The desktop runs on Xorg with the machine's own DRM device (`/dev/dri/card0`),
 not on Xvfb, so it uses the real graphics driver.
 
+The image also starts a login on the first serial port (ttyS0, 115200 baud), so
+a machine with no working display can still be reached with a null-modem cable.
+The first-boot wizard and the boot log already write to that port.
+
 ### What was and was not checked
 
 No physical PC and no USB stick exist in this build environment, so **a boot on
@@ -642,6 +646,10 @@ Verified in the KDE guest:
 - `./flarium report` runs inside the booted image, from the installed
   `/usr/local/bin/flarium`, and writes a bundle with real guest values. See the
   section above for what the files hold.
+- The cache carries a setuid `/bin/busybox` (mode 4755), so `/bin/su` works: a
+  user made by the first-boot wizard logs in on the serial console, runs `su -`,
+  and gets a root shell (`uid=0(root)`). The transcript is
+  `artifacts/su-console.log`.
 
 Not verified yet: install of a package from the private `flairium-packages`
 repository inside the guest, because that needs the real token.
