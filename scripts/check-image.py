@@ -220,9 +220,26 @@ def check_bios(image: Image) -> None:
                "fix: rebuild the image; grub-mkimage for i386-pc did not run")
         return
 
-    # GRUB's i386-pc core image starts with its diskboot sector. Compare it with
-    # the copy in ./toolchain/disk when that is there; without it the first
-    # sector is only known to be non-zero, and the line says so.
+    # The first sector of core.img is GRUB's diskboot, which reads the rest of
+    # the image from a hard-coded LBA. grub-mkimage writes 2 (core.img at LBA 1),
+    # and the build patches it to the BIOS boot partition. A sector count that
+    # matches the bytes present proves the core image is whole.
+    lba, = struct.unpack_from("<Q", region, 0x1f4)
+    more, = struct.unpack_from("<H", region, 0x1fc)
+    sectors = (used + SECTOR - 1) // SECTOR
+    if lba != mkgpt.BIOS_LBA + 1:
+        report("FAIL", "bios",
+               f"core.img's diskboot reads the rest of itself from LBA {lba}, but core.img "
+               f"starts at LBA {mkgpt.BIOS_LBA}",
+               "fix: a BIOS machine would read the wrong sectors; rebuild the image")
+        return
+    if more != sectors - 1:
+        report("FAIL", "bios",
+               f"core.img is {sectors} sectors, but its diskboot reads {more} more after the "
+               f"first, expected {sectors - 1}",
+               "fix: rebuild the image; the core image is truncated or damaged")
+        return
+
     signature = "diskboot bytes not compared: ./toolchain/disk has no diskboot.img"
     diskboot = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "toolchain", "disk", "usr", "lib", "grub", "i386-pc", "diskboot.img")
@@ -237,8 +254,9 @@ def check_bios(image: Image) -> None:
         signature = "matches GRUB's i386-pc diskboot.img"
 
     report("PASS", "bios",
-           f"GRUB i386-pc: boot.img marker in the MBR, core.img {used} bytes at LBA "
-           f"{mkgpt.BIOS_LBA} ({signature})")
+           f"GRUB i386-pc: boot.img marker in the MBR, core.img {used} bytes "
+           f"({sectors} sectors) at LBA {mkgpt.BIOS_LBA}, diskboot reads LBA {lba} "
+           f"for {more} more sectors ({signature})")
 
 
 def mtools_path(tool: str) -> str | None:
