@@ -4,16 +4,14 @@ PASS  qemu     qemu-system-x86_64 -> /workspace/chats/f05a5c6a8122de79547d9cf1/.
 PASS  python3  python3 3.12.3 -> /usr/bin/python3
 SKIP  novnc    no novnc or websockify command found
       note: optional, only the browser preview needs it; a hardware build does not
-PASS  disk     37.6 GB free in /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final
+PASS  disk     37.8 GB free in /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final
 PASS  token    AIRCAKE_BITBUCKET_TOKEN is set
 PASS  rootfs   cached KDE rootfs at /workspace/chats/f05a5c6a8122de79547d9cf1/.build/ci-final/base/kde-rootfs
 PASS  dirs     every directory has group and other read and execute bits (not 0700)
-FAIL  busybox  /bin/busybox is mode 755, without setuid: a user cannot su
-      fix: rebuild the cache with scripts/kde-rootfs.sh base packages
-FAIL  su       /bin/su resolves to /bin/busybox but is mode 755, without setuid: a user cannot switch user
-      fix: rebuild the cache with scripts/kde-rootfs.sh base packages
+PASS  busybox  /bin/busybox is setuid (mode 4755), root in the image
+PASS  su       /bin/su -> /bin/busybox, setuid (mode 4755)
 PASS  layout   the cached rootfs has /etc and /usr/bin
 
-7 checks passed, 2 failed
+9 checks passed, 0 failed
 1 optional check skipped (novnc): QEMU preview only
-exit: 1
+exit: 0

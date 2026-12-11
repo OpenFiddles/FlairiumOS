@@ -427,16 +427,19 @@ doctor() {
     else
         pass rootfs "cached KDE rootfs at $rootfs"
 
-        # 6a. every directory readable and enterable by group and other. /root
-        #     stays private: it is the root account's home, and no other user
-        #     belongs in it. Any other 0700 directory breaks a user session.
+        # 6a. every directory readable and enterable by group and other, so an
+        #     unprivileged user can walk the system tree. Two places stay
+        #     private by design: /root is the root account's home, and the
+        #     daemons keep 0700 state under /var/lib (AccountsService, udisks2,
+        #     NetworkManager). A 0700 /etc or /usr is the bug this catches.
         bad=$(find "$rootfs" -xdev -type d ! -perm -0055 \
-                  ! -path "$rootfs/root" -printf '%#m %P\n' 2>/dev/null)
+                  ! -path "$rootfs/root" ! -path "$rootfs/var/lib/*" \
+                  -printf '%#m %P\n' 2>/dev/null)
         nbad=$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)
         if [ "$nbad" -eq 0 ]; then
             pass dirs "every directory has group and other read and execute bits (not 0700)"
         else
-            sample=$(printf '%s\n' "$bad" | head -3 | paste -sd ', ' -)
+            sample=$(printf '%s\n' "$bad" | head -3 | paste -sd ',' - | sed 's/,/, /g')
             [ "$nbad" -gt 3 ] && sample="$sample, ..."
             fail dirs "$nbad director$( if [ "$nbad" -eq 1 ]; then echo y; else echo ies; fi ) not enterable by other users: $sample" \
                 "$fix_rootfs"
