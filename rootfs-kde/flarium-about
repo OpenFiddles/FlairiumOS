@@ -11,7 +11,6 @@ set -u
 
 BUILD=/etc/flarium-build
 QML=/usr/share/flarium/flarium-about.qml
-RUN=/run/flarium
 PLUGIN=org.flarium.about
 
 if [ ! -r "$BUILD" ]; then
@@ -49,14 +48,21 @@ printf '%s\n' "$block"
 
 # The window is a Plasma applet, shown in its own window by plasmawindowed.
 # That is the toolkit the desktop already uses, so nothing extra is installed
-# for it. The applet reads the block from $RUN/about.txt, written here, so the
-# text on screen is the one printed above.
+# for it. The block printed above is put into the applet's QML, so the text on
+# screen is this build's values and never a string typed into the file.
 if command -v plasmawindowed >/dev/null 2>&1 && [ -r "$QML" ]; then
     pkg="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$PLUGIN"
-    if mkdir -p "$RUN" "$pkg/contents/ui" &&
-       printf '%s\n' "$block" > "$RUN/about.txt" &&
-       cp "$QML" "$pkg/contents/ui/main.qml" &&
-       cat > "$pkg/metadata.json" <<'META'
+    mkdir -p "$pkg/contents/ui" || exit 1
+    # The block goes into the applet QML; nothing is typed into the file.
+    python3 - "$QML" "$pkg/contents/ui/main.qml" "$block" <<'PYQML'
+import json, sys
+src, dst, block = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(src, encoding="utf-8").read()
+if "@FLARIUM_BLOCK@" not in text:
+    raise SystemExit("flarium-about: no @FLARIUM_BLOCK@ in the QML")
+open(dst, "w", encoding="utf-8").write(text.replace("@FLARIUM_BLOCK@", json.dumps(block)))
+PYQML
+    cat > "$pkg/metadata.json" <<'META'
 {
   "KPlugin": {
     "Id": "org.flarium.about",
@@ -72,9 +78,7 @@ if command -v plasmawindowed >/dev/null 2>&1 && [ -r "$QML" ]; then
   "X-Plasma-API-Minimum-Version": "6.0"
 }
 META
-    then
-        exec plasmawindowed "$PLUGIN"
-    fi
+    exec plasmawindowed "$PLUGIN"
 fi
 
 # No Plasma window: show the same block in a terminal rather than nothing.

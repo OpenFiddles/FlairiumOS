@@ -4,9 +4,9 @@
 // its own window by plasmawindowed: the image has no plain QML runner, and this
 // needs no package that is not already there for Plasma.
 //
-// The text is not in this file. flarium-about writes the block that
-// /etc/flarium-build holds to /run/flarium/about.txt before the window opens,
-// and the applet reads that file, so what is on screen is this build's values.
+// The text is not typed in here: flarium-about takes the block from
+// /etc/flarium-build, which the image build writes, and puts it in place of
+// @FLARIUM_BLOCK@ in the copy of this file the window loads.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -21,26 +21,8 @@ PlasmoidItem {
     implicitHeight: 330
     Layout.minimumWidth: 560
     Layout.minimumHeight: 330
-    property string block: ""
-    property string problem: ""
-
-    function load() {
-        var request = new XMLHttpRequest();
-        request.open("GET", "file:///run/flarium/about.txt");
-        request.onreadystatechange = function () {
-            if (request.readyState !== XMLHttpRequest.DONE) {
-                return;
-            }
-            if (request.status === 0 || request.status === 200) {
-                root.block = request.responseText.replace(/\s+$/, "");
-            } else {
-                root.problem = "cannot read /run/flarium/about.txt (status " + request.status + ")";
-            }
-        };
-        request.send();
-    }
-
-    Component.onCompleted: load()
+    // flarium-about puts this build's block here, from /etc/flarium-build.
+    property string block: @FLARIUM_BLOCK@
 
     fullRepresentation: Rectangle {
         implicitWidth: 560
@@ -83,8 +65,8 @@ PlasmoidItem {
 
             Text {
                 width: parent.width
-                text: root.problem !== "" ? root.problem : root.block
-                color: root.problem !== "" ? "#ff5c5c" : "#f3e7df"
+                text: root.block
+                color: "#f3e7df"
                 font.pixelSize: 14
                 font.family: "monospace"
                 lineHeight: 1.15
