@@ -13,7 +13,9 @@ echo "== [1/3] target =="
 echo "  $FLARIUM_ARCH -- Flarium $FLARIUM_VERSION_ID ($FLARIUM_VERSION_NAME)"
 
 echo "== [2/3] sources =="
-[ -s cache/kernel ] && [ -x cache/busybox ] || scripts/fetch-sources.sh
+if [ ! -s cache/kernel ] || [ ! -x cache/busybox ]; then
+    scripts/fetch-sources.sh
+fi
 echo "  kernel  $(stat -c%s cache/kernel) bytes"
 echo "  busybox $(cache/busybox | head -1)"
 

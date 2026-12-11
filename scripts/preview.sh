@@ -25,7 +25,9 @@ INITRD="dist/flarium-${FLARIUM_VERSION_ID}-${FLARIUM_ARCH}-initrd.gz"
 [ -x "$QEMU" ] || { echo "host toolchain missing: run scripts/setup-host.sh" >&2; exit 1; }
 [ -x .venv/bin/websockify ] || { echo "websockify missing: run scripts/setup-host.sh" >&2; exit 1; }
 [ -f third_party/novnc/vnc.html ] || { echo "noVNC missing: run scripts/setup-host.sh" >&2; exit 1; }
-[ -s "$KERNEL" ] && [ -s "$INITRD" ] || ./build.sh
+if [ ! -s "$KERNEL" ] || [ ! -s "$INITRD" ]; then
+    ./build.sh
+fi
 
 mkdir -p run
 

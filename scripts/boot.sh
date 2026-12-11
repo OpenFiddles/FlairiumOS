@@ -15,7 +15,9 @@ KERNEL="dist/vmlinuz-${FLARIUM_ARCH}"
 INITRD="dist/flarium-${FLARIUM_VERSION_ID}-${FLARIUM_ARCH}-initrd.gz"
 
 [ -x "$QEMU" ] || { echo "host toolchain missing: run scripts/setup-host.sh" >&2; exit 1; }
-[ -s "$KERNEL" ] && [ -s "$INITRD" ] || ./build.sh
+if [ ! -s "$KERNEL" ] || [ ! -s "$INITRD" ]; then
+    ./build.sh
+fi
 
 mkdir -p run
 : > run/serial.log

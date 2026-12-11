@@ -121,13 +121,13 @@ doctor() {
     if [ "$failed" -eq 0 ]; then
         echo "$passed checks passed, 0 failed"
         if [ "$skipped" -gt 0 ]; then
-            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(echo $optional_names | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g')): QEMU preview only"
         fi
         return 0
     fi
     echo "$passed checks passed, $failed failed"
     if [ "$skipped" -gt 0 ]; then
-        echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(echo $optional_names | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+        echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g')): QEMU preview only"
     fi
     return 1
 }

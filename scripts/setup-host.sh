@@ -48,9 +48,12 @@ for fwdir in "$PREFIX/usr/share/seabios" "$PREFIX/usr/lib/ipxe/qemu"; do
         [ -f "$f" ] && ln -sf "$f" "$PREFIX/usr/share/qemu/$(basename "$f")"
     done
 done
-[ -f "$PREFIX/usr/share/qemu/bios-256k.bin" ] \
-    && echo "   firmware present (bios-256k.bin)" \
-    || { echo "FATAL: bios-256k.bin still missing" >&2; exit 1; }
+if [ -f "$PREFIX/usr/share/qemu/bios-256k.bin" ]; then
+    echo "   firmware present (bios-256k.bin)"
+else
+    echo "FATAL: bios-256k.bin still missing" >&2
+    exit 1
+fi
 
 if ! toolchain/bin/qemu-system-x86_64 --version >/dev/null 2>&1; then
     echo "FATAL: qemu wrapper cannot run. Missing libraries:" >&2

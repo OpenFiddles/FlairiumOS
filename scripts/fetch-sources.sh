@@ -55,5 +55,9 @@ chmod +x cache/busybox
 echo "== sanity =="
 printf '  kernel:  %s bytes -- %s\n' "$(stat -c%s cache/kernel)" "$(file -b cache/kernel | cut -c1-60)"
 printf '  busybox: %s -- %s\n' "$(cache/busybox 2>/dev/null | head -1)" "$(file -b cache/busybox | cut -c1-40)"
-cache/busybox --list | grep -qx cpio && echo "  busybox cpio applet: present" \
-    || { echo "FATAL: busybox lacks the cpio applet, cannot pack the initramfs" >&2; exit 1; }
+if cache/busybox --list | grep -qx cpio; then
+    echo "  busybox cpio applet: present"
+else
+    echo "FATAL: busybox lacks the cpio applet, cannot pack the initramfs" >&2
+    exit 1
+fi
