@@ -197,17 +197,18 @@ when the command runs:
 | `os-release.txt` | `/etc/os-release` |
 | `packages.txt` | the versions of `plasma-desktop`, `plasma-workspace`, `kwin` and `qt6-qtbase` from `/lib/apk/db/installed`, the apk database; `qmake6 -query QT_VERSION` when that command exists |
 | `dmesg.txt` | `dmesg`, the kernel ring buffer of this boot |
-| `init.txt` | `systemctl --failed` when systemd is running, else `rc-status` on OpenRC |
+| `init.txt` | `systemctl --failed` when systemd is running, `rc-status` when OpenRC is, and "BusyBox init" for the Flarium image itself |
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
 | `serial-tail.txt` | the last 200 lines of a serial log, from `--serial PATH` or the paths it looks for |
 | `README.txt` | the header: date, host, build, the init it found, and the file list |
 
 Nothing is made up. A value that cannot be read on that machine says so in
-plain words, both in its own file and in the header. FlariumOS runs OpenRC, so
-`init.txt` holds `rc-status`; on a machine with systemd it holds `systemctl
---failed` instead. `/etc/flarium-build`, written by `scripts/build-info.sh`, is
-where the guest reads the commit and date from: it has no `VERSION` file and no
-git.
+plain words, both in its own file and in the header. The Flarium image runs
+BusyBox init: `/sbin/init` is a link to `/bin/busybox`, no service manager
+runs, and `flarium-session` starts dbus and elogind. `init.txt` says "BusyBox
+init" there, and holds `systemctl --failed` on a machine with systemd.
+`/etc/flarium-build`, written by `scripts/build-info.sh`, is where the guest
+reads the commit and date from: it has no `VERSION` file and no git.
 
 The command prints the absolute path it wrote and the total size in bytes. With
 `--tar` it writes one `.tar.gz` instead of the folder, and prints that file.
