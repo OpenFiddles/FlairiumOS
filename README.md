@@ -198,7 +198,7 @@ when the command runs:
 | `uname.txt` | `uname -a` |
 | `os-release.txt` | `/etc/os-release` |
 | `packages.txt` | the versions of `plasma-desktop`, `plasma-workspace`, `kwin` and `qt6-qtbase` from `/lib/apk/db/installed`, the apk database; `qmake6 -query QT_VERSION` when that command exists |
-| `dmesg.txt` | `dmesg`, the kernel ring buffer of this boot |
+| `dmesg.txt` | the boot messages of this boot, the kernel ring buffer: `/var/log/flarium-dmesg.log`, written by `flarium-session` at boot and readable by every user, or `dmesg` when that file is absent (the kernel may refuse `dmesg` to a user without CAP_SYSLOG) |
 | `init.txt` | `systemctl --failed` when systemd is running, `rc-status` when OpenRC is, and "BusyBox init" for the Flarium image itself |
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
 | `serial-tail.txt` | the last 200 lines of a serial log: the file from `--serial PATH`, or else the first readable one of `/var/log/flarium-session.log` (the log the image writes), `artifacts/flarium-smoke.log`, `artifacts/flarium-smoke-bios.log`, `/var/log/flarium-serial.log` and `/var/log/kde-serial.log`; the file read and its size are written in it |
@@ -212,6 +212,10 @@ init" there, and holds `systemctl --failed` on a machine with systemd.
 `serial-tail.txt` names the file it read and its byte and line count, and says
 in one plain line when the machine has no serial log. The image keeps its boot
 log in `/var/log/flarium-session.log`, so `--serial` with no path finds it.
+`dmesg.txt` holds the ring buffer the image saved at boot
+(`/var/log/flarium-dmesg.log`), so an ordinary user gets the real boot lines;
+`dmesg` itself is still refused to that user and `kernel.dmesg_restrict` is not
+widened for everyone.
 `/etc/flarium-build`, written by `scripts/build-info.sh`, is where the guest
 reads the commit and date from: it has no `VERSION` file and no git.
 
@@ -655,6 +659,9 @@ Verified in the KDE guest:
 - `./flarium report --serial` with no path finds the image's own boot log,
   `/var/log/flarium-session.log`, in a real UEFI boot, and `serial-tail.txt`
   names that file and its size.
+- `./flarium report` run as the wizard's user writes real boot lines into
+  `dmesg.txt`, from `/var/log/flarium-dmesg.log`; `dmesg` itself is still
+  refused to that user.
 - The cache carries a setuid `/bin/busybox` (mode 4755), so `/bin/su` works: a
   user made by the first-boot wizard logs in on the serial console, runs `su -`,
   and gets a root shell (`uid=0(root)`). The transcript is
