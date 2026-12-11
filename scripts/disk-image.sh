@@ -82,17 +82,22 @@ done
 
 echo "== [1/6] stage the root filesystem =="
 # The image must boot by itself, so it gets the same session files
-# scripts/kde-boot.sh installs into the rootfs before a QEMU boot.
+# scripts/kde-boot.sh installs into the rootfs before a QEMU boot. The desktop
+# is the packaged Plasma 6 one: no panel layout, no KWin script and no
+# Flarium-drawn boot screen are installed.
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
-mkdir -p "$R/usr/share/flarium/kwin-script/contents/code"
-install -m 0644 rootfs-kde/kwin-script/metadata.json         "$R/usr/share/flarium/kwin-script/metadata.json"
-install -m 0644 rootfs-kde/kwin-script/contents/code/main.js "$R/usr/share/flarium/kwin-script/contents/code/main.js"
-install -m 0644 rootfs-kde/plasma-appletsrc "$R/usr/share/flarium/plasma-appletsrc"
-install -m 0644 rootfs-kde/bootscreen.qml   "$R/usr/share/flarium/bootscreen.qml"
-install -m 0755 rootfs-kde/flarium-wait-plasma "$R/usr/local/bin/flarium-wait-plasma"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
+
+# Plymouth reads its theme from here, in the initramfs and in the booted system.
+mkdir -p "$R/etc/plymouth"
+install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
+if [ ! -d "$R/usr/share/plymouth/themes/spinner" ]; then
+    echo "disk-image: plymouth theme 'spinner' missing from $R" >&2
+    echo "  run: scripts/kde-rootfs.sh base packages" >&2
+    exit 1
+fi
 if ! grep -q 'flarium-session' "$R/etc/inittab" 2>/dev/null; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-session|' "$R/etc/inittab"
 fi
@@ -103,7 +108,7 @@ I="$WORK/initramfs"
 rm -rf "$I"
 mkdir -p "$I/bin" "$I/sbin" "$I/lib/modules/$KVER" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
 install -m 0755 "$ROOT/cache/busybox" "$I/bin/busybox"
-for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname; do
+for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname chroot pgrep; do
     ln -sf /bin/busybox "$I/bin/$a"
 done
 ln -sf /bin/busybox "$I/sbin/modprobe"
@@ -113,8 +118,12 @@ ln -sf /bin/busybox "$I/sbin/switch_root"
 # its dependency closure taken from the rootfs's own module tree.
 # The transport modules matter as much as the drivers: virtio_blk alone gives
 # no device without virtio_pci, and a USB stick needs xhci-hcd plus usb-storage.
+# drm, simpledrm and the two emulator display drivers are for the boot splash:
+# Plymouth needs a DRM node before the real root exists, and on a UEFI machine
+# simpledrm is the framebuffer the firmware hands over.
 modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev \
-         ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd"
+         ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd \
+         drm drm_kms_helper simpledrm bochs virtio-gpu"
 copied=0
 for m in $modules; do
     for f in $(modprobe -S "$KVER" -d "$R" --show-depends "$m" 2>/dev/null | awk '/^insmod / { print $2 }'); do
@@ -159,18 +168,37 @@ tmpfs           /run       tmpfs   mode=755                 0 0
 FSTAB
 
 mkdir -p "$S/boot/grub"
+# The menu font, so GRUB can use its graphical terminal. It is guarded in
+# grub.cfg: if the font is missing, GRUB keeps its text menu.
+if [ -f "$TOOLS/usr/share/grub/unicode.pf2" ]; then
+    install -m 0644 "$TOOLS/usr/share/grub/unicode.pf2" "$S/boot/grub/unicode.pf2"
+fi
+# gfxpayload=keep passes the mode GRUB set to the kernel, so the firmware
+# framebuffer survives into the kernel and Plymouth has one surface from the
+# menu to the desktop. quiet hides the kernel log behind the splash; splash is
+# the word Plymouth and the initramfs act on. The serial console stays on for
+# a machine with no display, and Flarium's own progress lines then go there.
 cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
 # FlariumOS. Read by GRUB for both BIOS and UEFI, from the ext4 root partition.
 set timeout=5
 set default=0
 
+set gfxmode=auto
+set gfxpayload=keep
+insmod all_video
+insmod gfxterm
+insmod font
+if loadfont ($root)/boot/grub/unicode.pf2; then
+    terminal_output gfxterm serial
+fi
+
 menuentry "FlariumOS" {
-    linux /boot/vmlinuz-lts flarium.root=auto console=tty0 console=ttyS0,115200 rw
+    linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
 menuentry "FlariumOS (landscape desktop)" {
-    linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape console=tty0 console=ttyS0,115200 rw
+    linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 GRUBCFG
@@ -226,9 +254,11 @@ echo "== [6/6] GRUB for BIOS and UEFI =="
 # the initrd command. Everything the menu needs is built into the image, so the
 # root partition does not have to carry a GRUB module directory.
 BIOS_MODULES=(biosdisk part_gpt ext2 search search_label configfile normal linux
-              echo test sleep boot minicmd serial terminal all_video video vga)
+              echo test sleep boot minicmd serial terminal all_video video vga
+              gfxterm font gfxmenu)
 EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux
-             echo test sleep boot minicmd serial terminal all_video video)
+             echo test sleep boot minicmd serial terminal all_video video
+             gfxterm font gfxmenu)
 
 grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
     -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"

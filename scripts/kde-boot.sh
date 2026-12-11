@@ -52,7 +52,7 @@ install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
-# Package sources: the private Bitbucket flairium-packages repo. The config names
+# Package sources: the private Bitbucket flarium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
