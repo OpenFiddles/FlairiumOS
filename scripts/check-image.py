@@ -34,6 +34,7 @@ KERNEL_PATH = "/boot/vmlinuz-lts"
 INITRAMFS_PATH = "/boot/flarium-initramfs.gz"
 GRUB_CFG_PATH = "/boot/grub/grub.cfg"
 MARKER_PATH = "/etc/flarium-disk"
+COMMAND_PATH = "/usr/local/bin/flarium"
 PLYMOUTH_BIN = "/usr/sbin/plymouthd"
 PLYMOUTH_CONF = "/etc/plymouth/plymouthd.conf"
 THEME_DIR = "/usr/share/plymouth/themes"
@@ -615,6 +616,30 @@ def check_marker(image: Image) -> None:
            f"to recognise the Flarium partition")
 
 
+def check_command(image: Image) -> None:
+    """The image must carry the flarium command with its report subcommand."""
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "command", f"{COMMAND_PATH} not checked: no debugfs on this host",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    found = debugfs_stat(tool, fs, COMMAND_PATH)
+    if found is None or found[0] == 0:
+        report("FAIL", "command",
+               f"{COMMAND_PATH} is missing: `flarium report` cannot run in this image",
+               "fix: rebuild the image; disk-image.sh installs the flarium command")
+        return
+    body = debugfs_cat(tool, fs, COMMAND_PATH) or ""
+    if "report)" not in body:
+        report("FAIL", "command",
+               f"{COMMAND_PATH} is there ({found[0]} bytes) but has no report subcommand",
+               "fix: rebuild the image from a checkout whose flarium script has report")
+        return
+    report("PASS", "command",
+           f"{COMMAND_PATH} present, {found[0]} bytes, carries the report subcommand")
+
+
 def main() -> int:
     path = sys.argv[1] if len(sys.argv) > 1 else "dist/flarium-disk.img"
     print(f"flarium check-image: can {path} boot?\n")
@@ -634,13 +659,13 @@ def main() -> int:
     try:
         if not check_file(image):
             for name in ("gpt", "parts", "bios", "efi", "root", "label", "splash",
-                         "menu", "setup", "marker"):
+                         "menu", "setup", "marker", "command"):
                 report("SKIP", name, "not checked: the image is too small to hold a disk")
         else:
             parts = check_gpt(image)
             if parts is None:
                 for name in ("parts", "bios", "efi", "root", "label", "splash",
-                             "menu", "setup", "marker"):
+                             "menu", "setup", "marker", "command"):
                     report("SKIP", name, "not checked: the partition table is not readable")
             else:
                 check_parts(image, parts)
@@ -657,6 +682,7 @@ def main() -> int:
                     check_menu(image, config[0])
                 check_setup(image)
                 check_marker(image)
+                check_command(image)
     finally:
         image.f.close()
 
