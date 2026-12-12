@@ -489,14 +489,31 @@ def check_splash(image: Image, config: str) -> None:
     if not theme:
         report("FAIL", "splash",
                f"{PLYMOUTH_CONF} names no theme, so Plymouth would draw its fallback text screen",
-               "fix: rebuild the image; disk-image.sh installs the spinner theme setting")
+               "fix: rebuild the image; disk-image.sh installs the Flarium theme setting")
         return
     theme_file = f"{THEME_DIR}/{theme}/{theme}.plymouth"
     found = debugfs_stat(tool, fs, theme_file)
     if found is None or found[0] == 0:
         report("FAIL", "splash",
                f"{PLYMOUTH_CONF} asks for theme '{theme}', but {theme_file} is not on the root",
-               "fix: install plymouth-themes in the rootfs, then rebuild the image")
+               "fix: install the theme in the rootfs (scripts/plymouth-theme.sh does it), then rebuild")
+        return
+
+    # A script theme draws from the file this key file names. A key file whose
+    # script is missing is a splash that shows nothing.
+    theme_conf = debugfs_cat(tool, fs, theme_file) or ""
+    match = re.search(r"^\s*ScriptFile\s*=\s*(\S+)", theme_conf, re.M)
+    if match:
+        script_file = match.group(1)
+        script = debugfs_stat(tool, fs, script_file)
+        if script is None or script[0] == 0:
+            report("FAIL", "splash",
+                   f"theme '{theme}' names ScriptFile={script_file}, which is not on the root",
+                   "fix: install the theme in the rootfs (scripts/plymouth-theme.sh does it), then rebuild")
+            return
+        report("PASS", "splash",
+               f"grub.cfg boots with quiet splash and gfxpayload=keep; {PLYMOUTH_BIN} "
+               f"{binary[0]} bytes, theme '{theme}' ({theme_file} and {script_file} present)")
         return
 
     report("PASS", "splash",
