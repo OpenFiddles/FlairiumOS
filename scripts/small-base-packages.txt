@@ -1,0 +1,37 @@
+# Small-base image package list (docs/installer.md): cage single-window
+# installer, NO Plasma/Xfce baked in. Desktop + runtimes install from
+# payloads on the medium or download. Alpine 3.22 names.
+# Base + init + network
+alpine-base
+busybox
+openrc
+eudev
+dbus
+elogind
+networkmanager
+wpa_supplicant
+dhcpcd
+ca-certificates
+tzdata
+kbd
+# Single-window setup: cage + seatd + QtDeclarative for the wizard QML
+cage
+seatd
+qt6-qtdeclarative
+mesa
+mesa-egl
+mesa-gbm
+mesa-dri-gallium
+font-noto
+font-dejavu
+# Installer engine deps: Rust binary (flarium-install) + format tools
+e2fsprogs
+dosfstools
+parted
+grub
+grub-efi
+python3
+doas
+# Package world
+# (aircake/airp/flarium-* ship from this repo, not apk)
+kmod

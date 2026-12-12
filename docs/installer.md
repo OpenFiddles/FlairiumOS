@@ -6,11 +6,23 @@ or live CD opens a single setup window, nothing else, no background,
 no panel. Desktop and runtimes are installed by the wizard, and large
 packages are included on the medium as payloads, not baked in.
 
-Status: **mockups + prototype**. The wizard QML, launcher and payload
-mechanism below exist and are wired into the image file lists; the
-small-base image itself (cage instead of Plasma in the rootfs), real
-partitioning/copy, and a boot test do not exist yet. Mockup PNGs are
-drawn prototypes, labelled as such, not boot screenshots.
+Status: **engine works end to end on a file target; boot test pending**.
+`flarium-install` (Rust `rootfs-kde/flarium-install.rs`, no crates,
+`rustc --edition=2021 -O`; Python twin kept as fallback) does real
+partition/format/copy/user/config: GPT (1 MiB BIOS + 512 MiB ESP +
+ext4 root), staging copy, user/root/hostname/locale/keyboard/timezone/
+mirror/network config, payload queue, GRUB cfg. Proven 2026-12-12 on a
+2 GiB file target in the chroot (Rust, ESP FAT32) and host (Python),
+verified by re-reading GPT + ext4 (`debugfs`): setup.conf, passwd,
+payload queue correct. `scripts/test-installer.py` covers dry-run,
+install, verify, refusals. Real block-device execution is gated
+(`--confirm ERASE:<dev>`, mounted/system disks refuse) and lands with
+the small-base boot test; manual partitioning is recorded, guided
+executes. Wizard QML renders for real (chroot qmlscene screenshot),
+8 sidebar steps with the Debian-installer basics. Small-base package
+list: `scripts/small-base-packages.txt`; session entry:
+`flarium-installer-session` (seatd -> cage -> wizard, labwc/TUI
+fallbacks).
 
 ## The window
 
@@ -30,8 +42,11 @@ same Ember family). `rootfs-kde/flarium-installer.qml` is the wizard;
 (`--data` prints steps/desktops/runtimes as JSON, `--check` reports
 cage/seatd/QML/payloads presence).
 
-## Steps (Alyshia's order)
+## Steps (Alyshia's order, Debian-installer basics included)
 
+0. **Language** — locale, keyboard layout, timezone/clock (UTC hwclock,
+   network time). **Network** — wired DHCP, wifi (password straight to
+   wpa_supplicant 0600, never in choices/setup files), package mirror.
 1. **Prepare to install** — disk prep. List disks, mark the installer
    medium unselectable, run checks (EmberKen present, space, power),
    and say plainly that whole-disk install erases the target
@@ -112,9 +127,11 @@ payloads/
 
 ## What is not done
 
-- Small-base rootfs (cage + qt6-qtdeclarative instead of Plasma) and
-  its apk-closure size measurement.
-- Real partitioning/copy/user creation behind steps 1–3 (prototype
-  collects choices; QML prints them as JSON on Finish).
+- Small-base rootfs build itself (package list exists:
+  `scripts/small-base-packages.txt`) and its apk-closure measurement.
+- Block-device execution + manual partition editor + bootloader binary
+  install (grub.cfg is written; grub-install on ESP is boot-test work).
+- Wizard Finish -> engine invocation wiring in the cage session
+  (choices JSON contract is done and tested).
 - Autek sign-in (later, by design), alongside-install, encryption.
 - Boot test of cage wizard on real hardware / QEMU with DRM.

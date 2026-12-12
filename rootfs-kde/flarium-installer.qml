@@ -15,22 +15,38 @@ Window {
     property int step: 0
     property string desktop: "mobile"
     property var runtimes: ({android: true, windows: false, macos: false})
+    property string language: "en_US.UTF-8"
+    property string keyboard: "us"
+    property string hostname: "flarium"
+    property string timezone: "America/Chicago"
+    property string mirror: "https://dl-cdn.alpinelinux.org/alpine/v3.22"
+    property string partition: "guided-whole-disk"
+    property string bootloader: "grub-efi"
     property var steps: [
-        {label: "Prepare to install", desc: "disk prep",
+        {label: "Language", desc: "locale · keyboard · timezone",
+         title: "Language & keyboard",
+         sub: "Debian-installer basics, Ember style. Change any of it later."},
+        {label: "Network", desc: "ethernet · wifi · mirror",
+         title: "Network",
+         sub: "Wired DHCP just works. Wifi password is asked on the device, never stored."},
+        {label: "Prepare to install", desc: "disk · guided / manual",
          title: "Prepare to install",
          sub: "Pick a disk. We check it before anything is erased."},
         {label: "Copy to disk", desc: "base system",
          title: "Copy to disk",
          sub: "Base system first. Big payloads ride on the medium, hash-checked."},
-        {label: "Make it yours", desc: "user initiation",
+        {label: "Make it yours", desc: "hostname · root · user",
          title: "Make it yours",
          sub: "Sign in later with Autek, or just make a local user now."},
-        {label: "Choose your desktop", desc: "Mobile · Light · Full",
+        {label: "Desktop & software", desc: "Mobile · Light · Full · apps",
          title: "Choose your desktop",
          sub: "Installed onto the disk now — from the medium if bundled, else downloaded."},
         {label: "Runtimes", desc: "Android · Windows · macOS",
          title: "Runtimes",
-         sub: "Which app worlds should this machine speak?"}]
+         sub: "Which app worlds should this machine speak?"},
+        {label: "Finish", desc: "bootloader · reboot",
+         title: "Bootloader & finish",
+         sub: "GRUB on the EFI partition, then reboot into your desktop."}]
 
     Rectangle { // sidebar
         width: 330; height: parent.height; color: "#1a130e"
@@ -40,11 +56,11 @@ Window {
         Text { x: 36; y: 82; text: "Ember installer"; color: "#ffb042"
                font.pixelSize: 17 }
         Column {
-            x: 22; y: 140; spacing: 10
+            x: 22; y: 132; spacing: 6
             Repeater {
                 model: root.steps
                 Rectangle {
-                    width: 286; height: 82; radius: 16
+                    width: 286; height: 62; radius: 16
                     color: index === root.step ? "#2e2218" : "transparent"
                     border.color: index === root.step ? "#ff7a1a" : "transparent"
                     border.width: 2
@@ -59,7 +75,7 @@ Window {
                     Text { x: 68; y: 14; text: modelData.label
                            color: "#fff1dc"; font.pixelSize: 20
                            font.bold: index === root.step }
-                    Text { x: 68; y: 44; text: modelData.desc
+                    Text { x: 68; y: 36; text: modelData.desc
                            color: "#c4aa91"; font.pixelSize: 15 }
                 }
             }
@@ -79,13 +95,61 @@ Window {
     // no glass, no shared template with the desktop apps.
     Loader {
         x: 390; y: 178; width: 830; height: 480
-        sourceComponent: [preparePage, copyPage, userPage,
-                          desktopPage, runtimesPage][root.step]
+        sourceComponent: [languagePage, networkPage, preparePage, copyPage,
+                          userPage, desktopPage, runtimesPage,
+                          finishPage][root.step]
     }
+
+    Component { id: languagePage
+        Column { spacing: 20
+            Card { title: "English (US)  ·  en_US.UTF-8"; selected: true
+                   desc: "More locales install from the mirror; this is the default." }
+            Row { spacing: 20
+                Field { label: "Keyboard layout"; value: "us"
+                        hint: "us, uk, de, fr, es…" }
+                Field { label: "Timezone"; value: "America/Chicago"
+                        hint: "clock syncs over network when online" } }
+            Card { title: "Clock: network time on"
+                   desc: "Hardware clock stays UTC, like Debian. No dual-boot clock fights." }
+        } }
+    Component { id: networkPage
+        Column { spacing: 20
+            Card { title: "Wired ethernet  ·  DHCP"; selected: true
+                   desc: "Automatic address, DNS and clock. The easy path." }
+            Card { title: "Wi-Fi"
+                   desc: "Pick a network; password goes straight to wpa_supplicant (0600), never into setup files." }
+            Field { width: 830; label: "Package mirror"
+                    value: "https://dl-cdn.alpinelinux.org/alpine/v3.22"
+                    hint: "Alpine main + community. AirCake payloads come from the medium first." }
+        } }
+    Component { id: finishPage
+        Column { spacing: 20
+            Card { title: "GRUB  ·  EFI"; selected: root.bootloader === "grub-efi"
+                   desc: "512 MB EFI partition, Ember entry first, 5 second timeout."
+                   onClicked: root.bootloader = "grub-efi" }
+            Card { title: "GRUB  ·  BIOS / legacy"; selected: root.bootloader === "grub-bios"
+                   desc: "For older machines without UEFI."
+                   onClicked: root.bootloader = "grub-bios" }
+            Card { title: "No bootloader"
+                   desc: "You boot it your way. The system partition is still installed."
+                   onClicked: root.bootloader = "none" }
+            Text { width: 830; wrapMode: Text.Wrap; color: "#c4aa91"
+                   font.pixelSize: 18; lineHeight: 1.4
+                   text: "Finish writes setup.conf (no passwords), unmounts, and reboots into the chosen desktop. Remove the installer medium when asked." }
+        } }
     Component { id: preparePage
         Column { spacing: 22
             Card { title: "Internal disk  ·  238 GB"; selected: true
                    desc: "NVMe SSD — EmberKen, battery and network checks passed." }
+            Row { spacing: 20
+                Card { width: 405; title: "Guided: whole disk"
+                       selected: root.partition === "guided-whole-disk"
+                       desc: "512 MB EFI + one system partition. Recommended."
+                       onClicked: root.partition = "guided-whole-disk" }
+                Card { width: 405; title: "Manual partitioning"
+                       selected: root.partition === "manual"
+                       desc: "Recorded today; guided execution only until the partition editor lands."
+                       onClicked: root.partition = "manual" } }
             Card { title: "USB stick  ·  31 GB"
                    desc: "This is the installer medium. It cannot be the target." }
             Rectangle { width: 830; height: 150; radius: 18
@@ -109,17 +173,22 @@ Window {
                    text: "Large .airp payloads sit in payloads/ on the medium with a manifest (name, size, SHA-256, chunks) and install offline in later steps." }
         } }
     Component { id: userPage
-        Column { spacing: 24
+        Column { spacing: 16
             Row { spacing: 20
-                Card { width: 405; title: "Local account"; selected: true
+                Card { width: 405; height: 92; title: "Local account"; selected: true
                        desc: "Works offline. The default today." }
-                Card { width: 405; title: "Autek account"
+                Card { width: 405; height: 92; title: "Autek account"
                        desc: "Sync + sign-in. Coming later, never required." } }
             Row { spacing: 20
                 Field { id: username; label: "Username"; value: "alyshia"
                         hint: "lowercase letters, numbers, - and _" }
                 Field { label: "Display name"; value: "Alyshia"
                         hint: "shown on the lock screen + menus" } }
+            Row { spacing: 20
+                Field { label: "Hostname"; value: "flarium"
+                        hint: "this machine's name on the network" }
+                Field { label: "Root password"; value: ""; echo: true
+                        hint: "empty = locked root, doas via wheel" } }
             Row { spacing: 20
                 Field { label: "Password"; value: ""; echo: true
                         hint: "empty = no password" }
@@ -204,12 +273,17 @@ Window {
         x: 940; y: 706; width: 280; height: 54; radius: 14; color: "#ff7a1a"
         Text { anchors.centerIn: parent; color: "#14100d"
                font.pixelSize: 21; font.bold: true
-               text: ["Prepare disk →", "Continue →", "Continue →",
-                      "Install desktop →", "Finish & reboot →"][root.step] }
+               text: ["Continue →", "Continue →", "Prepare disk →",
+                      "Continue →", "Continue →", "Install desktop →",
+                      "Continue →", "Finish & reboot →"][root.step] }
         MouseArea { anchors.fill: parent; onClicked: {
-            if (root.step < 4) root.step++
+            if (root.step < 7) root.step++
             else console.log("FLARIUM_INSTALL_CHOICES " + JSON.stringify(
-                {desktop: root.desktop, runtimes: root.runtimes}))
+                {language: root.language, keyboard: root.keyboard,
+                 hostname: root.hostname, timezone: root.timezone,
+                 mirror: root.mirror, partition: root.partition,
+                 bootloader: root.bootloader,
+                 desktop: root.desktop, runtimes: root.runtimes}))
         } }
     }
 }

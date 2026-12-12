@@ -23,11 +23,14 @@ QML=${FLARIUM_INSTALLER_QML:-/usr/share/flarium/flarium-installer.qml}
 data() {
     cat <<'JSON'
 {"steps":[
- {"id":"prepare","label":"Prepare to install","desc":"disk prep"},
+ {"id":"language","label":"Language","desc":"locale / keyboard / timezone"},
+ {"id":"network","label":"Network","desc":"ethernet / wifi / mirror"},
+ {"id":"prepare","label":"Prepare to install","desc":"disk, guided/manual"},
  {"id":"copy","label":"Copy to disk","desc":"base system"},
- {"id":"user","label":"Make it yours","desc":"user initiation"},
- {"id":"desktop","label":"Choose your desktop","desc":"Mobile / Light / Full / Minimal"},
- {"id":"runtimes","label":"Runtimes","desc":"Android / Windows / macOS / AirPacket"}],
+ {"id":"user","label":"Make it yours","desc":"hostname / root / user / Autek later"},
+ {"id":"desktop","label":"Desktop & software","desc":"Mobile / Light / Full / Minimal"},
+ {"id":"runtimes","label":"Runtimes","desc":"Android / Windows / macOS / AirPacket"},
+ {"id":"finish","label":"Finish","desc":"bootloader / reboot"}],
  "desktops":[
   {"id":"mobile","label":"Mobile","payload":"desktop-mobile"},
   {"id":"light","label":"Light","payload":"desktop-xfce"},

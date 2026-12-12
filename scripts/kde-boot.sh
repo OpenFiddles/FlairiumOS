@@ -91,6 +91,9 @@ install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-
 install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-installer.qml"
 install -m 0755 rootfs-kde/flarium-installer "$R/usr/local/bin/flarium-installer"
 install -m 0755 rootfs-kde/flarium-payloads "$R/usr/local/bin/flarium-payloads"
+install -m 0755 rootfs-kde/flarium-install "$R/usr/local/bin/flarium-install.py"
+install -m 0644 rootfs-kde/flarium-install.rs "$R/usr/share/flarium/flarium-install.rs"
+install -m 0755 rootfs-kde/flarium-installer-session "$R/usr/local/bin/flarium-installer-session"
 # Large .airp payloads on the medium (android-runtime, desktops, ...):
 # included only when the build provides a payloads/ directory.
 if [ -n "${FLARIUM_PAYLOADS_DIR:-}" ] && [ -f "$FLARIUM_PAYLOADS_DIR/payloads.json" ]; then

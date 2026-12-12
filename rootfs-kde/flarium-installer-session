@@ -1,0 +1,30 @@
+#!/bin/sh
+# flarium-installer-session -- first boot / live medium entry point.
+# One window, nothing behind it: seatd -> cage -> wizard. Fallbacks in
+# order so the wizard is never what stops an install:
+#   cage (single maximized window) -> labwc -> tty wizard (flarium-setup)
+# Rescue shell stays on tty2 via inittab. docs/installer.md.
+set -u
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+# No setup.conf yet = not installed: run the installer. Once installed,
+# hand over to the normal session.
+if [ -r /etc/flarium/setup.conf ] && [ "${1:-}" != "--force" ]; then
+    exec flarium-session
+fi
+if command -v seatd >/dev/null 2>&1 && [ ! -S /run/seatd.sock ]; then
+    seatd -g wheel >/var/log/flarium-seatd.log 2>&1 &
+    sleep 1
+fi
+export LIBSEAT_BACKEND=${LIBSEAT_BACKEND:-seatd}
+# Software rendering must work on any GPU-less box; cage/wlroots pick
+# the real DRM device when there is one.
+export WLR_RENDERER=${WLR_RENDERER:-gles2}
+if command -v cage >/dev/null 2>&1; then
+    exec cage -- flarium-installer --window
+elif command -v labwc >/dev/null 2>&1; then
+    exec labwc -s "flarium-installer --window"
+else
+    echo "flarium-installer-session: no cage/labwc; tty wizard" >&2
+    exec flarium-setup
+fi

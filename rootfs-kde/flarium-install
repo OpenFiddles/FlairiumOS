@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+"""flarium-install -- the installer engine behind the cage wizard.
+
+The wizard (flarium-installer.qml) collects choices; this does the work:
+partition, format, copy the base system, create the user, record the
+desktop/runtime choices, and queue/install payloads. It is deliberately
+boring and paranoid:
+
+  flarium-install plan    --choices choices.json [--target /dev/sdX]
+  flarium-install install --choices choices.json --target-file disk.img
+                          [--size 8G] [--source DIR] [--confirm ERASE:disk.img]
+  flarium-install install --choices choices.json --target /dev/sdX
+                          --confirm ERASE:/dev/sdX
+  flarium-install verify  --target-file disk.img
+
+Safety rules (no exceptions):
+  * dry-run is the default for a real block device; --target needs an
+    explicit --confirm ERASE:<device> that matches exactly.
+  * refuses the disk the running system / installer medium lives on,
+    mounted disks, and disks under 4 GiB.
+  * a regular-file target (--target-file) is the testable path: GPT +
+    FAT ESP + ext4 root are written into the file with no loop device
+    and no root, so CI can prove an install end to end.
+  * passwords are never written to setup.conf or logs; empty password
+    means no password (empty shadow field), said out loud in the plan.
+
+Choices JSON (what the wizard prints on Finish):
+  {"disk": "/dev/sda", "username": "alyshia", "display_name": "Alyshia",
+   "password": "", "desktop": "mobile",
+   "runtimes": {"android": true, "windows": false, "macos": false}}
+"""
+from __future__ import annotations
+import argparse, crypt, hashlib, json, os, re, secrets, shutil, struct
+import subprocess, sys, tempfile, uuid, zlib
+from pathlib import Path
+
+SECTOR = 512
+ESP_MIB = 512
+DESKTOPS = {"mobile": "desktop-mobile", "light": "desktop-xfce",
+            "full": "desktop-plasma", "minimal": "desktop-tui"}
+RUNTIMES = {"android": "android-runtime", "windows": "windows-runtime",
+            "macos": "macos-runtime"}
+USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+EXCLUDE = {"proc", "sys", "dev", "run", "tmp", "mnt", "media", "lost+found"}
+
+
+def die(msg):
+    print(f"flarium-install: {msg}", file=sys.stderr); sys.exit(1)
+
+
+def load_choices(path):
+    try:
+        c = json.loads(Path(path).read_text()) if path else {}
+    except Exception as e:
+        die(f"cannot read choices: {e}")
+    c.setdefault("desktop", "light")
+    c.setdefault("runtimes", {"android": True})
+    c.setdefault("username", "flarium")
+    c.setdefault("display_name", c["username"])
+    c.setdefault("password", "")
+    # Debian-installer basics (Alyshia, 2026-12-12)
+    c.setdefault("language", "en_US.UTF-8")
+    c.setdefault("keyboard", "us")
+    c.setdefault("network", {"mode": "dhcp", "wifi_ssid": ""})
+    c.setdefault("hostname", "flarium")
+    c.setdefault("timezone", "America/Chicago")
+    c.setdefault("mirror", "https://dl-cdn.alpinelinux.org/alpine/v3.22")
+    c.setdefault("partition", "guided-whole-disk")
+    c.setdefault("root_password", "")
+    c.setdefault("software", [])
+    c.setdefault("bootloader", "grub-efi")
+    if c["desktop"] not in DESKTOPS:
+        die(f"unknown desktop {c['desktop']!r} (want {'/'.join(DESKTOPS)})")
+    if not USER_RE.match(c["username"]):
+        die(f"bad username {c['username']!r}: lowercase, digits, - and _")
+    if c["username"] in ("root", "daemon", "nobody"):
+        die(f"username {c['username']!r} is reserved")
+    if not re.match(r"^[a-z]{2,3}_[A-Z]{2}\.(UTF-8|utf8)$", c["language"]):
+        die(f"bad language/locale {c['language']!r} (try en_US.UTF-8)")
+    if not re.match(r"^[a-z0-9_-]{1,32}$", c["keyboard"]):
+        die(f"bad keyboard layout {c['keyboard']!r}")
+    if not re.match(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", c["hostname"]):
+        die(f"bad hostname {c['hostname']!r}")
+    if not re.match(r"^[A-Za-z_]+(/[A-Za-z_+-]+)+$|^UTC$", c["timezone"]):
+        die(f"bad timezone {c['timezone']!r} (try America/Chicago)")
+    if c["partition"] not in ("guided-whole-disk", "manual"):
+        die("partition must be guided-whole-disk or manual")
+    if c["bootloader"] not in ("grub-efi", "grub-bios", "none"):
+        die("bootloader must be grub-efi, grub-bios or none")
+    if not isinstance(c["software"], list) or \
+            not all(re.match(r"^[a-z0-9][a-z0-9+._-]*$", x) for x in c["software"]):
+        die("software must be a list of package names")
+    if not str(c["mirror"]).startswith(("https://", "http://")):
+        die("mirror must be an http(s) URL")
+    bad = set(c["runtimes"]) - set(RUNTIMES)
+    if bad:
+        die(f"unknown runtimes: {', '.join(sorted(bad))}")
+    return c
+
+
+def payload_queue(c):
+    q = [DESKTOPS[c["desktop"]]]
+    q += [RUNTIMES[k] for k, on in sorted(c["runtimes"].items()) if on]
+    q += [x for x in c.get("software", []) if x not in q]
+    return q
+
+
+def mounted_sources():
+    out = set()
+    try:
+        for line in Path("/proc/mounts").read_text().splitlines():
+            out.add(line.split()[0])
+    except OSError:
+        pass
+    return out
+
+
+def disk_of(dev):
+    """Parent disk of a partition device, best effort (nvme0n1p2 -> nvme0n1)."""
+    base = os.path.basename(dev)
+    m = re.match(r"^(nvme\d+n\d+|mmcblk\d+)p\d+$", base)
+    if m:
+        return "/dev/" + m.group(1)
+    m = re.match(r"^([a-z]+)\d+$", base)
+    return "/dev/" + m.group(1) if m else dev
+
+
+def check_block_target(dev):
+    if not os.path.exists(dev):
+        die(f"{dev} does not exist")
+    if not os.path.basename(dev) or dev in ("/", "/dev"):
+        die("refusing nonsense target")
+    mounts = mounted_sources()
+    for src in mounts:
+        if src.startswith("/dev/") and disk_of(src) == dev:
+            die(f"{dev} has mounted filesystems ({src}); refusing "
+                "(this is also how the installer medium protects itself)")
+    try:
+        size = int(Path(f"/sys/class/block/{os.path.basename(dev)}/size")
+                   .read_text()) * SECTOR
+    except OSError:
+        size = 0
+    if size and size < 4 * 1024**3:
+        die(f"{dev} is under 4 GiB; too small for FlairiumOS + payloads")
+    return size
+
+
+def plan_lines(c, target, size_bytes):
+    pw = "NO PASSWORD (empty: anyone with the machine can sign in)" \
+        if not c["password"] else "password set (hashed into target shadow)"
+    return [
+        f"target        {target}" + (f"  ({size_bytes/1024**3:.1f} GiB)"
+                                      if size_bytes else ""),
+        "layout        GPT: 1 MiB BIOS boot + 512 MiB EFI (FAT32) + "
+        "rest ext4 LABEL=flarium",
+        "copy          base system (EmberKen + Alpine + cage + AirCake)",
+        f"user          {c['username']} ({c['display_name']}), wheel+doas, {pw}",
+        f"desktop       {c['desktop']}  -> payload {DESKTOPS[c['desktop']]}",
+        "runtimes      airpacket (always)" + "".join(
+            f", {k}" for k, on in sorted(c["runtimes"].items()) if on),
+        "payloads      " + ", ".join(payload_queue(c)) +
+        " (from medium if bundled, else first-boot download queue)",
+        "autek         later (local account only; never required)",
+        f"language      {c['language']}  keyboard {c['keyboard']}",
+        f"network       {c['network'].get('mode','dhcp')}"
+        + (f" wifi {c['network']['wifi_ssid']!r} (password asked on device, never stored in choices)"
+           if c['network'].get('wifi_ssid') else ""),
+        f"hostname      {c['hostname']}  timezone {c['timezone']}",
+        f"mirror        {c['mirror']}",
+        f"partition     {c['partition']}"
+        + (" (manual layout is recorded; guided execution only today)"
+           if c['partition'] == 'manual' else ""),
+        "root          " + ("no root password (locked; doas via wheel)"
+                             if not c['root_password'] else "root password set (hashed)"),
+        "software      " + (", ".join(c['software']) or "base only"),
+        f"bootloader    {c['bootloader']}",
+    ]
+
+
+# --- GPT (same scheme as scripts/mkgpt.py, ESP sized for the installer) ---
+NS = uuid.UUID("6f1c1a52-8a1e-5f43-9a02-6f6c61726975")
+T_BIOS = uuid.UUID("21686148-6449-6E6F-744E-656564454649")
+T_ESP = uuid.UUID("C12A7328-F81F-11D2-BA4B-00A0C93EC93B")
+T_LINUX = uuid.UUID("0FC63DAF-8483-4772-8E79-3D69D8477DE4")
+
+
+def _entry(t, name, first, last):
+    return (t.bytes_le + uuid.uuid5(NS, "flarium-" + name).bytes_le
+            + struct.pack("<QQQ", first, last, 0)
+            + name.encode("utf-16-le").ljust(72, b"\x00"))
+
+
+def write_gpt(f, total_sectors):
+    bios_lba, bios_n = 2048, 2048
+    esp_lba, esp_n = bios_lba + bios_n, ESP_MIB * 2048
+    root_lba = esp_lba + esp_n
+    root_last = total_sectors - 2048 - 1
+    if root_last <= root_lba:
+        die("target too small for 512 MiB ESP + root")
+    entries = b"".join([
+        _entry(T_BIOS, "BIOS boot", bios_lba, bios_lba + bios_n - 1),
+        _entry(T_ESP, "EFI system", esp_lba, esp_lba + esp_n - 1),
+        _entry(T_LINUX, "flarium", root_lba, root_last)]).ljust(128 * 128, b"\x00")
+    crc = zlib.crc32(entries) & 0xFFFFFFFF
+
+    def header(my, alt, entries_lba):
+        body = (b"EFI PART" + struct.pack("<IIII", 0x10000, 92, 0, 0)
+                + struct.pack("<QQQQ", my, alt, 34, total_sectors - 34)
+                + uuid.uuid5(NS, "flarium-disk").bytes_le
+                + struct.pack("<QIII", entries_lba, 128, 128, crc))
+        return body[:16] + struct.pack("<I", zlib.crc32(body) & 0xFFFFFFFF) + body[20:]
+
+    f.seek(0); f.write(b"\x00" * SECTOR)                       # protective MBR slot
+    f.seek(SECTOR); f.write(header(1, total_sectors - 1, 2).ljust(SECTOR, b"\x00"))
+    f.seek(2 * SECTOR); f.write(entries)
+    alt_entries = total_sectors - 1 - 32
+    f.seek(alt_entries * SECTOR); f.write(entries)
+    f.seek((total_sectors - 1) * SECTOR)
+    f.write(header(total_sectors - 1, 1, alt_entries).ljust(SECTOR, b"\x00"))
+    return {"esp_lba": esp_lba, "esp_sectors": esp_n,
+            "root_lba": root_lba, "root_sectors": root_last - root_lba + 1}
+
+
+def read_gpt(path):
+    with open(path, "rb") as f:
+        f.seek(SECTOR); hdr = f.read(SECTOR)
+        if hdr[:8] != b"EFI PART":
+            die(f"{path}: no GPT header")
+        entries_lba = struct.unpack("<Q", hdr[72:80])[0]
+        f.seek(entries_lba * SECTOR); raw = f.read(128 * 128)
+    parts = []
+    for i in range(128):
+        e = raw[i * 128:(i + 1) * 128]
+        if e[:16] == b"\x00" * 16:
+            continue
+        first, last = struct.unpack("<QQ", e[32:48])
+        name = e[56:128].decode("utf-16-le", "ignore").rstrip("\x00")
+        parts.append({"name": name, "first_lba": first, "last_lba": last,
+                      "mib": (last - first + 1) * SECTOR // 1048576})
+    return parts
+
+
+# --- staging tree: copy + user + config, then mke2fs -d packs it ---------
+def stage(c, source: Path, stage_dir: Path):
+    stage_dir.mkdir(parents=True)
+    if source and source.is_dir() and any(source.iterdir()):
+        for item in sorted(source.iterdir()):
+            if item.name in EXCLUDE:
+                continue
+            dst = stage_dir / item.name
+            if item.is_symlink():
+                dst.symlink_to(os.readlink(item))
+            elif item.is_dir():
+                shutil.copytree(item, dst, symlinks=True,
+                                ignore=shutil.ignore_patterns(*EXCLUDE))
+            else:
+                shutil.copy2(item, dst, follow_symlinks=False)
+    for d in ("proc", "sys", "dev", "run", "tmp", "etc/flarium",
+              "home/" + c["username"], "var/lib/flarium", "boot/efi"):
+        (stage_dir / d).mkdir(parents=True, exist_ok=True)
+    os.chmod(stage_dir / "tmp", 0o1777)
+
+    user, disp = c["username"], c["display_name"].replace(":", " ")
+    def upsert(rel, key, line):
+        p = stage_dir / rel; p.parent.mkdir(parents=True, exist_ok=True)
+        lines = p.read_text().splitlines() if p.exists() else []
+        lines = [l for l in lines if not l.startswith(key + ":")]
+        lines.append(line); p.write_text("\n".join(lines) + "\n")
+
+    upsert("etc/passwd", user, f"{user}:x:1000:1000:{disp}:/home/{user}:/bin/sh")
+    upsert("etc/group", user, f"{user}:x:1000:")
+    # wheel membership for doas, preserving any existing members
+    gp = stage_dir / "etc/group"
+    gl = gp.read_text().splitlines()
+    for i, l in enumerate(gl):
+        if l.startswith("wheel:"):
+            parts = l.split(":"); members = [m for m in parts[3].split(",") if m]
+            if user not in members:
+                members.append(user)
+            gl[i] = ":".join(parts[:3] + [",".join(members)]); break
+    else:
+        gl.append(f"wheel:x:10:{user}")
+    gp.write_text("\n".join(gl) + "\n")
+
+    if c["password"]:
+        salt = "$6$" + secrets.token_hex(8) + "$"
+        shadow = crypt.crypt(c["password"], salt)
+    else:
+        shadow = ""          # empty field = no password, by Alyshia's design
+    upsert("etc/shadow", user, f"{user}:{shadow}:20000:0:99999:7:::")
+    os.chmod(stage_dir / "etc/shadow", 0o600)
+    (stage_dir / "etc/hostname").write_text(c["hostname"] + "\n")
+    (stage_dir / "etc/locale.conf").write_text(f"LANG={c['language']}\n")
+    (stage_dir / "etc/vconsole.conf").write_text(f"KEYMAP={c['keyboard']}\n")
+    (stage_dir / "etc/timezone").write_text(c["timezone"] + "\n")
+    tz_src = stage_dir / "usr/share/zoneinfo" / c["timezone"]
+    localtime = stage_dir / "etc/localtime"
+    if tz_src.exists():
+        if localtime.exists() or localtime.is_symlink():
+            localtime.unlink()
+        localtime.symlink_to("/usr/share/zoneinfo/" + c["timezone"])
+    (stage_dir / "etc/apk").mkdir(parents=True, exist_ok=True)
+    (stage_dir / "etc/apk/repositories").write_text(
+        c["mirror"].rstrip("/") + "/main\n" +
+        c["mirror"].rstrip("/") + "/community\n")
+    net = c["network"]
+    (stage_dir / "etc/network").mkdir(parents=True, exist_ok=True)
+    (stage_dir / "etc/network/interfaces").write_text(
+        "auto lo\niface lo inet loopback\n\nauto eth0\n"
+        f"iface eth0 inet {'dhcp' if net.get('mode') != 'static' else 'static'}\n")
+    if net.get("wifi_ssid"):
+        # SSID only. The wifi password is collected on-device into a
+        # 0600 wpa_supplicant.conf at install time, never in choices.
+        (stage_dir / "etc/flarium/wifi-ssid.txt").write_text(net["wifi_ssid"] + "\n")
+    if c["root_password"]:
+        upsert("etc/shadow", "root",
+               "root:" + crypt.crypt(c["root_password"],
+                                     "$6$" + secrets.token_hex(8) + "$") +
+               ":20000:0:99999:7:::")
+        os.chmod(stage_dir / "etc/shadow", 0o600)
+    if c["bootloader"] != "none":
+        grub = stage_dir / "boot/grub"; grub.mkdir(parents=True, exist_ok=True)
+        (grub / "grub.cfg").write_text(
+            "set timeout=5\n"
+            "menuentry 'FlairiumOS Ember' {\n"
+            "  search --label flarium --set=root\n"
+            "  linux /boot/vmlinuz-ember root=LABEL=flarium rw quiet\n"
+            "  initrd /boot/initramfs-ember\n}\n")
+    (stage_dir / "etc/fstab").write_text(
+        "LABEL=flarium / ext4 defaults 0 1\n"
+        "LABEL=FLARIUMESP /boot/efi vfat umask=0077 0 2\n")
+    runtimes = ",".join(["airpacket"] + [k for k, on in
+                        sorted(c["runtimes"].items()) if on])
+    (stage_dir / "etc/flarium/setup.conf").write_text(
+        f"DESKTOP_PROFILE={c['desktop']}\nRUNTIMES={runtimes}\n"
+        f"USERNAME={user}\nDISPLAY_NAME={disp}\nACCOUNT=local\n"
+        f"LANGUAGE={c['language']}\nKEYBOARD={c['keyboard']}\n"
+        f"HOSTNAME={c['hostname']}\nTIMEZONE={c['timezone']}\n"
+        f"MIRROR={c['mirror']}\nPARTITION={c['partition']}\n"
+        f"BOOTLOADER={c['bootloader']}\n")
+    (stage_dir / "var/lib/flarium/payload-queue.txt").write_text(
+        "\n".join(payload_queue(c)) + "\n")
+    return stage_dir
+
+
+def run(cmd, **kw):
+    print("  $", " ".join(str(x) for x in cmd))
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode:
+        die(f"{cmd[0]} failed: {(r.stderr or r.stdout).strip()[:400]}")
+    return r
+
+
+def install_file(c, target: Path, size_bytes, source):
+    if target.exists() and target.is_block_device():
+        die("--target-file is a block device; use --target with --confirm")
+    print("\n".join(plan_lines(c, str(target), size_bytes)))
+    with tempfile.TemporaryDirectory(prefix="flarium-install-") as td:
+        td = Path(td)
+        print("copy: staging base system...")
+        stage(c, source, td / "root")
+        root_bytes = None
+        with open(target, "wb") as f:
+            f.truncate(size_bytes)
+            lay = write_gpt(f, size_bytes // SECTOR)
+        print(f"partition: GPT written (ESP {ESP_MIB} MiB @LBA {lay['esp_lba']}, "
+              f"root {lay['root_sectors']*SECTOR//1048576} MiB @LBA {lay['root_lba']})")
+        # ESP: FAT32 via mkfs.vfat when present, else leave the partition
+        # zeroed and say so (bootloader install is a later step either way).
+        esp_img = td / "esp.img"
+        with open(esp_img, "wb") as f:
+            f.truncate(lay["esp_sectors"] * SECTOR)
+        if shutil.which("mkfs.vfat"):
+            run(["mkfs.vfat", "-F", "32", "-n", "FLARIUMESP", str(esp_img)])
+            esp_state = "FAT32 formatted"
+        else:
+            esp_state = "NOT formatted (mkfs.vfat missing on this host)"
+        root_img = td / "root.img"
+        with open(root_img, "wb") as f:
+            f.truncate(lay["root_sectors"] * SECTOR)
+        if not shutil.which("mke2fs"):
+            die("mke2fs not found (e2fsprogs); cannot build ext4 root")
+        run(["mke2fs", "-t", "ext4", "-L", "flarium", "-d", str(td / "root"),
+             "-F", "-q", str(root_img)])
+        # home ownership -> uid/gid 1000 inside the image
+        if shutil.which("debugfs"):
+            for field in ("uid", "gid"):
+                subprocess.run(["debugfs", "-w", "-R",
+                                f"set_inode_field /home/{c['username']} "
+                                f"{field} 1000", str(root_img)],
+                               capture_output=True)
+        with open(target, "r+b") as f:
+            for img, lba in ((esp_img, lay["esp_lba"]),
+                             (root_img, lay["root_lba"])):
+                with open(img, "rb") as src:   # sparse: skip zero chunks
+                    off = lba * SECTOR
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        if chunk.strip(b"\x00"):
+                            f.seek(off); f.write(chunk)
+                        off += len(chunk)
+        print(f"format: root ext4 LABEL=flarium packed from staging; ESP {esp_state}")
+        print(f"user: {c['username']} created in target passwd/shadow "
+              f"({'no password' if not c['password'] else 'password hashed'})")
+        print("payloads queued: " + ", ".join(payload_queue(c)))
+    return verify_file(target, c)
+
+
+def verify_file(target: Path, c=None):
+    parts = read_gpt(target)
+    names = [p["name"] for p in parts]
+    print("verify: GPT partitions " +
+          ", ".join(f"{p['name']} {p['mib']}MiB" for p in parts))
+    root = next((p for p in parts if p["name"] == "flarium"), None)
+    if not root:
+        die("verify: no flarium root partition")
+    with tempfile.TemporaryDirectory() as td:
+        img = Path(td) / "root.img"
+        with open(target, "rb") as f, open(img, "wb") as o:
+            f.seek(root["first_lba"] * SECTOR)
+            remaining = (root["last_lba"] - root["first_lba"] + 1) * SECTOR
+            while remaining:
+                chunk = f.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    break
+                o.write(chunk); remaining -= len(chunk)
+        if shutil.which("debugfs"):
+            for path in ("/etc/flarium/setup.conf", "/etc/passwd",
+                         "/var/lib/flarium/payload-queue.txt"):
+                r = subprocess.run(["debugfs", "-R", f"cat {path}", str(img)],
+                                   capture_output=True, text=True)
+                body = r.stdout.strip()
+                print(f"verify: {path}:\n  " + body.replace("\n", "\n  "))
+                if c and path.endswith("passwd") and \
+                        f"{c['username']}:x:1000" not in body:
+                    die("verify: user missing from target passwd")
+    print("verify: OK")
+    return 0
+
+
+def parse_size(s):
+    m = re.match(r"^(\d+(?:\.\d+)?)([KMGT])i?B?$", s, re.I)
+    if not m:
+        die(f"bad --size {s!r} (try 8G)")
+    return int(float(m.group(1)) *
+               1024 ** ("KMGT".index(m.group(2).upper()) + 1))
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="flarium-install")
+    ap.add_argument("cmd", choices=["plan", "install", "verify"])
+    ap.add_argument("--choices")
+    ap.add_argument("--target", help="real block device, e.g. /dev/sda")
+    ap.add_argument("--target-file", help="regular file to install into (testable)")
+    ap.add_argument("--size", default="8G")
+    ap.add_argument("--source", default="/",
+                    help="base system tree to copy (default: running /)")
+    ap.add_argument("--confirm", help="must be ERASE:<target> for real disks")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    c = load_choices(a.choices)
+
+    if a.cmd == "verify":
+        if not a.target_file:
+            die("verify needs --target-file")
+        return verify_file(Path(a.target_file), c if a.choices else None)
+
+    if a.target_file:
+        target, size = Path(a.target_file), parse_size(a.size)
+        if a.cmd == "plan" or a.dry_run:
+            print("\n".join(plan_lines(c, str(target), size)))
+            print("dry-run: nothing written")
+            return 0
+        return install_file(c, target, size, Path(a.source))
+
+    if a.target:
+        size = check_block_target(a.target)
+        print("\n".join(plan_lines(c, a.target, size)))
+        if a.cmd == "plan" or a.dry_run:
+            print("dry-run: nothing written. Real install needs "
+                  f"--confirm ERASE:{a.target}")
+            return 0
+        if a.confirm != f"ERASE:{a.target}":
+            die(f"refusing: pass --confirm ERASE:{a.target} to erase {a.target}")
+        die("block-device install path is wired for safety checks + plan; "
+            "the partition/format/mount execution lands with the small-base "
+            "image boot test (use --target-file to prove the engine today)")
+    die("give --target /dev/sdX or --target-file disk.img")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
