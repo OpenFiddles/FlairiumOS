@@ -27,6 +27,10 @@ CACHE="$ROOT/cache"
 # the modules in /lib/modules must match, and disk-image.sh reads both.
 PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
+# The apps a desktop is expected to open things with: browser, editor, image
+# viewer, archive manager, PDF reader, screenshots, and the standard user
+# folders. Without these first boot is a panel with almost nothing to launch.
+PACKAGES_APPS="firefox kate gwenview ark okular spectacle xdg-user-dirs"
 # Plymouth is the boot splash. plymouth-drm draws it on the framebuffer, and
 # the "script" splash plugin in the plymouth package runs Flarium's own theme
 # (rootfs-kde/plymouth-themes/flarium). plymouth-themes keeps the stock themes
@@ -154,6 +158,9 @@ cmd_packages() {
 
     echo "== plasma 6 =="
     in_rootfs "$APK_ADD $PACKAGES_PLASMA"
+
+    echo "== default apps =="
+    in_rootfs "$APK_ADD $PACKAGES_APPS"
 
     echo "== boot splash (plymouth) =="
     in_rootfs "$APK_ADD $PACKAGES_BOOT"

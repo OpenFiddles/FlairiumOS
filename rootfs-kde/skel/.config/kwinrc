@@ -1,0 +1,6 @@
+[NightColor]
+Active=true
+Mode=2
+MorningBeginFixed=0700
+EveningBeginFixed=1900
+NightTemperature=4500

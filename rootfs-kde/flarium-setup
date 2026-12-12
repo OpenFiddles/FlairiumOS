@@ -340,6 +340,16 @@ LOCALE
 LayoutList=$KB
 Use=true
 KXKB
+    # Standard user folders, and the Flarium skel defaults (mimeapps, night
+    # light, user-dirs) for homes adduser did not seed from /etc/skel.
+    for d in Desktop Documents Downloads Music Pictures Public Templates Videos; do
+        mkdir -p "$USER_HOME/$d"
+    done
+    if [ -d /etc/skel/.config ]; then
+        for f in /etc/skel/.config/*; do
+            [ -e "$USER_HOME/.config/$(basename "$f")" ] || cp "$f" "$USER_HOME/.config/" 2>/dev/null || true
+        done
+    fi
     chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" 2>/dev/null || true
 fi
 
