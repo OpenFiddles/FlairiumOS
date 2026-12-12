@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Boot a FlariumOS disk image and prove that its desktop comes up.
 
-    flarium smoke [image] [--profile NAME] [--bios] [--timeout SECONDS]
+    flarium smoke [image] [--profile NAME] [--iso] [--bios] [--timeout SECONDS]
+
+--iso boots the release CD image instead of the disk image: the .iso file is
+attached as a CD-ROM, as it is, with no conversion. The artifact the release
+ships is the thing that gets booted here. Its own files are
+artifacts/flarium-smoke-iso.log and .png, so the disk image's runs stay where
+they are. Without a path the newest dist/release/*.iso is used.
 
 --profile picks which desktop the boot must prove: full (the default), light,
 minimal, mobile or landscape. The wizard answers this script types choose that
@@ -177,22 +183,42 @@ def usage() -> None:
     print("usage: flarium smoke [image] [--profile NAME] [--bios] [--timeout SECONDS]\n"
           "       --profile picks the desktop the boot must prove:\n"
           "       full (the default), light, minimal, mobile or landscape;\n"
+          "       --iso boots the release CD image (default dist/release/*.iso)\n"
+          "       by attaching it as a CD-ROM, exactly as it was built;\n"
           "       --bios boots with SeaBIOS instead of OVMF, for a legacy PC;\n"
           f"       image defaults to {DEFAULT_IMAGE}, timeout to {TIMEOUT:.0f} s",
           file=sys.stderr)
 
 
-def smoke_paths(profile: str, bios: bool) -> tuple[str, str]:
-    """The boot log and screenshot for one profile.
+def smoke_paths(profile: str, bios: bool, iso: bool = False) -> tuple[str, str]:
+    """The boot log and screenshot for one profile, on one medium.
 
     The Full profile keeps the names the docs and the report already use, so
-    artifacts/flarium-smoke.log and .png are still this check's Full run.
+    artifacts/flarium-smoke.log and .png are still this check's Full run. An
+    ISO run carries -iso, so it never overwrites the disk image's files.
     """
-    if profile == "full":
-        name = "flarium-smoke-bios" if bios else "flarium-smoke"
-    else:
-        name = f"flarium-smoke-{profile}-bios" if bios else f"flarium-smoke-{profile}"
-    return f"artifacts/{name}.log", f"artifacts/{name}.png"
+    base = "flarium-smoke"
+    if profile != "full":
+        base = f"{base}-{profile}"
+    if iso:
+        base = f"{base}-iso"
+    if bios:
+        base = f"{base}-bios"
+    return f"artifacts/{base}.log", f"artifacts/{base}.png"
+
+
+def find_release_iso() -> str | None:
+    """The newest .iso in dist/release, or None when there is not one."""
+    folder = os.path.join(REPO, "dist", "release")
+    try:
+        names = [os.path.join(folder, n) for n in os.listdir(folder)
+                 if n.endswith(".iso")]
+    except OSError:
+        return None
+    names = [n for n in names if os.path.isfile(n) and os.path.getsize(n) > 0]
+    if not names:
+        return None
+    return max(names, key=os.path.getmtime)
 
 
 def find_qemu() -> str | None:
@@ -512,11 +538,17 @@ def main() -> int:
     image = DEFAULT_IMAGE
     timeout = TIMEOUT
     bios = False
+    iso = False
     profile = "full"
     args = sys.argv[1:]
     while args:
         arg = args.pop(0)
-        if arg == "--bios":
+        if arg == "--iso":
+            iso = True
+        elif arg.startswith("--iso="):
+            iso = True
+            image = arg.split("=", 1)[1]
+        elif arg == "--bios":
             bios = True
         elif arg == "--profile":
             if not args:
@@ -549,10 +581,28 @@ def main() -> int:
               f"{', '.join(PROFILES)}", file=sys.stderr)
         return 2
 
-    log_path, png_path = smoke_paths(profile, bios)
+    if iso:
+        # The release file, taken as it is. A missing one is a plain error with
+        # no boot at all, not a FAIL line halfway through a run.
+        if image == DEFAULT_IMAGE:
+            found = find_release_iso()
+            if found is None:
+                print("smoke: no release ISO in dist/release: build one with "
+                      "./build --iso, or give the path: flarium smoke --iso=PATH",
+                      file=sys.stderr)
+                return 2
+            image = found
+        if not os.path.isfile(image):
+            print(f"smoke: {image} does not exist: give the ISO path as "
+                  "flarium smoke --iso=PATH, or build one with ./build --iso",
+                  file=sys.stderr)
+            return 2
+
+    log_path, png_path = smoke_paths(profile, bios, iso)
     firmware = "BIOS (SeaBIOS, no OVMF)" if bios else "UEFI (OVMF)"
-    print(f"flarium smoke: boot {image} with {firmware} and look for the "
-          f"{profile} desktop ({PROFILE_BODY[profile]} session)\n")
+    medium = "CD-ROM" if iso else "disk"
+    print(f"flarium smoke: boot {image} with {firmware} from a {medium} and look "
+          f"for the {profile} desktop ({PROFILE_BODY[profile]} session)\n")
 
     if not os.path.isfile(image):
         report("FAIL", "image", f"{image} does not exist",
@@ -602,15 +652,21 @@ def main() -> int:
 
     # snapshot=on: the guest may write to the image, the file on disk does not
     # change, so the check never leaves the image in a new state.
-    drive = (f"if=ide,file={os.path.abspath(image)},format=raw,"
-             "cache=writeback,snapshot=on")
+    if iso:
+        # The release ISO is attached the way a VM CD drive takes it: the file
+        # is not converted, renamed or rebuilt. The guest boots the CD first.
+        media = ["-cdrom", os.path.abspath(image), "-boot", "order=d"]
+    else:
+        drive = (f"if=ide,file={os.path.abspath(image)},format=raw,"
+                 "cache=writeback,snapshot=on")
+        media = ["-drive", drive]
     if bios:
         # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
         command = [
             qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
-            "-drive", drive,
+            *media,
             "-vga", "std", "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
@@ -621,8 +677,7 @@ def main() -> int:
             "-m", "3072", "-smp", "4", "-no-reboot",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
-            "-drive", (f"if=virtio,file={os.path.abspath(image)},format=raw,"
-                      "cache=writeback,snapshot=on"),
+            *media,
             "-vga", "std", "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
@@ -637,7 +692,7 @@ def main() -> int:
     try:
         report("PASS", "boot",
                f"{firmware}: {os.path.basename(code) if code else 'QEMU SeaBIOS'}, "
-               f"{image}, profile {profile}, serial -> {log_path}")
+               f"{image} as {medium}, profile {profile}, serial -> {log_path}")
 
         # Landscape is not a wizard question: a person picks that GRUB entry, so
         # this picks it too, with the same keys, while the menu is on the screen
