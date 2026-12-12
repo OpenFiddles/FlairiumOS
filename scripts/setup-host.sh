@@ -84,11 +84,11 @@ cat > "$NOVNC_DIR/index.html" <<'HTML'
 <title>Flarium</title>
 <meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=1&resize=scale&path=websockify">
 <style>
-  html,body{height:100%;margin:0;background:#0d0b0a;color:#ff8a3d;
+  html,body{height:100%;margin:0;background:#0f2b3d;color:#f2762e;
     font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
     display:flex;align-items:center;justify-content:center}
 </style>
-<p>Flarium is booting&hellip; <a style="color:#ffb37a" href="vnc.html?autoconnect=1&resize=scale&path=websockify">open the console</a></p>
+<p>Flarium is booting&hellip; <a style="color:#ffb27a" href="vnc.html?autoconnect=1&resize=scale&path=websockify">open the console</a></p>
 HTML
 echo "   $NOVNC_DIR/vnc.html"
 

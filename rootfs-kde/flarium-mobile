@@ -8,14 +8,14 @@
 # Plasma Mobile seeds no wallpaper, the desktop colour scheme, and an
 # empty Folio home page. So before the shell starts -- and again from
 # flarium-setup when Mobile is chosen -- seed_ember() writes, once:
-#   * kdeglobals ColorScheme=Flarium (solid Ember, no glass)
+#   * kdeglobals ColorScheme=Flarium (solid OpenFiddles, no glass)
 #   * mobileshell appletsrc: Ember wallpaper on every containment,
 #     Folio home page + favourites bar with the default apps
 #   * plasmamobilerc wizardRun=true (Flairium setup already ran;
 #     no second wizard on top of it), status bar scale 1.5 (stock 1.0
 #     clock/icons were tiny), date + battery % on, nav panel on
 #   * plasmarc Theme=Flarium + Ember look-and-feel (quick-settings
-#     tiles/drawer/lock screen inherit solid Ember colours), lock
+#     tiles/drawer/lock screen inherit solid OpenFiddles colours), lock
 #     screen wallpaper = Ember. Status/nav bar QML overrides ship in
 #     rootfs-kde/mobile-shell/ (installed /usr/local/share/plasma).
 # A marker file makes it once-only: wallpaper/home changes the user
@@ -85,7 +85,7 @@ def ini_set(text, group, key, value):
     out += ["", f"[{group}]", f"{key}={value}", ""]
     return "\n".join(out)
 
-# Colour scheme: solid Ember everywhere, phone shell included.
+# Colour scheme: solid OpenFiddles everywhere, phone shell included.
 kde = read("kdeglobals")
 kde = ini_set(kde, "General", "ColorScheme", "Flarium")
 lnf = "org.flarium.ember.mobile" if any(
@@ -120,7 +120,7 @@ mob = ini_set(mob, "QuickSettings", "disabledQuickSettings", ",".join(
                       "caffeine", "keyboardtoggle", "hotspot")))
 write("plasmamobilerc", mob)
 
-# Plasma theme + lock screen: solid Ember everywhere the shell draws
+# Plasma theme + lock screen: solid OpenFiddles everywhere the shell draws
 # (quick-settings tiles, action drawer, app drawer, lock screen).
 write("plasmarc", ini_set(read("plasmarc"), "Theme", "name", "Flarium"))
 if wall:

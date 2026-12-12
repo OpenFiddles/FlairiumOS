@@ -483,7 +483,7 @@ FocusScope {
         id: navigationPanel
         z: 1
         visible: ShellSettings.Settings.navigationPanelEnabled
-        backgroundColor: "#1a120f" // Flarium solid nav bar
+        backgroundColor: "#0f2b3d" // Flarium solid nav bar
         foregroundColorGroup: Kirigami.Theme.Complementary
         shadow: false
 
@@ -615,14 +615,14 @@ FocusScope {
                 implicitWidth: Kirigami.Units.iconSizes.large
                 implicitHeight: Kirigami.Units.iconSizes.large
                 source: "edit-none-symbolic"
-                color: "#f3e7df"
+                color: "#fff7ed"
             }
 
             Kirigami.Heading {
                 Layout.fillWidth: true
                 Layout.maximumWidth: root.width * 0.75
                 Layout.alignment: Qt.AlignHCenter
-                color: "#f3e7df"
+                color: "#fff7ed"
                 level: 3
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
@@ -690,7 +690,7 @@ FocusScope {
                 implicitWidth: Kirigami.Units.iconSizes.medium
                 implicitHeight: Kirigami.Units.iconSizes.medium
                 source: "draw-arrow-back"
-                color: "#f3e7df"
+                color: "#fff7ed"
             }
 
             Item {
@@ -705,7 +705,7 @@ FocusScope {
                 implicitWidth: Kirigami.Units.iconSizes.medium
                 implicitHeight: Kirigami.Units.iconSizes.medium
                 source: "draw-arrow-forward"
-                color: "#f3e7df"
+                color: "#fff7ed"
             }
         }
 

@@ -7,7 +7,7 @@ that when we do touch Plasma's C++/QML source it is a small, deliberate
 step with a build and delivery pipeline already proven, not a big-bang
 fork we then have to maintain forever.
 
-Design rule, non-negotiable (2026-12-12): **solid Ember. No liquid
+Design rule, non-negotiable (2026-12-12): **solid OpenFiddles. No liquid
 glass.** Dark ink, ember orange, clean and flat. No translucency, no
 blur-as-decoration, no glass panels. Every phase below is judged
 against that look; a customization that needs glass to look right is
@@ -332,7 +332,7 @@ Custom Plasma pieces are packages like everything else
    upstream tracked, one minor version max drift.
 4. **Phase 4 (endgame, if earned):** `org.flarium.desktop` shell
    package (+ TV/camera siblings later) on upstream libraries/KWin,
-   Rust-backed applets, solid Ember throughout.
+   Rust-backed applets, solid OpenFiddles throughout.
 
 Explicitly not planned: forking KWin early, forking the Breeze icon
 set, building Plasma in the sandbox, liquid glass in any phase, or

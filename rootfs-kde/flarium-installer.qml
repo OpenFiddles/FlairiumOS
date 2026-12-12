@@ -11,7 +11,7 @@ Window {
     visible: true
     width: 1280; height: 800
     title: "Install FlairiumOS Ember"
-    color: "#14100d"
+    color: "#0f2b3d"
     property int step: 0
     property string desktop: "mobile"
     property var runtimes: ({android: true, windows: false, macos: false})
@@ -49,11 +49,11 @@ Window {
          sub: "GRUB on the EFI partition, then reboot into your desktop."}]
 
     Rectangle { // sidebar
-        width: 330; height: parent.height; color: "#1a130e"
-        Rectangle { x: 330; width: 4; height: parent.height; color: "#ff7a1a" }
-        Text { x: 34; y: 36; text: "FlairiumOS"; color: "#fff1dc"
+        width: 330; height: parent.height; color: "#0f2b3d"
+        Rectangle { x: 330; width: 4; height: parent.height; color: "#f2762e" }
+        Text { x: 34; y: 36; text: "FlairiumOS"; color: "#fff7ed"
                font.pixelSize: 34; font.italic: true }
-        Text { x: 36; y: 82; text: "Ember installer"; color: "#ffb042"
+        Text { x: 36; y: 82; text: "Ember installer"; color: "#ffb27a"
                font.pixelSize: 17 }
         Column {
             x: 22; y: 132; spacing: 6
@@ -61,37 +61,37 @@ Window {
                 model: root.steps
                 Rectangle {
                     width: 286; height: 62; radius: 16
-                    color: index === root.step ? "#2e2218" : "transparent"
-                    border.color: index === root.step ? "#ff7a1a" : "transparent"
+                    color: index === root.step ? "#14364e" : "transparent"
+                    border.color: index === root.step ? "#a9ddf5" : "transparent"
                     border.width: 2
                     Rectangle {
                         x: 16; y: 20; width: 36; height: 36; radius: 18
                         color: index < root.step ? "#7ed38c"
-                             : index === root.step ? "#ff7a1a" : "#5a4837"
+                             : index === root.step ? "#f2762e" : "#2a5a7a"
                         Text { anchors.centerIn: parent
                                text: index < root.step ? "✓" : (index + 1)
-                               color: "#14100d"; font.bold: true; font.pixelSize: 18 }
+                               color: "#0f2b3d"; font.bold: true; font.pixelSize: 18 }
                     }
                     Text { x: 68; y: 14; text: modelData.label
-                           color: "#fff1dc"; font.pixelSize: 20
+                           color: "#fff7ed"; font.pixelSize: 20
                            font.bold: index === root.step }
                     Text { x: 68; y: 36; text: modelData.desc
-                           color: "#c4aa91"; font.pixelSize: 15 }
+                           color: "#ffb27a"; font.pixelSize: 15 }
                 }
             }
         }
         Text { x: 34; y: parent.height - 76
                text: "Single window · cage\nNo desktop behind this."
-               color: "#c4aa91"; font.pixelSize: 15; lineHeight: 1.5 }
+               color: "#ffb27a"; font.pixelSize: 15; lineHeight: 1.5 }
     }
 
     Text { x: 390; y: 44; text: root.steps[root.step].title
-           color: "#fff1dc"; font.pixelSize: 42; font.bold: true }
+           color: "#fff7ed"; font.pixelSize: 42; font.bold: true }
     Text { x: 392; y: 102; text: root.steps[root.step].sub
-           color: "#ffb042"; font.pixelSize: 21 }
-    Rectangle { x: 390; y: 146; width: 830; height: 2; color: "#5c4028" }
+           color: "#ffb27a"; font.pixelSize: 21 }
+    Rectangle { x: 390; y: 146; width: 830; height: 2; color: "#2a5a7a" }
 
-    // Step bodies are intentionally plain cards/fields: solid Ember,
+    // Step bodies are intentionally plain cards/fields: solid OpenFiddles,
     // no glass, no shared template with the desktop apps.
     Loader {
         x: 390; y: 178; width: 830; height: 480
@@ -133,7 +133,7 @@ Window {
             Card { title: "No bootloader"
                    desc: "You boot it your way. The system partition is still installed."
                    onClicked: root.bootloader = "none" }
-            Text { width: 830; wrapMode: Text.Wrap; color: "#c4aa91"
+            Text { width: 830; wrapMode: Text.Wrap; color: "#ffb27a"
                    font.pixelSize: 18; lineHeight: 1.4
                    text: "Finish writes setup.conf (no passwords), unmounts, and reboots into the chosen desktop. Remove the installer medium when asked." }
         } }
@@ -153,22 +153,22 @@ Window {
             Card { title: "USB stick  ·  31 GB"
                    desc: "This is the installer medium. It cannot be the target." }
             Rectangle { width: 830; height: 150; radius: 18
-                        color: "#361c12"; border.color: "#ff6b5a"; border.width: 2
+                        color: "#14364e"; border.color: "#ff6b5a"; border.width: 2
                 Text { x: 30; y: 24; text: "⚠  This erases the selected disk"
-                       color: "#ffbea0"; font.pixelSize: 24; font.bold: true }
+                       color: "#ffb27a"; font.pixelSize: 24; font.bold: true }
                 Text { x: 30; y: 68; width: 760; wrapMode: Text.Wrap
-                       color: "#fff1dc"; font.pixelSize: 19; lineHeight: 1.4
+                       color: "#fff7ed"; font.pixelSize: 19; lineHeight: 1.4
                        text: "A 512 MB Ember boot partition + one FlairiumOS system partition will be created. Whole-disk today, and it says so plainly." } }
         } }
     Component { id: copyPage
         Column { spacing: 26
             Text { text: "Copying base system  ·  1.4 GB of 2.3 GB"
-                   color: "#c4aa91"; font.pixelSize: 18 }
-            Rectangle { width: 830; height: 26; radius: 13; color: "#34261a"
-                Rectangle { width: 515; height: 26; radius: 13; color: "#ff7a1a" } }
-            Text { color: "#fff1dc"; font.pixelSize: 22; lineHeight: 1.9
+                   color: "#ffb27a"; font.pixelSize: 18 }
+            Rectangle { width: 830; height: 26; radius: 13; color: "#14364e"
+                Rectangle { width: 515; height: 26; radius: 13; color: "#f2762e" } }
+            Text { color: "#fff7ed"; font.pixelSize: 22; lineHeight: 1.9
                    text: "✓  Partition + format\n✓  EmberKen kernel + boot\n●  Base system (cage + AirCake)\n●  Payloads on medium verified" }
-            Text { width: 830; wrapMode: Text.Wrap; color: "#c4aa91"
+            Text { width: 830; wrapMode: Text.Wrap; color: "#ffb27a"
                    font.pixelSize: 18; lineHeight: 1.4
                    text: "Large .airp payloads sit in payloads/ on the medium with a manifest (name, size, SHA-256, chunks) and install offline in later steps." }
         } }
@@ -239,39 +239,39 @@ Window {
         property bool selected: false
         signal clicked()
         width: 830; height: 104; radius: 18
-        color: selected ? "#2e2218" : "#221a14"
-        border.color: selected ? "#ff7a1a" : "#5c4028"
+        color: selected ? "#14364e" : "#14364e"
+        border.color: selected ? "#a9ddf5" : "#2a5a7a"
         border.width: selected ? 3 : 2
-        Text { x: 24; y: 18; text: parent.title; color: "#fff1dc"
+        Text { x: 24; y: 18; text: parent.title; color: "#fff7ed"
                font.pixelSize: 24; font.bold: true }
         Text { x: 24; y: 56; width: parent.width - 60; wrapMode: Text.Wrap
-               text: parent.desc; color: "#c4aa91"; font.pixelSize: 18 }
+               text: parent.desc; color: "#ffb27a"; font.pixelSize: 18 }
         MouseArea { anchors.fill: parent; onClicked: parent.clicked() }
     }
     component Field: Column {
         property string label; property string value
         property string hint; property bool echo: false
         width: 405; spacing: 8
-        Text { text: label; color: "#fff1dc"; font.bold: true; font.pixelSize: 18 }
-        Rectangle { width: 405; height: 56; radius: 12; color: "#100c0a"
-                    border.color: "#5c4028"; border.width: 2
+        Text { text: label; color: "#fff7ed"; font.bold: true; font.pixelSize: 18 }
+        Rectangle { width: 405; height: 56; radius: 12; color: "#0f2b3d"
+                    border.color: "#2a5a7a"; border.width: 2
             TextInput { anchors.fill: parent; anchors.margins: 16
-                        text: value; color: "#fff1dc"; font.pixelSize: 21
+                        text: value; color: "#fff7ed"; font.pixelSize: 21
                         echoMode: echo ? TextInput.Password : TextInput.Normal } }
-        Text { text: hint; color: "#c4aa91"; font.pixelSize: 15 }
+        Text { text: hint; color: "#ffb27a"; font.pixelSize: 15 }
     }
 
     Rectangle { // Back
         visible: root.step > 0
         x: 390; y: 706; width: 120; height: 54; radius: 14
-        color: "#221a14"; border.color: "#5c4028"; border.width: 2
-        Text { anchors.centerIn: parent; text: "← Back"; color: "#fff1dc"
+        color: "#14364e"; border.color: "#2a5a7a"; border.width: 2
+        Text { anchors.centerIn: parent; text: "← Back"; color: "#fff7ed"
                font.pixelSize: 20; font.bold: true }
         MouseArea { anchors.fill: parent; onClicked: root.step-- }
     }
     Rectangle { // Next / Finish
-        x: 940; y: 706; width: 280; height: 54; radius: 14; color: "#ff7a1a"
-        Text { anchors.centerIn: parent; color: "#14100d"
+        x: 940; y: 706; width: 280; height: 54; radius: 14; color: "#f2762e"
+        Text { anchors.centerIn: parent; color: "#0f2b3d"
                font.pixelSize: 21; font.bold: true
                text: ["Continue →", "Continue →", "Prepare disk →",
                       "Continue →", "Continue →", "Install desktop →",

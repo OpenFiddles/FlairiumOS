@@ -27,13 +27,13 @@ PlasmoidItem {
     fullRepresentation: Rectangle {
         implicitWidth: 560
         implicitHeight: 330
-        color: "#241a16"
+        color: "#14364e"
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             color: "transparent"
-            border.color: "#e8622c"
+            border.color: "#a9ddf5"
             border.width: 1
         }
 
@@ -44,14 +44,14 @@ PlasmoidItem {
 
             Text {
                 text: "FlariumOS"
-                color: "#ffa15c"
+                color: "#ffb27a"
                 font.pixelSize: 30
                 font.bold: true
             }
 
             Text {
                 text: "About this build"
-                color: "#f3e7df"
+                color: "#fff7ed"
                 font.pixelSize: 14
                 opacity: 0.85
             }
@@ -59,14 +59,14 @@ PlasmoidItem {
             Rectangle {
                 width: parent.width
                 height: 2
-                color: "#e8622c"
+                color: "#f2762e"
                 opacity: 0.7
             }
 
             Text {
                 width: parent.width
                 text: root.block
-                color: "#f3e7df"
+                color: "#fff7ed"
                 font.pixelSize: 14
                 font.family: "monospace"
                 lineHeight: 1.15
@@ -74,7 +74,7 @@ PlasmoidItem {
 
             Text {
                 text: "FlariumOS is built from Alpine Linux, KDE Plasma 6 and Plymouth."
-                color: "#b0968a"
+                color: "#b9d2e0"
                 font.pixelSize: 12
                 width: parent.width
                 wrapMode: Text.WordWrap

@@ -3,7 +3,7 @@
 FlairiumOS's own default apps: Rust backend (std-only, musl) + solid
 Ember QML window via plasmawindowed — same window on Plasma and
 Plasma Mobile, CLI for Minimal/tty. The Notes pattern, every time.
-Firefox stays. Design: solid Ember (dark ink, ember orange), no
+Firefox stays. Design: solid OpenFiddles (dark ink, ember orange), no
 liquid glass. **Distinct look per app, same Ember family** (Alyshia,
 2026-12-12): the 0.1.0 windows shared one list+detail template and
 all looked the same; 0.2.0 each app has its own face — Store is a

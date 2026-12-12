@@ -25,13 +25,13 @@ Rectangle {
     // for displaying temporary number in pin dot display
     property int previewCharIndex: -2
 
-    readonly property color headerTextColor: "#f3e7df" // Flarium cream
-    readonly property color headerTextInactiveColor: "#b0968a" // Flarium muted
+    readonly property color headerTextColor: "#fff7ed" // Flarium cream
+    readonly property color headerTextInactiveColor: "#b9d2e0" // Flarium muted
 
     radius: height / 2 // PIN pill
-    color: "#241a16" // solid raised Ember ink
+    color: "#14364e" // solid raised Ember ink
     border.width: 1
-    border.color: "#e8622c" // Flarium ember edge
+    border.color: "#a9ddf5" // Flarium ember edge
 
     // model for shown dots
     // we need to use a listmodel to avoid all delegates from reloading
@@ -189,7 +189,7 @@ Rectangle {
 
             implicitWidth: height
             icon.name: root.lockScreenState.isKeyboardMode ? "input-dialpad-symbolic" : "input-keyboard-virtual-symbolic"
-            icon.color: "#ffa15c" // Flarium light ember
+            icon.color: "#ffb27a" // Flarium light ember
             onClicked: {
                 root.lockScreenState.isKeyboardMode = !root.lockScreenState.isKeyboardMode;
                 if (root.lockScreenState.isKeyboardMode) {

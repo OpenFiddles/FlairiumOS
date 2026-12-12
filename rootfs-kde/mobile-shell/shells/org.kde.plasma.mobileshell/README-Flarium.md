@@ -12,9 +12,9 @@ it shadows `/usr/share/plasma/shells/` (same pattern as the
 ## What changed (lockscreen + shade only, chunk B)
 
 Solid Ember, iOS/Android-close, no blur/liquid glass. Palette from
-`rootfs-kde/color-schemes/Flarium.colors`: ink `#1a120f`, deepest
-ink `#140d0b`, raised ink `#241a16`, ember `#e8622c`, light ember
-`#ffa15c`, cream `#f3e7df`, muted `#b0968a`.
+`rootfs-kde/color-schemes/Flarium.colors`: ink `#0f2b3d`, deepest
+ink `#0f2b3d`, raised ink `#14364e`, ember `#f2762e`, light ember
+`#ffb27a`, cream `#fff7ed`, muted `#b9d2e0`.
 
 - `contents/lockscreen/Clock.qml` — date (light ember) above big
   84pt cream time; text drop-shadow blur removed.

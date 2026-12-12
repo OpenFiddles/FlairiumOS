@@ -128,7 +128,7 @@ clock/signal/bluetooth/wifi/volume/battery/tray indicators; seed sets
 bar (solid ink, ember top line, `flarium-ember` home button), the
 `Flarium` Plasma theme and `org.flarium.ember.mobile` look-and-feel
 (quick-settings tiles, action/app drawer and lock screen inherit the
-solid Ember colours; lock wallpaper seeded too). Quick-settings
+solid OpenFiddles colours; lock wallpaper seeded too). Quick-settings
 tiles themselves are stock Plasma Mobile, recoloured by the scheme.
 
 Android/iOS-close polish (2026-12-12): Folio home/drawer override
@@ -148,6 +148,6 @@ visibly render (stock Folio behaves the same in that harness);
 real-device/first-boot check still needed. Quick-settings shade and
 drawer swipe are likewise not click/swipe-tested in chroot.
 
-Setup window: solid Ember cards (no liquid glass), hover/focus
+Setup window: solid OpenFiddles cards (no liquid glass), hover/focus
 states, current-mode pill, click or keys `1`–`4`, `R` re-runs
 first-boot setup, `Esc` cancels, and a choice is taken once.

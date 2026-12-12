@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2021-2023 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Flarium override (2026-12-12): solid Ember styling only -- ink #17100c,
-// ember #e8622c, cream #f3e7df; no liquid glass, translucency or blur.
+// Flarium override (2026-12-12): solid OpenFiddles styling only -- ink #0f2b3d,
+// sky #a9ddf5, fiery #f2762e, cream #fff7ed; no liquid glass, translucency or blur.
 // Logic, models and gestures are stock Folio, unchanged. This package
 // shadows the stock copy from /usr/local/share/plasma/plasmoids; no fork.
 
@@ -41,8 +41,8 @@ Item {
             // Flarium: prominent solid search pill, ember ring on focus.
             background: Rectangle {
                 radius: height / 2
-                color: "#2b1d16"
-                border.color: searchField.focus ? "#e8622c" : "#4a3226"
+                color: "#14364e"
+                border.color: searchField.focus ? "#a9ddf5" : "#1d4a66"
                 border.width: searchField.focus ? 2 : 1
 
                 Behavior on color { ColorAnimation {} }
@@ -58,8 +58,8 @@ Item {
 
             horizontalAlignment: QQC2.TextField.AlignLeft
             placeholderText: i18nc("@info:placeholder", "Search applications…")
-            placeholderTextColor: "#b0968a"
-            color: "#f3e7df"
+            placeholderTextColor: "#b9d2e0"
+            color: "#fff7ed"
 
             font.weight: Font.DemiBold
 

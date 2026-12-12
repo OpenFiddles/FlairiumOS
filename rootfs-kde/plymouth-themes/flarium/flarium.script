@@ -13,7 +13,7 @@
 # The project colours, as 0..1 red, green and blue.
 ink_r = 0.059; ink_g = 0.169; ink_b = 0.239;        # #0f2b3d, deep-sky ink
 ember_r = 0.949; ember_g = 0.463; ember_b = 0.180;  # #f2762e, fiery orange accent
-warm_r = 0.725; warm_g = 0.824; warm_b = 0.878;     # #b9d2e0, muted sky grey
+warm_r = 0.663; warm_g = 0.867; warm_b = 0.961;     # #a9ddf5, baby sky blue
 
 # The ink colour fills the screen before the picture arrives, so the first frame
 # is the wallpaper's sky and not black or white.

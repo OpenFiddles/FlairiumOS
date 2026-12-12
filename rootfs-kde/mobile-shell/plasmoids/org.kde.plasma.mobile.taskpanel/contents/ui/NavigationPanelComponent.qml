@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2021-2023 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Flarium override (2026-12-12): solid Ember bar (no glass) plus an
+// Flarium override (2026-12-12): solid OpenFiddles bar (no glass) plus an
 // iOS-style home-indicator pill in place of the middle home icon:
 //   tap pill / swipe up from pill  -> Home (openHomeScreen, stock path)
 //   swipe up + hold, or long-press -> Recents (triggerTaskSwitcher,
@@ -40,7 +40,7 @@ MobileShell.NavigationPanel {
     // - opaque if an app is shown or vkbd is shown
     // - translucent if the task switcher is open
     // - transparent if on the homescreen
-    backgroundColor: "#1a120f" // solid Ember ink (Flarium override)
+    backgroundColor: "#0f2b3d" // solid OpenFiddles ink (Flarium override)
     foregroundColorGroup: Kirigami.Theme.Complementary
     shadow: false // flat, no glass/shadow decoration
 
@@ -291,9 +291,9 @@ MobileShell.NavigationPanel {
         Rectangle {
             id: pill
             radius: Math.min(width, height) / 2
-            color: pillArea.armed ? "#ffa15c"
-                 : pillArea.pressed ? "#e8622c"
-                 : "#f3e7df"
+            color: pillArea.armed ? "#ffb27a"
+                 : pillArea.pressed ? "#a9ddf5"
+                 : "#fff7ed"
             Behavior on color {
                 ColorAnimation { duration: Kirigami.Units.shortDuration }
             }

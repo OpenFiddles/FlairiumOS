@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: 2020-2024 Devin Lin <devin@kde.org>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Flarium override (2026-12-12): iOS/Android-close solid Ember lock
+ * Flarium override (2026-12-12): iOS/Android-close solid OpenFiddles lock
  * clock -- date above a big time, cream on the wallpaper, light-ember
  * date, no text drop-shadow blur (Alyshia: no liquid glass / blur).
  * Colours are the Flarium colour scheme (rootfs-kde/color-schemes).
@@ -46,7 +46,7 @@ Item {
         // Date first, like iOS/Android lock screens.
         PC3.Label {
             text: Qt.formatDate(timeSource.data["Local"]["DateTime"], "dddd, MMMM d")
-            color: "#ffa15c" // Flarium light ember
+            color: "#ffb27a" // Flarium light ember
 
             Layout.alignment: root.layoutAlignment
             font.weight: Font.DemiBold
@@ -63,7 +63,7 @@ Item {
                 return timeText;
             }
 
-            color: "#f3e7df" // Flarium cream
+            color: "#fff7ed" // Flarium cream
 
             renderType: Text.NativeRendering
 

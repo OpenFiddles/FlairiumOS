@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: 2021-2024 Devin Lin <espidev@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Flarium override (2026-12-12): solid Ember status bar on the lock
+ * Flarium override (2026-12-12): solid OpenFiddles status bar on the lock
  * screen (opaque ink + ember underline, matching the mobile panel
  * override; was transparent with drop-shadow) and a solid ink scrim
  * behind the quick-settings / notifications action drawer so the
@@ -82,7 +82,7 @@ Item {
             Kirigami.Theme.inherit: false
             Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
 
-            backgroundColor: "#1a120f" // solid Ember ink, always
+            backgroundColor: "#0f2b3d" // solid OpenFiddles ink, always
 
             showSecondRow: false
             showDropShadow: false
@@ -97,7 +97,7 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         height: 2
-        color: "#e8622c"
+        color: "#f2762e"
         visible: statusBarLoader.status == Loader.Ready
         z: 1
     }
@@ -128,7 +128,7 @@ Item {
             // wallpaper through them.
             Rectangle {
                 anchors.fill: parent
-                color: "#140d0b" // deepest Flarium ink
+                color: "#0f2b3d" // deepest Flarium ink
                 visible: opacity > 0
                 opacity: Math.min(1, drawer.offset / Math.max(1, root.height * 0.6))
             }

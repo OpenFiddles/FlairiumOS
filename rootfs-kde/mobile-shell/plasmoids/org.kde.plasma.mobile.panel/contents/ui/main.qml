@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2015 Marco Martin <mart@kde.org>
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Flarium override (2026-12-12, Alyshia: "I need a status bar and etc."):
-// stock Plasma Mobile panel containment, solid Ember styling only --
+// stock Plasma Mobile panel containment, solid OpenFiddles styling only --
 // opaque ink bar (was transparent over wallpaper, clock/icons nearly
 // invisible), ember underline, no drop-shadow blur. Installed to
 // /usr/local/share/plasma/plasmoids so it shadows Alpine's stock copy;
@@ -158,7 +158,7 @@ ContainmentItem {
         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
         Kirigami.Theme.inherit: false
 
-        color: "#1a120f" // solid Ember ink, always (no glass/translucency)
+        color: "#0f2b3d" // solid OpenFiddles ink, always (no glass/translucency)
 
         property real offset: 0
 
@@ -168,7 +168,7 @@ ContainmentItem {
             anchors.fill: parent
 
             showDropShadow: false
-            backgroundColor: "#1a120f"
+            backgroundColor: "#0f2b3d"
 
             transform: [
                 Translate {
@@ -183,7 +183,7 @@ ContainmentItem {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             height: 2
-            color: "#e8622c"
+            color: "#f2762e"
             z: 2
         }
 

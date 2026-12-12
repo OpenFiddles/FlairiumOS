@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2021-2024 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Flarium override (2026-12-12): solid Ember lock screen -- the
+// Flarium override (2026-12-12): solid OpenFiddles lock screen -- the
 // stock wallpaper-blur loader is never activated (no frosted glass;
 // WallpaperBlur.qml also has blur disabled) and the keypad backdrop
 // is solid ink instead of a translucent black scrim. Unlock logic
@@ -233,7 +233,7 @@ Item {
                     anchors.fill: parent
                     visible: opacity > 0
                     opacity: Math.min(1, flickable.openFactor * 1.15)
-                    color: "#140d0b" // deepest Flarium ink
+                    color: "#0f2b3d" // deepest Flarium ink
                 }
 
                 Keypad {

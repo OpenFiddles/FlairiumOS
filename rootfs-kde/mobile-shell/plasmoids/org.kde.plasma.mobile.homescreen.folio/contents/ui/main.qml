@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Flarium override (2026-12-12): solid Ember styling only -- ink #17100c,
-// ember #e8622c, cream #f3e7df; no liquid glass, translucency or blur.
+// Flarium override (2026-12-12): solid OpenFiddles styling only -- ink #0f2b3d,
+// sky #a9ddf5, fiery #f2762e, cream #fff7ed; no liquid glass, translucency or blur.
 // Logic, models and gestures are stock Folio, unchanged. This package
 // shadows the stock copy from /usr/local/share/plasma/plasmoids; no fork.
 
@@ -37,7 +37,7 @@ ContainmentItem {
 
     Loader {
         id: wallpaperBlurLoader
-        // Flarium: never blur the wallpaper (solid Ember); the drawer,
+        // Flarium: never blur the wallpaper (solid OpenFiddles); the drawer,
         // folder and search surfaces below are opaque ink instead.
         active: false
         anchors.fill: parent
@@ -137,7 +137,7 @@ ContainmentItem {
     Rectangle {
         id: appDrawerBackground
         anchors.fill: parent
-        color: "#17100c" // solid Ember ink app-drawer background
+        color: "#0f2b3d" // solid OpenFiddles ink app-drawer background
 
         opacity: folio.HomeScreenState.appDrawerOpenProgress
     }
@@ -145,7 +145,7 @@ ContainmentItem {
     Rectangle {
         id: searchWidgetBackground
         anchors.fill: parent
-        color: "#17100c" // solid Ember ink
+        color: "#0f2b3d" // solid OpenFiddles ink
 
         opacity: folio.HomeScreenState.searchWidgetOpenProgress
     }
@@ -153,7 +153,7 @@ ContainmentItem {
     Rectangle {
         id: settingsViewBackground
         anchors.fill: parent
-        color: "#17100c" // solid Ember ink
+        color: "#0f2b3d" // solid OpenFiddles ink
 
         opacity: folio.HomeScreenState.settingsOpenProgress
     }

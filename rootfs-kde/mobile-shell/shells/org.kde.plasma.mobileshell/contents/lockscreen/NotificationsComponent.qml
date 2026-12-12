@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2022 Devin Lin <espidev@gmail.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Flarium override (2026-12-12): notifications sit on a solid Ember
+// Flarium override (2026-12-12): notifications sit on a solid OpenFiddles
 // ink shade panel (rounded, ember grab-pill accent) instead of
 // floating translucent cards over the wallpaper. The cards
 // themselves are MobileShell.NotificationsWidget / NotificationCard
@@ -81,10 +81,10 @@ Loader {
                 anchors.leftMargin: Kirigami.Units.gridUnit
                 anchors.rightMargin: Kirigami.Units.gridUnit
                 visible: root.notificationsShown
-                color: "#1a120f" // solid Ember ink, always (no glass)
+                color: "#0f2b3d" // solid OpenFiddles ink, always (no glass)
                 radius: Kirigami.Units.gridUnit
                 border.width: 1
-                border.color: "#3a2a22" // raised-ink edge
+                border.color: "#1d4a66" // raised-ink edge
 
                 // Ember grab-pill accent, Android-shade style.
                 Rectangle {
@@ -94,7 +94,7 @@ Loader {
                     width: Kirigami.Units.gridUnit * 2.5
                     height: 4
                     radius: height / 2
-                    color: "#e8622c" // Flarium ember
+                    color: "#f2762e" // Flarium ember
                 }
             }
 

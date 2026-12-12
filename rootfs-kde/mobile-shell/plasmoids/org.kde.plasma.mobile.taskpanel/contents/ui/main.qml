@@ -175,7 +175,7 @@ ContainmentItem {
         // and stock makes this rect transparent; keeping it ink left
         // a solid block behind with the buttons slid away, so match
         // stock there and fade with the slide.
-        color: navigationPanel.state == "hidden" ? "transparent" : "#1a120f"
+        color: navigationPanel.state == "hidden" ? "transparent" : "#0f2b3d"
         Behavior on color {
             ColorAnimation { duration: Kirigami.Units.longDuration }
         }
@@ -206,7 +206,7 @@ ContainmentItem {
             y: 0
             width: root.inLandscape ? 2 : parent.width
             height: root.inLandscape ? parent.height : 2
-            color: "#e8622c"
+            color: "#f2762e"
             visible: navigationPanel.state != "hidden"
             z: 2
         }

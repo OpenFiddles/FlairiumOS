@@ -36,7 +36,7 @@ Loader {
             PC3.Label {
                 Layout.alignment: Qt.AlignHCenter
                 text: i18nd("plasma_shell_org.kde.plasma.mobileshell", "Swipe up to unlock")
-                color: "#f3e7df" // Flarium cream
+                color: "#fff7ed" // Flarium cream
                 font.pointSize: 11
                 font.weight: Font.DemiBold
             }
@@ -47,14 +47,14 @@ Loader {
                 implicitWidth: Kirigami.Units.gridUnit * 7
                 implicitHeight: 5
                 radius: height / 2
-                color: "#f3e7df"
+                color: "#fff7ed"
 
                 Rectangle {
                     anchors.centerIn: parent
                     width: Kirigami.Units.gridUnit * 1.5
                     height: parent.height
                     radius: height / 2
-                    color: "#e8622c" // Flarium ember tick
+                    color: "#f2762e" // Flarium ember tick
                 }
             }
         }

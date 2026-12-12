@@ -64,3 +64,18 @@ block `scripts/build-info.sh` writes at build time from `VERSION` and git — an
 shows it in a Plasma applet window shown by `plasmawindowed`. No line of the
 block is typed into any file in this repository. `--text` prints the same block
 without a window, for a machine with no display.
+
+## Palette sweep (2026-12-12)
+
+Alyshia: "change any other colors." The OpenFiddles palette now runs
+everywhere, not just Flybuc/wallpaper: Rust apps (Store/Settings/Shot/
+Archive/Notes 0.2.1, distinct faces kept), Mobile shell + lock screen,
+setup + cage installer QML, setup TUI, Plymouth, GRUB/Flybuc, AirP icon
+template, and these docs. Roles: baby sky `#a9ddf5` = selection, focus,
+borders, indicators; fiery orange `#f2762e` = accent only (disc, CTA,
+stamp, shutter), ink text if text must sit on it; deep-sky ink `#0f2b3d`
+background, surfaces `#14364e`/`#1d4a66`, borders `#2a5a7a`, soft peach
+`#ffb27a` headings, cream `#fff7ed` text, muted sky `#b9d2e0` secondary
+text. Old harsh `#e8622c`, `#ffa15c` and brown `#241a16` are gone from
+the tree (historical mentions only). Semantic green/red (success/error)
+stay, deliberately.

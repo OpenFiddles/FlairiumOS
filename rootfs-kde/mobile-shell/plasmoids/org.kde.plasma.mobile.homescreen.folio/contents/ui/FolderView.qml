@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2023 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// Flarium override (2026-12-12): solid Ember styling only -- ink #17100c,
-// ember #e8622c, cream #f3e7df; no liquid glass, translucency or blur.
+// Flarium override (2026-12-12): solid OpenFiddles styling only -- ink #0f2b3d,
+// sky #a9ddf5, fiery #f2762e, cream #fff7ed; no liquid glass, translucency or blur.
 // Logic, models and gestures are stock Folio, unchanged. This package
 // shadows the stock copy from /usr/local/share/plasma/plasmoids; no fork.
 
@@ -89,8 +89,8 @@ Folio.DelegateTouchArea {
 
     Rectangle {
         id: folderBackground
-        color: "#241a16" // solid Ember sheet, not frosted glass
-        border.color: "#4a3226"
+        color: "#14364e" // solid OpenFiddles sheet, not frosted glass
+        border.color: "#1d4a66"
         border.width: 1
         radius: Kirigami.Units.gridUnit
 
@@ -114,7 +114,7 @@ Folio.DelegateTouchArea {
                 implicitWidth: index === folderPageIndicator.currentIndex ? Kirigami.Units.gridUnit : Kirigami.Units.smallSpacing + 2
                 implicitHeight: Kirigami.Units.smallSpacing + 2
                 radius: height / 2
-                color: index === folderPageIndicator.currentIndex ? "#e8622c" : "#6e5546"
+                color: index === folderPageIndicator.currentIndex ? "#a9ddf5" : "#3d6a8a"
                 Behavior on implicitWidth { NumberAnimation { duration: Kirigami.Units.shortDuration } }
             }
             Kirigami.Theme.inherit: false

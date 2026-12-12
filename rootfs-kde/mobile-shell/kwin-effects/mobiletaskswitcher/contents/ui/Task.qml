@@ -185,7 +185,7 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     elide: Text.ElideRight
                     text: delegate.window.caption
-                    color: "#f3e7df" // Flarium: cream caption
+                    color: "#fff7ed" // Flarium: cream caption
                 }
 
                 PlasmaComponents.ToolButton {
@@ -210,7 +210,7 @@ Item {
                 Layout.maximumHeight: taskSwitcherHelpers.previewHeight
 
                 radius: Kirigami.Units.largeSpacing
-                color: "#241812" // Flarium: solid ink card, no translucency
+                color: "#14364e" // Flarium: solid ink card, no translucency
                 clip: true
 
                 // scale animation on press

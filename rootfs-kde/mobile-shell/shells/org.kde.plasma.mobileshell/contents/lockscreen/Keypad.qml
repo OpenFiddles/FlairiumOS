@@ -124,7 +124,7 @@ Item {
             text: root.lockScreenState.pinLabel
             font.pointSize: 13
             font.bold: true
-            color: "#f3e7df" // Flarium cream
+            color: "#fff7ed" // Flarium cream
 
             // Enforce extra margin at top of vertical container
             Layout.topMargin: keypadVerticalContainer.visible ? Kirigami.Units.gridUnit * 3 : 0
@@ -186,10 +186,10 @@ Item {
                     // bare like iOS/Android, ember flash on press.
                     readonly property bool isActionKey: modelData === "R" || modelData === "E"
                     radius: width
-                    color: button.pressed ? "#e8622c"
-                           : isActionKey ? "transparent" : "#241a16"
+                    color: button.pressed ? "#a9ddf5"
+                           : isActionKey ? "transparent" : "#14364e"
                     border.width: isActionKey ? 0 : 1
-                    border.color: "#3a2a22"
+                    border.color: "#1d4a66"
                 }
 
                 onPressedChanged: {
@@ -222,7 +222,7 @@ Item {
                         anchors.centerIn: parent
                         font.pointSize: 22
                         font.weight: Font.Medium
-                        color: button.pressed ? "#fff6f0" : "#f3e7df"
+                        color: button.pressed ? "#fff7ed" : "#fff7ed"
                     }
 
                     Kirigami.Icon {
