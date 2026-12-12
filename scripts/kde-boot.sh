@@ -59,7 +59,7 @@ install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
 # wallpaper. Theme=flarium above is the name of that directory.
 scripts/plymouth-theme.sh "$R"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
-# Package sources: the private Bitbucket flairium-packages repo. The config names
+# Package sources: the private Bitbucket flarium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 
