@@ -1,0 +1,27 @@
+Network proof for issue #21, from a real UEFI boot of dist/flarium-disk.img
+(3765436416 bytes) with a virtio NIC on QEMU's user network, no
+flarium.emulated=1 on the kernel command line.
+
+Session log line, between the udev line and session: x11 on Xorg:
+
+  network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+
+Same boot with the NIC link down (set_link net0 off), one line and Plasma started:
+
+  network: eth0 no link, so no DHCP lease was asked for
+
+network.txt from flarium report in that boot:
+
+# interfaces: every interface the kernel has, with its state
+interface: lo state DOWN
+interface: eth0 state UP carrier 1
+
+# addresses: the IPv4 addresses on those interfaces
+address: eth0 10.0.2.15/24
+
+# routes: the IPv4 routing table
+route: default via 10.0.2.2 dev eth0 metric 202
+route: 10.0.2.0/24 dev eth0 proto kernel scope link src 10.0.2.15
+
+# /etc/resolv.conf as this boot saw it, saved in /var/log/flarium-resolv.conf
+resolv.conf: nameserver 10.0.2.3
