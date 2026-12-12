@@ -525,7 +525,8 @@ usage: ./flarium report [--tar] [--out DIR] [--serial [PATH]]
 The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
 `flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
 apk package database records them; the dmesg of this boot; the init state
-(BusyBox init, OpenRC or systemd); the Plasma session log; and the tail of a
+(BusyBox init, OpenRC or systemd); the Plasma session log; the graphics side of
+the machine; the network; how full the root filesystem is; and the tail of a
 serial log.
 
 Every value is read on this machine when the command runs. A value that cannot
@@ -910,7 +911,22 @@ report() {
         fi
     } > "$dir/graphics.txt" 2>&1
 
-    # 10. disk: how full the root filesystem is. df prints the real numbers for
+    # 10. network: how this machine is connected. The same helper the session
+    #     runs at boot prints the interfaces and their state, the addresses, the
+    #     routes and the /etc/resolv.conf that boot wrote, so the file and the
+    #     session log describe the network with the same code.
+    {
+        echo "# network: the interfaces, their state, the addresses, the routes and"
+        echo "# the /etc/resolv.conf this boot saw, read when the command ran."
+        echo
+        if [ -x /usr/local/bin/flarium-network ]; then
+            /usr/local/bin/flarium-network status 2>&1
+        else
+            echo "/usr/local/bin/flarium-network is not installed on this system, so the network was not read"
+        fi
+    } > "$dir/network.txt" 2>&1
+
+    # 11. disk: how full the root filesystem is. df prints the real numbers for
     #     /, and the same check the session runs at boot adds its one line and,
     #     when the disk is nearly full, the warning line with those numbers.
     {
@@ -930,7 +946,7 @@ report() {
         fi
     } > "$dir/disk.txt" 2>&1
 
-    # 11. the header: what this is, which init was found, and what is inside.
+    # 12. the header: what this is, which init was found, and what is inside.
     files=0
     for f in "$dir"/*; do
         [ -f "$f" ] && files=$((files + 1))
