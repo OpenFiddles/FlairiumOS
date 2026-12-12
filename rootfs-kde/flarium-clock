@@ -1,0 +1,102 @@
+#!/bin/sh
+# flarium-clock -- set the clock from the network once the network is up.
+#
+#   flarium-clock set   boot: one short attempt, one plain line in the log
+#
+# The image has no time source of its own, so a machine with a dead CMOS
+# battery boots with a clock that can be years wrong, and every file date, log
+# line and bug report carries that error. This runs after flarium-network: it
+# asks one NTP server once, sets the clock from the answer, and writes the
+# hardware clock only when the change is large.
+#
+# It never stops the desktop. No network, no NTP tool in the rootfs and no
+# answer from the server each get one plain line and the boot goes on. The wait
+# is bounded: `timeout` ends the client after a few seconds even when the
+# server never answers.
+#
+# The tool is the BusyBox this image already ships: `ntpd -q -n -p SERVER`
+# sends one query, keeps one reply, sets the clock and quits. No package is
+# added for this. When BusyBox has no ntpd applet, the step says so in one line
+# and nothing is installed.
+#
+# The server is pool.ntp.org. A boot can name another one with
+# flarium.ntp=<host>[:<port>] on the kernel command line.
+set -u
+
+LOG=/var/log/flarium-hwclock.log
+
+# read a key=value from the kernel command line
+cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
+
+SERVER=$(cmdline flarium.ntp)
+[ -n "$SERVER" ] || SERVER=pool.ntp.org
+
+# How long the query may take, and how large a change moves the hardware clock.
+ATTEMPT=${FLARIUM_CLOCK_ATTEMPT:-8}
+LARGE=${FLARIUM_CLOCK_LARGE:-60}
+
+# The offset in seconds that the client printed. BusyBox ntpd says it twice:
+#   ntpd: reply from 1.2.3.4: offset:+0.007903 delay:0.017133 status:0x0 ...
+#   ntpd: setting time to 2026-12-12 04:31:07.123456 (offset +0.007903s)
+offset_of() {
+    o=$(printf '%s\n' "$1" | sed -n 's/.*offset:\([-+0-9.]*\).*/\1/p' | tail -1)
+    [ -n "$o" ] || o=$(printf '%s\n' "$1" | sed -n 's/.*(offset \([-+0-9.]*\)s).*/\1/p' | tail -1)
+    printf '%s' "$o"
+}
+
+set_clock() {
+    if ! command -v ntpd >/dev/null 2>&1; then
+        echo "clock: this image has no NTP tool, so the clock was not set"
+        return 0
+    fi
+
+    # No default route, no query: a machine with no cable says so in one line
+    # instead of waiting for a timeout.
+    if ! command -v ip >/dev/null 2>&1 || ! ip -4 route show default 2>/dev/null | grep -q .; then
+        echo "clock: no network, so the clock was not set from $SERVER"
+        return 0
+    fi
+
+    before=$(date -u '+%Y-%m-%d %H:%M:%S')
+    before_epoch=$(date +%s)
+    out=$(timeout "$ATTEMPT" ntpd -q -n -p "$SERVER" 2>&1) || true
+    offset=$(offset_of "$out")
+
+    # The clock as the machine holds it now, and how far it moved. This is
+    # measured here, not copied from the client's line.
+    after=$(date -u '+%Y-%m-%d %H:%M:%S')
+    moved=$(( $(date +%s) - before_epoch ))
+    if [ -z "$offset" ]; then
+        why=$(printf '%s\n' "$out" | grep . | tail -1)
+        echo "clock: $SERVER did not answer within ${ATTEMPT} s, so the clock was not set${why:+ (the client said: $why)}"
+        return 0
+    fi
+
+    # The hardware clock is written only when the change is large: an ordinary
+    # boot leaves the CMOS alone, a machine that came up years wrong fixes it.
+    abs=$moved
+    [ "$abs" -lt 0 ] && abs=$((0 - abs))
+    if [ "$abs" -gt "$LARGE" ]; then
+        if ! command -v hwclock >/dev/null 2>&1; then
+            hw="there is no hwclock here, so the hardware clock was not written"
+        elif hwclock -u -w >"$LOG" 2>&1; then
+            hw="the hardware clock was written, $moved s away from its own time"
+        else
+            hw="the hardware clock could not be written: $(head -1 "$LOG" 2>/dev/null)"
+        fi
+    else
+        hw="the hardware clock was not touched, the change is ${moved} s"
+    fi
+
+    printf 'clock: %s answered, offset %ss: the clock went from %s to %s UTC (%s s later), %s\n' \
+        "$SERVER" "$offset" "$before" "$after" "$moved" "$hw"
+    return 0
+}
+
+case "${1:-}" in
+    set) set_clock ;;
+    *)
+        echo "usage: flarium-clock set" >&2
+        exit 2
+        ;;
+esac
