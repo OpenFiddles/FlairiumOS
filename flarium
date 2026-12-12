@@ -1,1 +1,1131 @@
-PLACEHOLDER
+#!/bin/sh
+# flarium -- the FlariumOS command on the build host.
+#
+#   ./flarium version      name the build: release, git commit, date, repo path
+#   ./flarium smoke        boot a built image and look for Plasma: UEFI by
+#                          default, or --bios for a legacy BIOS machine
+#   ./flarium doctor       check that this host can build and boot FlariumOS
+#   ./flarium image        build the disk image for a USB stick and real hardware
+#   ./flarium flash        write the image to a stick and check the copy
+#   ./flarium check-image  read a built image and say whether it can boot
+#   ./flarium report       write one bug-report bundle from this machine
+#
+# Plain POSIX sh. It reads the environment and the disk and calls no network.
+# The repository folders that the setup scripts fill (./toolchain, ./.venv)
+# count as well as PATH, because that is where the tools live.
+set -u
+
+ROOT=$(cd "$(dirname "$0")" && pwd)
+MIN_KB=4194304   # 4 GiB in 1K blocks, as `df -Pk` reports
+
+checks=0
+passed=0
+failed=0
+skipped=0
+optional_names=""
+
+pass() {
+    checks=$((checks + 1))
+    passed=$((passed + 1))
+    printf 'PASS  %-8s %s\n' "$1" "$2"
+}
+
+fail() {
+    checks=$((checks + 1))
+    failed=$((failed + 1))
+    printf 'FAIL  %-8s %s\n' "$1" "$2"
+    printf '      fix: %s\n' "$3"
+}
+
+# A check that only the QEMU/noVNC preview needs. A machine that builds the USB
+# disk image does not need qemu or websockify, so this is not a failure.
+optional() {
+    checks=$((checks + 1))
+    skipped=$((skipped + 1))
+    printf 'SKIP  %-8s %s\n' "$1" "$2"
+    printf '      note: %s\n' "$3"
+    optional_names="$optional_names $1"
+}
+
+usage() {
+    cat <<'EOF'
+flarium -- FlariumOS on the build host
+
+usage: ./flarium version           name this build: release, commit, date, repo
+       ./flarium smoke [P] [--bios]  boot P in QEMU and pass only when Plasma
+                                   starts: UEFI with OVMF by default, or
+                                   SeaBIOS with --bios (default image
+                                   dist/flarium-disk.img)
+       ./flarium doctor            check the host and the cached KDE rootfs:
+                                   python3, disk, token, rootfs modes, setuid su
+                                   (qemu and noVNC are optional: the QEMU preview only)
+       ./flarium image [--out P]   build the disk image for a USB stick
+                                   (default dist/flarium-disk.img)
+       ./flarium flash [--force] [IMG] DEV    write IMG to a USB stick, read it
+                                   back and compare sha256 (default image
+                                   dist/flarium-disk.img); DEV is erased
+       ./flarium check-image [P]   read a built image and say whether it can boot
+                                   (default dist/flarium-disk.img)
+       ./flarium report [--tar] [--out DIR] [--serial [PATH]]
+                                   write one bug-report bundle: build, uname,
+                                   os-release, Plasma and Qt, dmesg, init state,
+                                   session log, serial tail
+EOF
+}
+
+# flarium flash: write the image to a stick, then read the device back.
+# The guards run before anything is written, and the write waits for `yes`.
+flash_usage() {
+    cat <<'EOF'
+flarium flash -- write a disk image to a USB stick and check the copy
+
+usage: ./flarium flash [--force] [IMAGE] DEVICE
+
+  IMAGE    the disk image to write (default dist/flarium-disk.img)
+  DEVICE   the whole stick, for example /dev/sdb, not a partition
+  --force  allow a device that is not removable: a fixed disk
+
+WARNING: the target device is ERASED. Every byte on it is overwritten, and
+every other file or system on it is lost. There is no option that skips the
+`yes` prompt.
+
+The command refuses, and writes nothing when:
+  - the device is not removable (/sys/block/DEV/removable is 0),
+  - the device or one of its partitions is mounted,
+  - the device is smaller than the image.
+
+It writes with dd bs=4M conv=fsync oflag=sync status=progress, reads the
+first IMAGE-bytes of the device back, and compares sha256 with the image.
+Exit 0 means the hashes match. Exit 1 means they do not, or a check said no.
+EOF
+}
+
+# Sizes are printed in decimal units, the same numbers lsblk shows.
+human_size() {
+    awk -v b="$1" 'BEGIN {
+        split("bytes KB MB GB TB", unit, " ")
+        i = 1
+        while (b >= 1000 && i < 5) { b = b / 1000; i++ }
+        if (i == 1) printf "%d %s", b, unit[i]
+        else printf "%.2f %s", b, unit[i]
+    }'
+}
+
+flash() {
+    force=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --force)
+                force=1
+                shift
+                ;;
+            -h|--help)
+                flash_usage
+                return 0
+                ;;
+            -?*)
+                echo "flarium flash: unknown option '$1'" >&2
+                flash_usage >&2
+                return 2
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    case $# in
+        1)
+            image="$ROOT/dist/flarium-disk.img"
+            device="$1"
+            ;;
+        2)
+            image="$1"
+            device="$2"
+            ;;
+        *)
+            flash_usage >&2
+            return 2
+            ;;
+    esac
+
+    # The image: a file that holds more than zero bytes.
+    if [ ! -e "$image" ]; then
+        echo "flarium flash: no image at $image" >&2
+        echo "  build one with ./flarium image" >&2
+        return 1
+    fi
+    if [ ! -f "$image" ]; then
+        echo "flarium flash: $image is not a regular file" >&2
+        return 1
+    fi
+    # stat reads the size without reading the file; wc is the fallback.
+    size=$(stat -c %s "$image" 2>/dev/null | head -1)
+    case "$size" in
+        ''|*[!0-9]*) size=$(wc -c < "$image" | tr -d ' ') ;;
+    esac
+    case "$size" in
+        ''|*[!0-9]*) size=0 ;;
+    esac
+    if [ "$size" -eq 0 ]; then
+        echo "flarium flash: $image is empty" >&2
+        return 1
+    fi
+
+    # The device: sdb and /dev/sdb both name /dev/sdb.
+    dev=${device#/dev/}
+    devpath=/dev/$dev
+    if [ ! -e "$devpath" ]; then
+        echo "flarium flash: no device at $devpath" >&2
+        echo "  run lsblk to see the devices on this machine" >&2
+        return 1
+    fi
+    if [ ! -b "$devpath" ]; then
+        echo "flarium flash: $devpath is not a block device" >&2
+        return 1
+    fi
+
+    sysdir=/sys/block/$dev
+    [ -d "$sysdir" ] || sysdir=/sys/class/block/$dev
+    removable=$(cat "$sysdir/removable" 2>/dev/null || true)
+    sectors=$(cat "$sysdir/size" 2>/dev/null || true)
+    devsize=0
+    case "$sectors" in
+        ''|*[!0-9]*) ;;
+        *) devsize=$((sectors * 512)) ;;
+    esac
+    if [ "$devsize" -eq 0 ] && command -v blockdev >/dev/null 2>&1; then
+        devsize=$(blockdev --getsize64 "$devpath" 2>/dev/null || echo 0)
+        case "$devsize" in
+            ''|*[!0-9]*) devsize=0 ;;
+        esac
+    fi
+
+    # Which mounts sit on the device or on one of its partitions? The device
+    # is the first field of /proc/mounts, and a partition name adds digits:
+    # /dev/sda, /dev/sda1 and /dev/sda12 all belong to /dev/sda.
+    mounted=$(awk -v d="$devpath" '
+        substr($1, 1, length(d)) == d {
+            rest = substr($1, length(d) + 1)
+            if (rest == "" || rest ~ /^[0-9]+$/) { print $1 " on " $2; exit }
+        }' /proc/mounts 2>/dev/null)
+
+    if [ "$removable" = 1 ]; then
+        media=removable
+    else
+        media=fixed
+    fi
+    mounted_text="not mounted"
+    [ -n "$mounted" ] && mounted_text="mounted: $mounted"
+
+    echo "flarium flash"
+    echo
+    echo "  image   $image"
+    echo "          $(human_size "$size"), $size bytes"
+    echo "  device  $devpath"
+    if [ "$devsize" -gt 0 ]; then
+        echo "          $(human_size "$devsize"), $devsize bytes, $media, $mounted_text"
+    else
+        echo "          size unknown, $media, $mounted_text"
+    fi
+    echo
+
+    # Guard 1: a fixed disk is usually the machine's own disk.
+    if [ "$removable" != 1 ] && [ "$force" -eq 0 ]; then
+        echo "FAIL  ${devpath} is not a removable device (removable=${removable:-unknown})" >&2
+        echo "      nothing was written. A fixed disk is usually the system disk." >&2
+        echo "      Run lsblk, find the stick, and give its name. Use --force only" >&2
+        echo "      when you mean to erase a fixed disk." >&2
+        return 1
+    fi
+    [ "$removable" = 1 ] || echo "WARN  $devpath is not removable (removable=${removable:-unknown}): --force given" >&2
+
+    # Guard 2: a mounted device holds a filesystem in use.
+    if [ -n "$mounted" ]; then
+        echo "FAIL  $devpath is in use: mounted as $mounted" >&2
+        echo "      nothing was written. Unmount it first:" >&2
+        echo "      sudo umount ${mounted##* on }" >&2
+        return 1
+    fi
+
+    # Guard 3: the device must hold the whole image.
+    if [ "$devsize" -gt 0 ] && [ "$devsize" -lt "$size" ]; then
+        echo "FAIL  $devpath is too small for the image" >&2
+        echo "      image   $(human_size "$size") ($size bytes)" >&2
+        echo "      device  $(human_size "$devsize") ($devsize bytes)" >&2
+        echo "      nothing was written. Use a stick of $(human_size "$size") or more." >&2
+        return 1
+    fi
+
+    echo "  write   dd if=$image of=$devpath bs=4M conv=fsync oflag=sync status=progress"
+    echo
+    echo "The whole device is overwritten: every file and every system on it is"
+    echo "lost. This cannot be undone."
+    printf 'Type yes to write to %s: ' "$devpath"
+    answer=""
+    if ! IFS= read -r answer; then
+        answer=""
+    fi
+    if [ "$answer" != yes ]; then
+        echo "flarium flash: stopped, nothing was written"
+        return 1
+    fi
+
+    echo "writing $image to $devpath"
+    if ! dd if="$image" of="$devpath" bs=4M conv=fsync oflag=sync status=progress; then
+        echo "flarium flash: dd failed, $devpath does not hold the image" >&2
+        return 1
+    fi
+
+    # Read the same range back and compare. The last block is cut to the exact
+    # image size, so a device that pads the end of the image still matches.
+    blocks=$(( (size + 4194303) / 4194304 ))
+    echo "reading back the first $size bytes ($blocks blocks of 4M)"
+    image_sha=$(sha256sum "$image" | awk '{ print $1 }')
+    device_sha=$(dd if="$devpath" bs=4M count="$blocks" 2>/dev/null | head -c "$size" | sha256sum | awk '{ print $1 }')
+
+    echo
+    echo "  image   sha256  $image_sha"
+    echo "  device  sha256  ${device_sha:-none} (first $size bytes of $devpath)"
+    echo
+    if [ -n "$device_sha" ] && [ "$device_sha" = "$image_sha" ]; then
+        echo "PASS  $devpath holds exactly $image"
+        return 0
+    fi
+    echo "FAIL  $devpath does not hold $image" >&2
+    echo "      the write went wrong, or the stick is bad: flash it again" >&2
+    return 1
+}
+
+# Which build is this? The release is read from VERSION at the root instead of
+# being copied into this script, and the commit and its date come from git. A
+# bug report that carries this block names the exact checkout it came from.
+# Inside a booted image there is no VERSION file and no git: there the block
+# scripts/build-info.sh writes into the image is the source.
+version() {
+    block=/etc/flarium-build
+    src=""
+    name=""
+    id=""
+    if [ -r "$ROOT/VERSION" ]; then
+        src=VERSION
+        name=$(sed -n 's/^NAME=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+        id=$(sed -n 's/^ID=//p' "$ROOT/VERSION" 2>/dev/null | head -1)
+    elif [ -r "$block" ]; then
+        src=$block
+        name=$(sed -n 's/^NAME=//p' "$block" 2>/dev/null | head -1)
+        id=$(sed -n 's/^ID=//p' "$block" 2>/dev/null | head -1)
+    fi
+    [ -n "$name" ] || name=unknown
+    [ -n "$id" ] || id=unknown
+    [ -n "$src" ] || src="nowhere: no VERSION file and no $block"
+
+    echo "flarium version"
+    echo
+    printf 'Flarium %s, version %s, from %s\n' "$name" "$id" "$src"
+
+    if [ -r "$ROOT/VERSION" ] && command -v git >/dev/null 2>&1 \
+       && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)
+        branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+        date=$(git -C "$ROOT" log -1 --format='%ci' 2>/dev/null || true)
+        printf 'commit  %s on %s\n' "${commit:-unknown}" "${branch:-unknown}"
+        printf 'date    %s\n' "${date:-unknown}"
+    elif [ -r "$block" ]; then
+        # The values the image was built with: no git needed here.
+        printf 'commit  %s on %s\n' \
+            "$(sed -n 's/^COMMIT=//p' "$block" | head -1)" \
+            "$(sed -n 's/^BRANCH=//p' "$block" | head -1)"
+        printf 'date    %s\n' "$(sed -n 's/^DATE=//p' "$block" | head -1)"
+        printf 'built   %s\n' "$(sed -n 's/^BUILT=//p' "$block" | head -1)"
+    elif ! command -v git >/dev/null 2>&1; then
+        # One line when git cannot answer, so the release is still printed.
+        echo "commit  no git on PATH: commit and date unknown"
+    elif ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "commit  not a git repository: commit and date unknown"
+    else
+        echo "commit  no VERSION file, no build block: commit and date unknown"
+    fi
+    printf 'repo    %s\n' "$ROOT"
+}
+
+doctor() {
+    echo "flarium doctor: host checks for this FlariumOS checkout"
+
+    # 1. qemu, on PATH or in the toolchain from scripts/setup-host.sh.
+    #    Optional: the USB disk image needs no emulator.
+    qemu=$(command -v qemu-system-x86_64 2>/dev/null || true)
+    if [ -z "$qemu" ] && [ -x "$ROOT/toolchain/bin/qemu-system-x86_64" ]; then
+        qemu="$ROOT/toolchain/bin/qemu-system-x86_64"
+    fi
+    if [ -n "$qemu" ]; then
+        pass qemu "qemu-system-x86_64 -> $qemu"
+    else
+        optional qemu "qemu-system-x86_64 not found" \
+            "optional, only the QEMU preview needs it; a hardware build does not"
+    fi
+
+    # 2. python3, 3.8 or newer. The build helpers are Python.
+    py=$(command -v python3 2>/dev/null || true)
+    pv=""
+    if [ -n "$py" ] && "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; then
+        pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
+        pass python3 "python3 $pv -> $py"
+    elif [ -n "$py" ]; then
+        pv=$("$py" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null)
+        fail python3 "python3 $pv is older than 3.8" \
+            "put python3 3.8 or newer on PATH"
+    else
+        fail python3 "python3 not found" \
+            "install python3 3.8 or newer, with the venv module"
+    fi
+
+    # 3. noVNC: the novnc or websockify command. Optional, like qemu.
+    nc=$(command -v novnc 2>/dev/null || true)
+    ws=$(command -v websockify 2>/dev/null || true)
+    if [ -z "$ws" ] && [ -x "$ROOT/.venv/bin/websockify" ]; then
+        ws="$ROOT/.venv/bin/websockify"
+    fi
+    if [ -n "$nc" ]; then
+        pass novnc "novnc -> $nc"
+    elif [ -n "$ws" ]; then
+        pass novnc "websockify -> $ws"
+    else
+        optional novnc "no novnc or websockify command found" \
+            "optional, only the browser preview needs it; a hardware build does not"
+    fi
+
+    # 4. free disk. The image build needs about 8 GB; 4 GB is the minimum for a
+    #    build of the base image and a boot test.
+    free=$(df -Pk "$ROOT" 2>/dev/null | awk 'NR == 2 { print $4 }')
+    [ -n "$free" ] || free=0
+    if [ "$free" -ge "$MIN_KB" ]; then
+        pass disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free in $ROOT"
+    else
+        fail disk "$(awk -v k="$free" 'BEGIN { printf "%.1f", k / 1048576 }') GB free, need 4 GB" \
+            "free at least 4 GB in $ROOT (remove cache/, base/ or dist/ output)"
+    fi
+
+    # 5. the Bitbucket token. Set or not set only, never the value.
+    if [ -n "${AIRCAKE_BITBUCKET_TOKEN:-}" ]; then
+        pass token "AIRCAKE_BITBUCKET_TOKEN is set"
+    else
+        fail token "AIRCAKE_BITBUCKET_TOKEN is not set" \
+            "create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN"
+    fi
+
+    # 6. the cached KDE rootfs the image is built from. A booted image runs
+    #    Plasma as an ordinary user, so other users must be able to enter every
+    #    directory, and su must be setuid or the session cannot switch user.
+    #    scripts/disk-image.sh records the tree under `unshare -r`, so the file
+    #    owner on this host becomes root in the image; the setuid bit is what
+    #    the image keeps. Set FLARIUM_KDE_ROOTFS to inspect a copy instead.
+    rootfs=${FLARIUM_KDE_ROOTFS:-$ROOT/base/kde-rootfs}
+    fix_rootfs="rebuild the cache with scripts/kde-rootfs.sh base packages"
+    if [ ! -d "$rootfs" ]; then
+        fail rootfs "no cached KDE rootfs at $rootfs" "$fix_rootfs"
+    else
+        pass rootfs "cached KDE rootfs at $rootfs"
+
+        # 6a. every directory readable and enterable by group and other, so an
+        #     unprivileged user can walk the system tree. Two places stay
+        #     private by design: /root is the root account's home, and the
+        #     daemons keep 0700 state under /var/lib (AccountsService, udisks2,
+        #     NetworkManager). A 0700 /etc or /usr is the bug this catches.
+        bad=$(find "$rootfs" -xdev -type d ! -perm -0055 \
+                  ! -path "$rootfs/root" ! -path "$rootfs/var/lib/*" \
+                  -printf '%#m %P\n' 2>/dev/null)
+        nbad=$(printf '%s\n' "$bad" | sed '/^$/d' | wc -l)
+        if [ "$nbad" -eq 0 ]; then
+            pass dirs "every directory has group and other read and execute bits (not 0700)"
+        else
+            sample=$(printf '%s\n' "$bad" | head -3 | paste -sd ',' - | sed 's/,/, /g')
+            [ "$nbad" -gt 3 ] && sample="$sample, ..."
+            fail dirs "$nbad director$( if [ "$nbad" -eq 1 ]; then echo y; else echo ies; fi ) not enterable by other users: $sample" \
+                "$fix_rootfs"
+        fi
+
+        # 6b. /bin/busybox, the file that su and the other applets run as.
+        bb="$rootfs/bin/busybox"
+        if [ ! -e "$bb" ]; then
+            fail busybox "/bin/busybox is missing" "$fix_rootfs"
+        elif [ ! -u "$bb" ]; then
+            fail busybox "/bin/busybox is mode $(stat -c %a "$bb"), without setuid: a user cannot su" \
+                "$fix_rootfs"
+        else
+            pass busybox "/bin/busybox is setuid (mode $(stat -c %a "$bb")), root in the image"
+        fi
+
+        # 6c. /bin/su, usually a link to busybox: it must resolve and be
+        #     setuid. The link is read inside the rootfs: an absolute target
+        #     like /bin/busybox means that file in the image, not on this host.
+        su_path="$rootfs/bin/su"
+        hops=0
+        while [ -L "$su_path" ] && [ "$hops" -lt 8 ]; do
+            target=$(readlink "$su_path" 2>/dev/null || true)
+            [ -n "$target" ] || break
+            case "$target" in
+                /*) su_path="$rootfs$target" ;;
+                *)  su_path="$(dirname "$su_path")/$target" ;;
+            esac
+            hops=$((hops + 1))
+        done
+        if [ ! -e "$su_path" ]; then
+            fail su "/bin/su does not resolve inside the rootfs: no such file, or a broken link" \
+                "$fix_rootfs"
+        elif [ ! -u "$su_path" ]; then
+            fail su "/bin/su resolves to ${su_path#"$rootfs"} but is mode $(stat -c %a "$su_path"), without setuid: a user cannot switch user" \
+                "$fix_rootfs"
+        else
+            pass su "/bin/su -> ${su_path#"$rootfs"}, setuid (mode $(stat -c %a "$su_path"))"
+        fi
+
+        # 6d. the two directories the image's userspace needs.
+        missing=""
+        for d in /etc /usr/bin; do
+            [ -d "$rootfs$d" ] || missing="$missing $d"
+        done
+        if [ -z "$missing" ]; then
+            pass layout "the cached rootfs has /etc and /usr/bin"
+        else
+            fail layout "the cached rootfs is missing$missing" "$fix_rootfs"
+        fi
+    fi
+
+    echo
+    if [ "$failed" -eq 0 ]; then
+        echo "$passed checks passed, 0 failed"
+        if [ "$skipped" -gt 0 ]; then
+            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+        fi
+        return 0
+    fi
+    echo "$passed checks passed, $failed failed"
+    if [ "$skipped" -gt 0 ]; then
+        echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+    fi
+    return 1
+}
+
+# flarium report: one folder with the values a bug report needs.
+report_usage() {
+    cat <<'EOF'
+flarium report -- write one bug-report bundle from this machine
+
+usage: ./flarium report [--tar] [--out DIR] [--serial [PATH]]
+
+  --tar           write one .tar.gz instead of a folder
+  --out DIR       put the bundle in DIR (default: the current directory)
+  --serial [PATH] read the tail of this serial log. With no path it reads the
+                  first readable file of: /var/log/flarium-session.log (the log
+                  the Flarium image writes), artifacts/flarium-smoke.log,
+                  artifacts/flarium-smoke-bios.log, /var/log/flarium-serial.log,
+                  /var/log/kde-serial.log
+
+The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
+`flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
+apk package database records them; the dmesg of this boot; the init state
+(BusyBox init, OpenRC or systemd); the Plasma session log; the graphics side of
+the machine; which desktop this machine runs and what its last update did; the
+network; how full the root filesystem is; and the tail of a
+serial log.
+
+Every value is read on this machine when the command runs. A value that cannot
+be read here is written into the bundle in plain words: nothing is made up.
+Run it inside the booted Flarium system, so the bundle names that machine.
+Exit 0 means the bundle holds the version block and uname.
+EOF
+}
+
+# The version of one installed package, from the apk database. The records are
+# separated by a blank line and hold P:<name> and V:<version>.
+apk_version() {
+    awk -v want="$1" '
+        BEGIN { RS = ""; FS = "\n" }
+        {
+            name = ""; version = ""
+            for (i = 1; i <= NF; i++) {
+                if ($i ~ /^P:/) name = substr($i, 3)
+                else if ($i ~ /^V:/) version = substr($i, 3)
+            }
+            if (name == want) { print version; exit }
+        }' /lib/apk/db/installed 2>/dev/null
+}
+
+# The short commit of this build: from git in a checkout, else from the
+# /etc/flarium-build block that scripts/build-info.sh writes into an image.
+build_commit() {
+    if [ -r "$ROOT/VERSION" ] && command -v git >/dev/null 2>&1 \
+       && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+        git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || true
+    elif [ -r /etc/flarium-build ]; then
+        sed -n 's/^COMMIT=//p' /etc/flarium-build | head -1 | cut -c1-7
+    fi
+}
+
+report() {
+    tar_mode=0
+    out=""
+    serial=""
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --tar)
+                tar_mode=1
+                shift
+                ;;
+            --out)
+                if [ $# -lt 2 ]; then
+                    echo "flarium report: --out needs a value" >&2
+                    report_usage >&2
+                    return 2
+                fi
+                out=$2
+                shift 2
+                ;;
+            --serial)
+                # The path is optional: with none, section 8 searches the list
+                # of logs a Flarium machine has, in order.
+                shift
+                if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+                    serial=$1
+                    shift
+                fi
+                ;;
+            -h|--help)
+                report_usage
+                return 0
+                ;;
+            *)
+                echo "flarium report: unknown option '$1'" >&2
+                report_usage >&2
+                return 2
+                ;;
+        esac
+    done
+
+    [ -n "$out" ] || out=$PWD
+    mkdir -p "$out" 2>/dev/null || {
+        echo "flarium report: cannot make $out" >&2
+        return 1
+    }
+    out=$(cd "$out" && pwd)
+
+    stamp=$(date -u '+%Y-%m-%d')
+    commit=$(build_commit)
+    [ -n "$commit" ] || commit=unknown
+    bundle_name="flarium-report-$stamp-$commit"
+    dir="$out/$bundle_name"
+    rm -rf "$dir"
+    mkdir -p "$dir" || {
+        echo "flarium report: cannot write $dir" >&2
+        return 1
+    }
+
+    # One line per value that could not be read. The header repeats them, so a
+    # reader sees them before opening any file.
+    notes="$dir/.notes"
+    : > "$notes"
+
+    echo "flarium report: gather the values, write $dir"
+
+    # 1. the build block. In a subshell, so the variables version() sets do not
+    #    overwrite the ones this function is using.
+    version_text=$(version 2>&1)
+    printf '%s\n' "$version_text" > "$dir/version.txt"
+
+    # 1b. which desktop this machine runs, and what its last update did. The
+    #     wizard and the mode switcher both record the choice as
+    #     DESKTOP_PROFILE in /etc/flarium/setup.conf; the session body is what
+    #     flarium-session derives from it; the updater reads its own state file.
+    {
+        echo "# Which desktop this machine runs, and what its last update did."
+        echo "# Every value here was read on this machine when flarium report ran."
+        echo
+        conf=/etc/flarium/setup.conf
+        profile=""
+        [ -r "$conf" ] && profile=$(sed -n 's/^DESKTOP_PROFILE=//p' "$conf" | head -1)
+        if [ -n "$profile" ]; then
+            echo "desktop profile: $profile"
+            echo "  read from: $conf (DESKTOP_PROFILE=$profile)"
+        elif [ -r "$conf" ]; then
+            echo "desktop profile: not set in $conf, so flarium-session uses its default"
+            echo "  read from: $conf (no DESKTOP_PROFILE line)"
+        else
+            echo "desktop profile: not set ($conf does not exist, so setup was not run or was reset)"
+            echo "  read from: $conf (not found)"
+        fi
+        if [ -x /usr/local/bin/flarium-session ] \
+           && /usr/local/bin/flarium-session --profile-session "$profile" >/dev/null 2>&1; then
+            body=$(/usr/local/bin/flarium-session --profile-session "$profile" 2>&1)
+            echo "desktop session: $body"
+            echo "  read from: /usr/local/bin/flarium-session --profile-session ${profile:-(default)}"
+        else
+            echo "desktop session: /usr/local/bin/flarium-session is not installed on this system, so the session body is not known here"
+        fi
+        if [ -x /usr/local/bin/flarium-mode ]; then
+            echo "desktop mode: $(/usr/local/bin/flarium-mode --current 2>&1)"
+            echo "  read from: /usr/local/bin/flarium-mode --current"
+        else
+            echo "desktop mode: /usr/local/bin/flarium-mode is not installed on this system"
+        fi
+        echo
+        echo "Flarium version block (flarium version):"
+        printf '%s\n' "$version_text" | sed 's/^/  /'
+        echo
+        if [ -x /usr/local/bin/flarium-update ]; then
+            echo "Update state (flarium-update status):"
+            /usr/local/bin/flarium-update status 2>&1 | sed 's/^/  /'
+        else
+            echo "Update state: flarium-update is not installed on this system, so there is no update state to read."
+        fi
+    } > "$dir/system.txt" 2>&1
+
+    # 2. uname
+    uname -a > "$dir/uname.txt" 2>&1 || {
+        echo "uname: the command failed on this system" > "$dir/uname.txt"
+        echo "uname: the command failed" >> "$notes"
+    }
+
+    # 3. /etc/os-release
+    if [ -r /etc/os-release ]; then
+        cp /etc/os-release "$dir/os-release.txt"
+    else
+        echo "/etc/os-release: not found on this system" > "$dir/os-release.txt"
+        echo "os-release: /etc/os-release not found" >> "$notes"
+    fi
+
+    # 4. Plasma and Qt, from the apk package database. The package version is
+    #    the version that is installed; qmake6 is used when it is there.
+    {
+        echo "# Plasma and Qt as installed on this system."
+        echo "# Read from /lib/apk/db/installed, the record apk keeps of the packages"
+        echo "# that are installed: one block per package, with P:<name> and V:<version>."
+        if [ ! -r /lib/apk/db/installed ]; then
+            echo "/lib/apk/db/installed: not readable on this system, so no package version is listed"
+        else
+            for pkg in plasma-desktop plasma-workspace kwin qt6-qtbase; do
+                version=$(apk_version "$pkg")
+                if [ -n "$version" ]; then
+                    echo "$pkg $version"
+                else
+                    echo "$pkg: not installed (no record in /lib/apk/db/installed)"
+                fi
+            done
+        fi
+        if command -v qmake6 >/dev/null 2>&1; then
+            echo "qmake6 -query QT_VERSION: $(qmake6 -query QT_VERSION 2>&1)"
+        else
+            echo "qmake6: not installed; the Qt version above is the qt6-qtbase package version"
+        fi
+    } > "$dir/packages.txt" 2>&1
+    [ -r /lib/apk/db/installed ] || echo "packages: /lib/apk/db/installed not readable" >> "$notes"
+
+    # 5. the boot messages: the kernel ring buffer of this boot.
+    # A user without CAP_SYSLOG may not call dmesg (the kernel answers
+    # "klogctl: Operation not permitted"), so the image saves the ring to
+    # /var/log/flarium-dmesg.log from flarium-session at boot, readable by all.
+    # That file is read first; dmesg is used only when it is not there.
+    boot_src=""
+    {
+        echo "# boot messages of this boot: the kernel ring buffer"
+        if [ -r /var/log/flarium-dmesg.log ]; then
+            boot_src=/var/log/flarium-dmesg.log
+            echo "# file: $boot_src (written by flarium-session at boot, before the session)"
+            echo "# size: $(wc -c < "$boot_src" 2>/dev/null) bytes, $(wc -l < "$boot_src" 2>/dev/null) lines"
+            age=$(awk -v m="$(date -r "$boot_src" +%s 2>/dev/null || echo 0)" \
+                      -v now="$(date +%s)" \
+                      -v up="$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" \
+                      'BEGIN { print (m < now - up - 5) ? 1 : 0 }')
+            [ "$age" = 1 ] && echo "# note: that file is older than this boot, so it holds an earlier boot"
+            echo
+            cat "$boot_src" 2>&1
+        elif command -v dmesg >/dev/null 2>&1; then
+            dmesg 2> "$dir/.dmesg.err"
+        else
+            echo "dmesg is not installed on this system"
+        fi
+    } > "$dir/dmesg.txt"
+    if [ -z "$boot_src" ] && [ -s "$dir/.dmesg.err" ]; then
+        {
+            echo ""
+            echo "# the kernel refused dmesg to this user. The command said:"
+            cat "$dir/.dmesg.err"
+            echo "# as root: su - , then flarium report"
+        } >> "$dir/dmesg.txt"
+        echo "dmesg: the kernel refused it to this user (see dmesg.txt)" >> "$notes"
+    fi
+    rm -f "$dir/.dmesg.err"
+
+    # 6. the init system, and the state of its services.
+    init_found="not identified"
+    {
+        if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+            init_found=systemd
+            echo "# init: systemd (/run/systemd/system is a directory)"
+            echo
+            systemctl --failed 2>&1
+        elif command -v rc-status >/dev/null 2>&1; then
+            init_found=OpenRC
+            echo "# init: OpenRC (rc-status is on PATH)"
+            echo
+            rc-status 2>&1
+        elif [ -x /sbin/openrc ] || [ -x /usr/sbin/openrc ]; then
+            init_found=OpenRC
+            echo "# init: OpenRC (/sbin/openrc exists)"
+            echo "# rc-status is not installed on this system, so the state of each"
+            echo "# service is not in this bundle. This is what the running system says:"
+            echo "#   softlevel: $(cat /run/openrc/softlevel 2>/dev/null || echo 'not readable')"
+            for lvl in /etc/runlevels/*; do
+                [ -d "$lvl" ] || continue
+                names=""
+                for s in "$lvl"/*; do
+                    [ -e "$s" ] || continue
+                    names="$names $(basename "$s")"
+                done
+                echo "#   $(basename "$lvl"):$names"
+            done
+        elif [ "$(cat /proc/1/comm 2>/dev/null)" = init ] \
+             && [ -L /sbin/init ] \
+             && readlink /sbin/init 2>/dev/null | grep -q busybox; then
+            # The Flarium image as it is built: BusyBox init is PID 1, there is
+            # no rc-status and no service manager. dbus and elogind are started
+            # by flarium-session, not by init.
+            init_found="BusyBox init"
+            echo "# init: BusyBox init (PID 1 is /sbin/init -> $(readlink /sbin/init 2>/dev/null))"
+            echo "# no service manager: flarium-session starts dbus and elogind"
+        else
+            echo "# init: not identified: no systemctl, no rc-status, no /sbin/openrc and /sbin/init is not BusyBox init"
+        fi
+    } > "$dir/init.txt" 2>&1
+
+    # 7. the Plasma session log: the real files, last 200 lines each.
+    {
+        echo "# Plasma session log, last 200 lines of each file that exists."
+        echo "# Looked for: /var/log/flarium-session.log /root/.xsession-errors"
+        echo "#             /root/.local/share/sddm/sddm.log /var/log/Xorg.0.log"
+        any=0
+        for f in /var/log/flarium-session.log /root/.xsession-errors \
+                 /root/.local/share/sddm/sddm.log /var/log/Xorg.0.log; do
+            if [ -r "$f" ]; then
+                any=1
+                echo ""
+                echo "== $f ($(wc -c < "$f") bytes) =="
+                tail -n 200 "$f" 2>&1
+            fi
+        done
+        if [ "$any" -eq 0 ]; then
+            echo ""
+            echo "No Plasma session log was found at those paths on this system."
+            echo "This bundle has no session log."
+        fi
+    } > "$dir/session-log.txt" 2>&1
+
+    # 8. the tail of a serial log, when there is one.
+    # The image writes one log: /var/log/flarium-session.log, appended by the
+    # initramfs and by flarium-session, and printed to ttyS0 as well. The image
+    # has no /var/log/*serial.log; those names are what a build host saves from
+    # QEMU. Checked in this order, the first readable file wins.
+    serial_found=""
+    if [ -n "$serial" ]; then
+        [ -r "$serial" ] && serial_found=$serial
+    else
+        for f in /var/log/flarium-session.log \
+                 "$PWD/artifacts/flarium-smoke.log" \
+                 "$PWD/artifacts/flarium-smoke-bios.log" \
+                 /var/log/flarium-serial.log /var/log/kde-serial.log; do
+            if [ -r "$f" ]; then
+                serial_found=$f
+                break
+            fi
+        done
+    fi
+    {
+        echo "# tail of the serial log: the last 200 lines of one file."
+        if [ -n "$serial_found" ]; then
+            nlines=$(wc -l < "$serial_found" 2>/dev/null)
+            echo "# read: $serial_found"
+            echo "# size: $(wc -c < "$serial_found" 2>/dev/null) bytes, ${nlines:-0} line$( [ "${nlines:-0}" -eq 1 ] || echo s ) in the file"
+            echo "# taken: the last 200 of those lines"
+            echo
+            tail -n 200 "$serial_found" 2>&1
+        elif [ -n "$serial" ]; then
+            echo "# No serial log was found on this machine."
+            echo "# --serial $serial was given, but that file is not readable here."
+            echo "# Pass a readable one with: flarium report --serial PATH"
+        else
+            echo "# No serial log was found on this machine."
+            echo "# Looked for, in this order, the first readable file wins:"
+            echo "#   /var/log/flarium-session.log   (the log the Flarium image writes)"
+            echo "#   $PWD/artifacts/flarium-smoke.log, $PWD/artifacts/flarium-smoke-bios.log"
+            echo "#   /var/log/flarium-serial.log, /var/log/kde-serial.log"
+            echo "# Pass one with: flarium report --serial PATH"
+        fi
+    } > "$dir/serial-tail.txt" 2>&1
+    [ -n "$serial_found" ] || echo "serial: no serial log found on this machine" >> "$notes"
+
+    # 9. graphics: the DRM devices the kernel made, what is plugged into them,
+    #    the driver behind each card, and the graphics lines of this boot. All of
+    #    it is read from the kernel's own files; a machine without them says so
+    #    in one line instead of printing a made-up one.
+    {
+        echo "# graphics: the display side of this machine."
+        echo "# connectors: from /sys/class/drm, the kernel's record of the DRM cards"
+        echo "#             and their connectors, read when the command ran."
+        echo "# driver:     the module bound to each card, and its version."
+        echo "# boot:       the graphics lines of this boot's messages."
+        echo "# pci:        the display controllers lspci lists, when lspci is here."
+        echo
+        drm=/sys/class/drm
+        if [ ! -d "$drm" ]; then
+            echo "The kernel exposed no DRM device: there is no $drm on this system."
+        else
+            cards=0
+            conns=0
+            for card in "$drm"/card[0-9]*; do
+                [ -d "$card" ] || continue
+                case $(basename "$card") in
+                    *-*) continue ;;   # a connector, listed below
+                esac
+                name=$(basename "$card")
+                cards=$((cards + 1))
+                link=$(readlink -f "$card/device/driver" 2>/dev/null)
+                drv=${link##*/}
+                [ -n "$drv" ] || drv="none: no driver is bound to this card"
+                ver=""
+                [ -n "$link" ] && [ -r "$link/module/version" ] && \
+                    ver=$(cat "$link/module/version" 2>/dev/null)
+                if [ -n "$ver" ]; then
+                    echo "$name: driver $drv, version $ver"
+                elif [ -d "$link/module" ]; then
+                    echo "$name: driver $drv, its module has no version file"
+                elif [ -n "$link" ]; then
+                    echo "$name: driver $drv, built into the kernel: it has no module of its own"
+                else
+                    echo "$name: no driver is bound to this card"
+                fi
+            done
+            for conn in "$drm"/card[0-9]*-*; do
+                [ -d "$conn" ] || continue
+                name=$(basename "$conn")
+                conns=$((conns + 1))
+                status=$(cat "$conn/status" 2>/dev/null)
+                [ -n "$status" ] || status="status not readable"
+                en=$(cat "$conn/enabled" 2>/dev/null)
+                [ -n "$en" ] || en="not readable"
+                modes=$(tr '\n' ' ' < "$conn/modes" 2>/dev/null | sed 's/ *$//')
+                [ -n "$modes" ] || modes="none listed"
+                echo "$name: status $status, enabled $en, modes $modes"
+            done
+            echo
+            echo "# $cards DRM card(s), $conns connector(s) under $drm"
+        fi
+
+        echo
+        echo "# graphics lines of this boot's messages"
+        boot_text=""
+        boot_where=""
+        if [ -r /var/log/flarium-dmesg.log ]; then
+            boot_where=/var/log/flarium-dmesg.log
+            boot_text=$(cat /var/log/flarium-dmesg.log 2>/dev/null)
+        elif command -v dmesg >/dev/null 2>&1 && boot_text=$(dmesg 2>/dev/null) \
+             && [ -n "$boot_text" ]; then
+            boot_where=dmesg
+        fi
+        if [ -n "$boot_where" ]; then
+            echo "# read: $boot_where"
+            lines=$(printf '%s\n' "$boot_text" \
+                | grep -Ei 'drm|i915|amdgpu|radeon|nouveau|nvidia|virtio_gpu|qxl|mgag200|simpledrm|efifb|fb0' \
+                | tail -n 40)
+            if [ -n "$lines" ]; then
+                printf '%s\n' "$lines"
+            else
+                echo "no graphics line in $boot_where: the kernel logged none for a display driver"
+            fi
+        else
+            echo "no boot messages to read on this system: /var/log/flarium-dmesg.log is not readable and dmesg is absent or refused"
+        fi
+
+        echo
+        echo "# the display controllers lspci lists"
+        if command -v lspci >/dev/null 2>&1; then
+            pci=$(lspci 2>/dev/null | grep -Ei 'vga|3d|display')
+            if [ -n "$pci" ]; then
+                printf '%s\n' "$pci"
+            else
+                echo "lspci is installed and lists no VGA, 3D or Display controller"
+            fi
+        else
+            echo "lspci: not installed on this system, so no PCI display controller is listed"
+        fi
+    } > "$dir/graphics.txt" 2>&1
+
+    # 10. network: how this machine is connected. The same helper the session
+    #     runs at boot prints the interfaces and their state, the addresses, the
+    #     routes and the /etc/resolv.conf that boot wrote, so the file and the
+    #     session log describe the network with the same code.
+    {
+        echo "# network: the interfaces, their state, the addresses, the routes and"
+        echo "# the /etc/resolv.conf this boot saw, read when the command ran."
+        echo
+        if [ -x /usr/local/bin/flarium-network ]; then
+            /usr/local/bin/flarium-network status 2>&1
+        else
+            echo "/usr/local/bin/flarium-network is not installed on this system, so the network was not read"
+        fi
+    } > "$dir/network.txt" 2>&1
+
+    # 11. disk: how full the root filesystem is. df prints the real numbers for
+    #     /, and the same check the session runs at boot adds its one line and,
+    #     when the disk is nearly full, the warning line with those numbers.
+    {
+        echo "# disk: the root filesystem, read with df when the command ran."
+        if command -v df >/dev/null 2>&1; then
+            echo
+            df -Pk / 2>&1 || echo "df could not read / on this system"
+            echo
+            if [ -x /usr/local/bin/flarium-spacecheck ]; then
+                echo "# the check flarium-session runs at boot:"
+                /usr/local/bin/flarium-spacecheck / 2>&1
+            else
+                echo "/usr/local/bin/flarium-spacecheck is not installed on this system, so its check was not run"
+            fi
+        else
+            echo "df is not installed on this system, so the free space of / is not known"
+        fi
+    } > "$dir/disk.txt" 2>&1
+
+    # 12. the header: what this is, which init was found, and what is inside.
+    files=0
+    for f in "$dir"/*; do
+        [ -f "$f" ] && files=$((files + 1))
+    done
+    total=$(find "$dir" -type f -exec ls -l {} + 2>/dev/null \
+        | awk '{ s += $5 } END { print s + 0 }')
+    case "$total" in
+        ''|*[!0-9]*)
+            total=$(du -sk "$dir" 2>/dev/null | awk '{ print $1 * 1024 }')
+            ;;
+    esac
+    [ -n "$total" ] || total=0
+
+    header="$dir/.header"
+    {
+        echo "FlariumOS bug report bundle"
+        echo
+        echo "written  $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+        echo "host     $(uname -n 2>/dev/null || echo unknown)"
+        echo "build    $commit"
+        echo "init     $init_found"
+        echo "folder   $bundle_name"
+        echo
+        echo "Every value here was read on this machine when the command ran. A"
+        echo "value that could not be read says so in its own file."
+        if [ -s "$notes" ]; then
+            echo
+            echo "Values that could not be read:"
+            sed 's/^/  - /' "$notes"
+        fi
+    } > "$header"
+    {
+        cat "$header"
+        echo
+        echo "Files:"
+        for f in "$dir"/*; do
+            [ -f "$f" ] || continue
+            base=$(basename "$f")
+            [ "$base" = README.txt ] && continue
+            printf '  %-20s %s bytes\n' "$base" "$(wc -c < "$f" | tr -d ' ')"
+        done
+        echo "  README.txt           this file"
+    } > "$dir/README.txt"
+    rm -f "$header" "$notes"
+    files=$((files + 1))
+
+    ok=1
+    if ! grep -q '^Flarium ' "$dir/version.txt" 2>/dev/null; then
+        ok=0
+        echo "FAIL  the bundle has no version block" >&2
+    fi
+    if [ ! -s "$dir/uname.txt" ]; then
+        ok=0
+        echo "FAIL  the bundle has no uname output" >&2
+    fi
+
+    if [ "$tar_mode" -eq 1 ]; then
+        tarball="$out/$bundle_name.tar.gz"
+        rm -f "$tarball"
+        if tar -czf "$tarball" -C "$out" "$bundle_name"; then
+            rm -rf "$dir"
+            size=$(stat -c %s "$tarball" 2>/dev/null || wc -c < "$tarball" | tr -d ' ')
+            echo "flarium report: $tarball"
+            echo "  $files files, $size bytes, one .tar.gz"
+        else
+            echo "flarium report: tar failed; the folder is still at $dir" >&2
+            return 1
+        fi
+    else
+        echo "flarium report: $dir"
+        echo "  $files files, $total bytes"
+    fi
+
+    if [ "$ok" -eq 1 ]; then
+        echo "OK: the bundle holds the version block and uname; init $init_found"
+        return 0
+    fi
+    echo "FAIL: the bundle is incomplete; see the lines above" >&2
+    return 1
+}
+
+case "${1:-}" in
+    version)
+        [ $# -le 1 ] || { usage >&2; exit 2; }
+        version
+        ;;
+    smoke)
+        shift
+        command -v python3 >/dev/null 2>&1 || {
+            echo "flarium: python3 not found: run ./flarium doctor" >&2
+            exit 2
+        }
+        exec python3 "$ROOT/scripts/smoke.py" "$@"
+        ;;
+    doctor)
+        [ $# -le 1 ] || { usage >&2; exit 2; }
+        doctor
+        ;;
+    image)
+        shift
+        exec bash "$ROOT/scripts/disk-image.sh" "$@"
+        ;;
+    flash)
+        shift
+        flash "$@"
+        exit $?
+        ;;
+    check-image)
+        [ $# -le 2 ] || { usage >&2; exit 2; }
+        shift
+        command -v python3 >/dev/null 2>&1 || {
+            echo "flarium: python3 not found: run ./flarium doctor" >&2
+            exit 2
+        }
+        exec python3 "$ROOT/scripts/check-image.py" "$@"
+        ;;
+    report)
+        shift
+        report "$@"
+        exit $?
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    '')
+        usage >&2
+        exit 2
+        ;;
+    *)
+        echo "flarium: unknown command '$1'" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
