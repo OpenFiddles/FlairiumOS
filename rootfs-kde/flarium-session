@@ -23,6 +23,13 @@
 LOG=/var/log/flarium-session.log
 CONF=/etc/flarium/setup.conf
 
+# A session start writes a new log: the one before it stays as .log.old. A
+# desktop that restarts then cannot grow one file for ever, and the boot lines
+# this file writes (dmesg, disk, network) stay in a log of this boot.
+if [ -f "$LOG" ]; then
+    mv -f "$LOG" "$LOG.old" 2>/dev/null || true
+fi
+
 # read a key=value from the kernel command line
 cmdline() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p" | head -1; }
 
@@ -182,6 +189,24 @@ if [ -x /sbin/udevd ] && ! pgrep -x udevd >/dev/null 2>&1; then
 fi
 say "  udev:   udevd=$(pgrep -x udevd | head -1) data=$([ -d /run/udev/data ] && echo present || echo missing)"
 
+# The wired network: a cable, a DHCP lease, an address, a route and the DNS
+# servers that came with it. Run here, after udev has loaded the NIC drivers and
+# before the desktop, so the machine is on the network while Plasma starts. The
+# wait is a few seconds at most, and nothing here can stop the desktop: an
+# interface with no cable, a machine with no wired interface and a machine with
+# no DHCP server each get one plain line in the log.
+# flarium.emulated=1 keeps the QEMU address from the kernel command line above;
+# the DHCP step would otherwise replace it.
+if [ "$(cmdline flarium.emulated)" = 1 ]; then
+    say "  net:    the address for flarium.emulated=1 is set from the kernel command line, so no DHCP lease was asked for"
+elif [ -x /usr/local/bin/flarium-network ]; then
+    /usr/local/bin/flarium-network up | while IFS= read -r line; do
+        say "  $line"
+    done
+else
+    say "  net:    /usr/local/bin/flarium-network is not installed, so no address was asked for"
+fi
+
 # The serial port belongs to root alone at boot. The first-boot user is in the
 # dialout group, which is the group a serial port is for, as on other desktops:
 # with it a person at the desk can use a null-modem cable or a BMC, and the
@@ -263,9 +288,11 @@ else
 fi
 
 if [ -n "$SERVER_CMD" ]; then
-    # The server's own log is collected while it starts and then copied to the
+    # The server's own log is collected while it starts and then added to the
     # session log and the serial port: when the screen stays black, the reason
-    # is in these lines and nowhere else.
+    # is in these lines and nowhere else. Added, not copied over: the boot lines
+    # the session wrote before this stay in the log, where a bug report reads
+    # them.
     # shellcheck disable=SC2086  # the command is a command line on purpose
     $SERVER_CMD $AC > /tmp/flarium-x.log 2>&1 &
     XPID=$!
@@ -276,7 +303,11 @@ if [ -n "$SERVER_CMD" ]; then
         n=$((n + 1))
     done
     sleep 2
-    cp /tmp/flarium-x.log "$LOG" 2>/dev/null || true
+    {
+        echo
+        echo "  x:      the X server's own log follows"
+        cat /tmp/flarium-x.log 2>/dev/null
+    } >> "$LOG" 2>/dev/null || true
     cat /tmp/flarium-x.log > /dev/ttyS0 2>/dev/null || true
     if [ ! -S /tmp/.X11-unix/X0 ]; then
         say "FATAL: the X server did not create /tmp/.X11-unix/X0"
