@@ -239,10 +239,52 @@ Both boots write to the image as they run, so the drive is opened with
 same afterwards. `--bios` can come before or after the image path.
 `--timeout SECONDS` raises the 300 s limit.
 
-The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
-`./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. The BIOS
-boot needs only QEMU and its own SeaBIOS. CI cannot run either: the job has no
-image and no emulator.
+### Each desktop profile
+
+`--profile` boots one of the five desktops and passes only on that desktop's
+own report from the guest:
+
+```sh
+./flarium smoke --profile full        # the default, Plasma
+./flarium smoke --profile light       # Xfce
+./flarium smoke --profile minimal     # the text desktop
+./flarium smoke --profile mobile      # Plasma Mobile
+./flarium smoke --profile landscape   # Plasma, landscape layout
+```
+
+The profile is not put into the image. For full, light, minimal and mobile the
+run types that answer to the setup wizard's `Desktop profile` question, on the
+emulated keyboard, so the boot follows the same path as a person's choice. The
+wizard has no landscape question: landscape is the `Landscape desktop` GRUB
+entry, so the run waits for the boot menu on the serial console, presses Down
+and Enter to open `Desktop profile for this boot`, picks that entry and presses
+Enter. The image and the GRUB menu are the same for every run.
+
+| Profile | What the guest must report |
+| --- | --- |
+| full | `session: x11 on Xorg`, `profile: full -> plasma session`, `kwin + plasmashell started`; a drawn screen; a konsole window that takes the typed keys |
+| light | `session: x11 on Xorg`, `profile: light -> xfce session`, `session: light profile, Xfce body`; a drawn screen |
+| minimal | `profile: minimal -> tui session`, `session: minimal TUI desktop (flarium-tui), no X`; a command typed on the console and printed back on the serial port |
+| mobile | `profile: mobile -> mobile session`, `session: mobile profile, Plasma Mobile (Wayland)`, `Plasma Mobile session: startplasmamobile (Wayland)` |
+| landscape | `screen: 1280x720 (landscape)`, `session: x11 on Xorg`, `kwin + plasmashell started`; a drawn screen; the typed keys |
+
+The files are named per profile, so one run does not overwrite another. Full
+keeps the names the rest of this file and `flarium report` use:
+
+| Run | Console log | Screenshot |
+| --- | --- | --- |
+| `--profile full` | `artifacts/flarium-smoke.log` | `artifacts/flarium-smoke.png` |
+| `--profile light` | `artifacts/flarium-smoke-light.log` | `artifacts/flarium-smoke-light.png` |
+| `--profile minimal` | `artifacts/flarium-smoke-minimal.log` | (none: there is no screen to take) |
+| `--profile mobile` | `artifacts/flarium-smoke-mobile.log` | (none) |
+| `--profile landscape` | `artifacts/flarium-smoke-landscape.log` | `artifacts/flarium-smoke-landscape.png` |
+
+With `--bios` the name gets `-bios` before the extension, as it does today:
+`artifacts/flarium-smoke-light-bios.log`.
+
+An unknown name stops before any boot, with one line that lists the five:
+`smoke: unknown profile 'gaming': use one of full, light, minimal, mobile,
+landscape`.
 
 ## flarium report
 
