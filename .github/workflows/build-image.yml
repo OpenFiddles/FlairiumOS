@@ -1,0 +1,184 @@
+# FlariumOS on GitHub Actions: checks, then the real disk image.
+#
+# The source of truth is GitLab (openfiddles/FlairiumOS); GitHub
+# (OpenFiddles/FlairiumOS) is a push mirror, so this workflow runs on the
+# mirror a few minutes after a push to GitLab main. It can also be started
+# by hand: GitHub repo -> Actions -> "Build FlariumOS image" -> Run workflow.
+# Pushing a tag like v0.1.0 additionally publishes the image as a GitHub
+# Release asset.
+#
+# The image is the same one ./flarium image builds locally: GPT disk, GRUB
+# for BIOS + UEFI, ext4 root with the Plasma rootfs and Alpine's prebuilt
+# linux-lts kernel (no kernel is compiled here). The build scripts need no
+# root and no loop devices -- mke2fs -d, mtools and unshare -r do it all in
+# userspace -- which is why a stock GitHub runner can do the whole thing.
+
+name: Build FlariumOS image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+# One build per ref; a newer push to main supersedes the older build.
+# Tag builds are never cancelled mid-release.
+concurrency:
+  group: build-image-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Checks (shellcheck, syntax, AirCake tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install check tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends shellcheck python3
+          shellcheck --version | sed -n '2p'
+          python3 --version
+
+      # Same script GitLab CI runs: shellcheck, bash -n / sh -n,
+      # py_compile, sources.lock format.
+      - name: scripts/ci-check.sh
+        run: bash scripts/ci-check.sh
+
+      - name: AirCake test suite
+        run: python3 scripts/test-aircake.py
+
+  build-image:
+    name: Build disk image (prebuilt Alpine kernel)
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        # Rootfs (~3.2 GiB) + staged copy + image (~3.7 GiB) + .xz needs
+        # roughly 12 GiB. Stock runners have enough, but the preinstalled
+        # Android/.NET SDKs are dead weight; dropping them is cheap insurance.
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: Install host build tools
+        # e2fsprogs: mke2fs/e2fsck for the ext4 root. kmod: modprobe/depmod
+        # for the initramfs module closure. GRUB + FAT tools are NOT apt
+        # packages here: scripts/setup-disk-tools.sh unpacks them into
+        # ./toolchain/disk, the layout scripts/disk-image.sh expects.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            e2fsprogs kmod xz-utils file curl ca-certificates
+          mke2fs -V 2>&1 | head -1
+          modprobe --version | head -1
+
+      - name: Allow unprivileged user namespaces
+        # kde-rootfs.sh (apk in a chroot) and disk-image.sh (root-owned
+        # ext4) both rely on `unshare -r`. Ubuntu 24.04's AppArmor policy
+        # blocks unprivileged user namespaces by default; lift it for this
+        # throwaway runner.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          unshare -rm sh -c 'echo "unshare -rm: uid $(id -u), ok"'
+
+      - name: Cache pinned downloads
+        # Alpine minirootfs, static BusyBox, netboot kernel and the GRUB
+        # .debs. All hash-pinned in sources.lock / version-pinned by the
+        # fetch scripts, so a cache hit cannot smuggle in different bits.
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: flarium-cache-${{ hashFiles('sources.lock', 'scripts/fetch-sources.sh', 'scripts/setup-disk-tools.sh', 'scripts/kde-rootfs.sh') }}
+          restore-keys: |
+            flarium-cache-
+
+      - name: Fetch pinned sources (BusyBox for the initramfs)
+        run: |
+          ./detect-arch.sh
+          ./scripts/fetch-sources.sh
+
+      - name: Build Plasma rootfs (Alpine + linux-lts kernel)
+        # base: Alpine 3.22 minirootfs. packages: Plasma 6, apps, Plymouth,
+        # Xorg and linux-lts -- the prebuilt kernel the image boots.
+        run: ./scripts/kde-rootfs.sh base packages
+
+      - name: Host disk tools (GRUB BIOS+UEFI, FAT, mtools)
+        run: bash scripts/setup-disk-tools.sh
+
+      - name: Build disk image
+        run: |
+          ./flarium image
+          ls -lh dist/flarium-disk.img
+
+      - name: Verify image structure
+        # Reads the image back as data: GPT, partitions, both GRUBs, EFI
+        # loader, kernel + initramfs on the ext4 root. A FAIL fails the job
+        # before anything is uploaded.
+        run: ./flarium check-image dist/flarium-disk.img
+
+      - name: Compress and checksum
+        id: package
+        run: |
+          version=$(sed -n 's/^ID=//p' VERSION)
+          name="flariumos-${version}-ember-${GITHUB_SHA::7}"
+          mkdir -p dist/release
+          xz -T0 -6 -c dist/flarium-disk.img > "dist/release/${name}.img.xz"
+          (cd dist/release && sha256sum "${name}.img.xz" > SHA256SUMS)
+          cat dist/release/SHA256SUMS
+          ls -lh dist/release/
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            dist/release/*.img.xz
+            dist/release/SHA256SUMS
+          retention-days: 14
+          compression-level: 0 # already xz-compressed; do not zip it again
+
+  release:
+    name: Publish GitHub Release
+    # Only on v* tags. The image job above is the same build main gets;
+    # this job just attaches its artifact to a Release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/release
+          merge-multiple: true
+
+      - name: Create release with image attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -lh dist/release/
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" \
+            --notes "Bootable FlariumOS disk image (GPT, GRUB BIOS+UEFI, Plasma rootfs, prebuilt Alpine linux-lts kernel).
+
+          Write it to a USB stick (4 GB+), then boot a PC from it:
+
+              xz -d flariumos-*.img.xz
+              sudo dd if=flariumos-*.img of=/dev/sdX bs=4M status=progress conv=fsync
+
+          Verify the download against SHA256SUMS first. Source: https://gitlab.com/openfiddles/FlairiumOS" \
+            dist/release/*.img.xz dist/release/SHA256SUMS

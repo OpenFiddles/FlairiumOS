@@ -325,6 +325,19 @@ initramfs marker, and the `flarium` command with its `report` subcommand). A red
 `FAIL` names the value it found, and the command exits 1: that image will not
 boot, so rebuild it with `./flarium image`.
 
+### GitHub Actions builds the image
+
+GitLab is the source of truth; GitHub (`OpenFiddles/FlairiumOS`) is a push
+mirror. `.github/workflows/build-image.yml` runs on the mirror: every push to
+`main` runs the checks above plus the AirCake test suite, then builds the
+full disk image (Plasma rootfs, Alpine's prebuilt `linux-lts` kernel, GRUB
+for BIOS + UEFI), verifies it with `./flarium check-image`, and uploads
+`flariumos-<version>-ember-<sha>.img.xz` with `SHA256SUMS` as a workflow
+artifact (kept 14 days). Start one by hand from the GitHub repo's **Actions**
+tab ("Build FlariumOS image" → "Run workflow"). Pushing a tag like `v0.1.0`
+also publishes the image as a GitHub Release asset. The mirror lags GitLab
+by a few minutes, so a fresh push appears on GitHub shortly after.
+
 ## Build and boot the base image
 
 ```sh
