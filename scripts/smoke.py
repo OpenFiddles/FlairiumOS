@@ -18,6 +18,11 @@ screenshot of the guest framebuffer is saved as artifacts/flarium-smoke.png (or
 artifacts/flarium-smoke-bios.png), and it must show a drawn desktop rather than
 the black screen a crashed session leaves.
 
+The last step proves the desktop takes typing: a konsole window is opened on the
+guest's X display, the QEMU monitor types a known string on the emulated PS/2
+keyboard, and the guest prints the file that window wrote. Fake text placed in a
+widget would not do: these are key events, and the guest reads them back.
+
 The guest writes to the image as it boots, so the drive is opened with
 snapshot=on: every write goes to a temporary overlay, and the image file is the
 same afterwards.
@@ -25,6 +30,7 @@ same afterwards.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import socket
 import struct
@@ -45,6 +51,15 @@ BIOS_LOG_PATH = "artifacts/flarium-smoke-bios.log"
 BIOS_PNG_PATH = "artifacts/flarium-smoke-bios.png"
 TIMEOUT = 300.0     # a boot to the desktop takes about a minute here
 SETTLE = 12.0       # after plasmashell starts, before the screenshot
+
+# The keyboard step: a real Plasma window that takes typing, the string sent on
+# the emulated keyboard, and the file the window writes it into.
+KEY_TEST = "flarium keyboard ok"
+KEY_FILE = "/tmp/flarium-keys.txt"
+# The window marks the read-back on the serial port: the text between these two
+# markers is what came out of the guest, not what this script sent into it.
+KEY_BEGIN = "KBBEGIN"
+KEY_END = "KBDONE"
 
 # What the guest says when it gets further, in order. Each one is a line the
 # image already prints to the serial port: nothing is added inside the guest for
@@ -76,7 +91,8 @@ SETUP_PROMPTS = (
 
 # QEMU key names for the characters the answers use.
 KEY_NAMES = {c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789"}
-KEY_NAMES.update({" ": "spc", "-": "minus", ".": "dot", "/": "slash"})
+KEY_NAMES.update({" ": "spc", "-": "minus", ".": "dot", "/": "slash",
+                  ">": "shift-dot", "|": "shift-backslash"})
 
 passed = 0
 failed = 0
@@ -257,6 +273,90 @@ def read_log(path: str) -> str:
         return ""
 
 
+def wait_for(path: str, text: str, deadline: float, start: int = 0) -> int:
+    while time.monotonic() < deadline:
+        at = read_log(path).find(text, start)
+        if at >= 0:
+            return at + len(text)
+        time.sleep(0.3)
+    return -1
+
+
+def type_text(sock: str, text: str) -> None:
+    """Type one line on the guest's emulated keyboard, then press Enter."""
+    for char in text:
+        key = KEY_NAMES.get(char)
+        if key is None and char.lower() in KEY_NAMES:
+            key = "shift-" + KEY_NAMES[char.lower()]
+        if key is None:
+            raise ValueError(f"no QEMU key for {char!r}")
+        monitor(sock, f"sendkey {key}", wait=0.12)
+    monitor(sock, "sendkey ret", wait=0.6)
+
+
+def prove_keyboard(log_path: str, sock: str,
+                   deadline: float) -> tuple[bool, str]:
+    """Open a window on the guest's X display, type into it, read it back.
+
+    The mouse click and every key are the QEMU monitor's, so the guest gets them
+    as emulated PS/2 input: the X server, libinput, kwin and the window itself
+    all have to work. The click opens Plasma's launcher, the typed word starts a
+    konsole window, and the shell in that window copies what is typed next into
+    a file. The window then prints that file on the serial port, and the run
+    reads it from the log there: the text comes out of the guest, it is not put
+    into the log by this script.
+    """
+    # The emulated pointer has no absolute position, so it is pushed into the
+    # top left corner first; one more move lands on the launcher icon in the
+    # bottom left of the panel.
+    monitor(sock, "mouse_move -3000 -3000", wait=0.5)
+    monitor(sock, "mouse_move 30 765", wait=0.8)
+    monitor(sock, "mouse_button 1", wait=0.2)
+    monitor(sock, "mouse_button 0", wait=0.5)
+    time.sleep(3)                        # the launcher maps and takes the keys
+
+    # The word is typed without Enter: Enter would run the first result, which
+    # is a System Settings page.
+    for char in "konsole":               # the launcher searches as you type
+        monitor(sock, f"sendkey {KEY_NAMES[char]}", wait=0.15)
+    time.sleep(1.5)
+    # The first result is a System Settings page; "Run konsole" is the third
+    # row, so it is clicked, not the first item.
+    monitor(sock, "mouse_move 600 -676", wait=0.8)
+    time.sleep(0.5)
+    monitor(sock, "mouse_button 1", wait=0.2)
+    monitor(sock, "mouse_button 0", wait=0.5)
+    time.sleep(15)                       # konsole starts and takes the focus
+
+    type_text(sock, f"echo {KEY_BEGIN} > /dev/ttyS0")
+    time.sleep(2)
+    # The known string is typed on the keyboard, as part of a command line the
+    # shell in the window runs: it writes the string to a file in the guest.
+    type_text(sock, f"echo {KEY_TEST} > {KEY_FILE}")
+    time.sleep(2)
+    type_text(sock, f"cat {KEY_FILE} > /dev/ttyS0")
+    time.sleep(2)
+    type_text(sock, f"echo {KEY_END} > /dev/ttyS0")
+
+    # The typing above takes about half a minute, whatever the boot's own
+    # deadline was, so the read-back gets its own window.
+    if wait_for(log_path, KEY_END, max(deadline, time.monotonic() + 120)) < 0:
+        return False, (f"the guest never printed {KEY_END} on the serial port, "
+                       f"so the konsole window did not take the commands")
+    text = read_log(log_path)
+    start = text.find(KEY_BEGIN)
+    end = text.find(KEY_END, start + 1)
+    if start < 0 or end < 0:
+        return False, f"the guest printed no {KEY_BEGIN}..{KEY_END} block"
+    readback = text[start:end]
+    if KEY_TEST not in readback:
+        shown = readback.replace("\r", "").strip().splitlines()[:4]
+        return False, (f"the window wrote no {KEY_TEST!r}; the guest said: "
+                       + " | ".join(line.strip() for line in shown))
+    return True, (f"the guest typed {KEY_TEST!r} in a konsole window and read "
+                  f"it back on the serial port")
+
+
 def main() -> int:
     image = DEFAULT_IMAGE
     timeout = TIMEOUT
@@ -411,6 +511,7 @@ def main() -> int:
                     report("FAIL", name, detail, f"see {log_path}")
                     break
                 report("PASS", name, f"{detail} ({time.monotonic() - started:.0f} s)")
+
             else:
                 report("PASS", name,
                        f"{meaning} ({time.monotonic() - started:.0f} s)")
@@ -421,16 +522,21 @@ def main() -> int:
             # taking a frame until the screen is drawn, up to 120 s. The UEFI
             # run keeps its one fixed wait.
             stage = "screen"
-            attempts = 20 if bios else 1
             data = None
             stats = None
-            for _ in range(attempts):
-                time.sleep(SETTLE)
+            # The desktop paints in stages: kwin and plasmashell, then the panel,
+            # then the wallpaper. Keep looking at the screen until it is drawn,
+            # up to 90 s, so a slow first paint is not called a black screen.
+            end = time.monotonic() + 90
+            first = True
+            while time.monotonic() < end:
+                time.sleep(SETTLE if first else 6)
+                first = False
                 data = screendump(sock, ppm)
                 if data is None:
                     break
                 stats = ppm_to_png(data, png_path)
-                if not bios or (stats[2] >= 32 and stats[3] >= 0.05):
+                if stats[2] >= 32 and stats[3] >= 0.05:
                     break
             if data is None or stats is None:
                 report("FAIL", "screen",
@@ -448,6 +554,20 @@ def main() -> int:
                            f"{png_path} {width}x{height} has {colours} colours and "
                            f"{lit * 100:.0f}% lit: that is a blank screen, not a desktop",
                            f"see {png_path} and {log_path}")
+
+            # Last check: can a person type into the desktop? Keys go in through
+            # the emulated keyboard and come back out of the guest, not from a
+            # file this script wrote.
+            stage = "keyboard"
+            typed, detail = prove_keyboard(log_path, sock, started + timeout)
+            if typed:
+                report("PASS", "keyboard",
+                       f"{detail} ({time.monotonic() - started:.0f} s)")
+            else:
+                ok = False
+                report("FAIL", "keyboard", detail,
+                       f"see {log_path}; when Xorg lists no keyboard, look at udevd "
+                       "and /run/udev first, then the input driver and XKB data")
     finally:
         if proc.poll() is None:
             try:
@@ -466,8 +586,8 @@ def main() -> int:
 
     if ok:
         print(f"\n{passed} checks passed, 0 failed")
-        print(f"OK: Plasma came up in the guest ({firmware}); boot log {log_path}, "
-              f"screenshot {png_path}")
+        print(f"OK: Plasma came up in the guest ({firmware}) and took the typed "
+              f"keys; boot log {log_path}, screenshot {png_path}")
         return 0
 
     print(f"\n{passed} checks passed, {failed} failed")
