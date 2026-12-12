@@ -269,7 +269,9 @@ I="$WORK/initramfs"
 rm -rf "$I"
 mkdir -p "$I/bin" "$I/sbin" "$I/lib/modules/$KVER" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
 install -m 0755 "$ROOT/cache/busybox" "$I/bin/busybox"
-for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname chroot pgrep; do
+# losetup is for the release CD: the Flarium root there is a partition of the
+# optical device, which Linux only exposes through a loop device with -P.
+for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname chroot pgrep losetup; do
     ln -sf /bin/busybox "$I/bin/$a"
 done
 ln -sf /bin/busybox "$I/sbin/modprobe"
@@ -282,8 +284,12 @@ ln -sf /bin/busybox "$I/sbin/switch_root"
 # drm, simpledrm and the two emulator display drivers are for the boot splash:
 # Plymouth needs a DRM node before the real root exists, and on a UEFI machine
 # simpledrm is the framebuffer the firmware hands over.
+# cdrom, sr_mod, loop and isofs are for the release ISO: booted from a CD the
+# Flarium root is a partition of the optical device, which Linux exposes only
+# through a loop device with partition scanning (see the CD branch in
+# rootfs-disk/init).
 modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev \
-         ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd \
+         ahci ata_piix sd_mod cdrom sr_mod loop isofs nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd \
          drm drm_kms_helper simpledrm bochs virtio-gpu"
 copied=0
 for m in $modules; do
