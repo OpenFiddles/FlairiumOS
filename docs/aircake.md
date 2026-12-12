@@ -7,6 +7,7 @@ listing them all. OpenFiddles' promise is open and free: the code, including
 every package, stays public, so no token is needed to install.
 
 ```sh
+aircake update                 # refresh the index cache (24h TTL)
 aircake list                   # every package in enabled sources
 aircake search hello           # filter
 aircake info hello             # metadata + installed state
@@ -15,7 +16,16 @@ aircake installed              # what is on this system
 aircake upgrade                # newer versions from enabled sources
 aircake verify                 # re-hash installed files
 aircake remove hello           # refused while something requires it
+aircake outdated               # installed vs index versions
+aircake autoremove [--dry-run] # orphaned dependencies
+aircake completion bash|zsh|fish
 ```
+
+The merged index is cached at `/var/lib/aircake/index-cache.json` for 24
+hours; `--refresh` ignores the cache, and offline a stale cache is used with
+a warning. `-y/--yes` is accepted on install/remove/upgrade/autoremove.
+Unknown package names suggest close matches. Running `aircake` with no
+arguments prints a summary instead of an error.
 
 ## Package metadata: `package.json` (format 2)
 

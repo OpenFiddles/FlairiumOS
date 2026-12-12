@@ -157,6 +157,7 @@ def main():
         # ---- tree-hash mismatch refused
         bad = dict(hello); bad["sha256"] = "0" * 64
         bad_client = FakeClient({aircake.DEFAULT_INDEX: {"hello": bad}}, archives)
+        run(bad_client, "update")
         code, out = run(bad_client, "install", "hello")
         check("tree hash mismatch refused", code != 0 and "hash mismatch" in out
               and not (usr / "bin/hello").exists())
@@ -222,10 +223,14 @@ def main():
         v2, v2_zip = make_package("tool", "1.1.0", {"bin/tool": "v2\n"})
         up_client = FakeClient({aircake.DEFAULT_INDEX: {"tool": v1}},
                                {v1["source"]: v1_zip})
+        run(up_client, "update")
         code, _ = run(up_client, "install", "tool")
         check("upgrade fixture v1", code == 0 and (usr / "share/tool/old.txt").exists())
         up_client.indexes[aircake.DEFAULT_INDEX] = {"tool": v2}
         up_client.archives[v2["source"]] = v2_zip
+        run(up_client, "update")
+        code, out = run(up_client, "outdated")
+        check("outdated lists tool", code == 0 and "1.0.0 -> 1.1.0" in out)
         code, out = run(up_client, "upgrade", "tool")
         check("upgrade to v2, stale removed", code == 0
               and (usr / "bin/tool").read_text() == "v2\n"
@@ -251,6 +256,7 @@ def main():
         check("source list", "extras" in out and "disabled" in out)
         code, out = run(src_client, "source", "enable", "extras")
         check("source enable warns", code == 0 and "WARNING" in out)
+        run(src_client, "update")
         code, out = run(src_client, "list")
         check("enabled source listed, main wins clash",
               "extra" in out and "9.9.9" not in out and "[extras]" in out)
@@ -259,6 +265,7 @@ def main():
               and aircake.load_db()["extra"]["source_name"] == "extras")
         run(src_client, "remove", "extra")
         code, out = run(src_client, "source", "disable", "extras")
+        run(src_client, "update")
         code2, out2 = run(src_client, "list")
         check("source disable", code == 0 and "extra" not in out2)
         code, out = run(src_client, "source", "remove", "extras")
@@ -272,6 +279,35 @@ def main():
         src_client.indexes[mirror] = {"hello": hello}
         code, out = run(src_client, "list")
         check("list uses new mirror", code == 0 and "hello" in out)
+
+        # ---- QoL: cache, typo, no-args, completion, autoremove, --yes
+        run(client, "change", aircake.DEFAULT_INDEX)
+        run(client, "update")
+        check("index cache written",
+              (root / "var/lib/aircake/index-cache.json").exists())
+        code, out = run(client, "install", "helo")
+        check("typo suggestion", code != 0 and "Did you mean: hello" in out)
+        code, out = run(client)
+        check("no-args friendly", code == 0 and "package manager" in out
+              and "installed" in out)
+        for shell in ("bash", "zsh", "fish"):
+            code, out = run(client, "completion", shell)
+            check(f"completion {shell}", code == 0 and "autoremove" in out
+                  and "outdated" in out)
+        code, out = run(client, "--yes", "install", "app")
+        check("--yes install app+dep", code == 0 and (usr / "bin/app").exists())
+        run(client, "remove", "app")
+        code, out = run(client, "autoremove", "--dry-run")
+        check("autoremove dry-run", code == 0 and "libfoo" in out
+              and (usr / "share/libfoo/data.txt").exists())
+        code, out = run(client, "-y", "autoremove")
+        check("autoremove removes orphan", code == 0
+              and not (usr / "share/libfoo").exists()
+              and "libfoo" not in aircake.load_db())
+        code, out = run(client, "autoremove")
+        check("autoremove nothing left", code == 0 and "Nothing" in out)
+        code, out = run(client, "outdated")
+        check("outdated clean", code == 0 and "up to date" in out)
 
         # ---- index builder emits format 2 + tree hash
         repo = root / "packages-repo"

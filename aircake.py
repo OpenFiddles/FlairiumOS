@@ -8,7 +8,7 @@ files/ payload tree that mirrors its install root; aircake never runs package
 code. See docs/aircake.md for the format, the sources/mirrors model and the
 trust model.
 """
-import argparse, base64, hashlib, io, json, os, platform, re, shutil, ssl, stat
+import argparse, base64, difflib, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
 import subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
@@ -48,6 +48,7 @@ def paths() -> dict:
         "icons": install / "share/icons/hicolor/scalable/apps",
         "config": Path(os.getenv("AIRCAKE_CONF") or root / "etc/aircake.conf"),
         "sources": root / "etc/aircake/sources.json",
+        "index_cache": base / "index-cache.json",
     }
 
 def read_config(path: Path = None) -> dict:
@@ -193,7 +194,19 @@ class ForgeClient:
         headers.update(self._auth(host))
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), context=self.ssl_ctx, timeout=30) as r:
-                return r.read()
+                chunks, got = [], 0
+                total = int(r.headers.get("Content-Length") or 0)
+                while True:
+                    chunk = r.read(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk); got += len(chunk)
+                    if sys.stderr.isatty() and total > 262144:
+                        print(f"\r[AirCake] downloading {got // 1024}/{total // 1024} KiB",
+                              end="", file=sys.stderr, flush=True)
+                if sys.stderr.isatty() and total > 262144:
+                    print(file=sys.stderr)
+                return b"".join(chunks)
         except urllib.error.HTTPError as e:
             if host == "bitbucket" and e.code in (401, 403, 404):
                 if self.tokens.get("bitbucket"):
@@ -276,15 +289,42 @@ def load_sources() -> list:
 def save_sources(sources: list):
     save_json(paths()["sources"], {"sources": sources})
 
-def merged_index(client: ForgeClient) -> dict:
+CACHE_TTL = 24 * 3600
+
+def _index_specs(client: ForgeClient) -> list:
+    specs = [("main", client.index_spec())]
+    specs += [(s["name"], s["spec"]) for s in load_sources() if s.get("enabled")]
+    return specs
+
+def merged_index(client: ForgeClient, refresh: bool = False) -> dict:
     """Main mirror first (it wins name clashes), then enabled extra sources.
 
     Extra sources are disabled by default and contribute nothing until the
     user enables them. Every entry remembers which source it came from.
+    The merged index is cached for 24h (`aircake update` refreshes it);
+    offline, a stale cache is used with a warning instead of failing.
     """
+    specs = _index_specs(client)
+    cache_path = paths()["index_cache"]
+    cached = load_json(cache_path, None)
+    if cached and cached.get("specs") == [list(x) for x in specs] and not refresh:
+        if time.time() - cached.get("fetched_at", 0) < CACHE_TTL:
+            return cached["packages"]
+    try:
+        merged = _fetch_merged_index(client, specs)
+    except Exception:
+        if cached and cached.get("specs") == [list(x) for x in specs]:
+            print("[AirCake] WARNING: could not refresh the index; "
+                  "using the cached copy.", file=sys.stderr)
+            return cached["packages"]
+        raise
+    save_json(cache_path, {"fetched_at": time.time(),
+                           "specs": [list(x) for x in specs],
+                           "packages": merged})
+    return merged
+
+def _fetch_merged_index(client: ForgeClient, specs: list) -> dict:
     merged = {}
-    specs = [("main", client.index_spec())]
-    specs += [(s["name"], s["spec"]) for s in load_sources() if s.get("enabled")]
     for source_name, spec in specs:
         for name, entry in client.read_index_spec(spec).items():
             if name in merged:
@@ -363,6 +403,11 @@ def cmd_source(args):
 
 # ----------------------------------------------------------------- resolver
 
+def not_found(name: str, index: dict) -> ValueError:
+    close = difflib.get_close_matches(name, sorted(index), n=3, cutoff=0.6)
+    hint = f" Did you mean: {', '.join(close)}?" if close else ""
+    return ValueError(f"Package '{name}' not found in any enabled source.{hint}")
+
 def resolve(names: list, index: dict, installed: dict) -> list:
     """Dependency order (deps first) for names, against the merged index.
 
@@ -380,7 +425,7 @@ def resolve(names: list, index: dict, installed: dict) -> list:
             return index[name]
         if name in providers:
             return providers[name]
-        raise ValueError(f"Package '{name}' not found in any enabled source.")
+        raise not_found(name, index)
 
     def visit(name: str, spec: str, explicit: bool):
         entry = entry_for(name)
@@ -788,11 +833,57 @@ def print_index(packages: dict, needle: str = ""):
     if not shown:
         print("No package matches." if needle else "The index is empty.")
 
+def autoremove(dry_run: bool = False) -> list:
+    """Dependency-reason packages nothing installed requires anymore."""
+    packages = load_db()
+    needed = set()
+    for name, rec in packages.items():
+        if rec.get("reason") == "explicit":
+            needed.add(name)
+        needed.update(rec.get("requires", {}))
+    # provides: a needed virtual name keeps its provider
+    for name, rec in packages.items():
+        if needed & set(rec.get("provides", [])):
+            needed.add(name)
+    orphans = sorted(n for n, rec in packages.items()
+                     if rec.get("reason") == "dependency" and n not in needed)
+    if not orphans:
+        print("Nothing to autoremove.")
+        return []
+    print("[AirCake] Orphaned dependencies: " + ", ".join(orphans))
+    if dry_run:
+        print("[AirCake] Dry run: nothing removed.")
+        return orphans
+    for name in orphans:
+        remove_package(name)
+    return orphans
+
+COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
+            "autoremove", "info", "installed", "verify", "list", "search",
+            "change", "source", "fetch", "index", "completion"]
+
+def completion_script(shell: str) -> str:
+    cmds = " ".join(COMMANDS)
+    if shell == "bash":
+        return (f"_aircake() {{ local cur=${{COMP_WORDS[COMP_CWORD]}}; "
+                "COMPREPLY=( $(compgen -W '" + cmds + " --yes --refresh' -- \"$cur\") ); }\n"
+                "complete -F _aircake aircake\n")
+    if shell == "zsh":
+        return (f"#compdef aircake\n_arguments '1:command:({cmds})' "
+                "'*:package:_files'\n")
+    if shell == "fish":
+        lines = [f"complete -c aircake -n '__fish_use_subcommand' -a {c}"
+                 for c in COMMANDS]
+        return "\n".join(lines) + "\n"
+    raise ValueError(f"Unknown shell {shell!r} (want bash, zsh or fish)")
+
 # --------------------------------------------------------------------- main
 
 def main(argv=None, client: ForgeClient = None):
     p = argparse.ArgumentParser(prog="aircake", description="FlairiumOS Package Manager (musl + Plasma 6)")
-    sub = p.add_subparsers(dest="cmd", required=True)
+    p.add_argument("-y", "--yes", action="store_true", help="answer yes to prompts")
+    p.add_argument("--refresh", action="store_true", help="ignore the index cache")
+    sub = p.add_subparsers(dest="cmd")
     sub.add_parser("init")
     sub.add_parser("install").add_argument("pkg", nargs="*")
     sub.add_parser("remove").add_argument("pkg")
@@ -812,11 +903,26 @@ def main(argv=None, client: ForgeClient = None):
     s = sub.add_parser("search")
     s.add_argument("query", nargs="*")
     sub.add_parser("list")
+    sub.add_parser("update")
+    sub.add_parser("outdated")
+    ar = sub.add_parser("autoremove")
+    ar.add_argument("--dry-run", action="store_true")
+    sub.add_parser("completion").add_argument("shell", choices=["bash", "zsh", "fish"])
     i = sub.add_parser("index")
     i.add_argument("--root", default=".", help="checkout of flairium-packages")
 
     args = p.parse_args(argv)
     client = client or ForgeClient()
+    if not args.cmd:
+        installed = load_db()
+        sources = load_sources()
+        enabled = sum(1 for s in sources if s.get("enabled"))
+        print("aircake — the FlairiumOS package manager")
+        print(f"  {len(installed)} package(s) installed; main mirror "
+              f"{client.index_spec()}; {enabled}/{len(sources)} extra source(s) enabled")
+        print("  commands: " + " ".join(COMMANDS))
+        print("  try: aircake update && aircake list")
+        return
     paths_ = paths()
     try:
         if args.cmd == "init":
@@ -840,7 +946,7 @@ def main(argv=None, client: ForgeClient = None):
             print(client.fetch_raw(args.pkg, args.file))
         elif args.cmd in ("list", "search"):
             needle = " ".join(args.query).lower() if args.cmd == "search" else ""
-            print_index(merged_index(client), needle)
+            print_index(merged_index(client, refresh=args.refresh), needle)
         elif args.cmd == "index":
             root = Path(args.root).resolve()
             if not (root / PACKAGE_PREFIX).is_dir():
@@ -849,6 +955,27 @@ def main(argv=None, client: ForgeClient = None):
             save_json(root / "index.json", index)
             print(f"Wrote {root / 'index.json'} with {len(index['packages'])} package(s): "
                   f"{', '.join(sorted(index['packages'])) or 'none'}")
+        elif args.cmd == "update":
+            index = merged_index(client, refresh=True)
+            print(f"[AirCake] Index updated: {len(index)} package(s) from "
+                  f"{len(_index_specs(client))} source(s).")
+        elif args.cmd == "outdated":
+            index = merged_index(client, refresh=args.refresh)
+            packages = load_db()
+            stale = 0
+            for name in sorted(packages):
+                entry = index.get(name)
+                if entry and (compare_versions(entry["version"], packages[name]["version"]) > 0
+                              or (entry["version"] == packages[name]["version"]
+                                  and entry["release"] > packages[name].get("release", 1))):
+                    print(f"{name:<18} {packages[name]['version']} -> {entry['version']}")
+                    stale += 1
+            if not stale:
+                print("Everything is up to date.")
+        elif args.cmd == "autoremove":
+            autoremove(dry_run=args.dry_run)
+        elif args.cmd == "completion":
+            print(completion_script(args.shell), end="")
         elif args.cmd == "installed":
             packages = load_db()
             if not packages:
@@ -857,11 +984,11 @@ def main(argv=None, client: ForgeClient = None):
                 rec = packages[name]
                 print(f"{name:<18} {rec['version']:<9} {rec.get('reason', '')}")
         elif args.cmd == "info":
-            index = merged_index(client)
+            index = merged_index(client, refresh=args.refresh)
             entry = index.get(args.pkg.lower())
             installed = load_db().get(args.pkg.lower())
             if not entry and not installed:
-                raise ValueError(f"Package '{args.pkg}' not found in any enabled source.")
+                raise not_found(args.pkg.lower(), index)
             shown = entry or installed
             for key in ("name", "version", "release", "arch", "license", "maintainer",
                         "homepage", "description", "requires", "conflicts", "provides",
@@ -888,7 +1015,7 @@ def main(argv=None, client: ForgeClient = None):
             if bad:
                 raise ValueError(f"{bad} package(s) failed verification")
         elif args.cmd == "install":
-            index = merged_index(client)
+            index = merged_index(client, refresh=args.refresh)
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
                 args.pkg = [k.rsplit("/", 1)[-1] for k in manifest["dependencies"]]
@@ -909,7 +1036,7 @@ def main(argv=None, client: ForgeClient = None):
                 entry.update({"source": raw, "_source": raw, "_source_name": "direct"})
                 install_entry(client, entry, "explicit", index)
         elif args.cmd == "upgrade":
-            index = merged_index(client)
+            index = merged_index(client, refresh=args.refresh)
             packages = load_db()
             targets = [args.pkg.lower()] if args.pkg else sorted(packages)
             upgraded = 0
