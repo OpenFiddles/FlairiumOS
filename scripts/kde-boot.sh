@@ -47,6 +47,7 @@ echo "== [0/3] session launcher + inittab =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
+install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 mkdir -p "$R/etc/flarium"
 # The desktop is the packaged Plasma 6 one: no Flarium panel layout, KWin script
 # or boot screen is installed here.
