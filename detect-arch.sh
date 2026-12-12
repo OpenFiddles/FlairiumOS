@@ -18,7 +18,6 @@ cd "$ROOT"
 # prints, so the target file and the build cannot name different versions.
 FLARIUM_VERSION_ID=$(sed -n 's/^ID=//p' VERSION)
 FLARIUM_VERSION_NAME=$(sed -n 's/^NAME=//p' VERSION)
-ALPINE_BASE="https://dl-cdn.alpinelinux.org/alpine/v3.22/releases"
 
 usage() {
     cat <<'EOF'
@@ -43,11 +42,11 @@ native_target() {
 list_targets() {
     cat <<'EOF'
 target   status        kernel source                        qemu
-amd64    implemented   Alpine 3.22 netboot vmlinuz-lts      qemu-system-x86_64 -M pc
-i386     later         Alpine 3.22 x86 netboot              qemu-system-i386
-arm64    later         Alpine 3.22 aarch64 netboot          qemu-system-aarch64 -M virt
-armhf    later         Alpine 3.22 armhf netboot            qemu-system-arm -M virt
-riscv64  later         Alpine riscv64 edge netboot          qemu-system-riscv64
+amd64    implemented   EmberKen (pin: EMBERKEN_VERSION)      qemu-system-x86_64 -M pc
+i386     later         not decided yet                      qemu-system-i386
+arm64    later         not decided yet                      qemu-system-aarch64 -M virt
+armhf    later         not decided yet                      qemu-system-arm -M virt
+riscv64  later         not decided yet                      qemu-system-riscv64
 EOF
 }
 
@@ -59,7 +58,6 @@ emit() {
 FLARIUM_ARCH=amd64
 FLARIUM_VERSION_ID=${FLARIUM_VERSION_ID}
 FLARIUM_VERSION_NAME="${FLARIUM_VERSION_NAME}"
-FLARIUM_KERNEL_URL="${ALPINE_BASE}/x86_64/netboot/vmlinuz-lts"
 FLARIUM_BUSYBOX_URL="https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox"
 FLARIUM_QEMU="toolchain/bin/qemu-system-x86_64"
 FLARIUM_QEMU_MACHINE="pc"
@@ -103,5 +101,5 @@ emit "$TARGET" > .build/target.env.tmp
 mv .build/target.env.tmp .build/target.env
 
 echo "Flarium target: $TARGET"
-grep -E 'KERNEL_URL|BUSYBOX_URL|QEMU=' .build/target.env | sed 's/^/  /'
+grep -E 'BUSYBOX_URL|QEMU=' .build/target.env | sed 's/^/  /'
 echo "  -> .build/target.env"
