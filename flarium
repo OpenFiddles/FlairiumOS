@@ -910,7 +910,27 @@ report() {
         fi
     } > "$dir/graphics.txt" 2>&1
 
-    # 10. the header: what this is, which init was found, and what is inside.
+    # 10. disk: how full the root filesystem is. df prints the real numbers for
+    #     /, and the same check the session runs at boot adds its one line and,
+    #     when the disk is nearly full, the warning line with those numbers.
+    {
+        echo "# disk: the root filesystem, read with df when the command ran."
+        if command -v df >/dev/null 2>&1; then
+            echo
+            df -Pk / 2>&1 || echo "df could not read / on this system"
+            echo
+            if [ -x /usr/local/bin/flarium-spacecheck ]; then
+                echo "# the check flarium-session runs at boot:"
+                /usr/local/bin/flarium-spacecheck / 2>&1
+            else
+                echo "/usr/local/bin/flarium-spacecheck is not installed on this system, so its check was not run"
+            fi
+        else
+            echo "df is not installed on this system, so the free space of / is not known"
+        fi
+    } > "$dir/disk.txt" 2>&1
+
+    # 11. the header: what this is, which init was found, and what is inside.
     files=0
     for f in "$dir"/*; do
         [ -f "$f" ] && files=$((files + 1))
