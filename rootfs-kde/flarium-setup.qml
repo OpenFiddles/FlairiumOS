@@ -7,13 +7,17 @@
 // the graphical front end on Plasma, the ratatui TUI stays for
 // Minimal/tty.
 //
+// Look: solid Ember -- dark ink, ember orange, flat cards. No liquid
+// glass, no translucency (Alyshia, 2026-12-12).
+//
 // Data is not typed in here: flarium-setup-window gathers the current
 // mode, installed profile packages and system summary and puts them in
 // place of @FLARIUM_DATA@ in the copy of this file the window loads.
-// Clicking a card writes the choice to @CHOICE_FILE@ (via the Plasma
-// executable data engine) and closes the window; the launcher then runs
-// the backend in Konsole so apk/aircake output and the doas password
-// prompt are visible.
+// Clicking a card (or pressing 1-4) writes the choice to @CHOICE_FILE@
+// via the Plasma executable data engine and closes the window; the
+// launcher then runs the backend in Konsole so apk/aircake output and
+// the doas password prompt are visible. Esc cancels. A choice is
+// taken once: the second click cannot queue a second switch.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -24,12 +28,14 @@ PlasmoidItem {
 
     preferredRepresentation: fullRepresentation
     implicitWidth: 780
-    implicitHeight: 600
+    implicitHeight: 640
     Layout.minimumWidth: 780
-    Layout.minimumHeight: 600
+    Layout.minimumHeight: 640
 
     property var setupData: @FLARIUM_DATA@
     property string choiceFile: "@CHOICE_FILE@"
+    property bool chosen: false
+    property string chosenLabel: ""
 
     Plasma5Support.DataSource {
         id: executable
@@ -43,7 +49,11 @@ PlasmoidItem {
         }
     }
 
-    function choose(choice) {
+    function choose(choice, label) {
+        if (root.chosen)
+            return;
+        root.chosen = true;
+        root.chosenLabel = label || choice;
         // Record the choice for the launcher, then close this window.
         // pkill matches only this applet's plasmawindowed process.
         executable.exec("sh -c 'printf %s " + choice + " > " + root.choiceFile
@@ -51,16 +61,33 @@ PlasmoidItem {
     }
 
     fullRepresentation: Rectangle {
+        id: page
         implicitWidth: 780
-        implicitHeight: 600
-        color: "#241a16"
+        implicitHeight: 640
+        color: "#140d0b"
+        focus: true
+        Keys.onPressed: function (event) {
+            var modes = root.setupData.modes;
+            if (event.key === Qt.Key_Escape) {
+                root.choose("cancel", "cancelled");
+            } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_4) {
+                var m = modes[event.key - Qt.Key_1];
+                if (m)
+                    root.choose(m.id, m.label);
+            } else if (event.key === Qt.Key_R) {
+                root.choose("rerun", "first-boot setup");
+            } else {
+                return;
+            }
+            event.accepted = true;
+        }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             color: "transparent"
             border.color: "#e8622c"
-            border.width: 1
+            border.width: 2
         }
 
         Column {
@@ -68,16 +95,35 @@ PlasmoidItem {
             anchors.margins: 28
             spacing: 12
 
-            Text {
-                text: "FLARIUM"
-                color: "#ffa15c"
-                font.pixelSize: 34
-                font.bold: true
-            }
-            Text {
-                text: "System Setup — desktop mode"
-                color: "#f3e7df"
-                font.pixelSize: 16
+            Row {
+                spacing: 14
+                Rectangle {
+                    width: 46
+                    height: 46
+                    radius: 23
+                    color: "#e8622c"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "F"
+                        color: "#140d0b"
+                        font.pixelSize: 26
+                        font.bold: true
+                    }
+                }
+                Column {
+                    spacing: 1
+                    Text {
+                        text: "FlairiumOS"
+                        color: "#ffa15c"
+                        font.pixelSize: 32
+                        font.bold: true
+                    }
+                    Text {
+                        text: "System Setup — Ember desktop mode"
+                        color: "#f3e7df"
+                        font.pixelSize: 15
+                    }
+                }
             }
             Text {
                 text: root.setupData.summary
@@ -88,73 +134,132 @@ PlasmoidItem {
             }
             Rectangle {
                 width: parent.width
-                height: 2
+                height: 3
                 color: "#e8622c"
-                opacity: 0.7
             }
 
             Repeater {
                 model: root.setupData.modes
                 delegate: Rectangle {
+                    id: card
+                    readonly property bool isCurrent: modelData.id === root.setupData.current
                     width: parent.width
-                    height: 72
-                    radius: 10
-                    color: modelData.id === root.setupData.current ? "#3a2418" : "#2d1e17"
-                    border.color: modelData.id === root.setupData.current ? "#e8622c" : "#4a3428"
-                    border.width: modelData.id === root.setupData.current ? 2 : 1
+                    height: 78
+                    radius: 8
+                    color: mouse.pressed ? "#4a2a18"
+                         : mouse.containsMouse || card.activeFocus ? "#3a2418"
+                         : isCurrent ? "#33200f" : "#241a16"
+                    border.color: isCurrent || mouse.containsMouse || card.activeFocus
+                                  ? "#e8622c" : "#4a3428"
+                    border.width: isCurrent ? 2 : 1
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: modelData.label + " desktop mode"
+                                     + (isCurrent ? ", current" : "")
+                    Accessible.description: modelData.desc
+                    Keys.onReturnPressed: root.choose(modelData.id, modelData.label)
+                    Keys.onSpacePressed: root.choose(modelData.id, modelData.label)
 
-                    Column {
+                    Row {
                         anchors.fill: parent
                         anchors.margins: 14
-                        spacing: 3
-                        Text {
-                            text: modelData.label
-                                  + (modelData.id === root.setupData.current ? "   * current" : "")
-                                  + "    [" + modelData.state + "]"
-                            color: "#ffa15c"
-                            font.pixelSize: 17
-                            font.bold: true
+                        spacing: 14
+                        Rectangle {
+                            width: 48
+                            height: 48
+                            radius: 24
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: card.isCurrent ? "#e8622c" : "#3a2418"
+                            border.color: "#e8622c"
+                            border.width: 1
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData.glyph || modelData.label.charAt(0)
+                                color: card.isCurrent ? "#140d0b" : "#ffa15c"
+                                font.pixelSize: 22
+                                font.bold: true
+                            }
                         }
-                        Text {
-                            text: modelData.desc
-                            color: "#f3e7df"
-                            font.pixelSize: 13
-                            opacity: 0.9
+                        Column {
+                            width: parent.width - 62 - statePill.width - 28
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Text {
+                                text: modelData.label
+                                      + "   " + (index + 1)
+                                color: "#ffa15c"
+                                font.pixelSize: 18
+                                font.bold: true
+                            }
+                            Text {
+                                text: modelData.desc
+                                color: "#f3e7df"
+                                font.pixelSize: 13
+                                width: parent.width
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Rectangle {
+                            id: statePill
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: stateText.implicitWidth + 20
+                            height: 26
+                            radius: 13
+                            color: card.isCurrent ? "#e8622c" : "#140d0b"
+                            border.color: "#e8622c"
+                            border.width: 1
+                            Text {
+                                id: stateText
+                                anchors.centerIn: parent
+                                text: card.isCurrent ? "current" : modelData.state
+                                color: card.isCurrent ? "#140d0b" : "#ffa15c"
+                                font.pixelSize: 11
+                                font.bold: true
+                            }
                         }
                     }
                     MouseArea {
+                        id: mouse
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.choose(modelData.id)
+                        onClicked: root.choose(modelData.id, modelData.label)
                     }
                 }
             }
 
             Rectangle {
+                id: rerunCard
                 width: parent.width
                 height: 48
-                radius: 10
-                color: "#2d1e17"
-                border.color: "#4a3428"
+                radius: 8
+                color: rerunMouse.pressed ? "#4a2a18"
+                     : rerunMouse.containsMouse ? "#3a2418" : "#241a16"
+                border.color: rerunMouse.containsMouse ? "#e8622c" : "#4a3428"
                 border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "Re-run first-boot setup"
+                    text: "Re-run first-boot setup   (R)"
                     color: "#f3e7df"
                     font.pixelSize: 14
                     font.bold: true
                 }
                 MouseArea {
+                    id: rerunMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.choose("rerun")
+                    onClicked: root.choose("rerun", "first-boot setup")
                 }
             }
 
             Text {
-                text: "Switching installs what the new mode needs first; if that fails, the current mode stays. The new desktop starts at the next session."
-                color: "#b0968a"
-                font.pixelSize: 11
+                text: root.chosen
+                      ? "Opening " + root.chosenLabel + " in Konsole…"
+                      : "Click a card or press 1–4. Switching installs what the new mode needs first; if that fails, the current mode stays. The new desktop starts at the next session. Esc cancels."
+                color: root.chosen ? "#ffa15c" : "#b0968a"
+                font.pixelSize: 12
+                font.bold: root.chosen
                 width: parent.width
                 wrapMode: Text.WordWrap
             }

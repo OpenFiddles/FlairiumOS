@@ -1,0 +1,232 @@
+#!/bin/sh
+# Flarium Mobile profile session body -- Plasma Mobile on Wayland.
+# startplasmamobile sets the phone environment (PLASMA_PLATFORM=phone,
+# mobileshell, maliit keyboard) and runs startplasma-wayland/kwin_wayland.
+# Needs a real DRM device; flarium-session falls back to Plasma without one.
+#
+# First boot must not be a blank bright screen (seen live 2026-12-11):
+# Plasma Mobile seeds no wallpaper, the desktop colour scheme, and an
+# empty Folio home page. So before the shell starts -- and again from
+# flarium-setup when Mobile is chosen -- seed_ember() writes, once:
+#   * kdeglobals ColorScheme=Flarium (solid Ember, no glass)
+#   * mobileshell appletsrc: Ember wallpaper on every containment,
+#     Folio home page + favourites bar with the default apps
+#   * plasmamobilerc wizardRun=true (Flairium setup already ran;
+#     no second wizard on top of it)
+# A marker file makes it once-only: wallpaper/home changes the user
+# makes afterwards stick. Existing non-empty home pages are kept.
+#
+#   flarium-mobile              seed (once), then start the shell
+#   flarium-mobile --seed-only  seed for $HOME and exit (setup/tests)
+#   flarium-mobile --check      print what is seeded, exit 0/1
+set -u
+
+WALL_CANDIDATES="/usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg
+/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"
+MARKER_NAME=flarium-mobile-seeded-v2
+
+wallpaper_path() {
+    for _w in $WALL_CANDIDATES; do
+        [ -r "$_w" ] && { printf '%s\n' "$_w"; return 0; }
+    done
+    # Package payload / test staging: next to this script's share dir.
+    _here=$(dirname "$0")
+    for _w in "$_here/../share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"; do
+        [ -r "$_w" ] && { printf '%s\n' "$_w"; return 0; }
+    done
+    return 1
+}
+
+seed_ember() {
+    _cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+    _marker="$_cfg/$MARKER_NAME"
+    [ -e "$_marker" ] && return 0
+    _wall=$(wallpaper_path) || _wall=""
+    mkdir -p "$_cfg" || return 1
+    # python3 is already required by aircake on every FlairiumOS image;
+    # INI patching in pure sh mangles Folio's JSON values.
+    FLARIUM_WALL="$_wall" FLARIUM_CFG="$_cfg" python3 - <<'PYSEED'
+import json, os, re, sys, uuid
+cfg = os.environ["FLARIUM_CFG"]
+wall = os.environ.get("FLARIUM_WALL", "")
+
+def read(name):
+    try:
+        with open(os.path.join(cfg, name), encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+def write(name, text):
+    path = os.path.join(cfg, name)
+    tmp = path + ".flarium-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+def ini_set(text, group, key, value):
+    # KConfig merges repeated groups, last value wins; drop the old
+    # key only inside this group so other groups keep theirs.
+    lines, out, in_group = text.splitlines(), [], False
+    for line in lines:
+        m = re.match(r"\[(.*)\]\s*$", line)
+        if m:
+            in_group = m.group(1) == group
+        if in_group and re.match(re.escape(key) + r"=", line):
+            continue
+        out.append(line)
+    while out and out[-1] == "":
+        out.pop()
+    out += ["", f"[{group}]", f"{key}={value}", ""]
+    return "\n".join(out)
+
+# Colour scheme: solid Ember everywhere, phone shell included.
+kde = read("kdeglobals")
+kde = ini_set(kde, "General", "ColorScheme", "Flarium")
+kde = ini_set(kde, "KDE", "LookAndFeelPackage", "org.kde.breeze.mobile")
+write("kdeglobals", kde)
+
+# No second (Plasma Mobile) wizard over Flairium first-boot setup.
+mob = ini_set(read("plasmamobilerc"), "InitialStart", "wizardRun", "true")
+write("plasmamobilerc", mob)
+
+# Home page + favourites: the apps every profile ships. Only apps
+# whose .desktop exists get seeded, so a missing Notes/Firefox
+# install never leaves a dead icon.
+apps = ["firefox.desktop", "org.kde.dolphin.desktop",
+        "org.kde.konsole.desktop", "org.kde.mobile.plasmasettings.desktop",
+        "flarium-mode.desktop", "flarium-about.desktop",
+        "flarium-notes.desktop", "org.kde.kate.desktop"]
+search = ["/usr/local/share/applications", "/usr/share/applications",
+          os.path.expanduser("~/.local/share/applications")]
+present = [a for a in apps
+           if any(os.path.exists(os.path.join(d, a)) for d in search)]
+if not present:
+    present = apps[:4]
+
+def delegate(app, row, col):
+    return {"type": "application", "storageId": app,
+            "row": row, "column": col}
+
+page = [delegate(a, i // 4, i % 4) for i, a in enumerate(present)]
+favs = [delegate(a, 0, i) for i, a in enumerate(present[:4])]
+pages_json = json.dumps([page], separators=(",", ":"))
+favs_json = json.dumps(favs, separators=(",", ":"))
+
+# The folio containment is bound to an activity: without a matching
+# activityId the shell discards it and creates an empty home page
+# (proven in chroot 2026-12-12). Reuse the current activity, or
+# create the Default one the activity manager would have made.
+act_rc = read("kactivitymanagerdrc")
+m = re.search(r"(?m)^currentActivity=(\S+)$", act_rc)
+activity = m.group(1) if m else str(uuid.uuid4())
+if not m:
+    write("kactivitymanagerdrc",
+          f"[activities]\n{activity}=Default\n\n[main]\n"
+          f"currentActivity={activity}\n")
+
+rc_name = "plasma-org.kde.plasma.mobileshell-appletsrc"
+rc = read(rc_name)
+if not rc.strip():
+    img = f"Image=file://{wall}\n" if wall else ""
+    rc = f"""[Containments][1]
+Favourites={favs_json}
+Pages={pages_json}
+activityId={activity}
+formfactor=0
+immutability=1
+lastScreen=0
+location=0
+plugin=org.kde.plasma.mobile.homescreen.folio
+wallpaperplugin=org.kde.image
+
+[Containments][1][Shortcuts]
+global=Meta+F1
+
+[Containments][2]
+formfactor=2
+immutability=1
+lastScreen=0
+location=4
+plugin=org.kde.plasma.mobile.taskpanel
+wallpaperplugin=org.kde.image
+
+[Containments][3]
+formfactor=2
+immutability=1
+lastScreen=0
+location=3
+plugin=org.kde.plasma.mobile.panel
+wallpaperplugin=org.kde.image
+"""
+    if wall:
+        for n in (1, 2, 3):
+            rc += (f"\n[Containments][{n}][Wallpaper][org.kde.image][General]\n"
+                   f"Image=file://{wall}\n")
+    write(rc_name, rc)
+else:
+    # Existing shell config: fill only what is blank. A home page the
+    # user arranged, and a wallpaper they chose, are left alone --
+    # except the stock blank (no Image at all) gets Ember.
+    def group_key(text, group, key):
+        m = re.search(r"(?ms)^\[" + re.escape(group) + r"\]\n(.*?)(?=^\[|\Z)", text)
+        if not m:
+            return None
+        k = re.search(r"(?m)^" + re.escape(key) + r"=(.*)$", m.group(1))
+        return k.group(1) if k else None
+
+    pages = group_key(rc, "Containments][1", "Pages")
+    if pages is None or pages.strip() in ("", "[]", "[[]]"):
+        rc = ini_set(rc, "Containments][1", "Pages", pages_json)
+    fav = group_key(rc, "Containments][1", "Favourites")
+    if fav is None or fav.strip() in ("", "[]"):
+        rc = ini_set(rc, "Containments][1", "Favourites", favs_json)
+    if wall:
+        for n in (1, 2, 3):
+            g = f"Containments][{n}][Wallpaper][org.kde.image][General"
+            if not group_key(rc, g, "Image"):
+                rc = ini_set(rc, g, "Image", f"file://{wall}")
+    write(rc_name, rc)
+print("seeded: Flarium scheme, Ember wallpaper, home icons:", ", ".join(present))
+PYSEED
+    _rc=$?
+    [ "$_rc" -eq 0 ] && : > "$_marker"
+    return "$_rc"
+}
+
+check_seeded() {
+    _cfg="${XDG_CONFIG_HOME:-$HOME/.config}"
+    _ok=1
+    grep -q '^ColorScheme=Flarium$' "$_cfg/kdeglobals" 2>/dev/null \
+        && echo "scheme: Flarium" || { echo "scheme: NOT Flarium"; _ok=0; }
+    grep -q 'flarium-wallpaper' \
+        "$_cfg/plasma-org.kde.plasma.mobileshell-appletsrc" 2>/dev/null \
+        && echo "wallpaper: Ember" || { echo "wallpaper: NOT Ember"; _ok=0; }
+    grep -q '"storageId"' \
+        "$_cfg/plasma-org.kde.plasma.mobileshell-appletsrc" 2>/dev/null \
+        && echo "home icons: seeded" || { echo "home icons: MISSING"; _ok=0; }
+    [ -e "$_cfg/$MARKER_NAME" ] && echo "marker: present" \
+        || { echo "marker: missing"; _ok=0; }
+    [ "$_ok" -eq 1 ]
+}
+
+case "${1:-}" in
+    --seed-only) seed_ember; exit $? ;;
+    --check)     check_seeded; exit $? ;;
+    "") ;;
+    *) echo "usage: flarium-mobile [--seed-only|--check]" >&2; exit 2 ;;
+esac
+
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_TYPE=wayland
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+export XDG_RUNTIME_DIR
+
+# Seed before the shell reads its config: no blank first frame, no
+# race with plasmashell. Failure is logged, never fatal.
+seed_ember || echo "  Plasma Mobile session: Ember seed failed (continuing)"
+
+echo "  Plasma Mobile session: startplasmamobile (Wayland)"
+exec dbus-run-session -- startplasmamobile

@@ -68,9 +68,16 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
             fi
             ;;
         mobile)
-            # Plasma Mobile seeds its own config; record the choice.
+            # Seed Ember wallpaper/scheme/home icons NOW, at setup
+            # time, so the first Mobile boot is never a blank bright
+            # screen. flarium-mobile --seed-only is once-only and
+            # keeps anything the user later changes.
             mkdir -p "$_cfg/flarium"
             printf 'DESKTOP_PROFILE=mobile\n' > "$_cfg/flarium/profile"
+            if [ -x /usr/local/bin/flarium-mobile ]; then
+                HOME="$_home" XDG_CONFIG_HOME="$_cfg" \
+                    /usr/local/bin/flarium-mobile --seed-only || true
+            fi
             ;;
         minimal)
             # No graphical config to seed: flarium-tui reads setup.conf and

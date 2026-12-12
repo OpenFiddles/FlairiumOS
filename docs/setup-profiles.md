@@ -104,3 +104,20 @@ Plasma — a recorded Mobile profile never leaves a black screen.
 `plasma-mobile` (not `plasma-mobile-meta`) is apk-added on purpose:
 the meta package drags in telephony/sensor/tinydm pieces a first
 profile switch does not need.
+
+Mobile first boot is seeded, never blank: choosing Mobile (and, as a
+backstop, every `flarium-mobile` start) runs the once-only Ember
+seed — `ColorScheme=Flarium`, the Ember wallpaper on every
+mobileshell containment, Folio home page + favourites with the
+default apps that are actually installed, and no second Plasma
+Mobile wizard over Flairium setup. Marker:
+`~/.config/flarium-mobile-seeded-v2`; later user changes stick.
+Check with `flarium-mobile --check`, seed by hand with
+`flarium-mobile --seed-only`. The image ships `flarium-mobile` +
+ember icons; the `desktop-mobile` package carries the same script
+plus wallpaper/colour-scheme/icons under `files/share/` for machines
+that switch after install.
+
+Setup window: solid Ember cards (no liquid glass), hover/focus
+states, current-mode pill, click or keys `1`–`4`, `R` re-runs
+first-boot setup, `Esc` cancels, and a choice is taken once.

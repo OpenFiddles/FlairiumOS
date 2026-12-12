@@ -136,6 +136,14 @@ install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flar
 install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
 install -m 0644 rootfs-kde/flarium-setup.qml "$R/usr/share/flarium/flarium-setup.qml"
 install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-window"
+# Mobile session body + Ember seed (wallpaper/scheme/home icons on
+# first boot); the desktop-mobile package carries the same script
+# for machines that switch to Mobile after install.
+install -m 0755 rootfs-kde/flarium-mobile "$R/usr/local/bin/flarium-mobile"
+mkdir -p "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/128x128/apps" "$R/usr/share/icons/hicolor/64x64/apps"
+install -m 0644 assets/logo/ember-logo-256.png "$R/usr/share/icons/hicolor/256x256/apps/flarium-ember.png"
+install -m 0644 assets/logo/ember-logo-128.png "$R/usr/share/icons/hicolor/128x128/apps/flarium-ember.png"
+install -m 0644 assets/logo/ember-logo-64.png "$R/usr/share/icons/hicolor/64x64/apps/flarium-ember.png"
 install -m 0644 rootfs-kde/flarium-mode.desktop "$R/usr/share/applications/flarium-mode.desktop"
 install -m 0644 rootfs-kde/flarium-update.desktop "$R/usr/share/applications/flarium-update.desktop"
 # doas for wheel: the setup user can become root with their own

@@ -61,13 +61,13 @@ print(json.dumps({
     "current": current,
     "summary": summary,
     "modes": [
-        {"id": "full", "label": "Full", "state": s_full,
+        {"id": "full", "label": "Full", "glyph": "F", "state": s_full,
          "desc": "KDE Plasma, the full desktop (in the image)"},
-        {"id": "light", "label": "Light", "state": s_light,
+        {"id": "light", "label": "Light", "glyph": "L", "state": s_light,
          "desc": "Xfce, same apps, lighter desktop (desktop-xfce)"},
-        {"id": "minimal", "label": "Minimal", "state": s_minimal,
+        {"id": "minimal", "label": "Minimal", "glyph": "M", "state": s_minimal,
          "desc": "text-only TUI desktop, no X (desktop-tui)"},
-        {"id": "mobile", "label": "Mobile", "state": s_mobile,
+        {"id": "mobile", "label": "Mobile", "glyph": "P", "state": s_mobile,
          "desc": "Plasma Mobile phone shell, Wayland (desktop-mobile)"},
     ],
 }))
@@ -85,8 +85,8 @@ if ! command -v plasmawindowed >/dev/null 2>&1 || [ ! -r "$QML" ]; then
     exit 1
 fi
 
-choice_file=$(mktemp "${TMPDIR:-/tmp}/flarium-setup-choice.XXXXXX") || exit 1
-rm -f "$choice_file"
+choice_file=${FLARIUM_SETUP_CHOICE_FILE:-$(mktemp "${TMPDIR:-/tmp}/flarium-setup-choice.XXXXXX")} || exit 1
+[ -n "${FLARIUM_SETUP_CHOICE_FILE:-}" ] || rm -f "$choice_file"
 
 pkg="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$PLUGIN"
 mkdir -p "$pkg/contents/ui" || exit 1
