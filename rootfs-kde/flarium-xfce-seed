@@ -85,7 +85,7 @@ if [ "${1:-}" = "--check" ]; then
              "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml" \
              "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" \
              "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" \
-             "$CFG/xfce4/terminal/terminalrc" "$MARKER"; do
+             "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfce4-terminal.xml" "$MARKER"; do
         [ -s "$f" ] || { echo "xfce-seed check: MISSING $f"; ok=0; }
     done
     grep -q 'value="Flarium"' \
