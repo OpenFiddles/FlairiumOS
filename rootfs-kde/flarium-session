@@ -3,6 +3,7 @@
 #   full    KDE Plasma 6 (portrait or landscape)
 #   light   Xfce, same apps and defaults, lighter desktop
 #   minimal text only: flarium-tui on the console, no X server at all
+#   mobile  Plasma Mobile phone shell (Wayland, needs a DRM device)
 # Missing/unknown profile, or a missing Xfce/TUI binary, falls back to
 # Plasma with a log line, so a bad record never leaves a black screen.
 #
@@ -29,12 +30,13 @@ LOG=/var/log/flarium-session.log
 CONF=/etc/flarium/setup.conf
 
 # profile -> session body. Offline-testable:
-#   flarium-session --profile-session [profile]  prints plasma|xfce|tui
+#   flarium-session --profile-session [profile]  prints plasma|xfce|tui|mobile
 # With no argument it reads DESKTOP_PROFILE from setup.conf.
 profile_session() {
     case ${1:-} in
         light|lightweight) echo xfce ;;
         minimal)           echo tui ;;
+        mobile)            echo mobile ;;
         *)                 echo plasma ;;
     esac
 }
@@ -317,6 +319,33 @@ if [ "$PROFILE_SESSION" = tui ]; then
         fi
     fi
     say "  profile: flarium-tui is not installed; falling back to Plasma"
+    PROFILE_SESSION=plasma
+fi
+
+# Mobile is Plasma Mobile on Wayland (kwin_wayland + mobileshell via
+# startplasmamobile): it needs a real DRM device. Without one (QEMU/Xvfb
+# preview) or without the package, fall back to Plasma with a log line.
+if [ "$PROFILE_SESSION" = mobile ]; then
+    if [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 \
+            && [ -e /dev/dri/card0 ]; then
+        if [ "$SPLASH" = 1 ]; then
+            plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+            SPLASH=0
+        fi
+        say "  session: mobile profile, Plasma Mobile (Wayland)"
+        if [ "$DESKTOP_UID" != 0 ]; then
+            ( su -l "$DESKTOP_USER" -c 'exec /usr/local/bin/flarium-mobile' ) 2>&1 \
+                | tee -a "$LOG" /dev/ttyS0
+        else
+            ( /usr/local/bin/flarium-mobile ) 2>&1 | tee -a "$LOG" /dev/ttyS0
+        fi
+        CONSOLE=1
+        say ""
+        say "  Desktop exited, restarting in 10s"
+        sleep 10
+        exit 0
+    fi
+    say "  profile: Plasma Mobile unavailable (package or DRM device missing); falling back to Plasma"
     PROFILE_SESSION=plasma
 fi
 

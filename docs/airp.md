@@ -2,8 +2,13 @@
 
 Two separate tools, two separate jobs:
 
-- **AirP** (`airp`) is the package *creator*: `airp init` scaffolds a
-  package, `airp make` builds it into a `.airp` file.
+- **AirP** (`airp`) is the package *creator*, its own separate Rust
+  project (`~/workspace/AirP`, ships as the `airp` aircake package):
+  `airp init` / `airp create` scaffold a package, `airp make` builds
+  it into a `.airp` file, `airp push` publishes it to the package
+  repo (source + release + rebuilt index + git push), and
+  `airp update` / `airp doctor` / `airp redo` / `airp info` /
+  `airp verify` / `airp help` cover the rest of the creator side.
 - **AirCake** (`aircake`) is the package *manager*: it installs,
   removes, and upgrades packages on the system.
 

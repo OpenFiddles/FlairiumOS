@@ -5,7 +5,7 @@
 #                                display and kdialog are there, else a
 #                                terminal menu -- Konsole, Xfce Terminal,
 #                                the Minimal TUI and a bare tty all work)
-#   flarium-mode full|light|minimal [--yes] [--restart]
+#   flarium-mode full|light|minimal|mobile [--yes] [--restart]
 #   flarium-mode --current       print the recorded mode and exit
 #   flarium-mode --dry-run ...   print what a switch would do, change nothing
 #
@@ -38,6 +38,16 @@ set -u
 # launcher/fallback for images without it: same modes, same rules, plain
 # terminal menu (kdialog when a display is there). FLARIUM_MODE_SHELL=1
 # forces this fallback.
+# On a graphical Plasma session with no mode argument, the setup screen
+# is the KDE Plasma / KWin window (flarium-setup-window + QML applet);
+# the Rust TUI below is for Minimal/tty and direct mode switches.
+if [ $# -eq 0 ] && [ -z "${FLARIUM_MODE_SHELL:-}" ] && [ -z "${FLARIUM_MODE_TUI:-}" ] \
+        && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } \
+        && command -v plasmawindowed >/dev/null 2>&1 \
+        && [ -x /usr/local/bin/flarium-setup-window ] \
+        && { [ -r /usr/share/flarium/flarium-setup.qml ] || [ -r /usr/local/share/flarium/flarium-setup.qml ]; }; then
+    exec /usr/local/bin/flarium-setup-window
+fi
 if [ -x /usr/local/bin/flarium-setup-gui ] && [ -z "${FLARIUM_MODE_SHELL:-}" ]; then
     exec /usr/local/bin/flarium-setup-gui "$@"
 fi
@@ -53,15 +63,16 @@ TARGET=""
 
 usage() {
     cat <<'EOF'
-usage: flarium-mode [full|light|minimal] [--yes] [--restart]
+usage: flarium-mode [full|light|minimal|mobile] [--yes] [--restart]
        flarium-mode --current
-       flarium-mode --dry-run [full|light|minimal]
+       flarium-mode --dry-run [full|light|minimal|mobile]
 
   (no mode)     switcher screen: GUI dialog with a display + kdialog,
                 otherwise a terminal menu
   full          KDE Plasma (in the image)
   light         Xfce, same apps (aircake package desktop-xfce)
   minimal       text-only TUI desktop (aircake package desktop-tui)
+  mobile        Plasma Mobile phone shell (aircake package desktop-mobile)
   --yes         do not ask for confirmation
   --restart     log the session out after switching, so the new mode
                 starts at once (asks first, unless --yes)
@@ -93,6 +104,7 @@ normalize_mode() {
     case ${1:-} in
         light|lightweight) echo light ;;
         minimal)           echo minimal ;;
+        mobile)            echo mobile ;;
         *)                 echo full ;;
     esac
 }
@@ -104,6 +116,7 @@ mode_label() {
         full)    echo "Full" ;;
         light)   echo "Light" ;;
         minimal) echo "Minimal" ;;
+        mobile)  echo "Mobile" ;;
     esac
 }
 
@@ -112,6 +125,7 @@ mode_desc() {
         full)    echo "KDE Plasma, the full desktop (in the image)" ;;
         light)   echo "Xfce, same apps, lighter desktop (desktop-xfce)" ;;
         minimal) echo "text-only TUI desktop, no X (desktop-tui)" ;;
+        mobile)  echo "Plasma Mobile phone shell, Wayland (desktop-mobile)" ;;
     esac
 }
 
@@ -119,6 +133,7 @@ mode_pkg() {
     case $1 in
         light)   echo desktop-xfce ;;
         minimal) echo desktop-tui ;;
+        mobile)  echo desktop-mobile ;;
         *)       echo "" ;;
     esac
 }
@@ -127,6 +142,7 @@ mode_apk() {
     case $1 in
         light)   echo "xfce4 xfce4-terminal" ;;
         minimal) echo "tmux micro htop mc curl git" ;;
+        mobile)  echo "plasma-mobile" ;;
         *)       echo "" ;;
     esac
 }
@@ -141,13 +157,14 @@ session_present() {
     case $1 in
         light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
+        mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
         *)       return 0 ;;
     esac
 }
 
 installed_profiles() {
     _out=""
-    for _m in light minimal; do
+    for _m in light minimal mobile; do
         _p=$(mode_pkg "$_m")
         if pkg_installed "$_p"; then
             _out="${_out:+$_out, }$_p"
@@ -172,7 +189,7 @@ screen_terminal() {  # -> sets TARGET, or returns 1 on cancel
     say "  profile packages installed: $(installed_profiles)"
     say ""
     _n=0
-    for _m in full light minimal; do
+    for _m in full light minimal mobile; do
         _n=$((_n + 1))
         _mark=" "
         [ "$_m" = "$_cur" ] && _mark="*"
@@ -187,26 +204,29 @@ screen_terminal() {  # -> sets TARGET, or returns 1 on cancel
         1) TARGET=full ;;
         2) TARGET=light ;;
         3) TARGET=minimal ;;
+        4) TARGET=mobile ;;
         ""|0|q|cancel) return 1 ;;
-        *) err "enter 1, 2, 3 or 0"; return 1 ;;
+        *) err "enter 1, 2, 3, 4 or 0"; return 1 ;;
     esac
     return 0
 }
 
 screen_gui() {  # -> sets TARGET, or returns 1 on cancel
     _cur=$(current_mode)
-    _f=off _l=off _m=off
+    _f=off _l=off _m=off _p=off
     case $_cur in
         full) _f=on ;;
         light) _l=on ;;
         minimal) _m=on ;;
+        mobile) _p=on ;;
     esac
     TARGET=$(kdialog --title "Flarium Desktop Mode" --radiolist \
         "Current mode: $(mode_label "$_cur"). Profile packages installed: $(installed_profiles).
 Switching installs what the new mode needs; the new desktop starts at the next session." \
         full "Full -- $(mode_desc full)" "$_f" \
         light "Light -- $(mode_desc light)" "$_l" \
-        minimal "Minimal -- $(mode_desc minimal)" "$_m") || return 1
+        minimal "Minimal -- $(mode_desc minimal)" "$_m" \
+        mobile "Mobile -- $(mode_desc mobile)" "$_p") || return 1
     [ -n "$TARGET" ] || return 1
     return 0
 }
@@ -431,7 +451,7 @@ switch_mode() {  # switch_mode <mode>
 
 while [ $# -gt 0 ]; do
     case $1 in
-        full|light|lightweight|minimal) TARGET=$(normalize_mode "$1") ;;
+        full|light|lightweight|minimal|mobile) TARGET=$(normalize_mode "$1") ;;
         --current) say "$(current_mode)"; exit 0 ;;
         --dry-run) DRY_RUN=1 ;;
         --yes|-y)  ASSUME_YES=1 ;;

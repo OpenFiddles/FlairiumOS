@@ -82,6 +82,8 @@ install -m 0644 rootfs-kde/color-schemes/Flarium.colors "$R/usr/share/color-sche
 install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about.qml"
 install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
 install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
+install -m 0644 rootfs-kde/flarium-setup.qml "$R/usr/share/flarium/flarium-setup.qml"
+install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-window"
 install -m 0644 rootfs-kde/flarium-mode.desktop "$R/usr/share/applications/flarium-mode.desktop"
 install -m 0644 rootfs-kde/flarium-update.desktop "$R/usr/share/applications/flarium-update.desktop"
 # doas for wheel: the setup user can become root with their own

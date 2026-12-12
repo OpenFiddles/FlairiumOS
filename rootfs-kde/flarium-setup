@@ -1,6 +1,6 @@
 #!/bin/sh
 # flarium-setup -- FlariumOS first boot: name the machine, make the user, pick
-# a desktop profile (Full=Plasma, Light=Xfce, Minimal=TUI), then start it.
+# a desktop profile (Full=Plasma, Light=Xfce, Minimal=TUI, Mobile=Plasma Mobile), then start it.
 #
 # Runs from inittab on tty1, before the session. /etc/flarium/setup.conf marks
 # the work as done; when it is there this script does nothing but exec the
@@ -28,6 +28,7 @@ cmdline() { tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n "s/^$1=//p" | head 
 #   light    Xfce instead of Plasma, everything else like Full: same apps,
 #            mimeapps and user folders, Xfce panel launchers
 #   minimal  text only: the flarium-tui dashboard/menu on the console, no X
+#   mobile   Plasma Mobile phone shell (Wayland; needs a DRM device)
 # The choice is recorded as DESKTOP_PROFILE in setup.conf and flarium-session
 # starts the matching session at every boot.
 #
@@ -49,7 +50,7 @@ ini_set() {  # ini_set <file> <group> <key> <value>
     printf '\n[%s]\n%s=%s\n' "$_g" "$_k" "$_v" >> "$_f"
 }
 
-apply_profile() {  # apply_profile <full|light|minimal> <home>
+apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
     _p=$1 _home=$2
     _cfg="$_home/.config"
     mkdir -p "$_cfg"
@@ -66,6 +67,11 @@ apply_profile() {  # apply_profile <full|light|minimal> <home>
                     "$_src" > "$_dst/xfce4-panel.xml"
             fi
             ;;
+        mobile)
+            # Plasma Mobile seeds its own config; record the choice.
+            mkdir -p "$_cfg/flarium"
+            printf 'DESKTOP_PROFILE=mobile\n' > "$_cfg/flarium/profile"
+            ;;
         minimal)
             # No graphical config to seed: flarium-tui reads setup.conf and
             # the installed TUI apps. Record the choice in the home too, so
@@ -81,13 +87,14 @@ apply_profile() {  # apply_profile <full|light|minimal> <home>
     esac
 }
 
-# install_profile <light|minimal> -> 0 when the profile is usable.
+# install_profile <light|minimal|mobile> -> 0 when the profile is usable.
 # Alpine names verified in the 3.22 rootfs (xfce4 4.20 metapackage pulls
 # xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
 install_profile() {
     case $1 in
         light)   _apk="xfce4 xfce4-terminal" _pkg=desktop-xfce ;;
         minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
+        mobile)  _apk="plasma-mobile" _pkg=desktop-mobile ;;
         *) return 0 ;;
     esac
     out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
@@ -112,6 +119,7 @@ install_profile() {
     case $1 in
         light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
+        mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
     esac || {
         out "  profile: $1 session files missing after install; falling back to Full/Plasma"
         return 1
@@ -347,16 +355,20 @@ out "    2 Light          Xfce desktop instead of Plasma; same apps,"
 out "                     folders and defaults, much lighter"
 out "    3 Minimal        text only: TUI dashboard and menu on the"
 out "                     console (tmux, editor, files, monitor), no X"
+out "    4 Mobile         Plasma Mobile phone shell (Wayland, touch;"
+out "                     needs a DRM device, falls back to Plasma)"
 _profile_default=1
 case $(sed -n 's/^DESKTOP_PROFILE=//p' "$CONF" 2>/dev/null | head -1) in
     light|lightweight) _profile_default=2 ;;
     minimal)           _profile_default=3 ;;
+    mobile)            _profile_default=4 ;;
 esac
-menu "  Desktop profile" 3 "$_profile_default"
+menu "  Desktop profile" 4 "$_profile_default"
 case $choice in
     1) DESKTOP_PROFILE=full ;;
     2) DESKTOP_PROFILE=light ;;
     3) DESKTOP_PROFILE=minimal ;;
+    4) DESKTOP_PROFILE=mobile ;;
 esac
 out "  profile: $DESKTOP_PROFILE"
 

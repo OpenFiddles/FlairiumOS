@@ -2,34 +2,35 @@
 
 First-boot setup (`flarium-setup`) asks for a desktop profile after the
 password questions. Enter takes **Full**. The choice is recorded as
-`DESKTOP_PROFILE=full|light|minimal` in `/etc/flarium/setup.conf` (older
+`DESKTOP_PROFILE=full|light|minimal|mobile` in `/etc/flarium/setup.conf` (older
 records without it, and the old `lightweight` value, are understood:
 missing means full, `lightweight` means light) and `flarium-session`
 starts the matching session at every boot.
 
-The three profiles are three different desktops, not trims of one:
+The four profiles are four different desktops, not trims of one:
 
-| | Full (default) | Light | Minimal |
-| --- | --- | --- | --- |
-| Desktop | KDE Plasma 6 | Xfce 4.20 | text only, `flarium-tui` |
-| In the base image | yes — Plasma is the image default | no | no |
-| Default apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, Dolphin, Konsole, Settings | same apps, Thunar + Xfce Terminal added | tmux, micro, htop, mc, curl, git |
-| Panel / launchers | Dolphin, Konsole, Settings, Firefox pins | Xfce panel: terminal, files, browser, settings | TUI menu + tmux workspace |
-| Night light, indexing | on | Plasma defaults seeded, unused by Xfce | n/a |
-| X server | yes | yes | **no** |
+| | Full (default) | Light | Minimal | Mobile |
+| --- | --- | --- | --- | --- |
+| Desktop | KDE Plasma 6 | Xfce 4.20 | text only, `flarium-tui` | Plasma Mobile 6.3 (phone shell) |
+| In the base image | yes — Plasma is the image default | no | no | no |
+| Default apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, Dolphin, Konsole, Settings | same apps, Thunar + Xfce Terminal added | tmux, micro, htop, mc, curl, git | Plasma Mobile shell + maliit keyboard (via `plasma-mobile`) |
+| Panel / launchers | Dolphin, Konsole, Settings, Firefox pins | Xfce panel: terminal, files, browser, settings | TUI menu + tmux workspace | phone home screen + app drawer |
+| Night light, indexing | on | Plasma defaults seeded, unused by Xfce | n/a | Plasma Mobile defaults |
+| X server | yes | yes | **no** | **no** — Wayland (`kwin_wayland`, needs a DRM device) |
 
 Full holds Plasma, which is already huge by itself, so the base image
-ships Plasma only. Light and Minimal live in the public aircake package
+ships Plasma only. Light, Minimal and Mobile live in the public aircake package
 repo — Bitbucket `openfiddles/flairium-packages`, under `packages/`:
 
 - `packages/desktop-xfce` — `files/bin/flarium-xfce`, the Xfce session body
 - `packages/desktop-tui` — `files/bin/flarium-tui`, the TUI dashboard/menu
+- `packages/desktop-mobile` — `files/bin/flarium-mobile`, the Plasma Mobile launcher (`startplasmamobile`)
 
-Choosing Light or Minimal at setup therefore needs the network once:
+Choosing Light, Minimal or Mobile at setup therefore needs the network once:
 setup `apk add`s that profile's Alpine system packages (`xfce4
-xfce4-terminal`, or `tmux micro htop mc curl git` — aircake packages are
+xfce4-terminal`, `tmux micro htop mc curl git`, or `plasma-mobile` — aircake packages are
 files, so system dependencies are apk's job, stated in each package's
-description), then `aircake install desktop-xfce` / `desktop-tui` for the
+description), then `aircake install desktop-xfce` / `desktop-tui` / `desktop-mobile` for the
 session payload. If anything fails — offline first boot included — setup
 says so plainly and falls back to Full/Plasma, recording `full` in
 `setup.conf`. A profile must never leave a machine without a desktop.
@@ -57,11 +58,17 @@ the session in the new mode) or apply at next boot.
 - Launcher: **Desktop Mode** in the app menu
   (`flarium-mode.desktop`), or run `flarium-mode` in any terminal —
   Konsole, Xfce Terminal, the Minimal TUI (menu entry there too) or a
-  bare tty. `flarium-mode` is a shell launcher/fallback: it execs the
-  Rust binary (`/usr/local/bin/flarium-setup-gui`) when installed,
-  else shows its own terminal menu (kdialog dialog when a display is
-  there). `FLARIUM_MODE_SHELL=1` forces the fallback.
-- CLI: `flarium-mode full|light|minimal [--yes] [--restart]`,
+  bare tty. On a graphical Plasma session the setup screen is the KDE
+  Plasma / KWin window (`flarium-setup-window` + `flarium-setup.qml`,
+  a Plasma applet shown by plasmawindowed, the flarium-about pattern)
+  with a card per mode; clicking one runs the Rust backend in Konsole
+  so install output and the doas prompt are visible. In a terminal /
+  Minimal, `flarium-mode` execs the Rust TUI
+  (`/usr/local/bin/flarium-setup-gui`) when installed, else shows its
+  own terminal menu (kdialog dialog when a display is there).
+  `FLARIUM_MODE_TUI=1` forces the TUI on Plasma, `FLARIUM_MODE_SHELL=1`
+  forces the shell fallback.
+- CLI: `flarium-mode full|light|minimal|mobile [--yes] [--restart]`,
   `flarium-mode --current`, `flarium-mode --dry-run`.
 - Switching needs root for apk/aircake/setup.conf. The setup user is
   in `wheel` and doas ships configured for wheel
@@ -87,4 +94,13 @@ uninstalled by switching; Plasma stays in the image either way.
 
 Offline checks: `flarium-setup --apply-profile light <home>` writes the
 config a profile seeds, and `flarium-session --profile-session <profile>`
-prints the session body a profile maps to (`plasma`/`xfce`/`tui`).
+prints the session body a profile maps to (`plasma`/`xfce`/`tui`/`mobile`).
+
+Mobile notes: Plasma Mobile is Wayland-only (`startplasmamobile` →
+`startplasma-wayland` with the `org.kde.plasma.mobileshell` shell) and
+needs a real DRM device (`/dev/dri/card0`). In QEMU/Xvfb previews, or
+if the package is missing, `flarium-session` logs it and falls back to
+Plasma — a recorded Mobile profile never leaves a black screen.
+`plasma-mobile` (not `plasma-mobile-meta`) is apk-added on purpose:
+the meta package drags in telephony/sensor/tinydm pieces a first
+profile switch does not need.
