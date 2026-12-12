@@ -617,7 +617,8 @@ def check_setup(image: Image) -> None:
 
     inittab = debugfs_cat(tool, fs, INITTAB_PATH)
     tty1 = [line for line in (inittab or "").splitlines() if line.startswith("tty1")]
-    if not tty1 or "flarium-setup" not in tty1[0]:
+    if not tty1 or not any(s in tty1[0] for s in
+                           ("flarium-setup", "flarium-installer-session")):
         report("FAIL", "setup",
                f"{INITTAB_PATH} does not start the setup on tty1: "
                f"{tty1[0] if tty1 else 'no tty1 line'}",
