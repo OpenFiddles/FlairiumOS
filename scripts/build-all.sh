@@ -99,18 +99,22 @@ if [ "$CHECK" = 1 ]; then
              rootfs-kde/color-schemes/Flarium.colors aircake.py packages.conf; do
         if [ -e "$f" ]; then plan "ok    $f"; else plan "MISS  $f"; fail=1; fi
     done
-    [ -n "${EMBERKEN_SHA256SUMS_SHA256:-}" ] \
-        && plan "ok    EmberKen SHA256SUMS itself is pinned" \
-        || plan "warn  EMBERKEN_SHA256SUMS_SHA256 empty (assets still verified)"
+    if [ -n "${EMBERKEN_SHA256SUMS_SHA256:-}" ]; then
+        plan "ok    EmberKen SHA256SUMS itself is pinned"
+    else
+        plan "warn  EMBERKEN_SHA256SUMS_SHA256 empty (assets still verified)"
+    fi
     if [ -d base/kde-rootfs/etc ]; then
         plan "ok    rootfs present (will be reused)"
     else
         plan "note  no rootfs yet — step 2 builds it (~3 GiB download)"
     fi
     if [ -n "$PAYLOADS_DIR" ]; then
-        [ -f "$PAYLOADS_DIR/payloads.json" ] \
-            && plan "ok    $PAYLOADS_DIR/payloads.json" \
-            || { plan "MISS  $PAYLOADS_DIR/payloads.json"; fail=1; }
+        if [ -f "$PAYLOADS_DIR/payloads.json" ]; then
+            plan "ok    $PAYLOADS_DIR/payloads.json"
+        else
+            plan "MISS  $PAYLOADS_DIR/payloads.json"; fail=1
+        fi
     fi
     if [ -n "$PAYLOADS_DIR" ] && [ -f "$PAYLOADS_DIR/payloads.json" ]; then
         if FLARIUM_PAYLOADS_DIR="$PAYLOADS_DIR" rootfs-kde/flarium-payloads verify >/dev/null 2>&1; then
@@ -119,8 +123,11 @@ if [ "$CHECK" = 1 ]; then
             plan "warn  payload verify needs built payloads (see flarium-payloads verify)"
         fi
     fi
-    [ "$fail" = 0 ] && echo "build --check: ready. Run ./build" \
-                    || { echo "build --check: fix the MISS lines above" >&2; exit 1; }
+    if [ "$fail" = 0 ]; then
+        echo "build --check: ready. Run ./build"
+    else
+        echo "build --check: fix the MISS lines above" >&2; exit 1
+    fi
     exit 0
 fi
 
