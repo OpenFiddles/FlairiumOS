@@ -14,6 +14,8 @@
 #    artifact + SHA256SUMS land in dist/release/. With --iso that is a
 #    plain hybrid .iso (El Torito BIOS+UEFI, Flybuc/GRUB, EmberKen,
 #    live/installer root) and nothing else; without it, the .img.xz.
+#    A .iso is then booted in QEMU as a CD-ROM: a CD that does not reach
+#    the desktop fails the build (issue #30).
 #
 # Options:
 #   --check            dry run / plan only (no downloads, no build)
@@ -48,7 +50,7 @@ while [ $# -gt 0 ]; do
         --small) VARIANT=small; shift ;;
         --full) VARIANT=full; shift ;;
         --out) OUT=${2:?--out needs a path}; shift 2 ;;
-        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "build: unknown argument '$1' (try ./build --help)" >&2; exit 2 ;;
     esac
 done
@@ -103,6 +105,7 @@ if [ "$CHECK" = 1 ]; then
              scripts/fetch-sources.sh scripts/kde-rootfs.sh \
              scripts/install-flarium-kernel.sh scripts/disk-image.sh \
              scripts/check-image.py scripts/setup-disk-tools.sh scripts/make-iso.sh \
+             scripts/smoke.py \
              rootfs-disk/grub-theme/theme.txt rootfs-disk/grub-theme/logo.png \
              scripts/grub-theme-assets.py scripts/plymouth-theme.sh \
              rootfs-kde/plymouthd.conf rootfs-kde/flarium-installer.qml \
@@ -184,6 +187,13 @@ if [ "$ISO" = 1 ]; then
     # Plain hybrid ISO only: no .xz/.gz wrapping (Alyshia, 2026-12-12).
     bash scripts/make-iso.sh "$OUT" "dist/release/${ARTIFACT}.iso"
     (cd dist/release && sha256sum "${ARTIFACT}.iso" > SHA256SUMS)
+    step "3b/3 the release .iso boots — the file people download"
+    # The .iso is the artifact, so the .iso is what gets booted: attached as a
+    # CD-ROM, UEFI with OVMF, proven by the guest's own report. This runs after
+    # the file is built and before the build says it is done, so a CD that does
+    # not reach the desktop fails the build instead of shipping. Issue #30.
+    ./flarium check-image "dist/release/${ARTIFACT}.iso"
+    ./flarium smoke --iso="dist/release/${ARTIFACT}.iso"
 elif [ "$COMPRESS" = 1 ]; then
     xz -T0 -6 -c "$OUT" > "dist/release/${ARTIFACT}.img.xz"
     (cd dist/release && sha256sum "${ARTIFACT}.img.xz" > SHA256SUMS)
