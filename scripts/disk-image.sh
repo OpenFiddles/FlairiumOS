@@ -253,6 +253,11 @@ if [ -f "$S/boot/grub/unicode.pf2" ]; then
     install -m 0644 rootfs-disk/grub-theme/theme.txt "$THEME/theme.txt"
     # Solid Ember icons + selection/progress slices, generated flat in code.
     python3 scripts/grub-theme-assets.py "$THEME" >/dev/null
+    # Alyshia's flame-E logo over the title, and as the flarium/emberken
+    # menu icons (overrides the generated ember disc for those two).
+    install -m 0644 rootfs-disk/grub-theme/logo.png "$THEME/logo.png"
+    install -m 0644 rootfs-disk/grub-theme/icons/flarium.png "$THEME/icons/flarium.png"
+    install -m 0644 rootfs-disk/grub-theme/icons/emberken.png "$THEME/icons/emberken.png"
     python3 scripts/boot-theme.py --svg "$WALL/contents/images/flarium-wallpaper.svg" \
         --out "$THEME/background.png" >/dev/null
     # A theme without its background is a black menu, which is worse than the

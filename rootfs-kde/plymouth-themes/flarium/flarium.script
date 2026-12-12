@@ -54,6 +54,17 @@ if (background_w > 0 && background_h > 0)
     background_sprite.SetZ(0);
   }
 
+# Alyshia's flame-E logo (logo.png, drawn by her), centred above the
+# wordmark. Sized off the screen height so portrait and landscape agree.
+logo_image = Image("logo.png");
+logo_size = Math.Int(screen_h * 0.30);
+if (logo_size < 96)
+  logo_size = 96;
+logo_sprite = Sprite(logo_image.Scale(logo_size, logo_size));
+logo_sprite.SetX(screen_x + (screen_w - logo_size) / 2);
+logo_sprite.SetY(screen_y + Math.Int(screen_h * 0.14));
+logo_sprite.SetZ(10);
+
 # The wordmark. The size follows the screen width, so 720x1280 portrait and
 # 1280x720 landscape both get a mark that reads at a glance.
 wordmark_size = Math.Int(screen_w / 16);
@@ -63,7 +74,7 @@ if (wordmark_size < 28)
 wordmark_image = Image.Text("Flarium", ember_r, ember_g, ember_b, 1.0,
                             "Sans " + wordmark_size);
 wordmark_x = screen_x + (screen_w - wordmark_image.GetWidth()) / 2;
-wordmark_y = screen_y + Math.Int(screen_h * 0.58) - wordmark_image.GetHeight() / 2;
+wordmark_y = screen_y + Math.Int(screen_h * 0.60) - wordmark_image.GetHeight() / 2;
 wordmark_sprite = Sprite(wordmark_image);
 wordmark_sprite.SetX(wordmark_x);
 wordmark_sprite.SetY(wordmark_y);
@@ -89,7 +100,9 @@ fun refresh_callback ()
     pulse_angle += (2 * Math.Pi) / 120;
     if (pulse_angle > 2 * Math.Pi)
       pulse_angle -= 2 * Math.Pi;
-    wordmark_sprite.SetOpacity(0.85 + 0.15 * (Math.Cos(pulse_angle) + 1) / 2);
+    opacity = 0.85 + 0.15 * (Math.Cos(pulse_angle) + 1) / 2;
+    wordmark_sprite.SetOpacity(opacity);
+    logo_sprite.SetOpacity(opacity);
   }
 
 Plymouth.SetRefreshFunction(refresh_callback);

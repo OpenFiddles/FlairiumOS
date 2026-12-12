@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo/ember-logo-256.png" width="160" alt="FlariumOS Ember logo — flame and E, drawn by Alyshia"></p>
+
 # FlairiumOS
 
 Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and

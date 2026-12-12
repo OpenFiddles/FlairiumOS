@@ -21,6 +21,15 @@ title-color: "#ffa15c"
 
 # The list sits over the dark band of the wallpaper; the ember disc stays
 # behind the title area, so the text is always readable.
+# Alyshia's flame-E logo (assets/logo/, drawn by her), centred over the title.
++ image {
+    left = 50%-80
+    top = 4%
+    width = 160
+    height = 160
+    file = "logo.png"
+}
+
 + boot_menu {
     left = 12%
     top = 52%
