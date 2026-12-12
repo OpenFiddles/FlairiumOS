@@ -1,0 +1,154 @@
+#!/bin/sh
+# flarium-waydroid -- Android apps on FlairiumOS via Waydroid.
+#
+# Waydroid runs a full Android (LineageOS-based) system in an LXC
+# container on the host kernel: no emulation, near-native speed, apps
+# appear as ordinary windows. That only works when ALL of these hold:
+#   * EmberKen kernel (binder built in -- see docs/waydroid.md)
+#   * a Wayland session (Mobile always is; Full must use the Wayland
+#     path, the default X11/Xvfb path cannot host Waydroid)
+#   * a real boot (the build chroot has no binder device, no DRM,
+#     no container privileges -- it can never run this)
+#
+# Commands:
+#   check            report readiness, change nothing
+#   install          apk-add waydroid (+ nftables rules) [root]
+#   init [--gapps]   download the Android image (VANILLA default) [root]
+#   start            start container (root) + session (user)
+#   stop             stop session + container
+#   status           waydroid status, or why not
+#   ui               open the full Android UI
+#   app <args...>    passthrough: app list|install <apk>|launch <pkg>
+set -u
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'flarium-waydroid: %s\n' "$*" >&2; }
+
+# Root helper: we are root, or doas (wheel, shipped), or sudo.
+as_root() {
+    if [ "$(id -u)" = 0 ]; then "$@";
+    elif command -v doas >/dev/null 2>&1; then doas "$@";
+    elif command -v sudo >/dev/null 2>&1; then sudo "$@";
+    else warn "need root (no doas/sudo found)"; return 1; fi
+}
+
+wayland_ok() {
+    [ -n "${WAYLAND_DISPLAY:-}" ] || [ "${XDG_SESSION_TYPE:-}" = wayland ]
+}
+
+binder_ok() {
+    [ -e /dev/binder ] || [ -e /dev/binderfs/binder ] || \
+    [ -e /dev/binderfs/binder-control ]
+}
+
+kernel_cfg() { # kernel_cfg CONFIG_X -> y|m|n|?
+    if [ -r /proc/config.gz ] && command -v zgrep >/dev/null 2>&1; then
+        v=$(zgrep -E "^$1=" /proc/config.gz 2>/dev/null | head -1 | cut -d= -f2)
+        [ -n "$v" ] && { printf '%s' "$v"; return; }
+        zgrep -q "^# $1 is not set" /proc/config.gz 2>/dev/null && { printf n; return; }
+    fi
+    printf '?'
+}
+
+cmd_check() {
+    rc=0
+    say "Waydroid readiness on FlairiumOS"
+    say "  kernel:      $(uname -r 2>/dev/null || echo unknown)"
+    case "$(uname -r 2>/dev/null)" in
+        *-flarium-ember) say "               EmberKen -- binder is built in" ;;
+        *) say "               NOT EmberKen -- binder not guaranteed"; rc=1 ;;
+    esac
+    for c in CONFIG_ANDROID_BINDER_IPC CONFIG_ANDROID_BINDERFS \
+             CONFIG_MEMFD_CREATE CONFIG_PSI CONFIG_USER_NS CONFIG_NET_NS; do
+        v=$(kernel_cfg "$c")
+        say "  $c=$v"
+        case "$v" in y|m|'?') ;; *) rc=1 ;; esac
+    done
+    # ashmem was removed upstream; memfd replaces it. Never require it.
+    if binder_ok; then say "  binder dev:  present"
+    else say "  binder dev:  MISSING (/dev/binder, /dev/binderfs) -- real EmberKen boot required"; rc=1; fi
+    if wayland_ok; then say "  session:     Wayland (${WAYLAND_DISPLAY:-$XDG_SESSION_TYPE})"
+    else say "  session:     NOT Wayland -- Mobile profile, or Full with FLARIUM_SESSION=wayland"; rc=1; fi
+    if command -v waydroid >/dev/null 2>&1; then
+        say "  waydroid:    $(waydroid --version 2>/dev/null || echo installed)"
+    else say "  waydroid:    not installed -- run: flarium-waydroid install"; rc=1; fi
+    if [ -f /var/lib/waydroid/waydroid.cfg ]; then say "  android img: initialized"
+    else say "  android img: not initialized -- run: flarium-waydroid init"; rc=1; fi
+    avail=$(df -Pk /var/lib 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
+    say "  free space:  ${avail:-?} GiB on /var/lib (want >= 6 for image + apps)"
+    case "$(uname -m)" in
+        x86_64) say "  arch:        x86_64 -- x86 Android apps native; ARM-only apps need a translation layer (not shipped)" ;;
+        aarch64) say "  arch:        aarch64 -- most Android apps native" ;;
+        *) say "  arch:        $(uname -m) -- Waydroid images may not exist"; rc=1 ;;
+    esac
+    [ "$rc" = 0 ] && say "Ready: flarium-waydroid start" \
+                  || say "Not ready yet (see above). Nothing was changed."
+    return "$rc"
+}
+
+cmd_install() {
+    command -v apk >/dev/null 2>&1 || { warn "apk not found"; return 1; }
+    # Alpine 3.22 community: waydroid 1.5.2-r0 (x86_64/aarch64),
+    # deps pull lxc, iptables, dnsmasq, gbinder-python. The nftables
+    # subpackage carries the NAT rules for the container network.
+    # waydroid-openrc is NOT installed: FlairiumOS has no OpenRC --
+    # this script starts the container itself.
+    as_root apk add --no-cache waydroid waydroid-nftables || return 1
+    say "Installed. Next: flarium-waydroid init"
+}
+
+cmd_init() {
+    type=VANILLA
+    [ "${1:-}" = "--gapps" ] && type=GAPPS
+    command -v waydroid >/dev/null 2>&1 || { warn "run: flarium-waydroid install"; return 1; }
+    if [ -f /var/lib/waydroid/waydroid.cfg ]; then
+        say "Already initialized. (Delete /var/lib/waydroid to start over.)"
+        return 0
+    fi
+    say "Downloading the Android system image ($type, several hundred MB)..."
+    [ "$type" = GAPPS ] && say "GAPPS includes Google services (proprietary); VANILLA is the open default."
+    as_root waydroid init -s "$type" -f || return 1
+    say "Initialized. Next: flarium-waydroid start"
+}
+
+cmd_start() {
+    command -v waydroid >/dev/null 2>&1 || { warn "run: flarium-waydroid install"; return 1; }
+    wayland_ok || { warn "Waydroid needs a Wayland session (Mobile, or Full + FLARIUM_SESSION=wayland)"; return 1; }
+    binder_ok || { warn "no binder device -- EmberKen real boot required (chroot/QEMU-Xvfb cannot)"; return 1; }
+    [ -f /var/lib/waydroid/waydroid.cfg ] || { warn "run: flarium-waydroid init"; return 1; }
+    # No systemd/OpenRC service here: start the container daemon
+    # ourselves if it is not already up, then the user session.
+    if ! waydroid status 2>/dev/null | grep -qi 'container.*running'; then
+        as_root waydroid container start &
+        i=0; while [ "$i" -lt 30 ]; do
+            waydroid status 2>/dev/null | grep -qi 'container.*running' && break
+            i=$((i+1)); sleep 1
+        done
+    fi
+    waydroid session start || return 1
+    say "Android session starting. Apps get desktop entries automatically;"
+    say "open everything with: flarium-waydroid ui"
+}
+
+cmd_stop() {
+    command -v waydroid >/dev/null 2>&1 || return 0
+    waydroid session stop 2>/dev/null || true
+    as_root waydroid container stop 2>/dev/null || true
+    say "Stopped."
+}
+
+case "${1:-check}" in
+    check)   cmd_check ;;
+    install) cmd_install ;;
+    init)    shift; cmd_init "$@" ;;
+    start)   cmd_start ;;
+    stop)    cmd_stop ;;
+    status)  command -v waydroid >/dev/null 2>&1 && waydroid status \
+                 || { warn "waydroid not installed"; exit 1; } ;;
+    ui)      wayland_ok || { warn "needs a Wayland session"; exit 1; }
+             waydroid show-full-ui ;;
+    app)     shift; waydroid app "$@" ;;
+    -h|--help|help)
+        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) warn "unknown command: $1 (try --help)"; exit 2 ;;
+esac

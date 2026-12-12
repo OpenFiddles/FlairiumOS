@@ -52,6 +52,7 @@ install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
 install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
+install -m 0755 rootfs-kde/flarium-waydroid   "$R/usr/local/bin/flarium-waydroid"
 mkdir -p "$R/etc/flarium"
 # The desktop is the packaged Plasma 6 one: no Flarium panel layout or KWin
 # script is installed here.
@@ -94,6 +95,7 @@ install -m 0644 assets/logo/ember-logo-128.png "$R/usr/share/icons/hicolor/128x1
 install -m 0644 assets/logo/ember-logo-64.png "$R/usr/share/icons/hicolor/64x64/apps/flarium-ember.png"
 install -m 0644 rootfs-kde/flarium-mode.desktop "$R/usr/share/applications/flarium-mode.desktop"
 install -m 0644 rootfs-kde/flarium-update.desktop "$R/usr/share/applications/flarium-update.desktop"
+install -m 0644 rootfs-kde/flarium-waydroid.desktop "$R/usr/share/applications/flarium-waydroid.desktop"
 # doas for wheel: the setup user can become root with their own
 # password, which is how the Desktop Mode screen installs a profile
 # on a machine whose root password may be locked.

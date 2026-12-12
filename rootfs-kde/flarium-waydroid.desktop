@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Android Apps (Waydroid)
+Name[en_GB]=Android Apps (Waydroid)
+GenericName=Run Android apps
+Comment=Check Waydroid readiness and start Android apps (Wayland session required)
+Exec=/usr/local/bin/flarium-waydroid check
+Icon=phone
+Terminal=true
+Categories=System;Emulator;
+Keywords=Flarium;Android;Waydroid;Apps;APK;
+StartupNotify=true
