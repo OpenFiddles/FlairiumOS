@@ -145,12 +145,23 @@ printed.
 
 It boots `dist/flarium-disk.img` in QEMU with the OVMF UEFI firmware, with no
 window, and writes the guest console to `artifacts/flarium-smoke.log`. The check
-passes only when the guest itself reports all three steps: Plymouth draws the
-splash, the session starts Xorg on the guest's DRM device, and `kwin_x11` and
-`plasmashell` launch. Then it saves one screenshot of the guest screen as
-`artifacts/flarium-smoke.png`, and asks that the picture holds a drawn desktop
-and not a black screen. Exit code 0 means Plasma came up. On a timeout it exits
-1 and prints the last 40 lines of the log.
+passes only when the guest itself reports each step: Plymouth draws the splash,
+the session starts Xorg on the guest's DRM device, `kwin_x11` and `plasmashell`
+launch, and the desktop takes typing. It also saves one screenshot of the guest
+screen as `artifacts/flarium-smoke.png`, and asks that the picture holds a drawn
+desktop and not a black screen. Exit code 0 means Plasma came up and a window
+took the keys. On a timeout it exits 1 and prints the last 40 lines of the log.
+
+The typing step uses only the emulated PC hardware. The run moves the emulated
+mouse to Plasma's launcher in the bottom left of the panel, clicks it, types
+`konsole` in the launcher and clicks the "Run konsole" entry. In that window it
+types `echo flarium keyboard ok > /tmp/flarium-keys.txt` and then
+`cat /tmp/flarium-keys.txt > /dev/ttyS0` on the emulated keyboard. The keys are
+QEMU monitor `sendkey` events, so the guest gets them from the PS/2 keyboard
+through Xorg and libinput: nothing is put into a widget and nothing is written
+into the guest from this side. The string that comes back is the one the window
+wrote on the serial port, between the markers `KBBEGIN` and `KBDONE`, and the
+run prints it.
 
 `--bios` boots the same image the other way, the one an older PC or a machine
 with CSM on uses:
@@ -459,6 +470,15 @@ the real image file:
   first-boot setup on the guest console, and sees the guest reach Plymouth,
   Xorg, `kwin_x11` and `plasmashell` as the user it created, with a screenshot
   of the desktop saved;
+- the same run proves the desktop takes typing: it clicks Plasma's launcher
+  with the emulated mouse, opens a konsole window, types a known string on the
+  emulated keyboard and reads it back out of the guest on the serial port.
+  `artifacts/flarium-smoke.log` is that boot's console: `KBBEGIN`, then the
+  typed `flarium keyboard ok`, then `KBDONE`. The guest answered
+  `PASS  keyboard` and the run ended `7 checks passed, 0 failed`. This is what
+  the desktop did not do before: nothing started udev in the image, so Xorg
+  found no keyboard at all; the session now starts eudev before it starts
+  Xorg;
 - the boot menu was photographed from the guest framebuffer during that boot:
   the wallpaper, the title and the three entries, on the firmware's 800x600
   mode;
@@ -535,7 +555,7 @@ desktop starts. It asks for the things a normal PC needs and writes them:
 | Keyboard layout | `us` | `/etc/conf.d/keymaps`, `/etc/X11/xorg.conf.d/20-flarium-keyboard.conf`, the user's `kxkbrc` |
 | Time zone | UTC | `/etc/localtime`, `/etc/timezone` |
 | Host name | `flarium` | `/etc/hostname`, `/etc/hosts` |
-| User name | `flarium` | `adduser`, groups `wheel audio video input tty` |
+| User name | `flarium` | `adduser`, groups `wheel audio video input tty dialout` |
 | User password | empty = locked | `chpasswd` |
 | Root password | empty = locked | `chpasswd` |
 
@@ -651,6 +671,11 @@ Verified in the KDE guest:
   desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
   --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
   is not verified (see the section above).
+- A person can type into the desktop in that boot: `./flarium smoke` clicks
+  Plasma's launcher, opens a konsole window, types `flarium keyboard ok` with
+  the QEMU monitor's `sendkey` (emulated PS/2 keys, through Xorg and libinput)
+  and the guest prints that file back on the serial port. The transcript is
+  `artifacts/flarium-smoke.log`.
 - `./flarium check-image` reads the image back from disk and confirms every part
   of it; a copy with the GPT signature zeroed fails with exit 1.
 - `./flarium report` runs inside the booted image, from the installed
