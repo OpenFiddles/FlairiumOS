@@ -60,7 +60,7 @@ jobs:
 
   build-image:
     name: Build disk image (EmberKen kernel)
-    needs: check
+    # No needs: check -- a lint failure must not skip the image artifact.
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:

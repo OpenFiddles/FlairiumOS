@@ -80,11 +80,11 @@ fi
 # The module tree must be EmberKen's, named by the install step -- not
 # whatever tree a stale rootfs happens to hold first.
 KVER=$(sed -n 's/^KERNEL_RELEASE=//p' "$R/etc/flarium-kernel" 2>/dev/null | head -1)
-[ -n "$KVER" ] && [ -d "$R/lib/modules/$KVER" ] || {
+if [ -z "$KVER" ] || [ ! -d "$R/lib/modules/$KVER" ]; then
     echo "disk-image: FATAL: no EmberKen module tree in $R (KERNEL_RELEASE='${KVER:-unset}')." >&2
     echo "  Run scripts/fetch-emberken.sh + scripts/install-flarium-kernel.sh." >&2
     exit 1
-}
+fi
 case "$KVER" in
     *-flarium-ember) ;;
     *) echo "disk-image: FATAL: KERNEL_RELEASE=$KVER is not an EmberKen release" >&2; exit 1 ;;
