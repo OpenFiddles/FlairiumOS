@@ -21,12 +21,13 @@ title-color: "#ffa15c"
 
 # The list sits over the dark band of the wallpaper; the ember disc stays
 # behind the title area, so the text is always readable.
-# Alyshia's flame-E logo (assets/logo/, drawn by her), centred over the title.
+# FlairiumOS cursive wordmark (assets/logo/), centred over the title.
+# Menu icons are the EmberKen gem-E flame.
 + image {
-    left = 50%-80
-    top = 4%
-    width = 160
-    height = 160
+    left = 50%-360
+    top = 6%
+    width = 720
+    height = 129
     file = "logo.png"
 }
 

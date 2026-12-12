@@ -1,4 +1,5 @@
-<p align="center"><img src="assets/logo/ember-logo-256.png" width="160" alt="FlariumOS Ember logo — flame and E, drawn by Alyshia"></p>
+<p align="center"><img src="assets/logo/flairiumos-wordmark-dark.png" width="640" alt="FlairiumOS cursive wordmark"></p>
+<p align="center"><img src="assets/logo/emberken-logo-128.png" width="96" alt="EmberKen gem-E flame logo"></p>
 
 # FlairiumOS
 

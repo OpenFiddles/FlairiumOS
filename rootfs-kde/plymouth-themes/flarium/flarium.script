@@ -54,8 +54,8 @@ if (background_w > 0 && background_h > 0)
     background_sprite.SetZ(0);
   }
 
-# Alyshia's flame-E logo (logo.png, drawn by her), centred above the
-# wordmark. Sized off the screen height so portrait and landscape agree.
+# EmberKen gem-E flame (logo.png), centred above the FlairiumOS
+# cursive wordmark (wordmark.png). Sized off the screen height so portrait and landscape agree.
 logo_image = Image("logo.png");
 logo_size = Math.Int(screen_h * 0.30);
 if (logo_size < 96)
@@ -71,10 +71,14 @@ wordmark_size = Math.Int(screen_w / 16);
 if (wordmark_size < 28)
   wordmark_size = 28;
 
-wordmark_image = Image.Text("Flarium", ember_r, ember_g, ember_b, 1.0,
-                            "Sans " + wordmark_size);
-wordmark_x = screen_x + (screen_w - wordmark_image.GetWidth()) / 2;
-wordmark_y = screen_y + Math.Int(screen_h * 0.60) - wordmark_image.GetHeight() / 2;
+wordmark_raw = Image("wordmark.png");
+wordmark_w = Math.Int(screen_w * 0.62);
+if (wordmark_w > 1024)
+  wordmark_w = 1024;
+wordmark_h = Math.Int(wordmark_w * wordmark_raw.GetHeight() / wordmark_raw.GetWidth());
+wordmark_image = wordmark_raw.Scale(wordmark_w, wordmark_h);
+wordmark_x = screen_x + (screen_w - wordmark_w) / 2;
+wordmark_y = screen_y + Math.Int(screen_h * 0.60) - wordmark_h / 2;
 wordmark_sprite = Sprite(wordmark_image);
 wordmark_sprite.SetX(wordmark_x);
 wordmark_sprite.SetY(wordmark_y);
