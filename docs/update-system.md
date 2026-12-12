@@ -60,7 +60,7 @@ it, the dry run names the path it could not write and exits 1.
 
 `rollback-info --config <timestamp>` restores `/etc/flarium/` and the
 AirCake database from a backup (snapshotting the current state first,
-so the restore is itself undoable). That covers "the update broke your
+so the restore is itself undoable). That covers "the update broke my
 desktop profile / package records".
 
 Rolling back the Alpine packages themselves is **not** promised in v1:
