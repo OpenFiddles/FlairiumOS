@@ -313,6 +313,12 @@ echo "  $INITRD $(du -h "$INITRD" | cut -f1)"
 echo "== [3/6] root filesystem tree =="
 S="$WORK/root"
 rm -rf "$S"
+# Packages can install setuid helpers with no owner-read bit (for example
+# /bin/bbsuid).  GNU cp is allowed to copy execute-only files with root
+# privileges, but this build intentionally runs as the CI user, so make all
+# staged regular files readable before copying while preserving their other
+# modes (including setuid/setgid).
+find "$R" -xdev -type f -exec chmod u+r {} +
 cp -a --no-preserve=ownership --reflink=auto "$R/." "$S/"
 # The rootfs doubles as the build/test chroot, so it accumulates cargo
 # caches, scratch builds and screenshots. None of that ships.
