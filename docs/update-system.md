@@ -72,6 +72,58 @@ main index at another mirror (e.g. a future `dev` channel), and extra
 sources stay disabled until explicitly enabled. `flarium-update`
 follows whatever AirCake is configured with; it does not pick its own.
 
+## Proven in a real boot, and what is not
+
+On 2026-12-12 `flarium-update` ran inside a real QEMU UEFI boot of
+`dist/flarium-disk.img` built from commit `f49c318`. Two boots were used:
+apply needs root, and the image has no `doas` and its busybox `su` is not
+setuid, so the session user cannot become root. The full transcript excerpts
+are in `artifacts/update-proof.txt`.
+
+1. **status, fresh image, as the setup user (uid 1000), exit 0.** No state
+   file, no log. It printed `FlairiumOS 0.1 (Ember)`,
+   `desktop profile: full`, `last update: never (no
+   /var/lib/flarium/update-state yet)`, `config backups kept: 0 (in
+   /var/lib/flarium/backups)` and `log: /var/log/flarium-update.log`.
+2. **check, as the setup user, exit 0.** It printed the real build commit
+   `f49c318` and the profile, then
+   `could not reach the Alpine repositories (offline?) -- skipped` and
+   `could not check (offline?) -- Error: Run as root (or doas/sudo) to modify
+   FlairiumOS system directories.` The network was up in that boot
+   (`network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3`).
+   The word "offline?" is the tool's own report of a failed index refresh; a
+   normal user cannot refresh either index.
+3. **apply, as root in a second boot, exit 0, against the real
+   repositories.** It fetched
+   `https://dl-cdn.alpinelinux.org/alpine/v3.22/main/x86_64/APKINDEX.tar.gz`
+   and the community index, upgraded 7 packages (apk-tools, busybox,
+   libcrypto3, libssl3, ssl_client, zlib, libapk2), refreshed the AirCake
+   index (7 packages from 1 source) and upgraded, and ended
+   `=== done: ok ===`. It did not reboot.
+4. **The log and the state file, where this document says.**
+   `/var/log/flarium-update.log` is 1218 bytes and holds the same apply
+   output. `/var/lib/flarium/update-state` is 70 bytes:
+   `LAST_RUN=2026-12-12 06:42:48`, `RESULT=ok`,
+   `VERSION=FlairiumOS 0.1 (Ember)`. The config backup is
+   `/var/lib/flarium/backups/20261212-064248`, 24.0K. `status` then read
+   `last update: 2026-12-12 06:42:48`, `result: ok` and
+   `config backups kept: 1`, and `rollback-info` listed that backup.
+
+Two defects were seen and are not fixed in this change:
+
+- `check` as a normal user reports "could not reach ... (offline?)" when the
+  real cause is that it cannot refresh the indexes without root.
+- `apply --dry-run` as a normal user fails with
+  `mkdir: can't create directory '/var/lib/flarium': Permission denied` and
+  then says `another update is already running (lock:
+  /var/lib/flarium/update.lock)`. It exits 1 and writes no state, but the
+  message is wrong: the dry run is documented as not needing root.
+
+Not proven: a successful apply from the desktop without a root login, the
+apply failure path with an unreachable repository (both answered in the boot
+that ran apply), and a boot on a physical PC and a USB stick. There is none
+here.
+
 ## Future phases
 
 - **Signed index** for AirCake packages (minisign), verified before
