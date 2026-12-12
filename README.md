@@ -212,6 +212,7 @@ when the command runs:
 | `dmesg.txt` | the boot messages of this boot, the kernel ring buffer: `/var/log/flarium-dmesg.log`, written by `flarium-session` at boot and readable by every user, or `dmesg` when that file is absent (the kernel may refuse `dmesg` to a user without CAP_SYSLOG) |
 | `init.txt` | `systemctl --failed` when systemd is running, `rc-status` when OpenRC is, and "BusyBox init" for the Flarium image itself |
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
+| `graphics.txt` | the display side of the machine: every connector under `/sys/class/drm` (`card0-DP-1`, `card0-HDMI-A-1`, ...) with its `status`, whether it is `enabled`, and the modes it offers; each card's driver name and version from `/sys/class/drm/card*/device/driver` and that module's `version`; the graphics lines of this boot's messages; and the VGA, 3D and Display controllers from `lspci`, which is used only when it is installed; a machine with no `/sys/class/drm` gets one line saying the kernel exposed no DRM device |
 | `serial-tail.txt` | the last 200 lines of a serial log: the file from `--serial PATH`, or else the first readable one of `/var/log/flarium-session.log` (the log the image writes), `artifacts/flarium-smoke.log`, `artifacts/flarium-smoke-bios.log`, `/var/log/flarium-serial.log` and `/var/log/kde-serial.log`; the file read and its size are written in it |
 | `README.txt` | the header: date, host, build, the init it found, and the file list |
 
@@ -681,6 +682,12 @@ Verified in the KDE guest:
 - `./flarium report` runs inside the booted image, from the installed
   `/usr/local/bin/flarium`, and writes a bundle with real guest values. See the
   section above for what the files hold.
+- `./flarium report` writes `graphics.txt` in a real UEFI boot of the disk
+  image: `card0: driver bochs-drm, its module has no version file`,
+  `card0-Virtual-1: status connected, enabled enabled, modes 1280x800 ...`, the
+  ten `[drm]` and `bochs-drm` lines of that boot, and the plain line that
+  `lspci` is not installed. The transcript is
+  `artifacts/graphics-console.log`.
 - `./flarium report --serial` with no path finds the image's own boot log,
   `/var/log/flarium-session.log`, in a real UEFI boot, and `serial-tail.txt`
   names that file and its size.
