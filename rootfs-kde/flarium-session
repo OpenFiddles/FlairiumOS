@@ -42,7 +42,7 @@ fi
 
 say() {
     echo "$*" >> "$LOG" 2>/dev/null
-    echo "$*" >/dev/ttyS0 2>/dev/null
+    echo "$*" > /dev/ttyS0 2>/dev/null
     [ "$CONSOLE" = 1 ] || return 0
     [ "$SPLASH" = 1 ] || echo "$*" > /dev/tty1 2>/dev/null
 }
@@ -68,6 +68,18 @@ if command -v dmesg >/dev/null 2>&1; then
     else
         rm -f /var/log/flarium-dmesg.log
     fi
+fi
+
+# How full the root filesystem is. The root is mounted by now; the numbers go
+# into the session log before anything else can fill it, and a nearly full disk
+# gets a plain warning with the real numbers. A full root breaks Plasma in ways
+# that look like a desktop bug, and this line is what says otherwise.
+if [ -x /usr/local/bin/flarium-spacecheck ]; then
+    /usr/local/bin/flarium-spacecheck / | while IFS= read -r line; do
+        say "$line"
+    done
+else
+    say "disk: /usr/local/bin/flarium-spacecheck is not installed, so the free space of / is not known"
 fi
 
 export HOME=/root

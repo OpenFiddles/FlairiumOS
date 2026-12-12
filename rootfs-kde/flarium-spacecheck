@@ -1,0 +1,70 @@
+#!/bin/sh
+# flarium-spacecheck -- say how full a filesystem is, and warn when it is nearly
+# full.
+#
+#   flarium-spacecheck [PATH]        PATH defaults to /
+#
+# Prints one line with the real numbers of that filesystem, read with df, and a
+# plain warning line when it is more than 90% full or has less than 500 MB free.
+# The numbers are the ones df reports for the mount that holds PATH.
+#
+# A full root filesystem breaks Plasma in ways that look like a bug in the
+# desktop, and the session log fills first, so a person then has no line that
+# says what happened. flarium-session runs this at boot, and `flarium report`
+# puts its output in disk.txt.
+#
+# Exit code is 0 whenever the check could run, warning or not: a full disk is
+# reported, not treated as an error here.
+set -u
+
+path=${1:-/}
+
+# df is in BusyBox in this image. When it is missing, say so in one line
+# instead of guessing.
+if ! command -v df >/dev/null 2>&1; then
+    echo "disk: df is not installed on this system, so the free space of $path is not known"
+    exit 0
+fi
+
+# -P is the portable format: one line per filesystem, then the values on the
+# second line. -k counts in 1K blocks, so the numbers do not depend on the
+# rounding df uses for its own display.
+numbers=$(df -Pk "$path" 2>/dev/null | awk 'NR == 2 { print $2, $3, $4, $5; exit }')
+if [ -z "$numbers" ]; then
+    echo "disk: df could not read $path on this system, so its free space is not known"
+    exit 0
+fi
+
+# shellcheck disable=SC2086  # the four values are the four fields df printed
+set -- $numbers
+total_kb=$1
+used_kb=$2
+free_kb=$3
+percent=$4
+percent_num=${percent%\%}
+
+# The same decimal units lsblk and `flarium flash` use, so the numbers match
+# what a person sees elsewhere.
+human() {
+    awk -v kb="$1" 'BEGIN {
+        split("KB MB GB TB", unit, " ")
+        v = kb
+        i = 1
+        while (v >= 1000 && i < 4) { v = v / 1000; i++ }
+        printf "%.1f %s", v, unit[i]
+    }'
+}
+
+printf 'disk: %s size %s, used %s, free %s, %s used\n' \
+    "$path" "$(human "$total_kb")" "$(human "$used_kb")" "$(human "$free_kb")" "$percent"
+
+# Nearly full: more than 90% used, or less than 500 MB (500 000 1K blocks) free.
+case "$percent_num" in
+    ''|*[!0-9]*) percent_num=0 ;;
+esac
+if [ "$percent_num" -gt 90 ] || [ "$free_kb" -lt 500000 ]; then
+    printf 'disk: WARNING: the filesystem at %s is nearly full: %s free of %s, %s used\n' \
+        "$path" "$(human "$free_kb")" "$(human "$total_kb")" "$percent"
+fi
+
+exit 0
