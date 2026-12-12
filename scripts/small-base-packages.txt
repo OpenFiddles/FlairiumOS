@@ -1,30 +1,33 @@
-# Small-base image package list (docs/installer.md): cage single-window
-# installer, NO Plasma/Xfce baked in. Desktop + runtimes install from
-# payloads on the medium or download. Alpine 3.22 names.
-# Base + init + network
+# Small default image (Alyshia, 2026-12-12): setup downloads everything.
+# Cage single-window installer only -- NO Plasma/Xfce/Firefox/apps baked.
+# Setup apk-adds the chosen desktop+apps and AirCake-installs its payload
+# + runtimes during install (network required). Alpine 3.22 names.
 alpine-base
 busybox
-openrc
 eudev
 dbus
 elogind
 networkmanager
+networkmanager-cli
+networkmanager-wifi
 wpa_supplicant
+wireless-regdb
 dhcpcd
+iproute2
 ca-certificates
 tzdata
 kbd
-# Single-window setup: cage + seatd + QtDeclarative for the wizard QML
+# cage + seatd + QtDeclarative wizard; pixman software rendering, so no
+# mesa-dri-gallium/LLVM (~490 MB) in the installer image.
 cage
 seatd
 qt6-qtdeclarative
-mesa
+qt6-qtwayland
 mesa-egl
-mesa-gbm
-mesa-dri-gallium
-font-noto
 font-dejavu
-# Installer engine deps: Rust binary (flarium-install) + format tools
+plymouth
+plymouth-drm
+# installer engine + bootloader tools for the target disk
 e2fsprogs
 dosfstools
 parted
@@ -32,6 +35,4 @@ grub
 grub-efi
 python3
 doas
-# Package world
-# (aircake/airp/flarium-* ship from this repo, not apk)
 kmod

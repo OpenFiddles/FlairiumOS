@@ -26,20 +26,23 @@ the whole OS:
 
 ```sh
 ./build            # that's it
-./build --iso      # plain hybrid .iso artifact (no .xz/.gz wrapping)
+./build --iso      # plain hybrid .iso, SMALL by default: cage installer
+                   # only, setup downloads desktop/apps/runtimes
+./build --full --iso  # secondary: Plasma+apps baked in (~3.3 GB)
 ./build --check    # dry run first: plan + pins/tools, builds nothing
 ```
 
 1. **Fetch** — pinned sources plus the pinned **EmberKen** kernel release
    (`EMBERKEN_VERSION`, checksum-verified; no Alpine kernel fallback).
-2. **Bundle** — Plasma rootfs (reused if `base/kde-rootfs` exists;
+2. **Bundle** — small installer rootfs (`base/small-rootfs`, cage only;
+   `--full` = Plasma rootfs in `base/kde-rootfs`;
    `--rebuild-rootfs` to redo), EmberKen as the only kernel, payloads
    (`--payloads DIR`, or `./payloads/`), and the disk image.
 3. **Verify + package** — the image is read back and checked, then
    `dist/release/flariumos-<version>-ember-<sha>.img.xz` + `SHA256SUMS`
    are written as the artifact (`--iso`: plain
    `flariumos-<version>-ember-<sha>.iso` + `SHA256SUMS` only, ready to
-   burn, boot as a VM CD, or dd). Write it to a USB stick (≥8 GB) with
+   burn, boot as a VM CD, or dd). Write it to a USB stick (≥2 GB small, ≥8 GB full) with
    `./flarium flash`, `dd`, Rufus (DD mode) or Etcher; the image is
    unsigned, so disable Secure Boot or use legacy BIOS boot.
 
@@ -51,8 +54,8 @@ all of it; `check-image` verifies it landed in the image:
 | Kernel | EmberKen release, pinned + checksum-verified, only kernel |
 | Bootloader | **Flybuc** — regular GNU GRUB for now, themed/named, BIOS + UEFI (`/EFI/FLYBUC/FLYBUC.EFI`) |
 | Splash | Plymouth + Flarium theme |
-| Rootfs | Alpine + Plasma 6, Xfce/Mobile branding, NetworkManager |
-| Apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, AirCake, flarium tools |
+| Rootfs | small (default): Alpine + cage installer + NetworkManager; full: + Plasma 6 |
+| Apps | downloaded by setup (apk + AirCake); baked only in `--full` |
 | Installer | cage/seatd single-window wizard + install engine + payload verifier |
 | Setup | first-boot wizard, desktop profiles, runtimes, Flarium Motion |
 | Payloads | optional on-medium `.airp` chunks (`--payloads`); else download on setup |

@@ -119,18 +119,22 @@ jobs:
         # the job in seconds, not after a 3 GiB rootfs.
         run: ./scripts/fetch-emberken.sh
 
-      - name: Build Plasma rootfs (Alpine userspace, no Alpine kernel)
+      - name: Build small installer rootfs (setup downloads everything)
         # base: Alpine 3.22 minirootfs. packages: Plasma 6, apps, Plymouth,
         # Xorg, kmod. No linux-lts: EmberKen is the only kernel.
-        run: ./scripts/kde-rootfs.sh base packages
+        run: FLARIUM_ROOTFS_DIR="$PWD/base/small-rootfs" ./scripts/kde-rootfs.sh base small
 
       - name: Install EmberKen as the only kernel (/boot/vmlinuz-ember)
         run: |
           . ./EMBERKEN_VERSION
           ./scripts/install-flarium-kernel.sh \
-            --artifact "cache/emberken/$EMBERKEN_RELEASE_TAG"
-          test -s base/kde-rootfs/boot/vmlinuz-ember
-          test ! -e base/kde-rootfs/boot/vmlinuz-lts
+            --artifact "cache/emberken/$EMBERKEN_RELEASE_TAG" --rootfs base/small-rootfs
+          test -s base/small-rootfs/boot/vmlinuz-ember
+          test ! -e base/small-rootfs/boot/vmlinuz-lts
+          test ! -e base/small-rootfs/usr/bin/firefox
+          test ! -e base/small-rootfs/usr/bin/plasmashell
+          test -x base/small-rootfs/usr/bin/cage
+          du -sh base/small-rootfs
 
       - name: Host disk tools (GRUB BIOS+UEFI, FAT, mtools)
         run: bash scripts/setup-disk-tools.sh
@@ -150,7 +154,7 @@ jobs:
         run: |
           mkdir -p dist
           set -o pipefail
-          if ! ./flarium image 2>&1 | tee dist/build.log; then
+          if ! FLARIUM_VARIANT=small FLARIUM_ROOTFS_DIR="$PWD/base/small-rootfs" ./flarium image 2>&1 | tee dist/build.log; then
             echo "::error::disk-image failed: $(tail -5 dist/build.log | tr '\n' ' ')"
             exit 1
           fi
@@ -179,11 +183,14 @@ jobs:
         id: package
         run: |
           version=$(sed -n 's/^ID=//p' VERSION)
-          name="flariumos-${version}-ember-${GITHUB_SHA::7}"
+          name="flariumos-${version}-ember-small-${GITHUB_SHA::7}"
           mkdir -p dist/release
           bash scripts/make-iso.sh dist/flarium-disk.img "dist/release/${name}.iso"
           (cd dist/release && sha256sum "${name}.iso" > SHA256SUMS)
           cat dist/release/SHA256SUMS
+          iso_bytes=$(stat -c%s "dist/release/${name}.iso")
+          echo "plain ISO bytes: $iso_bytes"
+          test "$iso_bytes" -lt 2147483648
           ls -lh dist/release/
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
@@ -220,10 +227,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -lh dist/release/
-          notes="Bootable FlariumOS Ember (GPT, Flybuc/GRUB BIOS+UEFI, Plasma rootfs, EmberKen kernel -- see EMBERKEN_VERSION).
+          notes="Bootable FlariumOS Ember SMALL installer (GPT, Flybuc/GRUB BIOS+UEFI, cage setup, EmberKen kernel). Setup downloads the desktop, apps and runtimes during install -- network required, nothing big baked in.
 
           One download: a plain hybrid .iso (no decompression needed).
-          Burn it, boot it as a VM CD, or write it to a USB stick (8 GB+):
+          Burn it, boot it as a VM CD, or write it to a USB stick (2 GB+):
 
               sudo dd if=flariumos-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
 

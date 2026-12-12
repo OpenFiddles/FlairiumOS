@@ -4,7 +4,11 @@ Alyshia's direction (2026-12-12): KDE Plasma is not the base image.
 The small default desktop required for setup is **cage** — first boot
 or live CD opens a single setup window, nothing else, no background,
 no panel. Desktop and runtimes are installed by the wizard, and large
-packages are included on the medium as payloads, not baked in.
+setup **downloads everything** (Alyshia, 2026-12-12): the default small
+plain ISO is cage installer + EmberKen only, no Plasma/Firefox baked;
+setup apk-adds the chosen desktop+apps and AirCake-installs payloads/
+runtimes during install. Network required. `--full` is the secondary
+baked variant.
 
 Status: **engine works end to end on a file target; boot test pending**.
 `flarium-install` (Rust `rootfs-kde/flarium-install.rs`, no crates,

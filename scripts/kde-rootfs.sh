@@ -16,7 +16,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
 ALPINE_VER="3.22"
-R="$ROOT/base/kde-rootfs"
+R="${FLARIUM_ROOTFS_DIR:-$ROOT/base/kde-rootfs}"
 LOCK="$ROOT/sources.lock"
 CACHE="$ROOT/cache"
 
@@ -192,6 +192,16 @@ cmd_packages() {
     cmd_status
 }
 
+cmd_small() {
+    [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
+    echo "== small installer rootfs (setup downloads everything) =="
+    pkgs=$(grep -v '^#' "$ROOT/scripts/small-base-packages.txt" | grep -v '^$' | tr '\n' ' ')
+    in_rootfs "$APK_ADD $pkgs"
+    fix_inittab
+    fix_busybox_suid
+    cmd_status
+}
+
 cmd_display() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== display packages =="
@@ -210,8 +220,8 @@ cmd_status() {
         pkgs=$(grep -c '^P:' "$R/lib/apk/db/installed" || true)
     fi
     echo "  packages:   $pkgs"
-    for b in /usr/bin/startplasma-wayland /usr/bin/kwin_wayland /usr/bin/kwin_x11 /usr/bin/plasmashell \
-             /usr/bin/Xorg /usr/bin/Xvfb /usr/bin/x11vnc /usr/bin/dbus-daemon \
+    for b in /usr/bin/cage /usr/bin/seatd /usr/bin/startplasma-wayland \
+             /usr/bin/plasmashell /usr/bin/Xorg /usr/bin/dbus-daemon \
              /usr/sbin/plymouthd /usr/bin/plymouth; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done
@@ -231,8 +241,9 @@ for cmd in "$@"; do
     case "$cmd" in
         base)     cmd_base ;;
         packages) cmd_packages ;;
+        small)    cmd_small ;;
         display)  cmd_display ;;
         status)   cmd_status ;;
-        *) echo "usage: $0 {base|packages|display|status}" >&2; exit 1 ;;
+        *) echo "usage: $0 {base|packages|small|display|status}" >&2; exit 1 ;;
     esac
 done

@@ -30,7 +30,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-R="$ROOT/base/kde-rootfs"
+R="${FLARIUM_ROOTFS_DIR:-$ROOT/base/kde-rootfs}"
+VARIANT="${FLARIUM_VARIANT:-full}"
 WORK="$ROOT/.build/disk"
 OUT="$ROOT/dist/flarium-disk.img"
 KEEP_STAGE=0
@@ -48,7 +49,7 @@ done
 
 [ -d "$R/etc" ] || {
     echo "disk-image: no Plasma rootfs at $R" >&2
-    echo "  run: scripts/kde-rootfs.sh base packages" >&2
+    echo "  run: scripts/kde-rootfs.sh base packages (or base small)" >&2
     exit 1
 }
 [ -s "$R/boot/vmlinuz-ember" ] || {
@@ -247,10 +248,12 @@ if [ ! -x "$R/usr/sbin/plymouthd" ]; then
 fi
 # tty1 runs the first-boot setup, which execs the session once the machine is
 # named. A boot whose /etc/flarium/setup.conf says DONE=1 goes straight on.
-if ! grep -q 'flarium-setup' "$R/etc/inittab" 2>/dev/null; then
-    sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
-fi
-grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
+# Small image boots straight into the cage installer (setup downloads
+# the desktop); full image keeps the tty setup wizard.
+TTY1_BIN=flarium-setup
+[ "$VARIANT" = small ] && TTY1_BIN=flarium-installer-session
+sed -i "s|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/$TTY1_BIN|" "$R/etc/inittab"
+grep -q "^tty1::respawn:/usr/local/bin/$TTY1_BIN" "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/$TTY1_BIN" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 # A serial console login on ttyS0. The boot already writes its log to the first
 # serial port, and a machine with no working display can then still be reached
@@ -327,6 +330,7 @@ rm -rf "$S"/tmp/* "$S"/home/*/.cargo "$S"/home/*/.cache \
        "$S"/root/*.xwd "$S"/var/cache/apk/*
 install -m 0644 "$INITRD" "$S/boot/flarium-initramfs.gz"
 printf 'FlariumOS disk image. Built by scripts/disk-image.sh; do not edit.\n' > "$S/etc/flarium-disk"
+printf '%s\n' "$VARIANT" > "$S/etc/flarium-variant"
 
 cat > "$S/etc/fstab" <<'FSTAB'
 # FlariumOS disk image. The root is mounted by the initramfs.
@@ -502,8 +506,10 @@ if [ "$SB" -eq 1 ]; then
 fi
 
 need_kb=$(du -sk "$S" | cut -f1)
-# + 6% for ext4 metadata and the journal, + 384 MiB of slack.
-need_bytes=$((need_kb * 1024 * 106 / 100 + 384 * 1024 * 1024))
+# + 6% ext4 metadata/journal; slack 384 MiB full, 64 MiB small (the
+# installed system grows its root / downloads into free disk space).
+SLACK_MIB=384; [ "$VARIANT" = small ] && SLACK_MIB=64
+need_bytes=$((need_kb * 1024 * 106 / 100 + SLACK_MIB * 1024 * 1024))
 echo "  $(du -sh "$S" | cut -f1) staged, root filesystem sized $((need_bytes / 1048576)) MiB"
 
 echo "== [4/6] ext4 root filesystem =="

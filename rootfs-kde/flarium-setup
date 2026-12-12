@@ -106,15 +106,19 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
 # xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
 install_profile() {
     case $1 in
-        light)   _apk="xfce4 xfce4-terminal xfce4-whiskermenu-plugin" _pkg=desktop-xfce ;;
+        # Setup downloads everything (Alyshia): even Full/Plasma + apps
+        # are apk/AirCake downloads, not baked into the small image.
+        # Already-baked full images just see apk no-op.
+        full)    _apk="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=flarium-theme ;;
+        light)   _apk="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=desktop-xfce ;;
         minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
-        mobile)  _apk="plasma-mobile" _pkg=desktop-mobile ;;
+        mobile)  _apk="plasma-mobile firefox" _pkg=desktop-mobile ;;
         *) return 0 ;;
     esac
     out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
-    out "  profile: this needs the network; Full/Plasma needs neither"
+    out "  profile: setup downloads everything; this needs the network"
     if ! apk add --no-cache $_apk; then
-        out "  profile: apk failed (offline?); falling back to Full/Plasma"
+        out "  profile: apk failed (offline?); will retry on next boot"
         return 1
     fi
     if command -v aircake >/dev/null 2>&1; then
@@ -122,11 +126,11 @@ install_profile() {
         if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
             out "  profile: $_pkg already installed"
         elif ! aircake -y install "$_pkg"; then
-            out "  profile: aircake install $_pkg failed; falling back to Full/Plasma"
+            out "  profile: aircake install $_pkg failed; will retry on next boot"
             return 1
         fi
     else
-        out "  profile: aircake is not installed; falling back to Full/Plasma"
+        out "  profile: aircake is not installed; will retry on next boot"
         return 1
     fi
     # The session body must actually be there, or the fallback is a lie.
@@ -134,8 +138,9 @@ install_profile() {
         light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
         mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
+        full)    command -v plasmashell >/dev/null 2>&1 ;;
     esac || {
-        out "  profile: $1 session files missing after install; falling back to Full/Plasma"
+        out "  profile: $1 session files missing after install; will retry on next boot"
         return 1
     }
     out "  profile: $1 desktop installed"
@@ -532,8 +537,10 @@ KXKB
     # the chosen one now (apk deps + aircake payload). Failure rewrites the
     # recorded profile to full, so setup.conf never promises a desktop
     # that is not there.
-    if [ "$DESKTOP_PROFILE" != full ]; then
-        install_profile "$DESKTOP_PROFILE" || DESKTOP_PROFILE=full
+    if ! install_profile "$DESKTOP_PROFILE"; then
+        out "  profile: download failed (offline?); keeping $DESKTOP_PROFILE, setup will retry next boot"
+        rm -f "$CONF"
+        exec /usr/local/bin/flarium-installer-session
     fi
     # Desktop profile config (full/light/minimal), after skel seeding
     # so profile values win over the shipped defaults.

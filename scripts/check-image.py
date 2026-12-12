@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mkgpt  # noqa: E402  (layout constants only; main() is behind __main__)
 
 SECTOR = mkgpt.SECTOR
-MIN_BYTES = 1024 ** 3
+MIN_BYTES = 128 * 1024 ** 2  # small installer ISO; full is ~3.7 GiB
 
 LABEL = "flarium"
 KERNEL_PATH = "/boot/vmlinuz-ember"
@@ -92,7 +92,7 @@ def check_file(image: Image) -> bool:
     size = image.size
     if size < MIN_BYTES:
         report("FAIL", "file", f"{image.path} is {human(size)}, smaller than 1 GiB",
-               f"fix: rebuild the image (flarium image); a bootable one is about 3.7 GiB")
+               f"fix: rebuild the image (./build --iso)")
         return False
     report("PASS", "file", f"{image.path}, {human(size)} ({size} bytes)")
     return True
@@ -693,11 +693,20 @@ def check_bundle(image: Image) -> None:
         "/usr/local/share/flarium/motion/FlariumMotionPresets.qml",
         "/usr/share/themes/Flarium/index.theme",
     ]
-    # Default apps: at least the browser must be present (path varies).
     missing = [p for p in required
                if not (debugfs_stat(tool, fs, p) or (0,))[0]]
-    if not any((debugfs_stat(tool, fs, p) or (0,))[0]
-               for p in ("/usr/bin/firefox", "/usr/lib/firefox/firefox")):
+    # Small variant: setup downloads desktop/apps -- Firefox/Plasma must
+    # NOT be baked. Full variant: browser must be present.
+    variant = (debugfs_cat(tool, fs, "/etc/flarium-variant") or "full").strip()
+    if variant == "small":
+        for p in ("/usr/bin/firefox", "/usr/bin/plasmashell", "/usr/bin/startplasma-wayland"):
+            if (debugfs_stat(tool, fs, p) or (0,))[0]:
+                missing.append(f"{p} baked into small image (setup must download it)")
+        for p in ("/usr/bin/cage", "/usr/bin/seatd"):
+            if not (debugfs_stat(tool, fs, p) or (0,))[0]:
+                missing.append(f"{p} (cage installer)")
+    elif not any((debugfs_stat(tool, fs, p) or (0,))[0]
+                 for p in ("/usr/bin/firefox", "/usr/lib/firefox/firefox")):
         missing.append("/usr/bin/firefox (default browser)")
     # Payloads are optional (small image downloads on setup); if a
     # manifest ships, it must parse.
@@ -716,7 +725,7 @@ def check_bundle(image: Image) -> None:
                "fix: rebuild with ./build; disk-image.sh installs the bundle")
         return
     report("PASS", "bundle",
-           f"kernel+Flybuc notice+installer+AirCake+setup+apps+motion+branding "
+           f"kernel+Flybuc+installer+AirCake+setup+branding ({variant}) "
            f"present ({len(required)} paths); {payload_note}")
 
 

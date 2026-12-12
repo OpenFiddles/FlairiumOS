@@ -19,7 +19,9 @@ fi
 export LIBSEAT_BACKEND=${LIBSEAT_BACKEND:-seatd}
 # Software rendering must work on any GPU-less box; cage/wlroots pick
 # the real DRM device when there is one.
-export WLR_RENDERER=${WLR_RENDERER:-gles2}
+export WLR_RENDERER=${WLR_RENDERER:-pixman}
+export QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software}
+export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland}
 if command -v cage >/dev/null 2>&1; then
     exec cage -- flarium-installer --window
 elif command -v labwc >/dev/null 2>&1; then
