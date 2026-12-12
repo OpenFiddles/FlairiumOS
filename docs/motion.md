@@ -44,3 +44,20 @@ settle + interrupt-retarget continuity, and renders
 `flarium-motion.mp4` (120 fps) + a contact sheet for frame-checking.
 Honest gap: the KWin effect itself is not yet boot-tested on real
 Wayland/DRM hardware; the chroot is Xvfb software rendering.
+
+## Presets (named moves)
+
+Defined in `rootfs-kde/motion/FlariumMotionPresets.qml`; proof video
+`scripts/render-motion-presets.py` renders all eight at 60 fps
+(`flarium-motion-presets.mp4` + contact sheet, frame-checked).
+
+| Preset | Move |
+|---|---|
+| Boot stamp | Desktop lands from 1.06 scale + drop, firm spring, panel 60 ms later — planted, not floaty |
+| Blur to unblur | Focus arriving: blur 18→0 px, scale 0.985→1, 280 ms. **Transition only** — resting surfaces are solid + sharp, no liquid glass |
+| Notification | Slides from right edge, spring overshoot, stack pushes down; dismiss flicks with gesture velocity |
+| Window open/close | Open 0.92→1 OutBack 320 ms; close →0.94 InCubic 220 ms; interruptible |
+| Workspace | Shared-element slide, wallpaper parallax 0.85 |
+| App launch | Icon morphs into window (shared element), radius 18→24 |
+| Lock/unlock | Lock sheet springs up with swipe velocity; desktop already stamped beneath |
+| Setup steps | Card slides+fades, sidebar indicator springs between steps |
