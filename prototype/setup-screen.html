@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlairiumOS Ember — Installer &amp; first-boot prototype</title>
+<style>
+:root{
+  --ink:#140d0b;--ember:#e8622c;--horizon:#ffa15c;--text:#fff6ef;--muted:#e3c3ae;
+  --glass:linear-gradient(155deg,rgba(255,244,236,.14),rgba(255,244,236,.05) 42%,rgba(232,98,44,.08));
+  --glass-soft:linear-gradient(155deg,rgba(255,244,236,.10),rgba(255,244,236,.03));
+  --stroke:rgba(255,196,158,.28);--stroke-soft:rgba(255,196,158,.16);
+  --shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04);
+  --ease:cubic-bezier(.22,1,.36,1);--bad:#ff9d8a;--good:#9fe8b4;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;
+  padding:28px 16px;overflow-x:hidden;
+  background:
+    radial-gradient(900px 560px at 82% 108%,rgba(232,98,44,.55),transparent 62%),
+    radial-gradient(760px 520px at 8% -12%,rgba(255,161,92,.30),transparent 60%),
+    radial-gradient(560px 420px at 50% 46%,rgba(138,47,16,.35),transparent 70%),
+    linear-gradient(180deg,#0d0806 0%,var(--ink) 46%,#2a150d 78%,#47200f 100%);
+  background-attachment:fixed;
+}
+.orb{position:fixed;border-radius:50%;filter:blur(46px);pointer-events:none;opacity:.55}
+.orb.a{width:340px;height:340px;left:-90px;top:-90px;background:rgba(255,161,92,.5)}
+.orb.b{width:420px;height:420px;right:-130px;bottom:-150px;background:rgba(232,98,44,.55)}
+.badge{position:fixed;top:14px;right:16px;z-index:5;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;
+  padding:6px 12px;border-radius:999px;color:var(--muted);background:rgba(20,13,11,.45);
+  border:1px solid var(--stroke-soft);backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%)}
+.card{position:relative;width:min(760px,100%);border-radius:28px;padding:34px 38px 28px;
+  background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--shadow);
+  backdrop-filter:blur(26px) saturate(165%);-webkit-backdrop-filter:blur(26px) saturate(165%)}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,.16),transparent 34%);opacity:.7}
+.topbar{position:relative;display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.01em}
+.disc{flex:none;width:30px;height:30px;border-radius:50%;
+  background:radial-gradient(circle at 50% 68%,#ffd9ae,var(--horizon) 34%,var(--ember) 64%,#8a2f10);
+  box-shadow:0 0 22px rgba(232,98,44,.65),inset 0 1px 2px rgba(255,255,255,.6)}
+.phase{margin-left:auto;color:var(--muted);font-size:.85rem;text-align:right}
+.progress{height:6px;border-radius:999px;background:rgba(255,244,236,.12);overflow:hidden;margin:14px 0 26px;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+.progress i{display:block;height:100%;width:0;border-radius:999px;
+  background:linear-gradient(90deg,var(--ember),var(--horizon));
+  box-shadow:0 0 14px rgba(255,161,92,.7);transition:width .55s var(--ease)}
+.screen{display:none;position:relative}
+.screen.on{display:block;animation:inF .48s var(--ease) both}
+.back-dir .screen.on{animation-name:inB}
+@keyframes inF{from{opacity:0;transform:translateX(34px) scale(.995)}to{opacity:1;transform:none}}
+@keyframes inB{from{opacity:0;transform:translateX(-34px) scale(.995)}to{opacity:1;transform:none}}
+h1{font-size:2rem;line-height:1.15;margin:.1em 0 .35em;letter-spacing:-.01em}
+h2{font-size:1.55rem;line-height:1.2;margin:.05em 0 .35em;letter-spacing:-.01em}
+h1:focus,h2:focus{outline:none}
+.sub{color:var(--muted);line-height:1.55;margin:.2em 0 1.1em;max-width:56ch}
+.hero{text-align:center;padding-top:6px}
+.hero .disc{width:96px;height:96px;margin:0 auto 18px;box-shadow:0 0 58px rgba(232,98,44,.6),inset 0 2px 4px rgba(255,255,255,.65)}
+.hero .sub{margin-inline:auto}
+label.field{display:block;margin:16px 0 7px;color:var(--muted);font-size:.92rem;font-weight:600}
+input[type=text],input[type=password],select{width:100%;padding:13px 15px;border-radius:14px;font-size:1rem;color:var(--text);
+  background:rgba(13,8,6,.42);border:1px solid var(--stroke-soft);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 2px 8px rgba(0,0,0,.28)}
+input::placeholder{color:rgba(227,195,174,.55)}
+input:focus,select:focus{outline:2px solid var(--horizon);outline-offset:1px;border-color:transparent}
+input:disabled{opacity:.45}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.choice{display:grid;gap:12px;margin:14px 0}
+.choice.cols2{grid-template-columns:1fr 1fr}
+.opt{position:relative;display:block;cursor:pointer;border-radius:18px;padding:17px 18px;
+  background:var(--glass-soft);border:1px solid var(--stroke-soft);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14);transition:border-color .25s var(--ease),background .25s var(--ease),transform .25s var(--ease)}
+.opt:hover{transform:translateY(-1px);border-color:var(--stroke)}
+.opt input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.opt:has(input:checked){border-color:var(--horizon);background:linear-gradient(155deg,rgba(255,161,92,.22),rgba(232,98,44,.12));
+  box-shadow:0 10px 28px rgba(232,98,44,.22),inset 0 1px 0 rgba(255,255,255,.25)}
+.opt:has(input:focus-visible){outline:2px solid var(--horizon);outline-offset:2px}
+.opt b{display:block;font-size:1.02rem;margin-bottom:4px}
+.opt span{color:var(--muted);font-size:.92rem;line-height:1.45;display:block}
+.opt .tag{float:right;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--horizon);font-weight:700}
+.panel{border-radius:18px;padding:18px;margin:14px 0;background:rgba(13,8,6,.30);
+  border:1px solid var(--stroke-soft);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.panel h3{margin:0 0 8px;font-size:1rem}
+.panel p{color:var(--muted);line-height:1.55;margin:.3em 0}
+.hidden{display:none!important}
+.row{display:flex;gap:12px;align-items:center;margin-top:30px;position:relative}
+.row .spacer{flex:1}
+button{font:inherit;padding:12px 24px;border-radius:999px;cursor:pointer;color:var(--text);
+  background:rgba(255,244,236,.07);border:1px solid var(--stroke-soft);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);transition:transform .2s var(--ease),background .2s var(--ease),opacity .2s}
+button:hover:not(:disabled){transform:translateY(-1px);background:rgba(255,244,236,.13)}
+button:focus-visible{outline:2px solid var(--horizon);outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+button.primary{background:linear-gradient(160deg,var(--horizon),var(--ember) 62%,#c94e1d);border-color:rgba(255,217,174,.6);
+  color:#2a1206;font-weight:800;box-shadow:0 12px 30px rgba(232,98,44,.38),inset 0 1px 0 rgba(255,255,255,.55)}
+button.primary:hover:not(:disabled){background:linear-gradient(160deg,#ffb87e,#f06f35 62%,#d5551f)}
+button.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.err{min-height:1.4em;color:var(--bad);font-size:.94rem;margin:14px 0 0;line-height:1.45}
+.note{color:var(--muted);font-size:.9rem;line-height:1.55}
+.toggle{display:flex;justify-content:space-between;gap:18px;align-items:center;padding:15px 2px;border-bottom:1px solid var(--stroke-soft)}
+.toggle:last-child{border-bottom:none}
+.toggle b{display:block}
+.toggle p{margin:4px 0 0;color:var(--muted);font-size:.92rem;line-height:1.5;max-width:52ch}
+.switch{flex:none;width:54px;height:31px;border-radius:999px;padding:0;position:relative;
+  background:rgba(255,244,236,.14);border:1px solid var(--stroke-soft)}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;
+  background:linear-gradient(160deg,#fff,#ffd9c2);box-shadow:0 2px 7px rgba(0,0,0,.4);
+  transition:left .28s var(--ease)}
+.switch[aria-checked="true"]{background:linear-gradient(160deg,var(--horizon),var(--ember))}
+.switch[aria-checked="true"]::after{left:26px}
+.wifi{display:flex;align-items:center;gap:13px;width:100%;text-align:left;border-radius:16px;padding:15px 17px;margin:9px 0}
+.wifi.sel{border-color:var(--horizon);background:linear-gradient(155deg,rgba(255,161,92,.22),rgba(232,98,44,.12))}
+.wifi .meta{margin-left:auto;color:var(--muted);font-size:.87rem;text-align:right}
+.bars{display:inline-flex;gap:2px;align-items:flex-end;height:16px}
+.bars i{width:4px;border-radius:2px;background:rgba(255,244,236,.25)}
+.bars i:nth-child(1){height:5px}.bars i:nth-child(2){height:8px}.bars i:nth-child(3){height:12px}.bars i:nth-child(4){height:16px}
+.bars[data-n="1"] i:nth-child(-n+1),.bars[data-n="2"] i:nth-child(-n+2),
+.bars[data-n="3"] i:nth-child(-n+3),.bars[data-n="4"] i:nth-child(-n+4){background:var(--horizon)}
+input[type=range]{width:100%;accent-color:var(--ember);height:34px;cursor:pointer}
+.diskbar{display:flex;height:34px;border-radius:12px;overflow:hidden;border:1px solid var(--stroke-soft);margin:12px 0 6px}
+.diskbar div{display:flex;align-items:center;justify-content:center;font-size:.78rem;font-weight:700;min-width:0;overflow:hidden;white-space:nowrap;
+  transition:width .35s var(--ease)}
+.diskbar .exist{background:rgba(255,244,236,.18);color:var(--text)}
+.diskbar .new{background:linear-gradient(90deg,var(--ember),var(--horizon));color:#2a1206}
+.diskbar .free{background:rgba(13,8,6,.45);color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--stroke-soft);vertical-align:middle}
+th{color:var(--muted);font-size:.8rem;letter-spacing:.07em;text-transform:uppercase}
+td select{padding:8px 10px;border-radius:10px;font-size:.92rem}
+ul.summary{list-style:none;margin:0;padding:0}
+ul.summary li{display:flex;gap:12px;padding:11px 2px;border-bottom:1px solid var(--stroke-soft);line-height:1.5}
+ul.summary li:last-child{border-bottom:none}
+ul.summary b{flex:0 0 168px;color:var(--muted);font-weight:600}
+.warn{border-color:rgba(255,157,138,.45);background:linear-gradient(155deg,rgba(255,120,90,.14),rgba(13,8,6,.3))}
+.check{display:flex;gap:12px;align-items:flex-start;cursor:pointer;line-height:1.5;margin-top:16px}
+.check input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--ember);cursor:pointer}
+.steps{list-style:none;margin:18px 0;padding:0}
+.steps li{display:flex;gap:13px;align-items:center;padding:10px 2px;color:var(--muted);transition:color .3s}
+.steps .dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--stroke);
+  display:grid;place-items:center;font-size:.72rem;font-weight:800;color:transparent}
+.steps li.active{color:var(--text)}
+.steps li.active .dot{border-color:var(--horizon);border-top-color:transparent;animation:spin .8s linear infinite}
+.steps li.done{color:var(--text)}
+.steps li.done .dot{background:linear-gradient(160deg,var(--horizon),var(--ember));border-color:transparent;color:#2a1206;animation:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bigpct{font-size:3rem;font-weight:800;letter-spacing:-.02em;line-height:1}
+.swatches{display:flex;gap:12px;flex-wrap:wrap;margin:10px 0 4px}
+.swatch{width:46px;height:46px;border-radius:50%;padding:0;border:2px solid transparent}
+.swatch.sel{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.25),0 8px 20px rgba(0,0,0,.35)}
+.apps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.tour{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+.tour .opt{cursor:default}
+.fadeout{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .7s var(--ease);z-index:9}
+.fadeout.on{opacity:1}
+@media (max-width:620px){
+  body{padding:14px 10px;align-items:flex-start}
+  .card{padding:24px 20px 22px;border-radius:22px}
+  h1{font-size:1.65rem}h2{font-size:1.35rem}
+  .grid2,.choice.cols2,.apps,.tour{grid-template-columns:1fr}
+  ul.summary li{flex-direction:column;gap:2px}
+  ul.summary b{flex:none}
+  .row{flex-wrap:wrap}
+  .row button{padding:12px 18px}
+  table{font-size:.85rem}th:nth-child(3),td:nth-child(3){display:none}
+  .badge{top:auto;bottom:12px;right:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .screen.on{animation:none}.progress i,.switch::after,.opt,button{transition:none}
+  .steps li.active .dot{animation:none}
+}
+</style></head><body>
+<div class="orb a"></div><div class="orb b"></div>
+<div class="badge">Prototype</div>
+<div class="fadeout" id="fadeout"></div>
+<main class="card" id="card" aria-label="FlairiumOS Ember installer and first-boot prototype">
+  <div class="topbar">
+    <div class="brand"><span class="disc" aria-hidden="true"></span>FlairiumOS <span style="color:var(--horizon)">Ember</span></div>
+    <div class="phase" id="phaseLabel">Installer</div>
+  </div>
+  <div class="progress" role="progressbar" id="progressbar" aria-label="Setup progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progressFill"></i></div>
+  <!-- ============ INSTALLER ============ -->
+  <section class="screen" data-id="try" data-phase="Installer · Step 1 of 10">
+    <div class="hero"><div class="disc" aria-hidden="true"></div>
+    <h1 tabindex="-1">Welcome to FlairiumOS</h1>
+    <p class="sub">Ember 0.1.0 — open and free, always. The code is public, there is no online account, and nothing here phones home.</p></div>
+    <div class="choice cols2" role="radiogroup" aria-label="Try or install">
+      <label class="opt"><input type="radio" name="mode" value="install" checked>
+        <span class="tag">Recommended</span><b>Install FlairiumOS</b>
+        <span>Put Ember on this computer's disk. Takes about ten minutes; we will show you exactly what changes before anything is touched.</span></label>
+      <label class="opt"><input type="radio" name="mode" value="try">
+        <b>Try it first</b>
+        <span>Run Ember from this USB stick without changing your disk. Nothing is written, nothing is erased.</span></label>
+    </div>
+    <p class="note">Accessibility, right here instead of buried in a menu:
+      <button type="button" class="ghost" data-a11y="large">Large text</button>·
+      <button type="button" class="ghost" data-a11y="contrast">High contrast</button>·
+      <button type="button" class="ghost" data-a11y="reader">Screen reader</button>
+      <span id="a11yNote" aria-live="polite"></span></p>
+  </section>
+
+  <section class="screen" data-id="try-live" data-phase="Live session · nothing written to disk">
+    <div class="hero"><div class="disc" aria-hidden="true"></div>
+    <h2 tabindex="-1">You are trying Ember live</h2>
+    <p class="sub">This is the real desktop, running from USB. Your disk has not been touched and nothing you do here is saved. When you are ready, install it for real — or keep exploring.</p></div>
+    <div class="panel"><h3>While you try</h3>
+      <p>Open <b>aircake</b> to see the apps, check that Wi-Fi, sound and your keyboard work, and open a few windows. If something misbehaves here, it would misbehave installed too — better to find out now.</p></div>
+  </section>
+
+  <section class="screen" data-id="locale" data-phase="Installer · Step 2 of 10">
+    <h2 tabindex="-1">Language &amp; keyboard</h2>
+    <p class="sub">Everything after this screen speaks your language. You can change both later in Settings.</p>
+    <div class="grid2">
+      <div><label class="field" for="lang">Language</label>
+        <select id="lang"><option>English</option><option>Español</option><option>Deutsch</option><option>Français</option><option>Português</option><option>日本語</option></select></div>
+      <div><label class="field" for="kb">Keyboard layout</label>
+        <select id="kb"><option>English (US)</option><option>English (UK)</option><option>Español</option><option>Deutsch</option><option>Français (AZERTY)</option></select></div>
+    </div>
+    <label class="field" for="kbtest">Type here to test it</label>
+    <input type="text" id="kbtest" placeholder="The quick brown fox…" autocomplete="off">
+    <p class="note" id="kbNote" aria-live="polite">The layout applies live, so this box proves it works before you commit.</p>
+  </section>
+
+  <section class="screen" data-id="network" data-phase="Installer · Step 3 of 10" data-skippable="1">
+    <h2 tabindex="-1">Network</h2>
+    <p class="sub">Optional. Ember installs fine offline — connecting just lets it fetch updates and extra apps during setup. Skip it if you like.</p>
+    <div id="wifiList" role="radiogroup" aria-label="Wi-Fi networks"></div>
+    <div class="panel hidden" id="wifiPassPanel">
+      <label class="field" for="wifiPass" style="margin-top:0">Password for <span id="wifiPassName"></span></label>
+      <input type="password" id="wifiPass" autocomplete="off" placeholder="Wi-Fi password">
+      <p class="note" id="wifiStatus" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="screen" data-id="disk" data-phase="Installer · Step 4 of 10">
+    <h2 tabindex="-1">Where should Ember live?</h2>
+    <p class="sub">Pick a disk. Nothing is erased yet — the next screen decides how the disk is shared, and you confirm everything before we touch it.</p>
+    <div class="choice" id="diskList" role="radiogroup" aria-label="Disks"></div>
+  </section>
+
+  <section class="screen" data-id="partition" data-phase="Installer · Step 5 of 10">
+    <h2 tabindex="-1">How should the disk be split?</h2>
+    <p class="sub" id="partitionSub"></p>
+    <div class="choice" role="radiogroup" aria-label="Partitioning">
+      <label class="opt"><input type="radio" name="partmode" value="guided" checked>
+        <b>Erase the disk and install Ember</b>
+        <span id="guidedDesc">Simplest. The whole disk becomes FlairiumOS.</span></label>
+      <label class="opt"><input type="radio" name="partmode" value="alongside">
+        <b>Install alongside what's there</b>
+        <span>Keep your existing system and choose at startup. Ember shrinks the existing partition to make room.</span></label>
+      <label class="opt"><input type="radio" name="partmode" value="manual">
+        <b>Manual partitioning</b>
+        <span>For people who know what a mount point is. You assign each partition yourself.</span></label>
+    </div>
+    <div class="panel hidden" id="alongsidePanel">
+      <h3>How much space for FlairiumOS?</h3>
+      <div class="diskbar" aria-hidden="true">
+        <div class="exist" id="barExist"></div><div class="new" id="barNew"></div>
+      </div>
+      <input type="range" id="alongSlider" min="24" max="100" value="80" step="1"
+             aria-label="Gigabytes for FlairiumOS">
+      <p><b id="alongLabel"></b> <span class="note" id="alongNote"></span></p>
+    </div>
+    <div class="panel hidden" id="manualPanel">
+      <h3>Partitions on <span id="manualDisk"></span></h3>
+      <table><thead><tr><th>Partition</th><th>Size</th><th>Filesystem</th><th>Use as</th></tr></thead>
+      <tbody id="manualBody"></tbody></table>
+      <p class="note">Exactly one partition must be the root (<code>/</code>). Anything set to “Format” is erased; “Keep” is left alone.</p>
+    </div>
+  </section>
+
+  <section class="screen" data-id="encrypt" data-phase="Installer · Step 6 of 10">
+    <h2 tabindex="-1">Encrypt the disk?</h2>
+    <p class="sub">Encryption means a stolen or lost computer does not hand over your files. You will type a passphrase each time the computer starts.</p>
+    <div class="toggle"><div><b>Encrypt my FlairiumOS partition</b>
+      <p>Uses LUKS, the standard Linux disk encryption. There is no recovery backdoor — if you forget the passphrase, the data is gone. That is the point, and also the risk.</p></div>
+      <button type="button" class="switch" id="encSwitch" role="switch" aria-checked="false" aria-label="Encrypt my FlairiumOS partition"></button></div>
+    <div id="encFields" class="hidden">
+      <div class="grid2">
+        <div><label class="field" for="encPass">Encryption passphrase</label>
+          <input type="password" id="encPass" autocomplete="new-password" placeholder="At least 8 characters"></div>
+        <div><label class="field" for="encPass2">Type it again</label>
+          <input type="password" id="encPass2" autocomplete="new-password" placeholder="Same passphrase"></div>
+      </div>
+      <p class="note" id="encStrength" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="screen" data-id="hostname" data-phase="Installer · Step 7 of 10">
+    <h2 tabindex="-1">Name this computer</h2>
+    <p class="sub">This is how the machine introduces itself on your home network. Letters, numbers and hyphens only.</p>
+    <label class="field" for="hostname">Computer name</label>
+    <input type="text" id="hostname" value="flarium-ember" autocomplete="off" spellcheck="false">
+    <p class="note">On your network it will appear as <b id="hostnamePreview">flarium-ember.local</b>. You will create your user account after the first restart.</p>
+  </section>
+
+  <section class="screen" data-id="summary" data-phase="Installer · Step 8 of 10">
+    <h2 tabindex="-1">Here is exactly what will happen</h2>
+    <p class="sub">Read this one properly. Nothing has been changed yet, and Back undoes every choice above.</p>
+    <div class="panel"><ul class="summary" id="summaryList"></ul></div>
+    <div class="panel warn" id="eraseWarn"></div>
+    <label class="check"><input type="checkbox" id="confirmErase">
+      <span id="confirmLabel">I understand what will be erased and I want to install FlairiumOS.</span></label>
+  </section>
+
+  <section class="screen" data-id="installing" data-phase="Installer · Step 9 of 10" data-nonav="1">
+    <h2 tabindex="-1">Installing FlairiumOS Ember</h2>
+    <p class="sub" id="installSub">Sit tight. This is the part where the disk actually changes.</p>
+    <div class="bigpct"><span id="installPct">0</span>%</div>
+    <div class="progress" style="margin:16px 0 6px"><i id="installFill"></i></div>
+    <ol class="steps" id="installSteps"></ol>
+    <p class="note">Cancel is disabled on purpose: stopping halfway through partitioning or bootloader setup can leave a disk that boots nothing at all. It finishes in a few minutes.</p>
+  </section>
+
+  <section class="screen" data-id="reboot" data-phase="Installer · Step 10 of 10" data-nonav="1">
+    <div class="hero"><div class="disc" aria-hidden="true"></div>
+    <h2 tabindex="-1">Ember is installed</h2>
+    <p class="sub">Remove the USB stick, restart, and FlairiumOS boots from your disk. First boot asks who you are and how you like things — that part is quick and friendly.</p></div>
+  </section>
+
+  <!-- ============ FIRST BOOT ============ -->
+  <section class="screen" data-id="fb-welcome" data-phase="First boot · Step 1 of 9">
+    <div class="hero"><div class="disc" aria-hidden="true"></div>
+    <h1 tabindex="-1">Welcome to your FlairiumOS</h1>
+    <p class="sub">Ember booted from your own disk. A few quick questions — who you are, how it should look, what it may and may not do — then the desktop is yours. No online account, no email, ever.</p></div>
+    <div class="panel"><h3>The OpenFiddles promise</h3>
+      <p>Open and free. A service may be paid, but the code always stays public — including every line of this setup. Anything you skip gets a sane default you can change later.</p></div>
+  </section>
+
+  <section class="screen" data-id="timezone" data-phase="First boot · Step 2 of 9" data-skippable="1">
+    <h2 tabindex="-1">Time &amp; place</h2>
+    <p class="sub">So the clock, your files and your updates agree on what “now” means.</p>
+    <label class="field" for="tz">Time zone</label>
+    <select id="tz">
+      <option>America/Chicago (Central)</option><option>America/New_York (Eastern)</option>
+      <option>America/Denver (Mountain)</option><option>America/Los_Angeles (Pacific)</option>
+      <option>Europe/London</option><option>Europe/Berlin</option><option>Asia/Tokyo</option><option>UTC</option>
+    </select>
+    <p class="note" id="tzNote" aria-live="polite"></p>
+    <div class="toggle"><div><b>Set the time automatically</b>
+      <p>Asks a public time server when you are online. Off means the clock only changes when you change it.</p></div>
+      <button type="button" class="switch" id="ntpSwitch" role="switch" aria-checked="true" aria-label="Set the time automatically"></button></div>
+  </section>
+
+  <section class="screen" data-id="account" data-phase="First boot · Step 3 of 9">
+    <h2 tabindex="-1">Your account</h2>
+    <p class="sub">This lives only on this computer. There is no FlairiumOS account to sign up for, and there never will be.</p>
+    <label class="field" for="fullname">Your name</label>
+    <input type="text" id="fullname" placeholder="Alyshia" autocomplete="name">
+    <label class="field" for="username">Username</label>
+    <input type="text" id="username" placeholder="alyshia" autocomplete="username" spellcheck="false">
+    <p class="note">Lowercase letters, numbers, hyphens and underscores; starts with a letter. This names your home folder.</p>
+    <div class="grid2">
+      <div><label class="field" for="password">Password</label>
+        <input type="password" id="password" autocomplete="new-password" placeholder="At least 6 characters"></div>
+      <div><label class="field" for="password2">Type it again</label>
+        <input type="password" id="password2" autocomplete="new-password" placeholder="Same password"></div>
+    </div>
+    <p class="note" id="pwStrength" aria-live="polite"></p>
+    <div class="toggle"><div><b>Log me in automatically</b>
+      <p>Skips the password at startup. Convenient at home, a bad idea on a laptop you carry around.</p></div>
+      <button type="button" class="switch" id="autologinSwitch" role="switch" aria-checked="false" aria-label="Log me in automatically"></button></div>
+  </section>
+
+  <section class="screen" data-id="profile" data-phase="First boot · Step 4 of 9">
+    <h2 tabindex="-1">Pick your desktop</h2>
+    <p class="sub">Same Ember underneath, four sizes of desktop on top. You can switch later — the others install through aircake, nothing is locked in.</p>
+    <div class="choice cols2" role="radiogroup" aria-label="Desktop profile">
+      <label class="opt"><input type="radio" name="profile" value="Full" checked>
+        <span class="tag">Default</span><b>Full — Plasma</b>
+        <span>The complete KDE Plasma desktop: windows, widgets, effects, the works. Best on a normal PC.</span></label>
+      <label class="opt"><input type="radio" name="profile" value="Light">
+        <b>Light — Xfce</b>
+        <span>Everything Full has, on a lighter desktop. Kind to older hardware and small disks.</span></label>
+      <label class="opt"><input type="radio" name="profile" value="Minimal">
+        <b>Minimal — text</b>
+        <span>Just text: a fast terminal dashboard, no windows at all. Super light, surprisingly capable.</span></label>
+      <label class="opt"><input type="radio" name="profile" value="Mobile">
+        <b>Mobile — Plasma Mobile</b>
+        <span>Touch-first Plasma for phones and tablets, with big targets and a phone shell.</span></label>
+    </div>
+  </section>
+
+  <section class="screen" data-id="prefs" data-phase="First boot · Step 5 of 9" data-skippable="1">
+    <h2 tabindex="-1">Make it yours</h2>
+    <p class="sub">Accent colour applies everywhere — boot splash, login, desktop. Watch the buttons change as you pick.</p>
+    <label class="field">Accent colour</label>
+    <div class="swatches" id="swatches" role="radiogroup" aria-label="Accent colour"></div>
+    <p class="note" id="accentNote" aria-live="polite"></p>
+    <div class="grid2">
+      <div><label class="field" for="clockFmt">Clock</label>
+        <select id="clockFmt"><option value="12">12-hour (7:30 PM)</option><option value="24">24-hour (19:30)</option></select></div>
+      <div><label class="field" for="wallpaper">Wallpaper</label>
+        <select id="wallpaper"><option>Ember Horizon</option><option>Ember Dusk</option><option>Plain Ink</option></select></div>
+    </div>
+    <div class="toggle"><div><b>Night light</b>
+      <p>Warms the screen after sunset so it is easier on your eyes. Follows your time zone.</p></div>
+      <button type="button" class="switch" id="nightSwitch" role="switch" aria-checked="true" aria-label="Night light"></button></div>
+  </section>
+
+  <section class="screen" data-id="privacy" data-phase="First boot · Step 6 of 9" data-skippable="1">
+    <h2 tabindex="-1">Privacy, in plain words</h2>
+    <p class="sub">Every switch says exactly what leaves this machine. The defaults are the private ones.</p>
+    <div class="toggle"><div><b>Anonymous usage stats</b>
+      <p>Off means nothing about how you use FlairiumOS leaves this machine. On sends counts only — never files, never names.</p></div>
+      <button type="button" class="switch" id="statsSwitch" role="switch" aria-checked="false" aria-label="Anonymous usage stats"></button></div>
+    <div class="toggle"><div><b>Location services</b>
+      <p>Off means apps cannot ask where this computer is. On lets apps you approve use an approximate location.</p></div>
+      <button type="button" class="switch" id="locationSwitch" role="switch" aria-checked="false" aria-label="Location services"></button></div>
+    <div class="toggle"><div><b>Automatic security updates</b>
+      <p>On means security fixes install themselves. Feature updates still wait for you, always.</p></div>
+      <button type="button" class="switch" id="updatesSwitch" role="switch" aria-checked="true" aria-label="Automatic security updates"></button></div>
+    <p class="note">The code is public, so you can check every word of this.</p>
+  </section>
+
+  <section class="screen" data-id="apps" data-phase="First boot · Step 7 of 9" data-skippable="1">
+    <h2 tabindex="-1">Apps to start with</h2>
+    <p class="sub">Installed through <b>aircake</b>, FlairiumOS's package manager. All free, all open source, all removable later.</p>
+    <div class="apps" id="appList"></div>
+    <p class="note" id="appTotal" aria-live="polite"></p>
+  </section>
+
+  <section class="screen" data-id="tour" data-phase="First boot · Step 8 of 9" data-skippable="1">
+    <h2 tabindex="-1">Three things worth knowing</h2>
+    <p class="sub">The whole tour. Everything else, the Welcome Center covers on the desktop.</p>
+    <div class="tour">
+      <div class="opt"><b>aircake</b><span>Your app store and package manager. <code>aircake list</code> shows what is available; every package is hash-checked before it installs.</span></div>
+      <div class="opt"><b>The Ember look</b><span>One identity from boot splash to desktop — same colours, same motion, no jarring hand-offs.</span></div>
+      <div class="opt"><b>Getting help</b><span>Something broken? <code>flarium report</code> bundles what helpers need, and you see exactly what is in it before sending.</span></div>
+    </div>
+    <div class="panel"><h3>Switching desktops later</h3>
+      <p>Full, Light, Minimal and Mobile are all aircake packages. Changing your mind is an install, not a reinstall.</p></div>
+  </section>
+
+  <section class="screen" data-id="finish" data-phase="First boot · Step 9 of 9">
+    <div class="hero"><div class="disc" aria-hidden="true"></div>
+    <h2 tabindex="-1" id="finishTitle">You are in</h2>
+    <p class="sub">Here is what you chose. All of it can change later in Settings or the Welcome Center.</p></div>
+    <div class="panel"><ul class="summary" id="finishList"></ul></div>
+  </section>
+
+  <p class="err" id="err" role="alert" aria-live="assertive"></p>
+  <div class="row" id="navRow">
+    <button type="button" id="backBtn">Back</button>
+    <span class="spacer"></span>
+    <button type="button" id="skipBtn" class="ghost">Skip for now</button>
+    <button type="button" id="nextBtn" class="primary">Continue</button>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const screens = [...document.querySelectorAll(".screen")];
+const byId = {}; screens.forEach(s => byId[s.dataset.id] = s);
+const ORDER = ["try","try-live","locale","network","disk","partition","encrypt","hostname","summary","installing","reboot",
+               "fb-welcome","timezone","account","profile","prefs","privacy","apps","tour","finish"];
+const PROGRESS = {"try":1,"try-live":1,"locale":2,"network":3,"disk":4,"partition":5,"encrypt":6,"hostname":7,"summary":8,
+  "installing":9,"reboot":10,"fb-welcome":11,"timezone":12,"account":13,"profile":14,"prefs":15,"privacy":16,"apps":17,"tour":18,"finish":19};
+const NEXT_LABEL = {"try":"Continue","try-live":"Install FlairiumOS","summary":"Install FlairiumOS","reboot":"Restart now",
+  "fb-welcome":"Let's set up","finish":"Start using FlairiumOS"};
+let current = "try";
+
+const DISKS = [
+  {id:"nvme0n1", label:"NVMe SSD", size:512, existing:"Windows 11", used:310,
+   parts:[["nvme0n1p1",1,"FAT32 (EFI)"],["nvme0n1p2",16,"NTFS (recovery)"],["nvme0n1p3",455,"NTFS (Windows)"],["nvme0n1p4",40,"Unallocated"]]},
+  {id:"sda", label:"SATA SSD", size:256, existing:"Ubuntu 24.04", used:90,
+   parts:[["sda1",1,"FAT32 (EFI)"],["sda2",200,"ext4 (Ubuntu)"],["sda3",55,"Unallocated"]]},
+  {id:"mmcblk0", label:"eMMC storage", size:64, existing:null, used:0,
+   parts:[["mmcblk0p1",64,"Unallocated"]]}
+];
+const WIFIS = [
+  {name:"HomeWiFi", kind:"Wi-Fi · WPA3", bars:4, secured:true},
+  {name:"CoffeeShop", kind:"Wi-Fi · open network", bars:2, secured:false},
+  {name:"Ethernet", kind:"Wired · connected", bars:4, secured:false}
+];
+const APPS = [
+  ["Firefox","Web browser",92,true],["Kate","Text editor",38,true],
+  ["Gwenview","Photo viewer",24,false],["Okular","PDF & document reader",31,false],
+  ["Ark","Archives (zip and friends)",14,false],["Flarium Notes","Notes, plain text, yours",6,true],
+  ["VLC","Plays basically any video",55,false],["LibreOffice","Docs, sheets, slides",310,false]
+];
+const ACCENTS = [
+  ["Ember","#e8622c","#ffa15c"],["Rose","#e84a7a","#ffa1c0"],["Sky","#2c8ae8","#7cc4ff"],
+  ["Violet","#7a4ae8","#b79cff"],["Mint","#1fae7a","#7fe8c0"]
+];
+const state = { wifi:null, accent:"Ember" };
+const radio = name => document.querySelector('input[name="' + name + '"]:checked').value;
+const disk = () => DISKS.find(d => d.id === radio("disk"));
+const switchOn = id => $(id).getAttribute("aria-checked") === "true";
+
+/* ---------- render: wifi / disks / apps / accents ---------- */
+WIFIS.forEach((w, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "wifi"; b.setAttribute("role", "radio"); b.setAttribute("aria-checked", "false");
+  b.innerHTML = '<span class="bars" data-n="' + w.bars + '" aria-hidden="true"><i></i><i></i><i></i><i></i></span>' +
+    "<b>" + w.name + '</b><span class="meta">' + w.kind + "</span>";
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".wifi").forEach(x => { x.classList.remove("sel"); x.setAttribute("aria-checked", "false"); });
+    if (state.wifi === w.name) { state.wifi = null; $("wifiPassPanel").classList.add("hidden"); return; }
+    state.wifi = w.name; b.classList.add("sel"); b.setAttribute("aria-checked", "true");
+    $("wifiPassPanel").classList.toggle("hidden", !w.secured);
+    $("wifiPassName").textContent = w.name;
+    $("wifiStatus").textContent = w.secured ? "Enter the password, or skip the network entirely." : "No password needed — Continue connects.";
+    if (w.secured) $("wifiPass").focus();
+  });
+  $("wifiList").appendChild(b);
+});
+DISKS.forEach((d, i) => {
+  const l = document.createElement("label"); l.className = "opt";
+  l.innerHTML = '<input type="radio" name="disk" value="' + d.id + '"' + (i === 0 ? " checked" : "") + ">" +
+    "<b>" + d.label + " · " + d.size + " GB</b><span>/dev/" + d.id + " — " +
+    (d.existing ? d.existing + " is installed here, using about " + d.used + " GB." : "Empty. Nothing on it to lose.") + "</span>";
+  l.querySelector("input").addEventListener("change", refreshPartition);
+  $("diskList").appendChild(l);
+});
+APPS.forEach(([name, desc, mb, on]) => {
+  const l = document.createElement("label"); l.className = "opt";
+  l.innerHTML = '<input type="checkbox" class="appBox" value="' + name + '" data-mb="' + mb + '"' + (on ? " checked" : "") + ">" +
+    '<span class="tag">' + mb + " MB</span><b>" + name + "</b><span>" + desc + "</span>";
+  l.querySelector("input").addEventListener("change", refreshApps);
+  $("appList").appendChild(l);
+});
+function refreshApps() {
+  const picked = [...document.querySelectorAll(".appBox:checked")];
+  const mb = picked.reduce((n, b) => n + Number(b.dataset.mb), 0);
+  $("appTotal").textContent = picked.length
+    ? picked.length + " app" + (picked.length > 1 ? "s" : "") + " selected · about " + mb + " MB to download through aircake."
+    : "No extra apps — Ember still ships the essentials, and aircake is one click away later.";
+}
+ACCENTS.forEach(([name, main, light], i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "swatch" + (i === 0 ? " sel" : "");
+  b.style.background = "linear-gradient(150deg," + light + "," + main + ")";
+  b.setAttribute("role", "radio"); b.setAttribute("aria-checked", i === 0 ? "true" : "false");
+  b.setAttribute("aria-label", name + " accent"); b.title = name;
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".swatch").forEach(x => { x.classList.remove("sel"); x.setAttribute("aria-checked", "false"); });
+    b.classList.add("sel"); b.setAttribute("aria-checked", "true");
+    document.documentElement.style.setProperty("--ember", main);
+    document.documentElement.style.setProperty("--horizon", light);
+    state.accent = name;
+    $("accentNote").textContent = name + " accent applied — boot splash, login and desktop will match.";
+  });
+  $("swatches").appendChild(b);
+});
+
+/* ---------- switches & accessibility shortcuts ---------- */
+document.querySelectorAll(".switch").forEach(s => s.addEventListener("click", () => {
+  s.setAttribute("aria-checked", s.getAttribute("aria-checked") !== "true" ? "true" : "false");
+  if (s.id === "encSwitch") {
+    $("encFields").classList.toggle("hidden", !switchOn("encSwitch"));
+    if (switchOn("encSwitch")) $("encPass").focus();
+  }
+}));
+document.querySelectorAll("[data-a11y]").forEach(b => b.addEventListener("click", () => {
+  const kind = b.dataset.a11y, on = b.getAttribute("aria-pressed") !== "true";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  if (kind === "large") document.documentElement.style.fontSize = on ? "112.5%" : "";
+  if (kind === "contrast") {
+    document.documentElement.style.setProperty("--muted", on ? "#ffffff" : "#e3c3ae");
+    document.documentElement.style.setProperty("--stroke-soft", on ? "rgba(255,255,255,.55)" : "rgba(255,196,158,.16)");
+  }
+  $("a11yNote").textContent = kind === "reader"
+    ? " — in the real installer, the screen reader starts speaking here."
+    : " — " + b.textContent + (on ? " on." : " off.");
+}));
+$("kb").addEventListener("change", () => {
+  $("kbNote").textContent = $("kb").value + " is active now — type above to feel it.";
+});
+$("hostname").addEventListener("input", () => {
+  $("hostnamePreview").textContent = ($("hostname").value.trim() || "flarium-ember") + ".local";
+});
+function strength(pw) {
+  if (!pw) return "";
+  let score = 0;
+  if (pw.length >= 8) score++; if (pw.length >= 12) score++;
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++; if (/[^A-Za-z0-9]/.test(pw)) score++;
+  return ["Very weak — add length or variety.", "Weak — a longer phrase is stronger.",
+          "Okay.", "Good.", "Strong.", "Excellent."][score];
+}
+$("encPass").addEventListener("input", () => $("encStrength").textContent = strength($("encPass").value));
+$("password").addEventListener("input", () => $("pwStrength").textContent = strength($("password").value));
+let usernameTouched = false;
+$("username").addEventListener("input", () => usernameTouched = true);
+$("fullname").addEventListener("input", () => {
+  if (!usernameTouched) $("username").value = $("fullname").value.trim().toLowerCase()
+    .replace(/[^a-z0-9 _-]/g, "").replace(/\s+/g, "-").replace(/^[^a-z]+/, "");
+});
+function refreshTz() {
+  try {
+    const zone = $("tz").value.split(" ")[0];
+    const now = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", weekday: "long" }).format(new Date());
+    $("tzNote").textContent = "Right now there it is " + now + ".";
+  } catch (e) { $("tzNote").textContent = ""; }
+}
+$("tz").addEventListener("change", refreshTz); refreshTz();
+
+/* ---------- partitioning ---------- */
+function refreshPartition() {
+  const d = disk();
+  $("partitionSub").textContent = d.label + " · " + d.size + " GB (/dev/" + d.id + ")" +
+    (d.existing ? " — " + d.existing + " currently lives here." : " — currently empty.");
+  $("guidedDesc").textContent = d.existing
+    ? "Simplest. " + d.existing + " and everything on this disk is erased; the whole " + d.size + " GB becomes FlairiumOS."
+    : "Simplest. The whole " + d.size + " GB becomes FlairiumOS.";
+  const slider = $("alongSlider");
+  slider.min = 24; slider.max = Math.max(24, d.size - 40);
+  slider.value = Math.min(80, Number(slider.max));
+  $("manualDisk").textContent = "/dev/" + d.id;
+  $("manualBody").innerHTML = d.parts.map(([name, gb, fs]) => {
+    const isFree = /Unallocated/.test(fs), isEfi = /EFI/.test(fs);
+    const def = isFree ? "root" : "keep";
+    return "<tr><td>/dev/" + name + "</td><td>" + gb + " GB</td><td>" + fs + "</td><td>" +
+      '<select class="manualUse" data-part="' + name + '" data-gb="' + gb + '" data-fs="' + fs + '" aria-label="Use of ' + name + '">' +
+      '<option value="keep"' + (def === "keep" ? " selected" : "") + ">Keep untouched</option>" +
+      '<option value="root"' + (def === "root" ? " selected" : "") + ">Format as / (root)</option>" +
+      '<option value="home">Format as /home</option><option value="swap">Swap</option>' +
+      '<option value="ignore">Do not use</option></select></td></tr>' +
+      (isEfi ? "" : "");
+  }).join("");
+  refreshAlongside(); refreshPartPanels();
+}
+function refreshAlongside() {
+  const d = disk(), gb = Number($("alongSlider").value), keep = d.size - gb;
+  $("barExist").style.width = (keep / d.size * 100) + "%";
+  $("barNew").style.width = (gb / d.size * 100) + "%";
+  $("barExist").textContent = (d.existing || "Existing") + " · " + keep + " GB";
+  $("barNew").textContent = "FlairiumOS · " + gb + " GB";
+  $("alongLabel").textContent = gb + " GB for FlairiumOS";
+  $("alongNote").textContent = "— " + keep + " GB stays with " + (d.existing || "the existing system") +
+    ". Minimum 24 GB, maximum " + $("alongSlider").max + " GB so the other system keeps breathing room.";
+}
+$("alongSlider").addEventListener("input", refreshAlongside);
+function refreshPartPanels() {
+  const mode = radio("partmode");
+  $("alongsidePanel").classList.toggle("hidden", mode !== "alongside");
+  $("manualPanel").classList.toggle("hidden", mode !== "manual");
+}
+document.querySelectorAll('input[name="partmode"]').forEach(r => r.addEventListener("change", refreshPartPanels));
+refreshPartition(); refreshApps();
+
+/* ---------- summary / finish ---------- */
+function partSummary() {
+  const d = disk(), mode = radio("partmode");
+  if (mode === "guided") return ["Erase /dev/" + d.id + " entirely",
+    "New GPT table: 1 GB EFI system partition + " + (d.size - 1) + " GB FlairiumOS root (ext4" +
+    (switchOn("encSwitch") ? ", LUKS-encrypted" : "") + ")."];
+  if (mode === "alongside") {
+    const gb = Number($("alongSlider").value);
+    return ["Shrink " + d.existing + " to " + (d.size - gb) + " GB",
+      "New " + gb + " GB FlairiumOS root partition (ext4" + (switchOn("encSwitch") ? ", LUKS-encrypted" : "") +
+      ") in the freed space. " + d.existing + " stays bootable."];
+  }
+  const rows = [...document.querySelectorAll(".manualUse")].map(s =>
+    "/dev/" + s.dataset.part + " (" + s.dataset.gb + " GB): " +
+    {keep:"kept untouched", root:"formatted as / (root)", home:"formatted as /home", swap:"swap", ignore:"left alone"}[s.value]);
+  return ["Manual layout on /dev/" + d.id, rows.join(" · ") + "."];
+}
+function buildSummary() {
+  const d = disk(), [partTitle, partDetail] = partSummary();
+  const rows = [
+    ["Language & keyboard", $("lang").value + " · " + $("kb").value],
+    ["Network", state.wifi ? "Connect to " + state.wifi : "Offline install (connect later)"],
+    ["Disk", d.label + " · " + d.size + " GB (/dev/" + d.id + ")"],
+    ["Partitioning", partTitle + ". " + partDetail],
+    ["Encryption", switchOn("encSwitch") ? "On — LUKS, passphrase asked at every startup" : "Off"],
+    ["Computer name", $("hostname").value.trim() + " (" + $("hostname").value.trim() + ".local)"],
+    ["Bootloader", "GRUB installed to the EFI system partition, with a new UEFI boot entry named “FlairiumOS Ember”" +
+      (radio("partmode") === "alongside" && d.existing ? "; " + d.existing + " keeps its own entry and appears in the boot menu." : ".")],
+    ["After restart", "First-boot setup creates your user account and preferences. No online account, ever."]
+  ];
+  $("summaryList").innerHTML = rows.map(([k, v]) => "<li><b>" + k + "</b><span>" + v + "</span></li>").join("");
+  const mode = radio("partmode");
+  $("eraseWarn").innerHTML = "<h3>What gets erased</h3><p>" + (
+    mode === "guided" ? "Everything on the " + d.label + " — " + (d.existing ? d.existing + ", its files, all of it. " : "") +
+      "There is no undo. If anything on that disk matters, stop and back it up first."
+    : mode === "alongside" ? "Nothing of " + d.existing + " is erased, but its partition shrinks. Shrinking is safe when it finishes and risky if power dies mid-way — plug in first, and back up anything precious."
+    : "Only the partitions you marked “Format” above. Double-check the list; “Keep untouched” really means untouched.") + "</p>";
+  $("confirmLabel").textContent = mode === "guided"
+    ? "I understand everything on this disk will be erased and I want to install FlairiumOS."
+    : "I understand the changes above and I want to install FlairiumOS.";
+  $("confirmErase").checked = false;
+}
+function buildFinish() {
+  const apps = [...document.querySelectorAll(".appBox:checked")].map(b => b.value);
+  const rows = [
+    ["Computer", $("hostname").value.trim() || "flarium-ember"],
+    ["Account", ($("fullname").value.trim() || "You") + " (" + ($("username").value.trim() || "user") + ")" +
+      (switchOn("autologinSwitch") ? " · automatic login on" : " · password at login")],
+    ["Desktop", radio("profile") + " profile"],
+    ["Look", state.accent + " accent · " + $("wallpaper").value + " wallpaper · " +
+      ($("clockFmt").value === "24" ? "24-hour" : "12-hour") + " clock · night light " + (switchOn("nightSwitch") ? "on" : "off")],
+    ["Time zone", $("tz").value],
+    ["Privacy", "Stats " + (switchOn("statsSwitch") ? "on" : "off") + " · location " +
+      (switchOn("locationSwitch") ? "on" : "off") + " · security updates " + (switchOn("updatesSwitch") ? "automatic" : "manual")],
+    ["Apps via aircake", apps.length ? apps.join(", ") : "Essentials only"]
+  ];
+  $("finishList").innerHTML = rows.map(([k, v]) => "<li><b>" + k + "</b><span>" + v + "</span></li>").join("");
+  const name = $("fullname").value.trim().split(" ")[0];
+  $("finishTitle").textContent = name ? "You are in, " + name : "You are in";
+}
+
+/* ---------- validation ---------- */
+const VALIDATE = {
+  network() {
+    const w = WIFIS.find(x => x.name === state.wifi);
+    if (w && w.secured && $("wifiPass").value.length < 8)
+      return "That Wi-Fi password looks too short (8+ characters) — or Skip and connect later.";
+    return null;
+  },
+  partition() {
+    const mode = radio("partmode"), d = disk();
+    if (mode === "alongside") {
+      if (!d.existing) return "This disk is empty, so there is nothing to install alongside — choose “Erase the disk” or pick another disk.";
+      const gb = Number($("alongSlider").value);
+      if (gb < 24 || gb > d.size - 40) return "FlairiumOS needs between 24 and " + (d.size - 40) + " GB on this disk.";
+    }
+    if (mode === "manual") {
+      const roots = [...document.querySelectorAll(".manualUse")].filter(s => s.value === "root");
+      if (roots.length !== 1) return "Manual layout needs exactly one root (/) partition — currently " + roots.length + ".";
+      if (/EFI/.test(roots[0].dataset.fs || "")) return "That is the EFI system partition — formatting it as root would leave nothing to boot from. Keep it untouched.";
+      if (Number(roots[0].dataset.gb) < 16) return "The root partition needs at least 16 GB; that one is " + roots[0].dataset.gb + " GB.";
+    }
+    return null;
+  },
+  encrypt() {
+    if (!switchOn("encSwitch")) return null;
+    if ($("encPass").value.length < 8) return "Encryption passphrase needs at least 8 characters.";
+    if ($("encPass").value !== $("encPass2").value) return "The two passphrases do not match.";
+    return null;
+  },
+  hostname() {
+    const h = $("hostname").value.trim();
+    if (!/^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/.test(h))
+      return "Computer names use letters, numbers and hyphens, and cannot start or end with a hyphen.";
+    return null;
+  },
+  summary() {
+    if (!$("confirmErase").checked) return "Tick the confirmation box first — this is the point of no return.";
+    return null;
+  },
+  account() {
+    if (!$("fullname").value.trim()) return "Tell us your name — it is only shown on this computer.";
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test($("username").value.trim()))
+      return "Username must start with a lowercase letter and use only lowercase letters, numbers, hyphens and underscores.";
+    if ($("password").value.length < 6) return "Password needs at least 6 characters.";
+    if ($("password").value !== $("password2").value) return "The two passwords do not match.";
+    return null;
+  }
+};
+
+/* ---------- installing ---------- */
+let installTimer = null;
+function runInstall() {
+  const stages = [
+    "Partitioning " + "/dev/" + disk().id,
+    switchOn("encSwitch") ? "Setting up LUKS encryption" : "Formatting partitions",
+    "Copying the Ember system",
+    "Installing GRUB + UEFI boot entry “FlairiumOS Ember”",
+    "Registering " + ($("hostname").value.trim() || "flarium-ember") + " and finishing up"
+  ];
+  $("installSteps").innerHTML = stages.map(s => '<li><span class="dot">✓</span>' + s + "</li>").join("");
+  const items = [...$("installSteps").children];
+  let pct = 0;
+  clearInterval(installTimer);
+  installTimer = setInterval(() => {
+    pct = Math.min(100, pct + 1 + Math.floor(Math.random() * 2));
+    $("installPct").textContent = pct;
+    $("installFill").style.width = pct + "%";
+    const active = Math.min(stages.length - 1, Math.floor(pct / 100 * stages.length));
+    items.forEach((li, i) => {
+      li.className = pct === 100 || i < active ? "done" : i === active ? "active" : "";
+    });
+    if (pct >= 100) { clearInterval(installTimer); setTimeout(() => show("reboot", 1), 650); }
+  }, 85);
+}
+
+/* ---------- navigation ---------- */
+function nextId(id) {
+  if (id === "try") return radio("mode") === "try" ? "try-live" : "locale";
+  if (id === "try-live") return "locale";
+  return ORDER[ORDER.indexOf(id) + 1];
+}
+function prevId(id) {
+  if (id === "locale") return radio("mode") === "try" ? "try-live" : "try";
+  if (id === "try-live") return "try";
+  return ORDER[ORDER.indexOf(id) - 1];
+}
+function show(id, dir) {
+  current = id;
+  $("card").classList.toggle("back-dir", dir < 0);
+  screens.forEach(s => s.classList.toggle("on", s.dataset.id === id));
+  const scr = byId[id];
+  $("phaseLabel").textContent = scr.dataset.phase;
+  const pct = Math.round(PROGRESS[id] / 19 * 100);
+  $("progressFill").style.width = pct + "%";
+  $("progressbar").setAttribute("aria-valuenow", pct);
+  $("err").textContent = "";
+  const nonav = scr.dataset.nonav === "1";
+  $("navRow").classList.toggle("hidden", id === "installing");
+  $("backBtn").style.visibility = (id === "try" || nonav || id === "fb-welcome") ? "hidden" : "visible";
+  $("skipBtn").style.visibility = scr.dataset.skippable ? "visible" : "hidden";
+  $("nextBtn").textContent = NEXT_LABEL[id] || "Continue";
+  $("nextBtn").disabled = false;
+  if (id === "summary") buildSummary();
+  if (id === "finish") buildFinish();
+  if (id === "installing") runInstall();
+  const head = scr.querySelector("h1,h2");
+  if (head) head.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("nextBtn").addEventListener("click", () => {
+  const check = VALIDATE[current];
+  const problem = check ? check() : null;
+  if (problem) { $("err").textContent = problem; return; }
+  if (current === "reboot") {
+    $("fadeout").classList.add("on"); $("nextBtn").disabled = true;
+    setTimeout(() => { show("fb-welcome", 1); $("fadeout").classList.remove("on"); }, 800);
+    return;
+  }
+  if (current === "finish") {
+    $("card").innerHTML = '<div class="hero"><div class="disc" aria-hidden="true"></div>' +
+      "<h1>Welcome to Ember</h1><p class=\"sub\">Prototype ends here — in the real thing, the desktop opens " +
+      "with the Welcome Center, your accent colour applied, and aircake ready.</p>" +
+      '<button type="button" class="primary" id="restartProto">Run the prototype again</button></div>';
+    $("restartProto").addEventListener("click", () => location.reload());
+    return;
+  }
+  show(nextId(current), 1);
+});
+$("backBtn").addEventListener("click", () => show(prevId(current), -1));
+$("skipBtn").addEventListener("click", () => show(nextId(current), 1));
+$("card").addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const t = e.target;
+  if (t.tagName === "INPUT" && ["text", "password"].includes(t.type)) {
+    e.preventDefault(); $("nextBtn").click();
+  }
+});
+show("try", 1);
+</script></body></html>
