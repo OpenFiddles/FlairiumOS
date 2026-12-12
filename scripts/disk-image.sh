@@ -83,8 +83,8 @@ done
 echo "== [1/6] stage the root filesystem =="
 # The image must boot by itself, so it gets the same session files
 # scripts/kde-boot.sh installs into the rootfs before a QEMU boot. The desktop
-# is the packaged Plasma 6 one: no panel layout, no KWin script and no
-# Flarium-drawn boot screen are installed.
+# is the packaged Plasma 6 one: no panel layout and no KWin script are
+# installed. The boot splash is Flarium's own theme, installed below.
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
@@ -100,6 +100,9 @@ install -m 0644 packages.conf "$R/etc/aircake.conf"
 # Plymouth reads its theme from here, in the initramfs and in the booted system.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
+# The Flarium splash: the theme directory and its background, rendered from the
+# wallpaper. Theme=flarium above is the name of that directory.
+scripts/plymouth-theme.sh "$R"
 
 # Flarium's look: one wallpaper, one colour scheme, and the About entry with
 # this build's version block. The wallpaper is a real SVG in the repository, so
@@ -121,8 +124,8 @@ install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
 sh scripts/build-info.sh "$R"
 echo "  look:   wallpaper Flarium (SVG), colour scheme Flarium, About Flarium menu entry"
 
-if [ ! -d "$R/usr/share/plymouth/themes/spinner" ]; then
-    echo "disk-image: plymouth theme 'spinner' missing from $R" >&2
+if [ ! -x "$R/usr/sbin/plymouthd" ]; then
+    echo "disk-image: plymouth is not in $R, so the root has no boot splash" >&2
     echo "  run: scripts/kde-rootfs.sh base packages" >&2
     exit 1
 fi

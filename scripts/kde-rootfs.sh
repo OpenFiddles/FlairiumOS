@@ -27,9 +27,10 @@ CACHE="$ROOT/cache"
 # the modules in /lib/modules must match, and disk-image.sh reads both.
 PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
-# Plymouth is the boot splash. plymouth-drm draws it on the framebuffer and
-# plymouth-themes brings the stock themes, including the plain "spinner" one
-# that FlariumOS uses; nothing here is a Flarium-drawn screen.
+# Plymouth is the boot splash. plymouth-drm draws it on the framebuffer, and
+# the "script" splash plugin in the plymouth package runs Flarium's own theme
+# (rootfs-kde/plymouth-themes/flarium). plymouth-themes keeps the stock themes
+# in the rootfs as a fallback; nothing points at them.
 PACKAGES_BOOT="plymouth plymouth-drm plymouth-themes"
 # Xorg itself, for a real machine: the desktop starts on the machine's own DRM
 # device with the modesetting driver that xorg-server carries. The emulator path

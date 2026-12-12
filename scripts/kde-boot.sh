@@ -49,11 +49,14 @@ install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 mkdir -p "$R/etc/flarium"
-# The desktop is the packaged Plasma 6 one: no Flarium panel layout, KWin script
-# or boot screen is installed here.
+# The desktop is the packaged Plasma 6 one: no Flarium panel layout or KWin
+# script is installed here.
 # Plymouth reads its theme from this file, both in the initramfs and here.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
+# The Flarium splash: the theme directory and its background, rendered from the
+# wallpaper. Theme=flarium above is the name of that directory.
+scripts/plymouth-theme.sh "$R"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 # Package sources: the private Bitbucket flarium-packages repo. The config names
 # the token variable; the token itself comes from the environment.
