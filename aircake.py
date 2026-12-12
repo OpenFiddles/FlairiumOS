@@ -536,8 +536,60 @@ def refresh_sycoca():
 
 # ------------------------------------------------------------- ownership DB
 
+def _migrate_v1_lock() -> dict:
+    """Adopt packages aircake v1 installed, recorded only in the lockfile.
+
+    v1 kept no db.json: aircake-lock.json maps a source key
+    (``bitbucket:owner/repo/name``) to ref/commit/archive hash/files.
+    Without this, upgrading aircake orphans every v1 package — its files
+    stay on disk while ``installed``/``verify``/``remove`` see nothing.
+    Name/version come from the lock when present, else from the package
+    folder v1 left under /opt/aircake, else the key's last component.
+    """
+    p = paths()
+    lock = load_json(p["lock"], {"packages": {}}).get("packages", {})
+    packages = {}
+    for key, record in lock.items():
+        if not isinstance(record, dict):
+            continue
+        name = record.get("name") or key.rstrip("/").rsplit("/", 1)[-1]
+        version = record.get("version") or ""
+        if not version:
+            # bitbucket:openfiddles/flairium-packages/hello ->
+            # /opt/aircake/openfiddles/flairium-packages/hello/package.json
+            rel = key.split(":", 1)[-1]
+            meta = load_json(p["packages"] / rel / "package.json", {})
+            version = meta.get("version") or "0"
+            name = meta.get("name") or name
+        files = []
+        for raw in record.get("files", []):
+            dest = Path(raw)
+            if not dest.is_absolute() or ".." in dest.parts:
+                continue
+            on_disk = root_prefix() / str(dest).lstrip("/")
+            digest, mode = "", "0644"
+            if on_disk.is_file():
+                digest = hashlib.sha256(on_disk.read_bytes()).hexdigest()
+                mode = oct(on_disk.stat().st_mode & 0o777)
+            # v2 records carry the AIRCAKE_ROOT prefix; match that shape.
+            files.append({"path": str(on_disk), "sha256": digest, "mode": mode})
+        ref = record.get("ref") or "main"
+        packages[name] = {
+            "name": name, "version": version, "release": 1,
+            "source": f"{key}@{ref}", "commit": record.get("commit", ""),
+            "archive_sha256": record.get("sha256", ""),
+            "reason": "explicit", "requires": {}, "conflicts": [],
+            "provides": [], "files": files, "migrated_from": "v1-lock",
+        }
+    if packages:
+        save_db(packages)
+    return packages
+
 def load_db() -> dict:
-    return load_json(paths()["db"], {"packages": {}}).get("packages", {})
+    packages = load_json(paths()["db"], {"packages": {}}).get("packages", {})
+    # sync_compat_files clears the lock when the last package is removed,
+    # so an empty db beside a non-empty lock can only mean a v1 install.
+    return packages or _migrate_v1_lock()
 
 def save_db(packages: dict):
     save_json(paths()["db"], {"format": 2, "packages": packages})
