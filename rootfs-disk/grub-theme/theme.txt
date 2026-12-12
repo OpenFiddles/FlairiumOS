@@ -12,8 +12,12 @@ desktop-image: "background.png"
 # crop, not the default stretch: the firmware mode is often 4:3 (800x600) and a
 # stretched 16:9 wallpaper turns the ember disc into an oval.
 desktop-image-scale-method: "crop"
-title-text: "FlariumOS"
+title-text: "FlariumOS  Ember"
 title-color: "#ffa15c"
+# Solid Ember design (Alyshia, 2026-12-12): dark ink, ember orange, clean
+# flat shapes. No liquid glass, no translucency, no gradients anywhere in
+# the boot chain. Selection is a solid ember bar (select_*.png slices from
+# scripts/grub-theme-assets.py); icons are flat solid tiles.
 
 # The list sits over the dark band of the wallpaper; the ember disc stays
 # behind the title area, so the text is always readable.
@@ -26,12 +30,30 @@ title-color: "#ffa15c"
     item_padding = 6
     item_spacing = 4
     item_color = "#b9a49a"
-    selected_item_color = "#ffffff"
+    selected_item_color = "#140d0b"
+    selected_item_pixmap_style = "select_*.png"
+    icon_width = 32
+    icon_height = 32
+    item_icon_space = 10
+}
+
+# Timeout progress: solid horizon bar, GRUB fills it as the countdown runs.
++ progress_bar {
+    id = "__timeout__"
+    left = 12%
+    top = 84%
+    width = 76%
+    height = 6
+    fg_color = "#ffa15c"
+    bg_color = "#261814"
+    border_color = "#261814"
+    bar_style = "progress_*.png"
+    highlight_style = "progress_*.png"
 }
 
 # One line of help. GRUB draws it in the same font, small and quiet.
 + label {
-    text = "Up/Down to choose, Enter to boot"
+    text = "Up/Down choose - Enter boot - e edit - c console"
     left = 12%
     top = 88%
     align = "left"

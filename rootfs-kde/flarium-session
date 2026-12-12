@@ -176,6 +176,12 @@ exec >/dev/tty1 2>&1
 clear 2>/dev/null
 
 DESKTOP_PROFILE=$(conf DESKTOP_PROFILE)
+# GRUB profile entries pass flarium.profile= for this boot only; it does not
+# rewrite setup.conf, so the next plain boot returns to the chosen profile.
+_boot_profile=$(cmdline flarium.profile)
+case "$_boot_profile" in
+    full|light|minimal|mobile) DESKTOP_PROFILE=$_boot_profile ;;
+esac
 [ -n "$DESKTOP_PROFILE" ] || DESKTOP_PROFILE=full
 PROFILE_SESSION=$(profile_session "$DESKTOP_PROFILE")
 say ""

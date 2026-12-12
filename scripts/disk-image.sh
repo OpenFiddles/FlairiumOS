@@ -251,6 +251,8 @@ THEME="$S/boot/grub/themes/flarium"
 if [ -f "$S/boot/grub/unicode.pf2" ]; then
     install -d "$THEME"
     install -m 0644 rootfs-disk/grub-theme/theme.txt "$THEME/theme.txt"
+    # Solid Ember icons + selection/progress slices, generated flat in code.
+    python3 scripts/grub-theme-assets.py "$THEME" >/dev/null
     python3 scripts/boot-theme.py --svg "$WALL/contents/images/flarium-wallpaper.svg" \
         --out "$THEME/background.png" >/dev/null
     # A theme without its background is a black menu, which is worse than the
@@ -279,7 +281,7 @@ fi
 # entry is chosen.
 cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
 # FlariumOS. Read by GRUB for both BIOS and UEFI, from the ext4 root partition.
-set timeout=5
+set timeout=8
 set default=0
 
 set gfxmode=auto
@@ -297,19 +299,51 @@ if loadfont ($root)/boot/grub/unicode.pf2; then
 fi
 export theme
 
-menuentry "Start FlariumOS" {
+menuentry "Start FlariumOS" --class flarium {
     linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
-menuentry "FlariumOS (landscape desktop)" {
-    linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+submenu "Desktop profile for this boot" --class full {
+    menuentry "Full - KDE Plasma" --class full {
+        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Light - Xfce" --class light {
+        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Minimal - text desktop" --class minimal {
+        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Mobile - Plasma Mobile" --class mobile {
+        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Landscape desktop" --class full {
+        linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+}
+
+# EmberKen custom kernel, only when its artifact has been installed as
+# /boot/vmlinuz-ember. The Alpine prebuilt below always stays as fallback.
+if [ -f ($root)/boot/vmlinuz-ember ]; then
+    menuentry "FlariumOS (EmberKen kernel)" --class emberken {
+        linux /boot/vmlinuz-ember flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+fi
+
+menuentry "FlariumOS (fallback prebuilt kernel)" --class fallback {
+    linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
 # Recovery: the same root, but the session stops at a root shell on the console
 # instead of starting Plasma. Nothing is repaired automatically.
-menuentry "FlariumOS safe mode" {
+menuentry "FlariumOS safe mode" --class safe {
     linux /boot/vmlinuz-lts flarium.root=auto flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }

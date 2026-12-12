@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 SHELL_FILES=(flarium build.sh detect-arch.sh scripts/*.sh)
-PY_FILES=(aircake.py scripts/boot-theme.py scripts/check-image.py scripts/fetch-debs.py scripts/mkgpt.py scripts/shot.py scripts/smoke.py scripts/test-aircake.py scripts/xwd2png.py)
+PY_FILES=(aircake.py scripts/boot-theme.py scripts/grub-theme-assets.py scripts/check-image.py scripts/fetch-debs.py scripts/mkgpt.py scripts/shot.py scripts/smoke.py scripts/test-aircake.py scripts/xwd2png.py)
 
 fail=0
 step() { printf '\n== %s ==\n' "$*"; }
