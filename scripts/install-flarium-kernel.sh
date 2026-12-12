@@ -19,8 +19,10 @@
 #   /etc/flarium-kernel                 the release string and those paths
 #
 # The release (for example 6.12.121-flarium-ember) is read from the modules
-# tarball, not invented here. Alpine's own kernel is left alone: this script
-# adds a second kernel, it does not replace /boot/vmlinuz-lts.
+# tarball, not invented here. EmberKen is the image's only kernel: any
+# Alpine /boot/vmlinuz-lts in the rootfs is removed (Alyshia,
+# 2026-12-12: drop the Alpine kernel). Fetch the pinned release with
+# scripts/fetch-emberken.sh; see EMBERKEN_VERSION.
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -144,4 +146,8 @@ KERNEL_CONFIG=/boot/config-$release
 KERNEL_MODULES=/lib/modules/$release
 EOF
 echo "  $R/etc/flarium-kernel (KERNEL_RELEASE=$release)"
-echo "install-flarium-kernel: done. Alpine's /boot/vmlinuz-lts is untouched."
+if [ -e "$R/boot/vmlinuz-lts" ]; then
+    rm -f "$R/boot/vmlinuz-lts"
+    echo "  removed Alpine /boot/vmlinuz-lts (dropped; EmberKen is the only kernel)"
+fi
+echo "install-flarium-kernel: done. EmberKen $release is the only kernel."

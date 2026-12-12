@@ -14,8 +14,8 @@ firmware (UEFI or BIOS)
        early config finds root by LABEL=flarium, reads /boot/grub/grub.cfg
        themed gfxmenu: wallpaper background, flat icons, solid ember
        selection bar, horizon timeout bar (8s)
-  -> kernel (/boot/vmlinuz-lts, Alpine prebuilt; /boot/vmlinuz-ember when
-       an EmberKen artifact is installed — entry appears only then)
+  -> kernel (/boot/vmlinuz-ember, EmberKen — the only kernel; Alpine's
+       linux-lts is dropped, see docs/custom-kernel.md)
   -> initramfs (/boot/flarium-initramfs.gz, busybox + storage/display modules)
   -> Plymouth splash (theme `flarium`: wallpaper, wordmark, quiet pulse)
   -> flarium-session (profile from setup.conf, or flarium.profile= for
@@ -23,9 +23,11 @@ firmware (UEFI or BIOS)
   -> Full Plasma / Light Xfce / Minimal TUI / Mobile Plasma Mobile
 ```
 
-Fallback rule, permanent: the Alpine prebuilt kernel entry always stays in
-the menu. EmberKen earns default by booting on real hardware, never by
-removing the way back. Safe mode (`flarium.safe=1`) stops at a root shell.
+No fallback kernel: Alyshia dropped the Alpine kernel (2026-12-12), so
+default, profile submenu and safe mode all boot EmberKen. Safe mode
+(`flarium.safe=1`, same kernel) stops at a root shell — that is the
+recovery path. The image build fails loudly if the pinned EmberKen
+release (EMBERKEN_VERSION) does not exist; it never falls back.
 
 Theme pieces:
 
@@ -50,7 +52,7 @@ Plan, in order:
 1. Ship Fedora-style `shim` + signed GRUB, or sign our GRUB with a Flarium
    MOK (Machine Owner Key) and walk the user through MOK enrollment on
    first boot — one firmware screen, documented with pictures.
-2. Sign kernels (prebuilt and EmberKen) with the same key; lockdown mode
+2. Sign the EmberKen kernel with the same key; lockdown mode
    only after module signing is proven not to break WiFi/GPU modules.
 3. Keep an unsigned fallback image for hardware that refuses enrollment.
 

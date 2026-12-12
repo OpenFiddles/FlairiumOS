@@ -1,0 +1,22 @@
+# Pinned EmberKen kernel for FlairiumOS images. Never float on "latest".
+#
+# Alyshia, 2026-12-12: drop the Alpine kernel once EmberKen gets through.
+# The image build fetches exactly this GitHub Release of EmberKen
+# (scripts/fetch-emberken.sh), verifies every asset against the
+# release's SHA256SUMS, and installs it as the only kernel
+# (/boot/vmlinuz-ember). If this release does not exist yet, the build
+# fails loudly -- there is no silent fallback to Alpine's linux-lts.
+#
+# Bump procedure: wait for the EmberKen Actions build + Release, set
+# EMBERKEN_RELEASE_TAG / EMBERKEN_COMMIT to that build, then fill
+# EMBERKEN_SHA256SUMS_SHA256 with the sha256 of the release's
+# SHA256SUMS file (sha256sum SHA256SUMS) so the checksums themselves
+# are pinned too, not just self-consistent. Empty = not yet pinned
+# (the first release has not landed at the time of this pin); the
+# fetch script enforces it as soon as it is set.
+EMBERKEN_VERSION=6.12.121
+EMBERKEN_LOCALVERSION=-flarium-ember
+EMBERKEN_COMMIT=a2c3c6eae5e931b8b974ee1cd4a22d1d35d4585d
+EMBERKEN_RELEASE_TAG=ember-6.12.121-a2c3c6e
+EMBERKEN_REPO=OpenFiddles/EmberKen
+EMBERKEN_SHA256SUMS_SHA256=

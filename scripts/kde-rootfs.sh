@@ -27,9 +27,12 @@ CACHE="$ROOT/cache"
 # profiles as root from any session, Minimal included, and the setup
 # user (wheel) needs a way to become root when the root password is
 # locked. kdialog (below) is that screen's GUI face.
-# linux-lts is here because the image boots from this rootfs: its kernel and
-# the modules in /lib/modules must match, and disk-image.sh reads both.
-PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts doas"
+# No Alpine kernel: the image boots EmberKen, fetched pinned by
+# scripts/fetch-emberken.sh and installed by
+# scripts/install-flarium-kernel.sh (Alyshia, 2026-12-12: drop the
+# Alpine kernel). kmod is userspace only -- depmod/modprobe for the
+# EmberKen module tree, in the build and in the booted system.
+PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 kmod doas"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
 # The apps a desktop is expected to open things with: browser, editor, image
 # viewer, archive manager, PDF reader, screenshots, and the standard user

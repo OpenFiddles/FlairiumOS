@@ -131,8 +131,8 @@ for d in "$R"/lib/modules/*/; do
     break
 done
 if [ -z "$KVER" ]; then
-    echo "FATAL: no kernel modules in the rootfs. Install linux-lts:" >&2
-    echo "  scripts/kde-rootfs.sh packages   (includes linux-lts)" >&2
+    echo "FATAL: no kernel modules in the rootfs. Install EmberKen:" >&2
+    echo "  scripts/fetch-emberken.sh && scripts/install-flarium-kernel.sh --artifact cache/emberken/<tag>" >&2
     exit 1
 fi
 echo "  module tree: $KVER"
@@ -175,8 +175,8 @@ python3 scripts/mkcpio.py "$I" | gzip -9 > "$INITRD.part"
 mv "$INITRD.part" "$INITRD"
 echo "  $INITRD  $(du -h "$INITRD" | cut -f1)"
 
-KERNEL="$R/boot/vmlinuz-lts"
-[ -s "$KERNEL" ] || { echo "FATAL: $KERNEL missing (install linux-lts)" >&2; exit 1; }
+KERNEL="$R/boot/vmlinuz-ember"
+[ -s "$KERNEL" ] || { echo "FATAL: $KERNEL missing (fetch + install EmberKen; Alpine kernel is dropped)" >&2; exit 1; }
 
 KVM_ARGS=(-enable-kvm -cpu host)
 [ -r /dev/kvm ] || KVM_ARGS=()

@@ -16,8 +16,8 @@ The kernel is its own project: **EmberKen**
 ([GitLab](https://gitlab.com/openfiddles/EmberKen) ·
 [GitHub](https://github.com/OpenFiddles/EmberKen)) — EmberKen is just
 the kernel, this repo is just the OS. Images here ship Alpine's
-prebuilt `linux-lts` kernel; see
-[docs/custom-kernel.md](docs/custom-kernel.md).
+pinned EmberKen kernel only — Alpine's `linux-lts` is dropped; see
+[docs/custom-kernel.md](docs/custom-kernel.md) and `EMBERKEN_VERSION`.
 
 The build makes three images:
 
@@ -33,7 +33,7 @@ The build makes three images:
 | Item | Value |
 | --- | --- |
 | Base | Alpine Linux 3.22.8 |
-| Kernel | 6.12.119-lts (Alpine `vmlinuz-lts`) |
+| Kernel | EmberKen 6.12.121-flarium-ember (`/boot/vmlinuz-ember`, pinned in `EMBERKEN_VERSION`) |
 | Arch | amd64 (x86_64) |
 | Screen | 720x1280 portrait (`FLARIUM_ORIENTATION=landscape` gives 1280x720) |
 | Desktop | KDE Plasma 6.3.6 from Alpine's packages, X11 session, KWin + plasmashell |
@@ -340,7 +340,7 @@ boot, so rebuild it with `./flarium image`.
 GitLab is the source of truth; GitHub (`OpenFiddles/FlairiumOS`) is a push
 mirror. `.github/workflows/build-image.yml` runs on the mirror: every push to
 `main` runs the checks above plus the AirCake test suite, then builds the
-full disk image (Plasma rootfs, Alpine's prebuilt `linux-lts` kernel, GRUB
+full disk image (Plasma rootfs, EmberKen kernel, GRUB
 for BIOS + UEFI), verifies it with `./flarium check-image`, and uploads
 `flariumos-<version>-ember-<sha>.img.xz` with `SHA256SUMS` as a workflow
 artifact (kept 14 days). Start one by hand from the GitHub repo's **Actions**
@@ -418,7 +418,7 @@ The image is a GPT disk with three partitions:
 | --- | --- | --- | --- |
 | 1 | BIOS boot | 1 MiB | GRUB `core.img`, for a machine that boots in BIOS mode |
 | 2 | EFI system | 64 MiB | FAT32, `/EFI/BOOT/BOOTX64.EFI`, for UEFI |
-| 3 | flarium | rest | ext4, LABEL=flarium: rootfs, `/boot/vmlinuz-lts`, initramfs, `/boot/grub/grub.cfg` |
+| 3 | flarium | rest | ext4, LABEL=flarium: rootfs, `/boot/vmlinuz-ember`, initramfs, `/boot/grub/grub.cfg` |
 
 Both bootloaders are built with `grub-mkimage` (targets `i386-pc` and
 `x86_64-efi`) and both read the same `grub.cfg`. That file finds the root by

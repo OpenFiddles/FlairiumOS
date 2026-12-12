@@ -30,7 +30,7 @@ SECTOR = mkgpt.SECTOR
 MIN_BYTES = 1024 ** 3
 
 LABEL = "flarium"
-KERNEL_PATH = "/boot/vmlinuz-lts"
+KERNEL_PATH = "/boot/vmlinuz-ember"
 INITRAMFS_PATH = "/boot/flarium-initramfs.gz"
 GRUB_CFG_PATH = "/boot/grub/grub.cfg"
 MARKER_PATH = "/etc/flarium-disk"

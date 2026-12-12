@@ -14,7 +14,8 @@
 # Both bootloaders are real GRUB, built with grub-mkimage for i386-pc and
 # x86_64-efi, and both read the same /boot/grub/grub.cfg from the ext4
 # partition. The rootfs is the one scripts/kde-rootfs.sh builds, not a copy; the
-# kernel is the rootfs's own /boot/vmlinuz-lts.
+# kernel is EmberKen at /boot/vmlinuz-ember, the only kernel in the
+# image (Alpine's linux-lts is dropped; see EMBERKEN_VERSION).
 #
 # No root is needed: the ext4 filesystem is built in a plain file with
 # mke2fs -d, the FAT ESP is written into the image with mkfs.vfat --offset and
@@ -50,8 +51,12 @@ done
     echo "  run: scripts/kde-rootfs.sh base packages" >&2
     exit 1
 }
-[ -s "$R/boot/vmlinuz-lts" ] || {
-    echo "disk-image: $R/boot/vmlinuz-lts missing (install linux-lts in the rootfs)" >&2
+[ -s "$R/boot/vmlinuz-ember" ] || {
+    echo "disk-image: FATAL: $R/boot/vmlinuz-ember missing." >&2
+    echo "  The image boots EmberKen only; Alpine's linux-lts is dropped" >&2
+    echo "  and there is no fallback. Fetch + install the pinned kernel:" >&2
+    echo "    scripts/fetch-emberken.sh" >&2
+    echo "    scripts/install-flarium-kernel.sh --artifact cache/emberken/<tag>" >&2
     exit 1
 }
 [ -x "$ROOT/cache/busybox" ] || {
@@ -72,13 +77,18 @@ if [ ! -x "$TOOLS/usr/bin/grub-mkimage" ] || [ ! -x "$TOOLS/usr/sbin/mkfs.vfat" 
     bash scripts/setup-disk-tools.sh
 fi
 
-KVER=""
-for d in "$R"/lib/modules/*/; do
-    [ -d "$d" ] || continue
-    KVER=$(basename "$d")
-    break
-done
-[ -n "$KVER" ] || { echo "disk-image: no kernel modules in $R" >&2; exit 1; }
+# The module tree must be EmberKen's, named by the install step -- not
+# whatever tree a stale rootfs happens to hold first.
+KVER=$(sed -n 's/^KERNEL_RELEASE=//p' "$R/etc/flarium-kernel" 2>/dev/null | head -1)
+[ -n "$KVER" ] && [ -d "$R/lib/modules/$KVER" ] || {
+    echo "disk-image: FATAL: no EmberKen module tree in $R (KERNEL_RELEASE='${KVER:-unset}')." >&2
+    echo "  Run scripts/fetch-emberken.sh + scripts/install-flarium-kernel.sh." >&2
+    exit 1
+}
+case "$KVER" in
+    *-flarium-ember) ;;
+    *) echo "disk-image: FATAL: KERNEL_RELEASE=$KVER is not an EmberKen release" >&2; exit 1 ;;
+esac
 
 echo "== [1/6] stage the root filesystem =="
 # The image must boot by itself, so it gets the same session files
@@ -219,6 +229,15 @@ rm -rf "$S"
 cp -a --no-preserve=ownership --reflink=auto "$R/." "$S/"
 # The rootfs doubles as the build/test chroot, so it accumulates cargo
 # caches, scratch builds and screenshots. None of that ships.
+# The Alpine kernel is dropped: even a stale local rootfs must not
+# smuggle vmlinuz-lts or its module tree into the image. EmberKen
+# ($KVER) is the only kernel that ships.
+rm -f "$S/boot/vmlinuz-lts"
+for d in "$S"/lib/modules/*/; do
+    [ -d "$d" ] || continue
+    [ "$(basename "$d")" = "$KVER" ] || rm -rf "$d"
+done
+[ ! -e "$S/boot/vmlinuz-lts" ] || { echo "disk-image: FATAL: vmlinuz-lts still staged" >&2; exit 1; }
 rm -rf "$S"/tmp/* "$S"/home/*/.cargo "$S"/home/*/.cache \
        "$S"/root/flarium-setup "$S"/root/flarium-notes "$S"/root/crate-test \
        "$S"/root/*.xwd "$S"/var/cache/apk/*
@@ -305,51 +324,44 @@ fi
 export theme
 
 menuentry "Start FlariumOS" --class flarium {
-    linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
+    linux /boot/vmlinuz-ember flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
 submenu "Desktop profile for this boot" --class full {
     menuentry "Full - KDE Plasma" --class full {
-        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+        linux /boot/vmlinuz-ember flarium.root=auto flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
         initrd /boot/flarium-initramfs.gz
     }
     menuentry "Light - Xfce" --class light {
-        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
+        linux /boot/vmlinuz-ember flarium.root=auto flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
         initrd /boot/flarium-initramfs.gz
     }
     menuentry "Minimal - text desktop" --class minimal {
-        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
+        linux /boot/vmlinuz-ember flarium.root=auto flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
         initrd /boot/flarium-initramfs.gz
     }
     menuentry "Mobile - Plasma Mobile" --class mobile {
-        linux /boot/vmlinuz-lts flarium.root=auto flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
+        linux /boot/vmlinuz-ember flarium.root=auto flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
         initrd /boot/flarium-initramfs.gz
     }
     menuentry "Landscape desktop" --class full {
-        linux /boot/vmlinuz-lts flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+        linux /boot/vmlinuz-ember flarium.root=auto flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
         initrd /boot/flarium-initramfs.gz
     }
 }
 
-# EmberKen custom kernel, only when its artifact has been installed as
-# /boot/vmlinuz-ember. The Alpine prebuilt below always stays as fallback.
-if [ -f ($root)/boot/vmlinuz-ember ]; then
-    menuentry "FlariumOS (EmberKen kernel)" --class emberken {
-        linux /boot/vmlinuz-ember flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
-        initrd /boot/flarium-initramfs.gz
-    }
-fi
-
-menuentry "FlariumOS (fallback prebuilt kernel)" --class fallback {
-    linux /boot/vmlinuz-lts flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
+# EmberKen is the only kernel (Alpine linux-lts dropped 2026-12-12):
+# default, profiles and safe mode all boot /boot/vmlinuz-ember.
+menuentry "FlariumOS (EmberKen kernel)" --class emberken {
+    linux /boot/vmlinuz-ember flarium.root=auto quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 
 # Recovery: the same root, but the session stops at a root shell on the console
 # instead of starting Plasma. Nothing is repaired automatically.
 menuentry "FlariumOS safe mode" --class safe {
-    linux /boot/vmlinuz-lts flarium.root=auto flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
+    linux /boot/vmlinuz-ember flarium.root=auto flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
     initrd /boot/flarium-initramfs.gz
 }
 GRUBCFG

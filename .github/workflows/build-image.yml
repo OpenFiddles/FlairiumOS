@@ -8,8 +8,13 @@
 # Release asset.
 #
 # The image is the same one ./flarium image builds locally: GPT disk, GRUB
-# for BIOS + UEFI, ext4 root with the Plasma rootfs and Alpine's prebuilt
-# linux-lts kernel (no kernel is compiled here). The build scripts need no
+# for BIOS + UEFI, ext4 root with the Plasma rootfs and the EmberKen
+# kernel pinned in EMBERKEN_VERSION (no kernel is compiled here; the
+# pinned EmberKen Release is fetched and checksum-verified). Alpine's
+# prebuilt linux-lts is dropped (Alyshia, 2026-12-12): if the pinned
+# EmberKen release does not exist, this workflow fails loudly at the
+# fetch step -- it never falls back to the Alpine kernel. The build
+# scripts need no
 # root and no loop devices -- mke2fs -d, mtools and unshare -r do it all in
 # userspace -- which is why a stock GitHub runner can do the whole thing.
 
@@ -54,7 +59,7 @@ jobs:
         run: python3 scripts/test-aircake.py
 
   build-image:
-    name: Build disk image (prebuilt Alpine kernel)
+    name: Build disk image (EmberKen kernel)
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -99,7 +104,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: cache
-          key: flarium-cache-${{ hashFiles('sources.lock', 'scripts/fetch-sources.sh', 'scripts/setup-disk-tools.sh', 'scripts/kde-rootfs.sh') }}
+          key: flarium-cache-${{ hashFiles('sources.lock', 'EMBERKEN_VERSION', 'scripts/fetch-sources.sh', 'scripts/fetch-emberken.sh', 'scripts/setup-disk-tools.sh', 'scripts/kde-rootfs.sh') }}
           restore-keys: |
             flarium-cache-
 
@@ -108,10 +113,24 @@ jobs:
           ./detect-arch.sh
           ./scripts/fetch-sources.sh
 
-      - name: Build Plasma rootfs (Alpine + linux-lts kernel)
+      - name: Fetch pinned EmberKen kernel (gate: no Alpine fallback)
+        # Fails loudly until the pinned EmberKen Release exists. This is
+        # deliberately before the rootfs build so a missing kernel stops
+        # the job in seconds, not after a 3 GiB rootfs.
+        run: ./scripts/fetch-emberken.sh
+
+      - name: Build Plasma rootfs (Alpine userspace, no Alpine kernel)
         # base: Alpine 3.22 minirootfs. packages: Plasma 6, apps, Plymouth,
-        # Xorg and linux-lts -- the prebuilt kernel the image boots.
+        # Xorg, kmod. No linux-lts: EmberKen is the only kernel.
         run: ./scripts/kde-rootfs.sh base packages
+
+      - name: Install EmberKen as the only kernel (/boot/vmlinuz-ember)
+        run: |
+          . ./EMBERKEN_VERSION
+          ./scripts/install-flarium-kernel.sh \
+            --artifact "cache/emberken/$EMBERKEN_RELEASE_TAG"
+          test -s base/kde-rootfs/boot/vmlinuz-ember
+          test ! -e base/kde-rootfs/boot/vmlinuz-lts
 
       - name: Host disk tools (GRUB BIOS+UEFI, FAT, mtools)
         run: bash scripts/setup-disk-tools.sh
@@ -173,7 +192,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" \
-            --notes "Bootable FlariumOS disk image (GPT, GRUB BIOS+UEFI, Plasma rootfs, prebuilt Alpine linux-lts kernel).
+            --notes "Bootable FlariumOS disk image (GPT, GRUB BIOS+UEFI, Plasma rootfs, EmberKen kernel -- see EMBERKEN_VERSION).
 
           Write it to a USB stick (4 GB+), then boot a PC from it:
 
