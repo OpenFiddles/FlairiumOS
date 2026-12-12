@@ -1,0 +1,169 @@
+#!/bin/sh
+# flarium-network -- bring up the wired network at boot, and say what it is.
+#
+#   flarium-network up       boot: ask a DHCP server for a lease on every wired
+#                            interface the kernel has, write the lease into
+#                            /etc/resolv.conf, and print one line per interface
+#   flarium-network status   report: the interfaces and their state, the
+#                            addresses, the routes and the /etc/resolv.conf
+#                            this boot saw
+#
+# `up` never stops the desktop: a machine with no cable, no wired interface or
+# no DHCP server gets one plain line, and the boot goes on. The wait is bounded
+# to a few seconds per interface: about 1.5 s for the link, then 3 tries of 1 s
+# for the lease.
+#
+# udhcpc is the DHCP client in the BusyBox this image ships. When it is not
+# there, the step says so in one line and no package is added for it.
+#
+# flarium-session runs `up` at boot, after udev has loaded the NIC drivers, and
+# `flarium report` puts `status` in network.txt.
+set -u
+
+RESOLV_SNAPSHOT=/var/log/flarium-resolv.conf
+UDHCPC_SCRIPT=/usr/share/udhcpc/default.script
+
+# A wired interface is real hardware the kernel has a driver bound to, with no
+# wireless phy. Loopback, bridges and veth pairs are not wired interfaces.
+wired() {
+    [ "$1" = lo ] && return 1
+    [ -e "/sys/class/net/$1/device" ] || return 1
+    [ -e "/sys/class/net/$1/phy80211" ] && return 1
+    [ -e "/sys/class/net/$1/wireless" ] && return 1
+    return 0
+}
+
+interfaces() {
+    for p in /sys/class/net/*; do
+        [ -e "$p" ] || continue
+        n=${p##*/}
+        wired "$n" && printf '%s\n' "$n"
+    done
+}
+
+# The nameservers /etc/resolv.conf holds, on one line. udhcpc's script writes
+# them from the lease, so after a lease this is what DHCP handed out.
+dns_line() {
+    awk '$1 == "nameserver" { printf "%s ", $2 }' "$1" 2>/dev/null | sed 's/ *$//'
+}
+
+up() {
+    if ! command -v udhcpc >/dev/null 2>&1; then
+        echo "network: udhcpc is not installed in this image, so no DHCP lease was asked for"
+        return 0
+    fi
+
+    list=$(interfaces)
+    if [ -z "$list" ]; then
+        echo "network: the kernel has no wired interface, so no DHCP lease was asked for"
+        return 0
+    fi
+
+    for if in $list; do
+        ip link set "$if" up 2>/dev/null || true
+
+        # carrier exists only while the link is up. Give the link a moment to
+        # come up: 15 x 0.1 s, then read it once.
+        n=0
+        while [ "$n" -lt 15 ]; do
+            [ -r "/sys/class/net/$if/carrier" ] && break
+            sleep 0.1
+            n=$((n + 1))
+        done
+        carrier=$(cat "/sys/class/net/$if/carrier" 2>/dev/null || echo "")
+        if [ "$carrier" = 0 ]; then
+            echo "network: $if no link, so no DHCP lease was asked for"
+            continue
+        fi
+
+        # -f keeps udhcpc in the foreground, so this line waits for the answer
+        # and the boot goes on; -n gives up after -t tries of -T seconds.
+        if [ -x "$UDHCPC_SCRIPT" ]; then
+            udhcpc -i "$if" -f -q -n -t 3 -T 1 -s "$UDHCPC_SCRIPT" >/dev/null 2>&1 || true
+        else
+            udhcpc -i "$if" -f -q -n -t 3 -T 1 >/dev/null 2>&1 || true
+        fi
+
+        addr=$(ip -4 -o addr show dev "$if" scope global 2>/dev/null | awk 'NR == 1 { print $4 }')
+        gw=$(ip -4 route show default dev "$if" 2>/dev/null | awk 'NR == 1 { print $3 }')
+        dns=$(dns_line /etc/resolv.conf)
+        if [ -n "$addr" ]; then
+            printf 'network: %s address %s gateway %s dns %s\n' \
+                "$if" "$addr" "${gw:-none}" "${dns:-none}"
+        else
+            printf 'network: %s link up, but no DHCP lease: it has no address\n' "$if"
+        fi
+    done
+
+    # What the boot saw, for `flarium report`: the file udhcpc's script wrote.
+    if [ -r /etc/resolv.conf ]; then
+        if cp /etc/resolv.conf "$RESOLV_SNAPSHOT" 2>/dev/null; then
+            chmod 0644 "$RESOLV_SNAPSHOT" 2>/dev/null || true
+        fi
+    fi
+    return 0
+}
+
+status() {
+    if ! command -v ip >/dev/null 2>&1; then
+        echo "ip: not installed on this system, so no interface, address or route is listed"
+        return 0
+    fi
+
+    echo "# interfaces: every interface the kernel has, with its state"
+    ip -o link show 2>/dev/null | while IFS= read -r line; do
+        name=${line#*: }
+        name=${name%%:*}
+        state=$(printf '%s\n' "$line" | sed -n 's/.*state \([A-Z][A-Z]*\).*/\1/p')
+        carrier=$(cat "/sys/class/net/$name/carrier" 2>/dev/null || echo "")
+        if [ -n "$carrier" ]; then
+            printf 'interface: %s state %s carrier %s\n' "$name" "${state:-unknown}" "$carrier"
+        else
+            printf 'interface: %s state %s\n' "$name" "${state:-unknown}"
+        fi
+    done
+
+    echo
+    echo "# addresses: the IPv4 addresses on those interfaces"
+    addrs=$(ip -4 -o addr show 2>/dev/null)
+    if [ -n "$addrs" ]; then
+        printf '%s\n' "$addrs" | awk '{ printf "address: %s %s\n", $2, $4 }'
+    else
+        echo "address: none, no interface has an IPv4 address"
+    fi
+
+    echo
+    echo "# routes: the IPv4 routing table"
+    routes=$(ip -4 route show 2>/dev/null)
+    if [ -n "$routes" ]; then
+        printf '%s\n' "$routes" | sed 's/^/route: /'
+    else
+        echo "route: none, the IPv4 routing table is empty"
+    fi
+
+    echo
+    echo "# /etc/resolv.conf as this boot saw it, saved in $RESOLV_SNAPSHOT"
+    if [ -s "$RESOLV_SNAPSHOT" ]; then
+        lines=$(awk '$1 == "nameserver" || $1 == "search" { printf "resolv.conf: %s %s\n", $1, $2 }' "$RESOLV_SNAPSHOT")
+        if [ -n "$lines" ]; then
+            printf '%s\n' "$lines"
+        else
+            echo "resolv.conf: the boot copy holds no nameserver and no search line"
+        fi
+    elif [ -r /etc/resolv.conf ]; then
+        echo "resolv.conf: this machine saved no copy at boot, /etc/resolv.conf now holds:"
+        awk '$1 == "nameserver" || $1 == "search" { printf "resolv.conf: %s %s\n", $1, $2 }' /etc/resolv.conf
+    else
+        echo "resolv.conf: /etc/resolv.conf is not readable and no boot copy exists"
+    fi
+    return 0
+}
+
+case "${1:-}" in
+    up)     up ;;
+    status) status ;;
+    *)
+        echo "usage: flarium-network up|status" >&2
+        exit 2
+        ;;
+esac
