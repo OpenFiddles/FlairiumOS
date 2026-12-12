@@ -40,6 +40,20 @@ the whole OS:
    `./flarium flash`, `dd`, Rufus (DD mode) or Etcher; the image is
    unsigned, so disable Secure Boot or use legacy BIOS boot.
 
+**Bundle manifest** — `./build --check` prints and verifies the sources for
+all of it; `check-image` verifies it landed in the image:
+
+| Piece | What ships |
+| --- | --- |
+| Kernel | EmberKen release, pinned + checksum-verified, only kernel |
+| Bootloader | **Flybuc** — regular GNU GRUB for now, themed/named, BIOS + UEFI (`/EFI/FLYBUC/FLYBUC.EFI`) |
+| Splash | Plymouth + Flarium theme |
+| Rootfs | Alpine + Plasma 6, Xfce/Mobile branding, NetworkManager |
+| Apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, AirCake, flarium tools |
+| Installer | cage/seatd single-window wizard + install engine + payload verifier |
+| Setup | first-boot wizard, desktop profiles, runtimes, Flarium Motion |
+| Payloads | optional on-medium `.airp` chunks (`--payloads`); else download on setup |
+
 GitHub Actions runs the same steps on every push to main and uploads the
 same artifact; a `v*` tag publishes it as a Release.
 

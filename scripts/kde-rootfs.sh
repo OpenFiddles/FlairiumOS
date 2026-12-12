@@ -48,6 +48,11 @@ PACKAGES_BOOT="plymouth plymouth-drm plymouth-themes"
 # device with the modesetting driver that xorg-server carries. The emulator path
 # below uses Xvfb instead, but a hardware boot needs this, or flarium-session
 # finds no X server and Plasma never starts.
+# Cage single-window installer (docs/installer.md): seatd+cage run the
+# wizard QML with nothing behind it; e2fsprogs/dosfstools/parted are
+# the install engine's format tools. Without these the installer
+# session silently falls back to the tty wizard.
+PACKAGES_INSTALLER="cage seatd qt6-qtdeclarative e2fsprogs dosfstools parted"
 PACKAGES_XORG="xorg-server xf86-input-libinput"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
@@ -175,6 +180,7 @@ cmd_packages() {
     in_rootfs "$APK_ADD $PACKAGES_BOOT"
 
     echo "== xorg (real hardware) =="
+    in_rootfs "$APK_ADD $PACKAGES_INSTALLER"
     in_rootfs "$APK_ADD $PACKAGES_XORG"
 
     echo "== display (Xvfb + x11vnc) =="

@@ -308,7 +308,15 @@ def check_efi(image: Image) -> None:
                    f"/EFI/BOOT/BOOTX64.EFI is {size} bytes and starts with {head.hex()}, not a PE 'MZ'",
                    "fix: the UEFI loader is empty or not an EFI binary; rebuild the image")
             return
-    report("PASS", "efi", f"FAT32 ESP holds /EFI/BOOT/BOOTX64.EFI, {size} bytes, PE32+ 'MZ' header")
+        fly = os.path.join(tmp, "FLYBUC.EFI")
+        r2 = subprocess.run([mcopy, "-n", "-i", source, "::/EFI/FLYBUC/FLYBUC.EFI", fly],
+                            capture_output=True, text=True, env=env, errors="replace")
+        if r2.returncode != 0 or not os.path.exists(fly) or os.path.getsize(fly) == 0:
+            report("FAIL", "efi",
+                   "no /EFI/FLYBUC/FLYBUC.EFI on the ESP: Flybuc's own EFI path is missing",
+                   "fix: rebuild the image; disk-image.sh installs both EFI paths")
+            return
+    report("PASS", "efi", f"FAT32 ESP holds Flybuc /EFI/FLYBUC/FLYBUC.EFI + /EFI/BOOT/BOOTX64.EFI fallback, {size} bytes, PE32+ 'MZ' header")
 
 
 def debugfs() -> str | None:
@@ -663,6 +671,55 @@ def check_command(image: Image) -> None:
            f"{COMMAND_PATH} present, {found[0]} bytes, carries the report subcommand")
 
 
+def check_bundle(image: Image) -> None:
+    """Everything ./build bundles must actually be in the image:
+    Flybuc notice, installer, AirCake, setup, apps, motion, branding."""
+    tool = debugfs()
+    if tool is None:
+        report("SKIP", "bundle", "bundle contents not checked: no debugfs on this host",
+               "note: install e2fsprogs (debugfs) and run this again")
+        return
+    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    required = [
+        "/boot/vmlinuz-ember", "/boot/flybuc/README.txt",
+        "/usr/local/bin/aircake", "/etc/aircake.conf",
+        "/usr/local/bin/flarium-installer", "/usr/local/bin/flarium-installer-session",
+        "/usr/local/bin/flarium-payloads", "/usr/share/flarium/flarium-installer.qml",
+        "/usr/local/bin/flarium-setup", "/usr/share/flarium/flarium-setup.qml",
+        "/usr/local/bin/flarium-session", "/usr/local/bin/flarium-network",
+        "/usr/local/bin/flarium-update", "/usr/local/bin/flarium-runtimes",
+        "/usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg",
+        "/usr/share/color-schemes/Flarium.colors",
+        "/usr/local/share/flarium/motion/FlariumMotionPresets.qml",
+        "/usr/share/themes/Flarium/index.theme",
+    ]
+    # Default apps: at least the browser must be present (path varies).
+    missing = [p for p in required
+               if not (debugfs_stat(tool, fs, p) or (0,))[0]]
+    if not any((debugfs_stat(tool, fs, p) or (0,))[0]
+               for p in ("/usr/bin/firefox", "/usr/lib/firefox/firefox")):
+        missing.append("/usr/bin/firefox (default browser)")
+    # Payloads are optional (small image downloads on setup); if a
+    # manifest ships, it must parse.
+    payloads = debugfs_cat(tool, fs, "/usr/share/flarium/payloads/payloads.json")
+    payload_note = "no payloads (small image)"
+    if payloads:
+        try:
+            import json as _json
+            entries = _json.loads(payloads).get("payloads", [])
+            payload_note = f"{len(entries)} payloads on medium"
+        except Exception:
+            missing.append("/usr/share/flarium/payloads/payloads.json (unparseable)")
+    if missing:
+        report("FAIL", "bundle",
+               f"missing from image: {', '.join(missing)}",
+               "fix: rebuild with ./build; disk-image.sh installs the bundle")
+        return
+    report("PASS", "bundle",
+           f"kernel+Flybuc notice+installer+AirCake+setup+apps+motion+branding "
+           f"present ({len(required)} paths); {payload_note}")
+
+
 def main() -> int:
     path = sys.argv[1] if len(sys.argv) > 1 else "dist/flarium-disk.img"
     print(f"flarium check-image: can {path} boot?\n")
@@ -706,6 +763,7 @@ def main() -> int:
                 check_setup(image)
                 check_marker(image)
                 check_command(image)
+                check_bundle(image)
     finally:
         image.f.close()
 

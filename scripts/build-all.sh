@@ -62,6 +62,15 @@ plan "rootfs:   base/kde-rootfs$([ "$REBUILD_ROOTFS" = 1 ] && echo ' (rebuild)' 
 plan "payloads: ${PAYLOADS_DIR:-none (small image; desktops/runtimes download on setup)}"
 plan "image:    $OUT"
 plan "artifact: dist/release/${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz) + SHA256SUMS"
+step "bundle manifest — everything in the image"
+plan "kernel:    EmberKen release (only kernel, no Alpine fallback)"
+plan "boot:      Flybuc = regular GNU GRUB for now, themed/named (BIOS+UEFI, /EFI/FLYBUC/FLYBUC.EFI)"
+plan "splash:    Plymouth + Flarium theme"
+plan "rootfs:    Alpine + Plasma 6 (Full) + Xfce/Mobile branding + NetworkManager"
+plan "apps:      Firefox/Kate/Gwenview/Ark/Okular/Spectacle + AirCake + flarium tools"
+plan "installer: cage/seatd single-window wizard + Rust/Python engine + payload verifier"
+plan "setup:     first-boot wizard, desktop profiles, runtimes, Flarium Motion presets"
+plan "payloads:  ${PAYLOADS_DIR:-none — small image, large packages download on setup}"
 
 if [ "$CHECK" = 1 ]; then
     step "check (dry run — nothing downloaded or built)"
@@ -76,7 +85,18 @@ if [ "$CHECK" = 1 ]; then
     for f in EMBERKEN_VERSION VERSION scripts/fetch-emberken.sh \
              scripts/fetch-sources.sh scripts/kde-rootfs.sh \
              scripts/install-flarium-kernel.sh scripts/disk-image.sh \
-             scripts/check-image.py scripts/setup-disk-tools.sh; do
+             scripts/check-image.py scripts/setup-disk-tools.sh \
+             rootfs-disk/grub-theme/theme.txt rootfs-disk/grub-theme/logo.png \
+             scripts/grub-theme-assets.py scripts/plymouth-theme.sh \
+             rootfs-kde/plymouthd.conf rootfs-kde/flarium-installer.qml \
+             rootfs-kde/flarium-installer rootfs-kde/flarium-installer-session \
+             rootfs-kde/flarium-payloads rootfs-kde/flarium-install.rs \
+             rootfs-kde/flarium-setup.qml rootfs-kde/flarium-session \
+             rootfs-kde/flarium-network rootfs-kde/flarium-runtimes \
+             rootfs-kde/motion/FlariumMotionPresets.qml \
+             rootfs-kde/xfce/themes/Flarium/index.theme \
+             rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg \
+             rootfs-kde/color-schemes/Flarium.colors aircake.py packages.conf; do
         if [ -e "$f" ]; then plan "ok    $f"; else plan "MISS  $f"; fail=1; fi
     done
     [ -n "${EMBERKEN_SHA256SUMS_SHA256:-}" ] \
@@ -91,6 +111,13 @@ if [ "$CHECK" = 1 ]; then
         [ -f "$PAYLOADS_DIR/payloads.json" ] \
             && plan "ok    $PAYLOADS_DIR/payloads.json" \
             || { plan "MISS  $PAYLOADS_DIR/payloads.json"; fail=1; }
+    fi
+    if [ -n "$PAYLOADS_DIR" ] && [ -f "$PAYLOADS_DIR/payloads.json" ]; then
+        if FLARIUM_PAYLOADS_DIR="$PAYLOADS_DIR" rootfs-kde/flarium-payloads verify >/dev/null 2>&1; then
+            plan "ok    payloads hash-verified"
+        else
+            plan "warn  payload verify needs built payloads (see flarium-payloads verify)"
+        fi
     fi
     [ "$fail" = 0 ] && echo "build --check: ready. Run ./build" \
                     || { echo "build --check: fix the MISS lines above" >&2; exit 1; }
