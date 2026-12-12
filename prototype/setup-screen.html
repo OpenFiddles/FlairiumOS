@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlariumOS Ember — Setup prototype</title>
+<style>
+:root{--ink:#140d0b;--ground:#24140f;--ground2:#3a1c12;--ember:#e8622c;--horizon:#ffa15c;--text:#fff4ec;--muted:#d8b9a6}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(180deg,var(--ink) 55%,var(--ground) 78%,var(--ground2));color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center}
+.card{width:min(640px,92vw);background:rgba(20,13,11,.82);border:1px solid #5a3423;border-radius:20px;padding:32px;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.disc{width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 50% 65%,var(--horizon),var(--ember) 62%,#8a2f10);margin:0 auto 8px;box-shadow:0 0 42px rgba(232,98,44,.55)}
+h1{text-align:center;margin:.2em 0}h2{margin:.2em 0 .6em}.sub{color:var(--muted);text-align:center}
+.screen{display:none}.screen.on{display:block}
+label{display:block;margin:14px 0 6px;color:var(--muted)}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid #5a3423;background:#1d110c;color:var(--text);font-size:1rem}
+.row{display:flex;gap:12px;justify-content:space-between;margin-top:26px}
+button{padding:12px 22px;border-radius:999px;border:1px solid #5a3423;background:transparent;color:var(--text);cursor:pointer;font-size:1rem}
+button.primary{background:var(--ember);border-color:var(--ember);color:#fff;font-weight:700}
+.dots{text-align:center;margin-top:20px}.dots span{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5a3423;margin:0 4px}.dots span.on{background:var(--horizon)}
+.toggle{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:14px 0;border-bottom:1px solid #3a1c12}
+.toggle p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+.switch{flex:none;width:52px;height:30px;border-radius:999px;background:#5a3423;position:relative;cursor:pointer;border:none;padding:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff4ec;transition:left .15s}
+.switch[aria-checked="true"]{background:var(--ember)}.switch[aria-checked="true"]::after{left:25px}
+.wifi{padding:12px;border:1px solid #5a3423;border-radius:10px;margin:8px 0;cursor:pointer}.wifi.sel{border-color:var(--horizon);background:rgba(232,98,44,.14)}
+.tour{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.tour div{border:1px solid #5a3423;border-radius:14px;padding:16px}
+.note{color:var(--muted);font-size:.9rem;text-align:center;margin-top:14px}
+</style></head><body>
+<main class="card" aria-label="FlariumOS setup prototype">
+<section class="screen on"><div class="disc"></div><h1>Welcome to FlariumOS</h1>
+<p class="sub">Ember 0.1.0 — open and free, always.</p>
+<label for="lang">Language</label><select id="lang"><option>English</option><option>Español</option><option>Deutsch</option><option>Français</option><option>Português</option><option>日本語</option></select>
+<p class="note">Accessibility: <button type="button">Large text</button> <button type="button">High contrast</button> <button type="button">Screen reader</button></p></section>
+
+<section class="screen"><h2>Keyboard</h2><label for="kb">Layout</label>
+<select id="kb"><option>English (US)</option><option>English (UK)</option><option>Español</option><option>Deutsch</option><option>Français (AZERTY)</option></select>
+<label for="kbtest">Type here to test it</label><input id="kbtest" placeholder="The quick brown fox…"></section>
+
+<section class="screen"><h2>Network</h2><p class="sub" style="text-align:left">Setup never requires a network. You can skip this.</p>
+<div class="wifi sel">🏠 HomeWiFi — strong</div><div class="wifi">CoffeeShop — open</div><div class="wifi">Ethernet — connected</div></section>
+
+<section class="screen"><h2>Your account</h2>
+<label for="name">Your name</label><input id="name" placeholder="Alyshia">
+<label for="user">Username</label><input id="user" placeholder="alyshia">
+<label for="pw">Password</label><input id="pw" type="password" placeholder="Pick something you'll remember">
+<p class="note">No online account. No email required. Ever. This computer's name will be <b>flarium-ember</b> (<a href="#" style="color:var(--horizon)">change</a>).</p></section>
+
+<section class="screen"><h2>Time &amp; place</h2><label for="tz">Time zone</label>
+<select id="tz"><option>America/Chicago (Central)</option><option>America/New_York (Eastern)</option><option>America/Denver (Mountain)</option><option>America/Los_Angeles (Pacific)</option><option>UTC</option></select>
+<label for="clock">Clock</label><select id="clock"><option>12-hour</option><option>24-hour</option></select></section>
+
+<section class="screen"><h2>Privacy, in plain words</h2>
+<div class="toggle"><div><b>Anonymous usage stats</b><p>Off means nothing about how you use FlariumOS leaves this machine.</p></div><button class="switch" role="switch" aria-checked="false" aria-label="Anonymous usage stats"></button></div>
+<div class="toggle"><div><b>Location services</b><p>Off means apps can't ask where this computer is.</p></div><button class="switch" role="switch" aria-checked="false" aria-label="Location services"></button></div>
+<div class="toggle"><div><b>Automatic security updates</b><p>On means security fixes install themselves. Nothing else does.</p></div><button class="switch" role="switch" aria-checked="true" aria-label="Automatic security updates"></button></div>
+<p class="note">The code is public, so you can check every word of this.</p></section>
+
+<section class="screen"><div class="disc"></div><h1>You're in 🔥</h1>
+<div class="tour"><div><b>aircake</b><p>Your app store. Every app tested on Ember.</p></div>
+<div><b>The Ember look</b><p>Wallpaper, colours and splash — one identity, boot to desktop.</p></div>
+<div><b>Getting help</b><p>Something broken? <code>flarium report</code> bundles what helpers need.</p></div></div></section>
+
+<div class="row"><button id="back">Back</button><button id="skip">Skip</button><button id="next" class="primary">Continue</button></div>
+<div class="dots" id="dots"></div>
+</main>
+<script>
+const screens=[...document.querySelectorAll('.screen')];let i=0;
+const dots=document.getElementById('dots');
+screens.forEach(()=>{const s=document.createElement('span');dots.appendChild(s)});
+function show(){screens.forEach((s,n)=>s.classList.toggle('on',n===i));
+[...dots.children].forEach((d,n)=>d.classList.toggle('on',n===i));
+document.getElementById('back').style.visibility=i?'visible':'hidden';
+document.getElementById('skip').style.visibility=(i===3||i===screens.length-1)?'hidden':'visible';
+document.getElementById('next').textContent=i===screens.length-1?'Start using FlariumOS':'Continue';}
+document.getElementById('next').onclick=()=>{if(i<screens.length-1){i++;show()}else{document.querySelector('.card').innerHTML='<div class="disc"></div><h1>Welcome to Ember 🔥</h1><p class="sub">Prototype ends here — in the real thing, the desktop opens with the Welcome Center.</p>'}};
+document.getElementById('back').onclick=()=>{if(i>0){i--;show()}};
+document.getElementById('skip').onclick=()=>{if(i<screens.length-1){i++;show()}};
+document.querySelectorAll('.switch').forEach(s=>s.onclick=()=>s.setAttribute('aria-checked',s.getAttribute('aria-checked')!=='true'));
+document.querySelectorAll('.wifi').forEach(w=>w.onclick=()=>{document.querySelectorAll('.wifi').forEach(x=>x.classList.remove('sel'));w.classList.add('sel')});
+show();
+</script></body></html>
