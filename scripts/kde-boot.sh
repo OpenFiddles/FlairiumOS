@@ -115,6 +115,11 @@ cp -a rootfs-kde/mobile-shell/look-and-feel "$R/usr/local/share/plasma/"
 cp -a rootfs-kde/mobile-shell/shells "$R/usr/local/share/plasma/"
 mkdir -p "$R/usr/local/share/kwin/effects"
 cp -a rootfs-kde/mobile-shell/kwin-effects/mobiletaskswitcher "$R/usr/local/share/kwin/effects/"
+# Flarium Motion: spring window open/close KWin effect + QML spring
+# (docs/motion.md). Solid, blur-free; skel kwinrc enables it.
+cp -a rootfs-kde/kwin-effects/flarium-motion "$R/usr/local/share/kwin/effects/"
+mkdir -p "$R/usr/local/share/flarium/motion"
+install -m 0644 rootfs-kde/motion/FlariumSpring.qml "$R/usr/local/share/flarium/motion/FlariumSpring.qml"
 mkdir -p "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/128x128/apps" "$R/usr/share/icons/hicolor/64x64/apps"
 install -m 0644 assets/logo/ember-logo-256.png "$R/usr/share/icons/hicolor/256x256/apps/flarium-ember.png"
 install -m 0644 assets/logo/ember-logo-128.png "$R/usr/share/icons/hicolor/128x128/apps/flarium-ember.png"

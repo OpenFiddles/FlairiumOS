@@ -4,6 +4,9 @@
 #   flarium-network up       boot: ask a DHCP server for a lease on every wired
 #                            interface the kernel has, write the lease into
 #                            /etc/resolv.conf, and print one line per interface
+#   flarium-network daemon   start NetworkManager (wifi+ethernet, plasma-nm
+#                            talks to it); no-op if already running/absent
+#   flarium-network wifi     list visible wifi networks (nmcli)
 #   flarium-network status   report: the interfaces and their state, the
 #                            addresses, the routes and the /etc/resolv.conf
 #                            this boot saw
@@ -123,6 +126,12 @@ status() {
         fi
     done
 
+    if command -v nmcli >/dev/null 2>&1; then
+        echo
+        echo "# NetworkManager"
+        nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status 2>/dev/null | \
+            sed 's/^/nm: /' || echo "nm: not running"
+    fi
     echo
     echo "# addresses: the IPv4 addresses on those interfaces"
     addrs=$(ip -4 -o addr show 2>/dev/null)
@@ -159,11 +168,50 @@ status() {
     return 0
 }
 
+daemon() {
+    if ! command -v NetworkManager >/dev/null 2>&1; then
+        echo "network: NetworkManager is not installed; wired DHCP only"
+        return 0
+    fi
+    if pgrep -x NetworkManager >/dev/null 2>&1; then
+        echo "network: NetworkManager already running"
+        return 0
+    fi
+    mkdir -p /run/NetworkManager /var/lib/NetworkManager /etc/NetworkManager/conf.d
+    # wpa_supplicant is the wifi backend (widest hardware support, what
+    # plasma-nm is tested against). iwd is the documented alternative:
+    # set wifi.backend=iwd in conf.d and run iwd instead -- never both.
+    if [ ! -f /etc/NetworkManager/conf.d/flarium.conf ]; then
+        printf '[device]\nwifi.scan-rand-mac-address=no\n[connection]\nwifi.powersave=2\n' \
+            > /etc/NetworkManager/conf.d/flarium.conf
+    fi
+    # dbus system bus must exist first (flarium-session starts it).
+    NetworkManager --no-daemon >/var/log/flarium-networkmanager.log 2>&1 &
+    n=0
+    while command -v nmcli >/dev/null 2>&1 && [ "$n" -lt 50 ]; do
+        nmcli -t -f STATE general 2>/dev/null | grep -q . && break
+        sleep 0.1; n=$((n + 1))
+    done
+    echo "network: NetworkManager started (ethernet + wifi via wpa_supplicant)"
+    return 0
+}
+
+wifi() {
+    if ! command -v nmcli >/dev/null 2>&1; then
+        echo "wifi: nmcli is not installed (networkmanager-cli package)"
+        return 0
+    fi
+    nmcli -t -f SSID,SIGNAL,SECURITY device wifi list 2>/dev/null || \
+        echo "wifi: no wifi device or NetworkManager not running"
+}
+
 case "${1:-}" in
     up)     up ;;
+    daemon) daemon ;;
+    wifi)   wifi ;;
     status) status ;;
     *)
-        echo "usage: flarium-network up|status" >&2
+        echo "usage: flarium-network up|daemon|wifi|status" >&2
         exit 2
         ;;
 esac

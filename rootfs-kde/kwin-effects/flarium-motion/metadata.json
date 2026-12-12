@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Window Open/Close Animation",
+        "Description": "Flarium Motion: spring-physics window open/close, solid, blur-free, interruptible",
+        "EnabledByDefault": true,
+        "Icon": "preferences-system-windows-effect-scale",
+        "Id": "flarium-motion",
+        "License": "GPL-2.0-or-later",
+        "Name": "Flarium Motion"
+    },
+    "X-KDE-Ordering": 55,
+    "X-KWin-Exclusive-Category": "toplevel-open-close-animation",
+    "X-Plasma-API": "javascript"
+}

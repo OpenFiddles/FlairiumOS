@@ -235,9 +235,17 @@ say "  udev:   udevd=$(pgrep -x udevd | head -1) data=$([ -d /run/udev/data ] &&
 if [ "$(cmdline flarium.emulated)" = 1 ]; then
     say "  net:    the address for flarium.emulated=1 is set from the kernel command line, so no DHCP lease was asked for"
 elif [ -x /usr/local/bin/flarium-network ]; then
-    /usr/local/bin/flarium-network up | while IFS= read -r line; do
+    # NetworkManager owns ethernet+wifi when present (plasma-nm talks to
+    # it); udhcpc wired DHCP is only the fallback when NM is absent, so
+    # the two never fight over a lease.
+    /usr/local/bin/flarium-network daemon | while IFS= read -r line; do
         say "  $line"
     done
+    if ! pgrep -x NetworkManager >/dev/null 2>&1; then
+        /usr/local/bin/flarium-network up | while IFS= read -r line; do
+            say "  $line"
+        done
+    fi
 else
     say "  net:    /usr/local/bin/flarium-network is not installed, so no address was asked for"
 fi

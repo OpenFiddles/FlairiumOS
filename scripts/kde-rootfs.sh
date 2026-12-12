@@ -33,6 +33,7 @@ CACHE="$ROOT/cache"
 # Alpine kernel). kmod is userspace only -- depmod/modprobe for the
 # EmberKen module tree, in the build and in the booted system.
 PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 kmod doas"
+PACKAGES_NETWORK="networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb dhcpcd iproute2"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
 # The apps a desktop is expected to open things with: browser, editor, image
 # viewer, archive manager, PDF reader, screenshots, and the standard user
@@ -164,6 +165,7 @@ cmd_packages() {
     in_rootfs "$APK_ADD $PACKAGES_CORE"
 
     echo "== plasma 6 =="
+    in_rootfs "$APK_ADD $PACKAGES_NETWORK"
     in_rootfs "$APK_ADD $PACKAGES_PLASMA"
 
     echo "== default apps =="
