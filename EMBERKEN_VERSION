@@ -14,16 +14,16 @@
 # are pinned too, not just self-consistent. Empty = not yet pinned;
 # the fetch script enforces it as soon as it is set.
 #
-# 2026-12-12 (issue #28): the pin pointed at ember-6.12.121-a2c3c6e,
-# which was never published (every build of it was cancelled, and the
-# one that started got superseded). The first release that really
-# exists is ember-6.12.121-639f5e1, built by Actions from EmberKen
-# commit 639f5e1 (same kernel source as a2c3c6e; that commit only
-# adds INSTALL_MOD_STRIP=1 so the modules tarball is 100 MB instead
-# of 1.6 GB). Pinned here, with the SHA256SUMS hash filled in.
+# 2026-12-12 (issue #28): the old pin ember-6.12.121-a2c3c6e was never
+# published. ember-6.12.121-852019c is the release that exists: Actions
+# built it from EmberKen commit 852019c (same kernel source as a2c3c6e;
+# those commits only change the CI workflow -- strip the modules, and
+# stop scripts/setlocalversion adding "+" to the release string, which
+# the image gate refused). fetch-emberken.sh downloaded all four
+# assets, sha256sum -c passed, and this pin carries the SHA256SUMS hash.
 EMBERKEN_VERSION=6.12.121
 EMBERKEN_LOCALVERSION=-flarium-ember
-EMBERKEN_COMMIT=639f5e1be4f9ed65f7303a713ecb66a026201079
-EMBERKEN_RELEASE_TAG=ember-6.12.121-639f5e1
+EMBERKEN_COMMIT=852019c0dcbd99fd5d85356e62d44ab33d91b1c2
+EMBERKEN_RELEASE_TAG=ember-6.12.121-852019c
 EMBERKEN_REPO=OpenFiddles/EmberKen
-EMBERKEN_SHA256SUMS_SHA256=f1a46a6bbd5ce9e7cf7ca24fde578b850fdd678cfa42c3d7d9e1d0bee8fa2f29
+EMBERKEN_SHA256SUMS_SHA256=181e6c3dd8e6e6a775fb124644aec8a91625467cbc8159b2c6d64e8cc94247a3
