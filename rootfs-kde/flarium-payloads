@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""flarium-payloads -- large .airp payloads carried on the install medium.
+
+Big packages (android-runtime, desktop-*, windows-runtime, ...) do not
+belong unpacked in the base image and do not fit the Bitbucket index
+repo. They ride on the installer medium instead:
+
+    payloads/
+      payloads.json          manifest (format 1, below)
+      android-runtime-0.1.0.airp
+      desktop-mobile-1.3.0.airp.part000   (chunked when > chunk size,
+      desktop-mobile-1.3.0.airp.part001    e.g. FAT32's 4 GiB file cap)
+
+Manifest entry:
+    {"name": "android-runtime", "version": "0.1.0", "kind": "runtime",
+     "file": "android-runtime-0.1.0.airp", "size": 123, "sha256": "...",
+     "chunks": [{"file": "...part000", "size": 1, "sha256": "..."}, ...],
+     "url": "https://.../android-runtime-0.1.0.airp"}   # optional fallback
+
+`chunks` is present only when the .airp is split; `url` is the same
+external-artifact fallback AirCake uses (docs/aircake.md) for payloads
+that are not on this medium. Nothing installs unverified: every chunk
+and the reassembled .airp are SHA-256 checked before AirCake sees it.
+
+    flarium-payloads list [--dir DIR]
+    flarium-payloads verify [NAME...] [--dir DIR]
+    flarium-payloads path NAME [--dir DIR]   # verified local .airp path
+    flarium-payloads install NAME... [--dir DIR] [--root DIR]
+
+Search order for DIR: --dir, $FLARIUM_PAYLOADS_DIR,
+/run/flarium-medium/payloads, /usr/share/flarium/payloads, ./payloads.
+Build a payloads/ directory with scripts/make-payloads.py.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+SEARCH = ["/run/flarium-medium/payloads", "/usr/share/flarium/payloads",
+          "payloads"]
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def find_dir(explicit):
+    candidates = [explicit, os.environ.get("FLARIUM_PAYLOADS_DIR")] + SEARCH
+    for cand in candidates:
+        if cand and os.path.isfile(os.path.join(cand, "payloads.json")):
+            return cand
+    raise SystemExit("flarium-payloads: no payloads.json found "
+                     f"(looked in: {', '.join(c for c in candidates if c)})")
+
+
+def load(directory):
+    with open(os.path.join(directory, "payloads.json"),
+              encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    if manifest.get("format") != 1:
+        raise SystemExit("flarium-payloads: unsupported manifest format "
+                         f"{manifest.get('format')!r}")
+    return manifest.get("payloads", [])
+
+
+def check_file(path, size, sha256, what):
+    if not os.path.isfile(path):
+        raise SystemExit(f"flarium-payloads: {what} missing: {path}")
+    actual_size = os.path.getsize(path)
+    if size is not None and actual_size != size:
+        raise SystemExit(f"flarium-payloads: {what} size {actual_size} "
+                         f"!= manifest {size}")
+    if sha256 and sha256_file(path) != sha256:
+        raise SystemExit(f"flarium-payloads: {what} sha256 mismatch: {path}")
+
+
+def materialise(entry, directory):
+    """Return a verified local .airp path, reassembling chunks if split."""
+    chunks = entry.get("chunks") or []
+    if not chunks:
+        path = os.path.join(directory, entry["file"])
+        check_file(path, entry.get("size"), entry.get("sha256"),
+                   entry["name"])
+        return path
+    fd, tmp = tempfile.mkstemp(prefix=entry["name"] + "-",
+                               suffix=".airp")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            for chunk in chunks:
+                part = os.path.join(directory, chunk["file"])
+                check_file(part, chunk.get("size"), chunk.get("sha256"),
+                           f"{entry['name']} chunk {chunk['file']}")
+                with open(part, "rb") as fh:
+                    for block in iter(lambda: fh.read(1024 * 1024), b""):
+                        out.write(block)
+        check_file(tmp, entry.get("size"), entry.get("sha256"),
+                   entry["name"] + " (reassembled)")
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return tmp
+
+
+def pick(entries, names):
+    if not names:
+        return entries
+    by_name = {e["name"]: e for e in entries}
+    picked = []
+    for name in names:
+        if name not in by_name:
+            raise SystemExit(f"flarium-payloads: {name} is not on this "
+                             "medium (try: flarium-payloads list)")
+        picked.append(by_name[name])
+    return picked
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="flarium-payloads")
+    ap.add_argument("command", choices=["list", "verify", "path",
+                                        "install"])
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--dir")
+    ap.add_argument("--root", help="AIRCAKE_ROOT for install (target disk)")
+    args = ap.parse_args(argv)
+    directory = find_dir(args.dir)
+    entries = load(directory)
+
+    if args.command == "list":
+        for e in entries:
+            where = "chunked" if e.get("chunks") else "on medium"
+            print(f"{e['name']:<22} {e.get('version',''):<10} "
+                  f"{e.get('kind','app'):<8} {e.get('size',0)/1048576:8.1f} MiB  {where}")
+        return 0
+
+    picked = pick(entries, args.names)
+    if args.command == "verify":
+        for e in picked:
+            path = materialise(e, directory)
+            if e.get("chunks"):
+                os.unlink(path)
+            print(f"ok {e['name']} {e.get('version','')}")
+        return 0
+    if args.command == "path":
+        if len(picked) != 1:
+            raise SystemExit("flarium-payloads: path takes one NAME")
+        print(materialise(picked[0], directory))
+        return 0
+    # install
+    env = dict(os.environ)
+    if args.root:
+        env["AIRCAKE_ROOT"] = args.root
+    for e in picked:
+        path = materialise(e, directory)
+        try:
+            print(f"installing {e['name']} {e.get('version','')} "
+                  f"from {directory}")
+            subprocess.run(["aircake", "-y", "install", path],
+                           check=True, env=env)
+        finally:
+            if e.get("chunks"):
+                os.unlink(path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

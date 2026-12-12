@@ -1,0 +1,120 @@
+# Installer: cage single-window wizard + large payloads
+
+Alyshia's direction (2026-12-12): KDE Plasma is not the base image.
+The small default desktop required for setup is **cage** — first boot
+or live CD opens a single setup window, nothing else, no background,
+no panel. Desktop and runtimes are installed by the wizard, and large
+packages are included on the medium as payloads, not baked in.
+
+Status: **mockups + prototype**. The wizard QML, launcher and payload
+mechanism below exist and are wired into the image file lists; the
+small-base image itself (cage instead of Plasma in the rootfs), real
+partitioning/copy, and a boot test do not exist yet. Mockup PNGs are
+drawn prototypes, labelled as such, not boot screenshots.
+
+## The window
+
+```
+init -> seatd -> cage -- flarium-installer --window
+```
+
+Cage (Alpine pkg ~19 KiB; ~50–150 MB with wlroots/mesa/seatd/fonts)
+shows one maximized app and nothing else — solid ink behind it, no
+switching away. Fallbacks, in order: labwc single-window, then the
+existing tty wizard (`flarium-setup`) on tty1, rescue shell on tty2.
+The wizard must never be the thing that stops an install.
+
+Solid Ember, sidebar steps (distinct from the desktop apps' looks,
+same Ember family). `rootfs-kde/flarium-installer.qml` is the wizard;
+`rootfs-kde/flarium-installer` is the launcher
+(`--data` prints steps/desktops/runtimes as JSON, `--check` reports
+cage/seatd/QML/payloads presence).
+
+## Steps (Alyshia's order)
+
+1. **Prepare to install** — disk prep. List disks, mark the installer
+   medium unselectable, run checks (EmberKen present, space, power),
+   and say plainly that whole-disk install erases the target
+   (512 MB Ember boot partition + one system partition).
+   Alongside/dual-boot is later; the screen must not imply it exists.
+2. **Copy to disk** — base system only: EmberKen + Alpine base + cage
+   + AirCake/AirP + network. Progress per stage; payloads on the
+   medium are verified (below) during the copy, not unpacked.
+   The target stays mounted for the remaining steps.
+3. **Make it yours** — user initiation. **Autek account: later**
+   (shown, disabled, never required to install). Local account is the
+   default: username, display name, password — **empty password =
+   no password**, with the plain warning that anyone with the machine
+   can then sign in. Passwords are never written to a file
+   (`chpasswd` on the target, same rule as `docs/boot-and-setup.md`).
+4. **Choose your desktop** — Mobile (Plasma Mobile, ~1.0–1.6 GB
+   closure), Light (Xfce, ~300–600 MB), Full (Plasma, ~1.2–1.8 GB),
+   Minimal (TUI, ~0). Sizes are estimates until apk-closure
+   measurement replaces them. Default preselect: Mobile on
+   touch/small screens, Light on desktop hardware. Installed onto
+   the target from payload if bundled, else downloaded; switchable
+   later in Setup. Mobile-only is not small — it still pulls KWin +
+   plasma-workspace + Qt6; Xfce is the real saving.
+5. **Runtimes** — AirPacket `.airp` (native, locked on), Android ART
+   (bundled `android-runtime` payload, default on, installs offline,
+   registers the `.apk` handler), Windows API (Wine/Proton, real but
+   can be slow), macOS apps (Darling study, partial). Honest maturity
+   per `docs/runtimes.md`; a runtime failure never blocks finishing.
+
+Finish: write `/etc/flarium/setup.conf` on the target (desktop,
+runtimes, username/display name — no passwords), unmount, reboot
+into the chosen desktop.
+
+## Large packages: payloads on the medium
+
+Big `.airp` files (android-runtime ~0.8–1.5 GB installed est.,
+desktops, windows-runtime) do not belong unpacked in the base image
+and do not fit the Bitbucket index repo (1 GB total). They ride on
+the installer medium:
+
+```
+payloads/
+  payloads.json                       manifest, format 1
+  android-runtime-0.1.0.airp
+  desktop-mobile-1.3.0.airp.part000   chunked when large
+  desktop-mobile-1.3.0.airp.part001
+```
+
+- **Manifest** (`payloads.json`): per payload `name`, `version`,
+  `kind` (`desktop`/`runtime`/`app`), `file`, `size`, `sha256`, and
+  optional `chunks[]` (each `file`/`size`/`sha256`) and `url`
+  (external-artifact fallback, same hash rule as `docs/aircake.md`).
+- **Chunking**: default 1900 MiB — under FAT32's 4 GiB file cap and
+  GitHub Releases' 2 GiB asset cap. Chunks reassemble to a temp
+  `.airp`; every chunk and the whole file are SHA-256 verified
+  before AirCake sees it. Nothing installs unverified.
+- **Build side**: `scripts/make-payloads.py OUT_DIR *.airp
+  [--kind NAME=KIND] [--url NAME=URL] [--chunk-mib N]` copies/chunks
+  and writes the manifest. Image builds include a payloads directory
+  when `FLARIUM_PAYLOADS_DIR` points at one (copied to
+  `/usr/share/flarium/payloads`); a live medium can instead mount its
+  own at `/run/flarium-medium/payloads`.
+- **Install side**: `flarium-payloads list|verify|path|install
+  [--dir DIR] [--root TARGET]` — search order `--dir`,
+  `$FLARIUM_PAYLOADS_DIR`, `/run/flarium-medium/payloads`,
+  `/usr/share/flarium/payloads`, `./payloads`. `install` verifies,
+  then `aircake -y install` (with `AIRCAKE_ROOT=TARGET` during
+  install). The wizard badges each desktop/runtime **ON MEDIUM** vs
+  **DOWNLOAD** from this manifest, so the user sees before choosing
+  whether a choice needs network.
+- **Variants**: `small` image = base + cage + setup, payloads by
+  download (<1 GB target); `full` image = base + ART/desktop payloads
+  on the medium (multi-GB, honest). Same wizard either way.
+- **ART honesty**: bundling the payload is not running APKs. Until a
+  bundled hello.apk installs and launches on a real boot, the Android
+  card says the runtime is bundled/in progress
+  (`docs/android-native.md`, `docs/runtimes.md`).
+
+## What is not done
+
+- Small-base rootfs (cage + qt6-qtdeclarative instead of Plasma) and
+  its apk-closure size measurement.
+- Real partitioning/copy/user creation behind steps 1–3 (prototype
+  collects choices; QML prints them as JSON on Finish).
+- Autek sign-in (later, by design), alongside-install, encryption.
+- Boot test of cage wizard on real hardware / QEMU with DRM.

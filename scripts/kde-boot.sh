@@ -86,6 +86,17 @@ install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
 install -m 0644 rootfs-kde/flarium-setup.qml "$R/usr/share/flarium/flarium-setup.qml"
 install -m 0755 rootfs-kde/flarium-runtimes "$R/usr/local/bin/flarium-runtimes"
 install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-window"
+# Cage single-window installer wizard + large-payload mechanism
+# (docs/installer.md): wizard QML, launcher, payload verifier/installer.
+install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-installer.qml"
+install -m 0755 rootfs-kde/flarium-installer "$R/usr/local/bin/flarium-installer"
+install -m 0755 rootfs-kde/flarium-payloads "$R/usr/local/bin/flarium-payloads"
+# Large .airp payloads on the medium (android-runtime, desktops, ...):
+# included only when the build provides a payloads/ directory.
+if [ -n "${FLARIUM_PAYLOADS_DIR:-}" ] && [ -f "$FLARIUM_PAYLOADS_DIR/payloads.json" ]; then
+    mkdir -p "$R/usr/share/flarium/payloads"
+    cp -a "$FLARIUM_PAYLOADS_DIR"/. "$R/usr/share/flarium/payloads/"
+fi
 # Mobile session body + Ember seed (wallpaper/scheme/home icons on
 # first boot); the desktop-mobile package carries the same script
 # for machines that switch to Mobile after install.

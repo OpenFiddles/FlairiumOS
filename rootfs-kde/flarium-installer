@@ -1,0 +1,88 @@
+#!/bin/sh
+# flarium-installer -- the single-window cage installer (docs/installer.md).
+#
+# First boot / live medium: no desktop, no wallpaper, no panel. Cage
+# shows exactly one maximized window -- the wizard -- and nothing else:
+#
+#   init -> seatd -> cage -- flarium-installer --window
+#
+# Sidebar steps: Prepare to install, Copy to disk, Make it yours
+# (Autek later / local user), Choose your desktop, Runtimes. Large
+# packages install from payloads/ on the medium (flarium-payloads),
+# hash-verified, offline; download is the fallback, not the plan.
+#
+#   flarium-installer            run under cage (falls back: labwc, TUI)
+#   flarium-installer --window   the QML wizard itself (inside cage)
+#   flarium-installer --data     print the wizard steps as JSON
+#   flarium-installer --check    report what is present, exit 0/1
+set -u
+
+QML=${FLARIUM_INSTALLER_QML:-/usr/share/flarium/flarium-installer.qml}
+[ -r "$QML" ] || QML=/usr/local/share/flarium/flarium-installer.qml
+
+data() {
+    cat <<'JSON'
+{"steps":[
+ {"id":"prepare","label":"Prepare to install","desc":"disk prep"},
+ {"id":"copy","label":"Copy to disk","desc":"base system"},
+ {"id":"user","label":"Make it yours","desc":"user initiation"},
+ {"id":"desktop","label":"Choose your desktop","desc":"Mobile / Light / Full / Minimal"},
+ {"id":"runtimes","label":"Runtimes","desc":"Android / Windows / macOS / AirPacket"}],
+ "desktops":[
+  {"id":"mobile","label":"Mobile","payload":"desktop-mobile"},
+  {"id":"light","label":"Light","payload":"desktop-xfce"},
+  {"id":"full","label":"Full","payload":"desktop-plasma"},
+  {"id":"minimal","label":"Minimal","payload":"desktop-tui"}],
+ "runtimes":[
+  {"id":"airpacket","label":"AirPacket","locked":true,"on":true},
+  {"id":"android","label":"Android apps (ART)","payload":"android-runtime","on":true},
+  {"id":"windows","label":"Windows apps","payload":"windows-runtime","on":false},
+  {"id":"macos","label":"macOS apps","payload":"macos-runtime","on":false}],
+ "account":{"autek":"later","local":true,"password_empty_means":"none"}}
+JSON
+}
+
+qml_runner() {
+    for runner in qml6 qml qmlscene6 qmlscene; do
+        command -v "$runner" >/dev/null 2>&1 && { echo "$runner"; return 0; }
+    done
+    return 1
+}
+
+case ${1:-run} in
+    --data) data ;;
+    --check)
+        ok=0
+        for tool in cage seatd flarium-payloads aircake; do
+            if command -v "$tool" >/dev/null 2>&1; then
+                echo "ok      $tool"
+            else
+                echo "missing $tool"; ok=1
+            fi
+        done
+        if runner=$(qml_runner); then echo "ok      $runner"; else
+            echo "missing qml runner (qt6-qtdeclarative)"; ok=1; fi
+        if [ -r "$QML" ]; then echo "ok      $QML"; else
+            echo "missing $QML"; ok=1; fi
+        exit $ok ;;
+    --window)
+        runner=$(qml_runner) || {
+            echo "flarium-installer: no QML runner; TUI setup: flarium-setup" >&2
+            exit 1; }
+        exec "$runner" "$QML" ;;
+    run)
+        # Already inside a Wayland session (or cage unavailable): run the
+        # window directly, then labwc, then the tty wizard. The wizard
+        # must never be the thing that stops an install.
+        if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+            exec "$0" --window
+        elif command -v cage >/dev/null 2>&1; then
+            exec cage -- "$0" --window
+        elif command -v labwc >/dev/null 2>&1; then
+            exec labwc -s "$0 --window"
+        else
+            echo "flarium-installer: no cage/labwc; falling back to TUI" >&2
+            exec flarium-setup
+        fi ;;
+    *) echo "usage: flarium-installer [--data|--check|--window]" >&2; exit 2 ;;
+esac
