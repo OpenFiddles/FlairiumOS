@@ -476,3 +476,10 @@ image — not just "the code exists".
   hash-verified staged install, `aircake verify`, and the signing work in
   [replacing-apk.md](replacing-apk.md) — apps do not get a weaker path
   because they are ours.
+
+## Status update (2026-12-12)
+
+Notes 0.1.0 published. Store, Settings, Shot, and Archive 0.1.0 are
+built (Rust + Ember QML, Notes pattern), `.airp`-packaged, verified,
+AirCake-installed and screenshot-verified in the chroot; publish
+bundle staged. Details: [flarium-apps.md](flarium-apps.md).
