@@ -300,6 +300,24 @@ tmpfs           /run       tmpfs   mode=755                 0 0
 FSTAB
 
 mkdir -p "$S/boot/grub"
+# Flybuc licence/source notice, shipped on every image (GPLv3 duty).
+mkdir -p "$S/boot/flybuc"
+cat > "$S/boot/flybuc/README.txt" <<'FLYBUC'
+Flybuc - the FlairiumOS bootloader
+==================================
+Flybuc is OpenFiddles' name, theme and configuration layer for the
+bootloader shipped with FlairiumOS. It is based on GNU GRUB, which is
+free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any
+later version. GNU GRUB is distributed WITHOUT ANY WARRANTY.
+
+Flybuc does not relicense GRUB and claims no ownership of it; GRUB
+copyright notices stay intact. Corresponding source: the GRUB version
+used by the image build (see scripts/setup-disk-tools.sh), upstream at
+https://www.gnu.org/software/grub/ , and FlairiumOS's own theme/config
+in https://gitlab.com/openfiddles/FlairiumOS (docs/bootloader.md).
+FLYBUC
 # The menu font, so GRUB can use its graphical terminal. It is guarded in
 # grub.cfg: if the font is missing, GRUB keeps its text menu.
 if [ -f "$TOOLS/usr/share/grub/unicode.pf2" ]; then
@@ -326,7 +344,7 @@ if [ -f "$S/boot/grub/unicode.pf2" ]; then
     # A theme without its background is a black menu, which is worse than the
     # text one: keep it only when the render produced a file.
     if [ -s "$THEME/background.png" ]; then
-        echo "  boot menu: themed GRUB, $(stat -c%s "$THEME/background.png") byte background from the Flarium wallpaper"
+        echo "  boot menu: Flybuc themed menu, $(stat -c%s "$THEME/background.png") byte background from the Flarium wallpaper"
     else
         rm -rf "$THEME"
         echo "  boot menu: background render failed, GRUB keeps its text menu" >&2
@@ -348,7 +366,9 @@ fi
 # plain text menu and still boots. Plymouth then covers the wait after the
 # entry is chosen.
 cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
-# FlariumOS. Read by GRUB for both BIOS and UEFI, from the ext4 root partition.
+# Flybuc - the FlairiumOS bootloader (based on GNU GRUB, GPLv3).
+# Read for both BIOS and UEFI, from the ext4 root partition.
+set flybuc_version="0.1"
 set timeout=8
 set default=0
 
@@ -402,6 +422,14 @@ menuentry "FlariumOS (EmberKen kernel)" --class emberken {
     initrd /boot/flarium-initramfs.gz
 }
 
+menuentry "About Flybuc" --class flybuc {
+    echo "Flybuc $flybuc_version - the FlairiumOS bootloader"
+    echo "Based on GNU GRUB, free software under the GNU GPLv3."
+    echo "Source and licence notices: /boot/flybuc/ on this disk,"
+    echo "docs/bootloader.md in the FlairiumOS repository."
+    sleep 8
+}
+
 # Recovery: the same root, but the session stops at a root shell on the console
 # instead of starting Plasma. Nothing is repaired automatically.
 menuentry "FlariumOS safe mode" --class safe {
@@ -453,10 +481,10 @@ export MTOOLS_SKIP_CHECK
 # mkfs.vfat writes the ESP inside the image at the partition offset, so the ESP
 # never has to be a separate file.
 mkfs.vfat --offset "$esp_lba" -F 32 -n FLARIUM "$OUT" >/dev/null
-mmd -i "$OUT@@$((esp_lba * 512))" ::/EFI ::/EFI/BOOT
+mmd -i "$OUT@@$((esp_lba * 512))" ::/EFI ::/EFI/BOOT ::/EFI/FLYBUC
 echo "  FAT32 ESP at LBA $esp_lba"
 
-echo "== [6/6] GRUB for BIOS and UEFI =="
+echo "== [6/6] Flybuc (GRUB) for BIOS and UEFI =="
 # GRUB 2.12 has no initrd module: the linux module provides both the linux and
 # the initrd command. Everything the menu needs is built into the image, so the
 # root partition does not have to carry a GRUB module directory.
@@ -508,8 +536,11 @@ PATCH
 
 # UEFI: the removable-media path, so no firmware boot entry is needed.
 mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+# Flybuc's own EFI path (same binary): firmware boot entries can point at
+# \EFI\FLYBUC\FLYBUC.EFI; BOOTX64.EFI stays as the removable fallback.
+mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/FLYBUC/FLYBUC.EFI
 echo "  BIOS: boot.img in the MBR, core.img ($core_bytes bytes) at LBA $bios_lba"
-echo "  UEFI: /EFI/BOOT/BOOTX64.EFI ($(stat -c%s "$WORK/BOOTX64.EFI") bytes) on the ESP"
+echo "  UEFI: Flybuc at /EFI/FLYBUC/FLYBUC.EFI + /EFI/BOOT/BOOTX64.EFI fallback ($(stat -c%s "$WORK/BOOTX64.EFI") bytes) on the ESP"
 
 [ "$KEEP_STAGE" -eq 1 ] || rm -rf "$S"
 sync

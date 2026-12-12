@@ -409,7 +409,7 @@ fn stage(c: &Choices, source: &Path, dir: &Path) {
     w("var/lib/flarium/payload-queue.txt", c.payloads().join("\n") + "\n");
     if c.bootloader != "none" {
         w("boot/grub/grub.cfg",
-          "set timeout=5\nmenuentry 'FlairiumOS Ember' {\n\
+          "# Flybuc - FlairiumOS bootloader (based on GNU GRUB, GPLv3)\nset timeout=5\nmenuentry 'FlairiumOS Ember' {\n\
            \x20 search --label flarium --set=root\n\
            \x20 linux /boot/vmlinuz-ember root=LABEL=flarium rw quiet\n\
            \x20 initrd /boot/initramfs-ember\n}\n".into());

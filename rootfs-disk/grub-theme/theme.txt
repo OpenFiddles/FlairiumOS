@@ -1,4 +1,5 @@
-# FlariumOS boot menu. GRUB gfxmenu reads this file with the theme directory
+# Flybuc boot menu (FlairiumOS bootloader, based on GNU GRUB).
+# GRUB gfxmenu reads this file with the theme directory
 # as its working directory, so every name below is a file in that directory.
 #
 # The background is a render of the Flarium wallpaper, made by
@@ -12,7 +13,7 @@ desktop-image: "background.png"
 # crop, not the default stretch: the firmware mode is often 4:3 (800x600) and a
 # stretched 16:9 wallpaper turns the ember disc into an oval.
 desktop-image-scale-method: "crop"
-title-text: "FlariumOS  Ember"
+title-text: "Flybuc  -  FlairiumOS Ember"
 title-color: "#ffa15c"
 # Solid Ember design (Alyshia, 2026-12-12): dark ink, ember orange, clean
 # flat shapes. No liquid glass, no translucency, no gradients anywhere in
@@ -63,9 +64,19 @@ title-color: "#ffa15c"
 
 # One line of help. GRUB draws it in the same font, small and quiet.
 + label {
-    text = "Up/Down choose - Enter boot - e edit - c console"
+    text = "Flybuc - Up/Down choose - Enter boot - e edit - c console"
     left = 12%
     top = 88%
+    align = "left"
+    color = "#8a756c"
+}
+
+# Honest credit, always on screen: Flybuc is our name/theme/config layer
+# over GNU GRUB (GPLv3). See docs/bootloader.md.
++ label {
+    text = "Flybuc bootloader - based on GNU GRUB (GPLv3)"
+    left = 12%
+    top = 92%
     align = "left"
     color = "#8a756c"
 }

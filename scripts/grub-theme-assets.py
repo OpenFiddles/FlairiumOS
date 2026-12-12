@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate solid Ember GRUB theme assets: flat icons + selection slices.
+"""Generate solid Ember Flybuc (GRUB) theme assets: flat icons + selection slices.
 
     scripts/grub-theme-assets.py <theme-dir>
 
@@ -103,6 +103,10 @@ def icon(kind: str) -> Canvas:
         c.rect(9, 8, 23, 26, EMBER)
         c.rect(14, 12, 18, 22, CREAM)
         c.rect(11, 15, 21, 19, CREAM)
+    elif kind == "flybuc":               # ember wing / F
+        c.rect(8, 7, 12, 26, CREAM)
+        c.rect(8, 7, 25, 11, EMBER)
+        c.rect(8, 15, 21, 19, HORIZON)
     elif kind == "fallback":             # return arrow block
         c.rect(7, 14, 22, 18, HORIZON)
         c.rect(7, 10, 11, 22, HORIZON)
@@ -124,7 +128,7 @@ def main() -> int:
         return 2
     theme = sys.argv[1]
     for kind in ("flarium", "full", "light", "minimal", "mobile",
-                 "safe", "fallback", "emberken"):
+                 "safe", "fallback", "emberken", "flybuc"):
         c = icon(kind)
         write_png(os.path.join(theme, "icons", f"{kind}.png"), 32, 32, c.px)
     slices(theme, "select", EMBER, 36)     # solid ember selection bar
