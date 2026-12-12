@@ -40,11 +40,21 @@ BACKUP_DIR=$STATE_DIR/backups
 LOG_FILE=$ROOT/var/log/flarium-update.log
 LOCK_DIR=$STATE_DIR/update.lock
 AIRCAKE_DB=$ROOT/var/lib/aircake/db.json
+AIRCAKE_DIR=$ROOT/var/lib/aircake
+APK_CACHE=$ROOT/var/cache/apk
+APK_DB=$ROOT/lib/apk/db
 APK_WORLD=$ROOT/etc/apk/world
 KEEP_BACKUPS=5
 
 say() { printf '%s\n' "$*"; }
 err() { printf '%s\n' "$*" >&2; }
+
+# A permission problem is not a network problem. $1 = a tool's error output.
+# It is 0 when that output says the run failed on permissions.
+permission_problem() {
+    printf '%s\n' "$1" | grep -qiE \
+        'permission denied|operation not permitted|read-only file system|unable to lock|run as root|must be root'
+}
 
 usage() {
     cat <<'EOF'
@@ -97,8 +107,9 @@ cmd_check() {
 
     say "Alpine base system (apk):"
     if command -v "$APK" >/dev/null 2>&1; then
-        # Refresh indexes quietly; offline is a report, not a crash.
-        if "$APK" update >/dev/null 2>&1; then
+        # Refresh indexes quietly. Offline is a report, not a crash; a
+        # permission problem is a different failure and says so.
+        if apk_out=$("$APK" update 2>&1); then
             up=$("$APK" version -l '<' 2>/dev/null)
             n=$(printf '%s' "$up" | grep -c ' < ' || true)
             if [ "$n" -gt 0 ]; then
@@ -108,6 +119,11 @@ cmd_check() {
             else
                 say "  up to date"
             fi
+        elif permission_problem "$apk_out"; then
+            say "  not checked: this user cannot write the apk indexes and database."
+            say "  the places it needs: $APK_CACHE and $APK_DB (both are root's)"
+            say "  run it as root: doas flarium-update check"
+            printf '%s\n' "$apk_out" | sed 's/^/    /'
         else
             say "  could not reach the Alpine repositories (offline?) -- skipped"
         fi
@@ -120,6 +136,11 @@ cmd_check() {
     if command -v "$AIRCAKE" >/dev/null 2>&1; then
         if out=$("$AIRCAKE" outdated 2>&1); then
             printf '%s\n' "$out" | sed 's/^/  /'
+        elif permission_problem "$out"; then
+            say "  not checked: this user cannot write the AirCake database."
+            say "  the place it needs: $AIRCAKE_DIR (it is root's)"
+            say "  run it as root: doas flarium-update check"
+            printf '%s\n' "$out" | sed 's/^/    /'
         else
             say "  could not check (offline?) -- $out"
         fi
@@ -175,10 +196,31 @@ cmd_apply() {
         esac
     fi
 
-    mkdir -p "$STATE_DIR" "$(dirname "$LOG_FILE")"
-    if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-        err "flarium-update: another update is already running (lock: $LOCK_DIR)."
-        err "If no update is running, remove that directory and try again."
+    # The lock is taken before every step that can fail on permissions, so
+    # only a lock directory that really exists means another update is
+    # running. A permission problem names the path it hit and is reported as
+    # itself, never as a lock.
+    if ! mkdir_err=$(mkdir -p "$STATE_DIR" 2>&1); then
+        err "flarium-update: this user cannot write $STATE_DIR"
+        printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+        err "flarium-update: run it as root: doas flarium-update apply"
+        exit 1
+    fi
+    if ! mkdir_err=$(mkdir -p "$(dirname "$LOG_FILE")" 2>&1); then
+        err "flarium-update: this user cannot write $(dirname "$LOG_FILE")"
+        printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+        err "flarium-update: run it as root: doas flarium-update apply"
+        exit 1
+    fi
+    if ! mkdir_err=$(mkdir "$LOCK_DIR" 2>&1); then
+        if [ -d "$LOCK_DIR" ]; then
+            err "flarium-update: another update is already running (lock: $LOCK_DIR)."
+            err "If no update is running, remove that directory and try again."
+        else
+            err "flarium-update: this user cannot create the lock $LOCK_DIR"
+            printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+            err "flarium-update: run it as root: doas flarium-update apply"
+        fi
         exit 1
     fi
     trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT INT TERM
