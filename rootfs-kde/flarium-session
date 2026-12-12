@@ -1,5 +1,10 @@
 #!/bin/sh
-# Flarium session -- KDE Plasma 6 on the packaged session, portrait or landscape.
+# Flarium session -- the desktop DESKTOP_PROFILE in setup.conf chose:
+#   full    KDE Plasma 6 (portrait or landscape)
+#   light   Xfce, same apps and defaults, lighter desktop
+#   minimal text only: flarium-tui on the console, no X server at all
+# Missing/unknown profile, or a missing Xfce/TUI binary, falls back to
+# Plasma with a log line, so a bad record never leaves a black screen.
 #
 # Runs from inittab on tty1. Three things here are not optional:
 #   * /run, /tmp and /dev/shm must be tmpfs. The root is shared over 9p, and 9p
@@ -23,6 +28,25 @@
 LOG=/var/log/flarium-session.log
 CONF=/etc/flarium/setup.conf
 
+# profile -> session body. Offline-testable:
+#   flarium-session --profile-session [profile]  prints plasma|xfce|tui
+# With no argument it reads DESKTOP_PROFILE from setup.conf.
+profile_session() {
+    case ${1:-} in
+        light|lightweight) echo xfce ;;
+        minimal)           echo tui ;;
+        *)                 echo plasma ;;
+    esac
+}
+if [ "${1:-}" = "--profile-session" ]; then
+    _p=${2:-}
+    if [ -z "$_p" ] && [ -r "$CONF" ]; then
+        _p=$(sed -n 's/^DESKTOP_PROFILE=//p' "$CONF" | head -1)
+    fi
+    profile_session "$_p"
+    exit 0
+fi
+
 # A session start writes a new log: the one before it stays as .log.old. A
 # desktop that restarts then cannot grow one file for ever, and the boot lines
 # this file writes (dmesg, disk, network) stay in a log of this boot.
@@ -44,7 +68,7 @@ SPLASH=0
 CONSOLE=1
 if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
     SPLASH=1
-    plymouth update --status="Starting Plasma" >/dev/null 2>&1 || true
+    plymouth update --status="Starting Flarium" >/dev/null 2>&1 || true
 fi
 
 say() {
@@ -149,8 +173,11 @@ W=${SCREEN%x*}
 exec >/dev/tty1 2>&1
 clear 2>/dev/null
 
+DESKTOP_PROFILE=$(conf DESKTOP_PROFILE)
+[ -n "$DESKTOP_PROFILE" ] || DESKTOP_PROFILE=full
+PROFILE_SESSION=$(profile_session "$DESKTOP_PROFILE")
 say ""
-say "  FLARIUM  --  KDE Plasma 6, ${ORIENT} ${W}x${H}"
+say "  FLARIUM  --  profile $DESKTOP_PROFILE ($PROFILE_SESSION), ${ORIENT} ${W}x${H}"
 say "  ------------------------------------------"
 say "  drm:    $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
 say "  kernel: $(uname -r)"
@@ -240,7 +267,7 @@ fi
 # the DRM device over while it does. Tell it the desktop is next, then let go of
 # the screen: the console is free for the session from here on.
 if [ "$SPLASH" = 1 ]; then
-    plymouth update --status="Starting Plasma" >/dev/null 2>&1 || true
+    plymouth update --status="Starting Flarium" >/dev/null 2>&1 || true
     if plymouth quit >/dev/null 2>&1; then
         say "  splash: plymouth released the screen"
     else
@@ -269,6 +296,29 @@ if [ "$DESKTOP_UID" != 0 ]; then
     chmod 700 "/run/user/$DESKTOP_UID"
 fi
 say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
+say "  profile: $DESKTOP_PROFILE -> $PROFILE_SESSION session"
+
+# Minimal is text only: no X server, no compositor. Plymouth must release
+# the console first, then the TUI runs as the setup user on tty1. When it
+# exits, inittab respawns flarium-setup, which execs this session again.
+if [ "$PROFILE_SESSION" = tui ]; then
+    if [ "$SPLASH" = 1 ]; then
+        plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+        SPLASH=0
+    fi
+    CONSOLE=1
+    clear 2>/dev/null
+    if [ -x /usr/local/bin/flarium-tui ]; then
+        say "  session: minimal TUI desktop (flarium-tui), no X"
+        if [ "$DESKTOP_UID" != 0 ]; then
+            exec su -l "$DESKTOP_USER" -c 'exec /usr/local/bin/flarium-tui'
+        else
+            exec /usr/local/bin/flarium-tui
+        fi
+    fi
+    say "  profile: flarium-tui is not installed; falling back to Plasma"
+    PROFILE_SESSION=plasma
+fi
 
 # X stays root: Xorg opens the DRM device and the VT, which needs root. The
 # desktop programs (kwin, plasmashell) run as the setup user, so the files it
@@ -282,7 +332,7 @@ AC=""
 
 SESSION=${FLARIUM_SESSION:-x11}
 SERVER_CMD=""
-if [ "$SESSION" = "wayland" ]; then
+if [ "$SESSION" = "wayland" ] && [ "$PROFILE_SESSION" = plasma ]; then
     say "  session: wayland"
     if [ "$DESKTOP_UID" != 0 ]; then
         ( su -l "$DESKTOP_USER" -c 'dbus-run-session -- startplasma-wayland' ) 2>&1 \
@@ -330,20 +380,30 @@ if [ -n "$SERVER_CMD" ]; then
     cat /tmp/flarium-x.log > /dev/ttyS0 2>/dev/null || true
     if [ ! -S /tmp/.X11-unix/X0 ]; then
         say "FATAL: the X server did not create /tmp/.X11-unix/X0"
-    elif [ "$DESKTOP_UID" != 0 ]; then
-        # DISPLAY is set inside the target user's shell: su -l starts a clean
-        # environment, so it cannot be exported from here.
-        ( su -l "$DESKTOP_USER" -c 'DISPLAY=:0 exec /usr/local/bin/flarium-x11' ) 2>&1 \
-            | tee -a "$LOG" /dev/ttyS0
-        kill "$XPID" 2>/dev/null || true
     else
-        ( DISPLAY=:0 exec /usr/local/bin/flarium-x11 ) 2>&1 \
-            | tee -a "$LOG" /dev/ttyS0
+        SESSION_BODY=/usr/local/bin/flarium-x11
+        if [ "$PROFILE_SESSION" = xfce ]; then
+            if [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1; then
+                SESSION_BODY=/usr/local/bin/flarium-xfce
+                say "  session: light profile, Xfce body"
+            else
+                say "  profile: Xfce is not installed; falling back to Plasma"
+            fi
+        fi
+        if [ "$DESKTOP_UID" != 0 ]; then
+            # DISPLAY is set inside the target user's shell: su -l starts a
+            # clean environment, so it cannot be exported from here.
+            ( su -l "$DESKTOP_USER" -c "DISPLAY=:0 exec $SESSION_BODY" ) 2>&1 \
+                | tee -a "$LOG" /dev/ttyS0
+        else
+            ( DISPLAY=:0 exec "$SESSION_BODY" ) 2>&1 \
+                | tee -a "$LOG" /dev/ttyS0
+        fi
         kill "$XPID" 2>/dev/null || true
     fi
 fi
 
 CONSOLE=1
 say ""
-say "  Plasma exited, restarting in 10s"
+say "  Desktop exited, restarting in 10s"
 sleep 10

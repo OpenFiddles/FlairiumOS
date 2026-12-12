@@ -1,6 +1,6 @@
 #!/bin/sh
-# flarium-setup -- FlariumOS first boot: name the machine, make the user, then
-# start Plasma.
+# flarium-setup -- FlariumOS first boot: name the machine, make the user, pick
+# a desktop profile (Full=Plasma, Light=Xfce, Minimal=TUI), then start it.
 #
 # Runs from inittab on tty1, before the session. /etc/flarium/setup.conf marks
 # the work as done; when it is there this script does nothing but exec the
@@ -23,11 +23,22 @@ SESSION=/usr/local/bin/flarium-session
 
 cmdline() { tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n "s/^$1=//p" | head -1; }
 
-# Desktop profiles: full (default), lightweight, minimal. Applied by seeding
-# config in the new user's home; apps are never uninstalled by a profile.
-# Keys verified against the shipped Plasma 6: kwin.kcfg ([KDE]
-# AnimationDurationFactor, [Compositing] Enabled, [NightColor] Active) and
-# libKF6Baloo (baloofilerc [Basic Settings] Indexing-Enabled).
+# Desktop profiles -- three different desktops, not trims of one:
+#   full     KDE Plasma (already huge by itself) + full default apps
+#   light    Xfce instead of Plasma, everything else like Full: same apps,
+#            mimeapps and user folders, Xfce panel launchers
+#   minimal  text only: the flarium-tui dashboard/menu on the console, no X
+# The choice is recorded as DESKTOP_PROFILE in setup.conf and flarium-session
+# starts the matching session at every boot.
+#
+# The base image is Plasma-only (Full is the default and Plasma is already
+# huge by itself). Light and Minimal live in the public aircake package repo
+# (Bitbucket openfiddles/flairium-packages, packages/desktop-xfce and
+# packages/desktop-tui): choosing one apk-adds its Alpine system packages
+# and aircake-installs its session payload here at setup. No network, or any
+# failure, falls back to Full/Plasma with a clear message -- a profile must
+# never leave a machine without a desktop.
+# Plasma keys verified against the shipped Plasma 6 (kwin.kcfg, libKF6Baloo).
 ini_set() {  # ini_set <file> <group> <key> <value>
     _f=$1 _g=$2 _k=$3 _v=$4
     mkdir -p "$(dirname "$_f")"
@@ -38,40 +49,75 @@ ini_set() {  # ini_set <file> <group> <key> <value>
     printf '\n[%s]\n%s=%s\n' "$_g" "$_k" "$_v" >> "$_f"
 }
 
-apply_profile() {  # apply_profile <full|lightweight|minimal> <home>
+apply_profile() {  # apply_profile <full|light|minimal> <home>
     _p=$1 _home=$2
     _cfg="$_home/.config"
     mkdir -p "$_cfg"
     case $_p in
-        lightweight)
-            ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 0
-            ini_set "$_cfg/kwinrc" Compositing Enabled true
-            ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled false
-            ;;
-        minimal)
-            ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 0
-            ini_set "$_cfg/kwinrc" Compositing Enabled false
-            ini_set "$_cfg/kwinrc" NightColor Active false
-            ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled false
-            # Bare pins: a per-user copy of the panel layout template with
-            # only Dolphin + Konsole. Plasma searches the user's data dir
-            # before /usr/local/share, so this overrides the shipped pins
-            # for this user only. Skipped if the template is absent.
-            _tpl=/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
-            if [ -f "$_tpl" ]; then
-                _dst="$_home/.local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents"
+        light|lightweight)
+            # Xfce panel: the shipped default panel (terminal, files and
+            # browser launchers) with the app-finder launcher swapped for
+            # Settings, seeded per-user so the system default stays stock.
+            _src=/etc/xdg/xfce4/panel/default.xml
+            if [ -f "$_src" ]; then
+                _dst="$_cfg/xfce4/xfconf/xfce-perchannel-xml"
                 mkdir -p "$_dst"
-                sed -e '/systemsettings.desktop/d' \
-                    -e 's|.*firefox\.desktop.*|                                ])|' \
-                    "$_tpl" > "$_dst/layout.js"
+                sed 's/xfce4-appfinder\.desktop/xfce-settings-manager.desktop/' \
+                    "$_src" > "$_dst/xfce4-panel.xml"
             fi
             ;;
-        *)  # full, and anything unknown: the shipped defaults, explicit
+        minimal)
+            # No graphical config to seed: flarium-tui reads setup.conf and
+            # the installed TUI apps. Record the choice in the home too, so
+            # a shell can see it without reading /etc.
+            mkdir -p "$_cfg/flarium"
+            printf 'DESKTOP_PROFILE=minimal\n' > "$_cfg/flarium/profile"
+            ;;
+        *)  # full, and anything unknown: Plasma with the shipped defaults
             ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 1
             ini_set "$_cfg/kwinrc" Compositing Enabled true
             ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled true
             ;;
     esac
+}
+
+# install_profile <light|minimal> -> 0 when the profile is usable.
+# Alpine names verified in the 3.22 rootfs (xfce4 4.20 metapackage pulls
+# xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
+install_profile() {
+    case $1 in
+        light)   _apk="xfce4 xfce4-terminal" _pkg=desktop-xfce ;;
+        minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
+        *) return 0 ;;
+    esac
+    out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
+    out "  profile: this needs the network; Full/Plasma needs neither"
+    if ! apk add --no-cache $_apk; then
+        out "  profile: apk failed (offline?); falling back to Full/Plasma"
+        return 1
+    fi
+    if command -v aircake >/dev/null 2>&1; then
+        aircake update --refresh >/dev/null 2>&1 || true
+        if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
+            out "  profile: $_pkg already installed"
+        elif ! aircake -y install "$_pkg"; then
+            out "  profile: aircake install $_pkg failed; falling back to Full/Plasma"
+            return 1
+        fi
+    else
+        out "  profile: aircake is not installed; falling back to Full/Plasma"
+        return 1
+    fi
+    # The session body must actually be there, or the fallback is a lie.
+    case $1 in
+        light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
+        minimal) [ -x /usr/local/bin/flarium-tui ] ;;
+    esac || {
+        out "  profile: $1 session files missing after install; falling back to Full/Plasma"
+        return 1
+    }
+    out "  profile: $1 desktop installed"
+    return 0
 }
 
 # Offline-testable entry: flarium-setup --apply-profile <profile> <home>
@@ -181,7 +227,7 @@ valid_user() {
 out ""
 out "  FLARIUM SETUP"
 out "  --------------"
-out "  A few questions, then this machine starts Plasma."
+out "  A few questions, then this machine starts its desktop."
 out "  Enter takes the default shown in [brackets]."
 out ""
 
@@ -282,16 +328,16 @@ while :; do
 done
 
 out "  Desktop profile"
-out "    1 Full desktop   Plasma effects and animations, file indexing,"
-out "                     all default apps and panel pins"
-out "    2 Lightweight    same desktop, animations and file indexing off,"
-out "                     for old or low-memory hardware"
-out "    3 Minimal        bare Plasma, Dolphin + Konsole pins, effects and"
-out "                     indexing off (apps stay installed)"
+out "    1 Full           KDE Plasma desktop, all default apps, panel"
+out "                     pins, night light, file indexing"
+out "    2 Light          Xfce desktop instead of Plasma; same apps,"
+out "                     folders and defaults, much lighter"
+out "    3 Minimal        text only: TUI dashboard and menu on the"
+out "                     console (tmux, editor, files, monitor), no X"
 menu "  Desktop profile" 3
 case $choice in
     1) DESKTOP_PROFILE=full ;;
-    2) DESKTOP_PROFILE=lightweight ;;
+    2) DESKTOP_PROFILE=light ;;
     3) DESKTOP_PROFILE=minimal ;;
 esac
 out "  profile: $DESKTOP_PROFILE"
@@ -315,7 +361,7 @@ else
 fi
 out ""
 while :; do
-    prompt "  Write this and start Plasma? [Y/n]: "
+    prompt "  Write this and start the desktop? [Y/n]: "
     IFS= read -r answer <&3 || answer=""
     case $answer in
         ''|y|Y|yes|YES) break ;;
@@ -423,7 +469,14 @@ KXKB
             [ -e "$USER_HOME/.config/$(basename "$f")" ] || cp "$f" "$USER_HOME/.config/" 2>/dev/null || true
         done
     fi
-    # Desktop profile config (full/lightweight/minimal), after skel seeding
+    # Light/Minimal are aircake packages, not base-image weight: install
+    # the chosen one now (apk deps + aircake payload). Failure rewrites the
+    # recorded profile to full, so setup.conf never promises a desktop
+    # that is not there.
+    if [ "$DESKTOP_PROFILE" != full ]; then
+        install_profile "$DESKTOP_PROFILE" || DESKTOP_PROFILE=full
+    fi
+    # Desktop profile config (full/light/minimal), after skel seeding
     # so profile values win over the shipped defaults.
     apply_profile "$DESKTOP_PROFILE" "$USER_HOME"
     chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true
@@ -447,7 +500,7 @@ out ""
 out "  setup: complete"
 out "  user     $USER_NAME"
 out "  host     $HOST"
-out "  starting Plasma"
+out "  starting the $DESKTOP_PROFILE desktop"
 out ""
 echo "FLARIUM SETUP: complete, user $USER_NAME, host $HOST" >>"$SERIAL" 2>/dev/null
 

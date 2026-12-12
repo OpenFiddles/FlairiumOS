@@ -566,11 +566,13 @@ desktop starts. It asks for the things a normal PC needs and writes them:
 | User name | `flarium` | `adduser`, groups `wheel audio video input tty dialout` |
 | User password | empty = locked | `chpasswd` |
 | Root password | empty = locked | `chpasswd` |
-| Desktop profile | Full desktop | the user's `kwinrc`/`baloofilerc`, panel pins |
+| Desktop profile | Full (Plasma) | `DESKTOP_PROFILE` in setup.conf; Light/Minimal install from aircake |
 
-The profile is Full desktop, Lightweight (animations and file indexing
-off, for old hardware), or Minimal (bare Plasma, Dolphin + Konsole pins);
-see `docs/setup-profiles.md`.
+The profile is Full (KDE Plasma, the image default), Light (Xfce, same
+apps and defaults) or Minimal (text-only TUI desktop, no X). Light and
+Minimal are aircake packages in the public Bitbucket package repo, not
+base-image weight: setup downloads them when chosen and falls back to
+Plasma if it cannot. See `docs/setup-profiles.md`.
 
 The record is `/etc/flarium/setup.conf`; no password is written into it. When it
 says `DONE=1`, later boots go straight to the desktop. To see the questions
