@@ -49,6 +49,7 @@ install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
+install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
 mkdir -p "$R/etc/flarium"
 # The desktop is the packaged Plasma 6 one: no Flarium panel layout or KWin
 # script is installed here.
