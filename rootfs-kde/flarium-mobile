@@ -107,6 +107,17 @@ for _k, _v in (("statusBarScaleFactor", "1.5"), ("dateInStatusBar", "true"),
                ("taskSwitcherPreviewsEnabled", "true"),
                ("vibrationsEnabled", "true")):
     mob = ini_set(mob, "General", _k, _v)
+# Control-centre tiles: Android/iOS-close order, both lists complete
+# (quicksettingsplugin reads [QuickSettings] in plasmamobilerc).
+_qs = "org.kde.plasma.quicksetting."
+mob = ini_set(mob, "QuickSettings", "enabledQuickSettings", ",".join(
+    _qs + x for x in ("wifi", "bluetooth", "flashlight",
+                      "screenrotation", "donotdisturb", "nightcolor",
+                      "audio", "battery", "screenshot", "settingsapp",
+                      "powermenu")))
+mob = ini_set(mob, "QuickSettings", "disabledQuickSettings", ",".join(
+    _qs + x for x in ("mobiledata", "airplanemode", "record",
+                      "caffeine", "keyboardtoggle", "hotspot")))
 write("plasmamobilerc", mob)
 
 # Plasma theme + lock screen: solid Ember everywhere the shell draws
