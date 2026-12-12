@@ -1,0 +1,326 @@
+#!/bin/sh
+# flarium-update -- the FlairiumOS system updater (v1).
+#
+#   flarium-update              check, then offer to apply (terminal)
+#   flarium-update check        report what can be updated, change nothing
+#   flarium-update apply [--yes] [--dry-run]
+#                               back up config, apk upgrade (Alpine base),
+#                               aircake update + upgrade (AirCake packages)
+#   flarium-update status       last update time and result
+#   flarium-update rollback-info [--config <timestamp>] [--yes]
+#                               list backups; --config restores the backed-up
+#                               /etc/flarium and AirCake database from one
+#
+# Updates come from two places, and this tool drives both:
+#   * the Alpine base system (kernel, Plasma, apps) via apk;
+#   * FlairiumOS packages (desktop profiles, flarium-setup, ...) via
+#     AirCake, from the public package repo. `aircake change <url>` picks
+#     a different mirror/channel; extra sources stay disabled by default.
+#
+# Safety: apply needs root (doas hint shown), takes a lock, snapshots
+# /etc/flarium + the AirCake database + the apk world file to
+# /var/lib/flarium/backups/<timestamp>/ before changing anything (last 5
+# kept), logs to /var/log/flarium-update.log, records the result in
+# /var/lib/flarium/update-state, and never reboots on its own. Rolling
+# back apk packages themselves is NOT promised in v1 -- only the config
+# and package database restore above. See docs/update-system.md.
+#
+# FLARIUM_ROOT prefixes every system path (offline tests); FLARIUM_APK /
+# FLARIUM_AIRCAKE override the commands. Defaults are the real ones.
+set -u
+
+ROOT=${FLARIUM_ROOT:-}
+APK=${FLARIUM_APK:-apk}
+AIRCAKE=${FLARIUM_AIRCAKE:-aircake}
+BUILD_FILE=$ROOT/etc/flarium-build
+SETUP_CONF=$ROOT/etc/flarium/setup.conf
+STATE_DIR=$ROOT/var/lib/flarium
+STATE_FILE=$STATE_DIR/update-state
+BACKUP_DIR=$STATE_DIR/backups
+LOG_FILE=$ROOT/var/log/flarium-update.log
+LOCK_DIR=$STATE_DIR/update.lock
+AIRCAKE_DB=$ROOT/var/lib/aircake/db.json
+APK_WORLD=$ROOT/etc/apk/world
+KEEP_BACKUPS=5
+
+say() { printf '%s\n' "$*"; }
+err() { printf '%s\n' "$*" >&2; }
+
+usage() {
+    cat <<'EOF'
+flarium-update -- update FlairiumOS (Alpine base + AirCake packages)
+
+usage: flarium-update                 check, then offer to apply
+       flarium-update check           report available updates only
+       flarium-update apply [--yes] [--dry-run]
+       flarium-update status          last update time and result
+       flarium-update rollback-info [--config <timestamp>] [--yes]
+EOF
+}
+
+build_value() {
+    # $1 = key in /etc/flarium-build
+    [ -f "$BUILD_FILE" ] || return 0
+    sed -n "s/^$1=//p" "$BUILD_FILE" | head -1
+}
+
+os_version() {
+    name=$(build_value NAME); id=$(build_value ID)
+    [ -n "$name" ] || name=Ember
+    [ -n "$id" ] || id=unknown
+    printf 'FlairiumOS %s (%s)' "$id" "$name"
+}
+
+current_profile() {
+    if [ -f "$SETUP_CONF" ]; then
+        p=$(sed -n 's/^DESKTOP_PROFILE=//p' "$SETUP_CONF" | head -1)
+        [ -n "$p" ] && { printf '%s' "$p"; return; }
+    fi
+    printf 'full (default, not set up yet)'
+}
+
+need_root() {
+    if [ "$(id -u)" -ne 0 ] && [ "${FLARIUM_UPDATE_ALLOW_NONROOT:-}" != 1 ]; then
+        err "flarium-update: this needs root. Try: doas flarium-update $1"
+        exit 1
+    fi
+}
+
+# --- check -----------------------------------------------------------------
+
+cmd_check() {
+    say "$(os_version)"
+    commit=$(build_value COMMIT)
+    [ -n "$commit" ] && say "  build commit: $(printf '%s' "$commit" | cut -c1-7)"
+    say "  desktop profile: $(current_profile)"
+    say ""
+
+    say "Alpine base system (apk):"
+    if command -v "$APK" >/dev/null 2>&1; then
+        # Refresh indexes quietly; offline is a report, not a crash.
+        if "$APK" update >/dev/null 2>&1; then
+            up=$("$APK" version -l '<' 2>/dev/null)
+            n=$(printf '%s' "$up" | grep -c ' < ' || true)
+            if [ "$n" -gt 0 ]; then
+                say "  $n package(s) can be upgraded:"
+                printf '%s\n' "$up" | sed 's/^/    /' | head -30
+                [ "$n" -gt 30 ] && say "    ... and $((n - 30)) more"
+            else
+                say "  up to date"
+            fi
+        else
+            say "  could not reach the Alpine repositories (offline?) -- skipped"
+        fi
+    else
+        say "  apk not found -- skipped"
+    fi
+    say ""
+
+    say "FlairiumOS packages (AirCake):"
+    if command -v "$AIRCAKE" >/dev/null 2>&1; then
+        if out=$("$AIRCAKE" outdated 2>&1); then
+            printf '%s\n' "$out" | sed 's/^/  /'
+        else
+            say "  could not check (offline?) -- $out"
+        fi
+        profiles=$("$AIRCAKE" installed 2>/dev/null | grep -E 'desktop-(xfce|tui|mobile)|flarium-setup' || true)
+        if [ -n "$profiles" ]; then
+            say "  profile/setup packages installed:"
+            printf '%s\n' "$profiles" | sed 's/^/    /'
+        fi
+    else
+        say "  aircake not found -- skipped"
+    fi
+}
+
+# --- backup ----------------------------------------------------------------
+
+make_backup() {
+    ts=$(date '+%Y%m%d-%H%M%S')
+    dest=$BACKUP_DIR/$ts
+    n=2
+    while [ -e "$dest" ]; do dest=$BACKUP_DIR/$ts-$n; n=$((n + 1)); done
+    mkdir -p "$dest" || return 1
+    [ -d "$ROOT/etc/flarium" ] && cp -a "$ROOT/etc/flarium" "$dest/etc-flarium"
+    [ -f "$AIRCAKE_DB" ] && cp -a "$AIRCAKE_DB" "$dest/aircake-db.json"
+    [ -f "$APK_WORLD" ] && cp -a "$APK_WORLD" "$dest/apk-world"
+    [ -f "$BUILD_FILE" ] && cp -a "$BUILD_FILE" "$dest/flarium-build"
+    printf '%s\n' "$ts" > "$dest/timestamp"
+    # Keep only the newest $KEEP_BACKUPS.
+    ls -1 "$BACKUP_DIR" 2>/dev/null | sort | head -n "-$KEEP_BACKUPS" |
+        while read -r old; do rm -rf "$BACKUP_DIR/$old"; done
+    printf '%s' "$dest"
+}
+
+# --- apply -----------------------------------------------------------------
+
+cmd_apply() {
+    yes=0; dry=0
+    for a in "$@"; do
+        case $a in
+            --yes|-y) yes=1 ;;
+            --dry-run) dry=1 ;;
+            *) err "flarium-update apply: unknown option $a"; exit 2 ;;
+        esac
+    done
+    [ "$dry" -eq 1 ] || need_root "apply"
+
+    if [ "$yes" -eq 0 ] && [ "$dry" -eq 0 ]; then
+        cmd_check
+        printf '\nApply these updates? [y/N] '
+        read -r answer || answer=
+        case $answer in
+            y|Y|yes|YES) ;;
+            *) say "Nothing changed."; return 0 ;;
+        esac
+    fi
+
+    mkdir -p "$STATE_DIR" "$(dirname "$LOG_FILE")"
+    if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+        err "flarium-update: another update is already running (lock: $LOCK_DIR)."
+        err "If no update is running, remove that directory and try again."
+        exit 1
+    fi
+    trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT INT TERM
+
+    started=$(date '+%Y-%m-%d %H:%M:%S')
+    result=ok
+    {
+        say "=== flarium-update apply $started (dry-run=$dry) ==="
+        say "$(os_version), profile: $(current_profile)"
+
+        if [ "$dry" -eq 1 ]; then
+            say "[dry-run] would back up config to $BACKUP_DIR/<timestamp>/"
+            say "[dry-run] apk upgrade --simulate:"
+            "$APK" upgrade --simulate 2>&1 | tail -20 || say "[dry-run] apk simulate failed (offline?)"
+            say "[dry-run] aircake outdated:"
+            "$AIRCAKE" outdated 2>&1 || say "[dry-run] aircake check failed (offline?)"
+            say "[dry-run] nothing was changed."
+        else
+            backup=$(make_backup) || { say "backup failed -- aborting before any change"; result=backup-failed; }
+            if [ "$result" = ok ]; then
+                say "config backup: $backup"
+                say "--- apk upgrade (Alpine base) ---"
+                if "$APK" upgrade; then
+                    say "apk upgrade: ok"
+                else
+                    say "apk upgrade: FAILED (offline? disk full?) -- AirCake step still runs"
+                    result=apk-failed
+                fi
+                say "--- aircake update + upgrade (FlairiumOS packages) ---"
+                if "$AIRCAKE" update && "$AIRCAKE" -y upgrade; then
+                    say "aircake upgrade: ok"
+                else
+                    say "aircake upgrade: FAILED (offline?)"
+                    [ "$result" = ok ] && result=aircake-failed
+                fi
+            fi
+        fi
+        say "=== done: $result ==="
+    } 2>&1 | tee -a "$LOG_FILE"
+
+    if [ "$dry" -eq 0 ]; then
+        {
+            printf 'LAST_RUN=%s\n' "$started"
+            printf 'RESULT=%s\n' "$result"
+            printf 'VERSION=%s\n' "$(os_version)"
+        } > "$STATE_FILE"
+        say ""
+        if [ "$result" = ok ]; then
+            say "Update finished. If the kernel or Plasma changed, reboot when"
+            say "you are ready -- flarium-update never reboots for you."
+        else
+            say "Update finished with problems ($result). Log: $LOG_FILE"
+            say "Config backup kept in $BACKUP_DIR (flarium-update rollback-info)."
+        fi
+    fi
+    [ "$result" = ok ]
+}
+
+# --- status / rollback -----------------------------------------------------
+
+cmd_status() {
+    say "$(os_version)"
+    say "  desktop profile: $(current_profile)"
+    if [ -f "$STATE_FILE" ]; then
+        say "  last update: $(sed -n 's/^LAST_RUN=//p' "$STATE_FILE" | head -1)"
+        say "  result:      $(sed -n 's/^RESULT=//p' "$STATE_FILE" | head -1)"
+    else
+        say "  last update: never (no $STATE_FILE yet)"
+    fi
+    n=0
+    [ -d "$BACKUP_DIR" ] && n=$(ls -1 "$BACKUP_DIR" 2>/dev/null | grep -c . || true)
+    say "  config backups kept: $n (in $BACKUP_DIR)"
+    say "  log: $LOG_FILE"
+}
+
+cmd_rollback_info() {
+    restore=; yes=0
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --config) shift; restore=${1:-} ;;
+            --yes|-y) yes=1 ;;
+            *) err "flarium-update rollback-info: unknown option $1"; exit 2 ;;
+        esac
+        shift
+    done
+
+    if [ -z "$restore" ]; then
+        say "Config backups (newest last), in $BACKUP_DIR:"
+        if [ -d "$BACKUP_DIR" ] && [ -n "$(ls -A "$BACKUP_DIR" 2>/dev/null)" ]; then
+            for d in "$BACKUP_DIR"/*/; do
+                say "  $(basename "$d")  ($(du -sh "$d" 2>/dev/null | cut -f1))"
+            done
+        else
+            say "  none yet -- the first 'flarium-update apply' makes one"
+        fi
+        say ""
+        say "Restore config + AirCake database from one:"
+        say "  doas flarium-update rollback-info --config <timestamp>"
+        say "Note: this restores configuration only. Rolling back Alpine"
+        say "packages themselves is not promised in v1 (see docs)."
+        return 0
+    fi
+
+    need_root "rollback-info --config $restore"
+    src=$BACKUP_DIR/$restore
+    [ -d "$src" ] || { err "flarium-update: no backup named $restore"; exit 1; }
+    if [ "$yes" -eq 0 ]; then
+        printf 'Restore /etc/flarium and the AirCake database from %s? [y/N] ' "$restore"
+        read -r answer || answer=
+        case $answer in y|Y|yes|YES) ;; *) say "Nothing changed."; return 0 ;; esac
+    fi
+    # Snapshot the current state first, so the restore itself is undoable.
+    make_backup >/dev/null
+    if [ -d "$src/etc-flarium" ]; then
+        mkdir -p "$ROOT/etc/flarium"
+        cp -a "$src/etc-flarium/." "$ROOT/etc/flarium/"
+        say "restored /etc/flarium from $restore"
+    fi
+    if [ -f "$src/aircake-db.json" ]; then
+        mkdir -p "$(dirname "$AIRCAKE_DB")"
+        cp -a "$src/aircake-db.json" "$AIRCAKE_DB"
+        say "restored AirCake database from $restore"
+    fi
+    say "Done. Package files themselves were not rolled back."
+}
+
+# --- main ------------------------------------------------------------------
+
+case ${1:-} in
+    "")        cmd_check
+               if [ -t 0 ]; then
+                   printf '\nApply updates now? [y/N] '
+                   read -r answer || answer=
+                   case $answer in
+                       y|Y|yes|YES) cmd_apply --yes ;;
+                       *) say "Nothing changed. Run 'flarium-update apply' any time." ;;
+                   esac
+               fi ;;
+    check)     cmd_check ;;
+    apply)     shift; cmd_apply "$@" ;;
+    status)    cmd_status ;;
+    rollback-info) shift; cmd_rollback_info "$@" ;;
+    -h|--help|help) usage ;;
+    *) err "flarium-update: unknown command $1"; usage >&2; exit 2 ;;
+esac

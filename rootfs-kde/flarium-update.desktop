@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Software Update
+Name[en_GB]=Software Update
+GenericName=Update FlairiumOS
+Comment=Check for and apply FlairiumOS updates (Alpine base + AirCake packages)
+Exec=/usr/local/bin/flarium-update
+Icon=system-software-update
+Terminal=true
+Categories=Settings;System;
+Keywords=Flarium;Update;Upgrade;Software;AirCake;apk;
+StartupNotify=true

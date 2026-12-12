@@ -88,6 +88,7 @@ echo "== [1/6] stage the root filesystem =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-mode    "$R/usr/local/bin/flarium-mode"
+install -m 0755 rootfs-kde/flarium-update  "$R/usr/local/bin/flarium-update"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
@@ -124,6 +125,7 @@ install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about
 install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
 install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
 install -m 0644 rootfs-kde/flarium-mode.desktop "$R/usr/share/applications/flarium-mode.desktop"
+install -m 0644 rootfs-kde/flarium-update.desktop "$R/usr/share/applications/flarium-update.desktop"
 # doas for wheel: the setup user can become root with their own
 # password, which is how the Desktop Mode screen installs a profile
 # on a machine whose root password may be locked.
