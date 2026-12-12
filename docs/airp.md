@@ -94,8 +94,10 @@ shell launcher execs it when present. Factory reset is deleting
 The package source lives in the public package repo (Bitbucket
 `openfiddles/flairium-packages`, `packages/flarium-setup/`) so the
 index works today, with the built `.airp` committed alongside under
-`releases/`. Index entries pointing straight at `.airp` artifacts
-are the planned next step; local-file install works now.
+`releases/`. Index entries pointing straight at hosted `.airp`
+artifacts (`url` + file `sha256`, see `docs/aircake.md`) now work too:
+big packages are hosted on GitHub Releases and the Bitbucket repo
+holds only the index, so it never caps its storage.
 
 ## Direction: Rust tooling
 

@@ -112,6 +112,42 @@ and a hash in the index. A signed index (minisign) is the planned next step;
 until then, whoever can push to a source repository controls its packages —
 which is exactly why extra sources are off by default (below).
 
+## External .airp artifacts (`url` entries)
+
+Like apt/apk/pacman, the index does not have to hold the packages. An
+index entry may point at a hosted `.airp` file instead of a folder in
+the index repo:
+
+```json
+"plasma-desktop": {
+  "format": 2, "name": "plasma-desktop", "version": "6.3.6",
+  "arch": ["x86_64"], "license": "GPL-2.0", "requires": {},
+  "url": "https://github.com/OpenFiddles/flairium-packages/releases/download/plasma-desktop-6.3.6/plasma-desktop-6.3.6.airp",
+  "sha256": "<sha256 of the .airp file itself>",
+  "size": 12345678
+}
+```
+
+Rules:
+
+- `url` must be `https://…/*.airp` (plain http only for localhost
+  mirrors). `sha256` is **required** and is the hash of the `.airp`
+  *file* — for folder entries `sha256` stays the tree hash. `size`
+  (bytes) is optional and checked when present.
+- `aircake install <name>` downloads the file, verifies size + file
+  hash **before unpacking**, then runs the exact same safe-unpack,
+  payload-hash and ownership path as a local `.airp`. A mismatch is
+  refused and nothing is placed.
+- The index is the trust anchor, the host is just a bucket. That is the
+  hosting split: **Bitbucket holds only the small index** (free tier is
+  1 GB total — big converted packages like Plasma would cap it), while
+  big `.airp` files live on **GitHub Releases** (2 GiB/file, no total
+  cap) or any https mirror. Converted packages (apk2airp) follow this:
+  publish the `.airp` to a Release, add a stub
+  `packages/<name>/package.json` with `url`/`sha256`/`size` to the
+  index repo, rebuild the index — the package bytes never enter
+  Bitbucket.
+
 ## Sources and mirrors
 
 The **main mirror** is `index=` in `/etc/aircake.conf` (shipped from
@@ -155,6 +191,11 @@ In a checkout of the packages repository:
 ```sh
 aircake index --root .    # writes index.json (format 2, with tree hashes)
 ```
+
+A `packages/<name>/package.json` stub carrying `url` + `sha256`
+(+ `size`) emits an external-artifact entry (above) instead of a
+`source`/`path` folder entry. `airp push` rebuilds the index the same
+way.
 
 ## Testing
 

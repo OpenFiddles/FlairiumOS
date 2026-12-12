@@ -69,6 +69,11 @@ class FakeClient(aircake.ForgeClient):
     def fetch_archive(self, entry):
         return self.archives[entry["source"]], "abc1234deadbeef", f"packages/{entry['name']}"
 
+    def _get(self, url, host="github"):
+        if url in self.archives:
+            return self.archives[url]
+        raise ValueError(f"no fixture download for {url}")
+
 def run(client, *argv):
     out = io.StringIO()
     try:
@@ -339,6 +344,65 @@ def main():
         code, out = run(client, "remove", "airpdemo")
         check(".airp remove", code == 0 and not (usr / "bin/airpdemo").exists())
 
+        # ---- external .airp url entry (index on Bitbucket, file on Releases)
+        big_payload = {"bin/bigpkg": b"#!/bin/sh\necho big\n"}
+        big_meta = {"format": 2, "name": "bigpkg", "version": "3.0.0",
+                    "release": 1, "arch": ["any"], "license": "MIT",
+                    "description": "external airp test", "requires": {},
+                    "sha256": tree_hash(big_payload)}
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("package.json", json.dumps(big_meta, indent=2) + "\n")
+            info = zipfile.ZipInfo("files/bin/bigpkg")
+            info.external_attr = 0o755 << 16
+            zf.writestr(info, big_payload["bin/bigpkg"])
+        big_bytes = buf.getvalue()
+        big_url = ("https://github.com/OpenFiddles/flairium-packages"
+                   "/releases/download/bigpkg-3.0.0/bigpkg-3.0.0.airp")
+        big_entry = {k: big_meta[k] for k in
+                     ("format", "name", "version", "release", "arch",
+                      "license", "description", "requires")}
+        big_entry.update({"url": big_url, "size": len(big_bytes),
+                          "sha256": hashlib.sha256(big_bytes).hexdigest()})
+        url_client = FakeClient({aircake.DEFAULT_INDEX: {"bigpkg": big_entry}},
+                                {big_url: big_bytes})
+        run(url_client, "update")
+        code, out = run(url_client, "install", "bigpkg")
+        check("url .airp installs", code == 0 and (usr / "bin/bigpkg").exists()
+              and os.access(usr / "bin/bigpkg", os.X_OK))
+        check("url .airp db record", aircake.load_db()["bigpkg"]["url"] == big_url
+              and aircake.load_db()["bigpkg"]["archive_sha256"]
+              == hashlib.sha256(big_bytes).hexdigest())
+        code, out = run(url_client, "info", "bigpkg")
+        check("info shows url", code == 0 and big_url in out)
+        run(url_client, "remove", "bigpkg")
+        # tampered download / wrong pinned hash refused, nothing placed
+        bad_entry = dict(big_entry, sha256="0" * 64)
+        bad_url_client = FakeClient({aircake.DEFAULT_INDEX: {"bigpkg": bad_entry}},
+                                    {big_url: big_bytes})
+        run(bad_url_client, "update")
+        code, out = run(bad_url_client, "install", "bigpkg")
+        check("url hash mismatch refused", code != 0 and "hash mismatch" in out
+              and not (usr / "bin/bigpkg").exists())
+        # size mismatch refused
+        size_entry = dict(big_entry, size=len(big_bytes) + 1)
+        size_client = FakeClient({aircake.DEFAULT_INDEX: {"bigpkg": size_entry}},
+                                 {big_url: big_bytes})
+        run(size_client, "update")
+        code, out = run(size_client, "install", "bigpkg")
+        check("url size mismatch refused", code != 0 and "size mismatch" in out)
+        # url entries must be https .airp with a pinned hash
+        for label, entry in (
+            ("http url refused", dict(big_entry, url="http://example.com/x.airp")),
+            ("non-airp url refused", dict(big_entry, url="https://example.com/x.zip")),
+            ("hashless url refused", {k: v for k, v in big_entry.items()
+                                      if k != "sha256"}),
+        ):
+            try:
+                aircake.normalize_meta(entry); check(label, False)
+            except ValueError:
+                check(label, True)
+
         # ---- index builder emits format 2 + tree hash
         repo = root / "packages-repo"
         folder = repo / "packages/hello"
@@ -353,6 +417,21 @@ def main():
         check("index builder format 2", code == 0 and built["format"] == 2
               and built["packages"]["hello"]["sha256"] == aircake.tree_hash_dir(folder)
               and built["packages"]["hello"]["license"] == "MIT")
+        stub = repo / "packages/bigpkg"
+        stub.mkdir(parents=True)
+        (stub / "package.json").write_text(json.dumps(
+            {"format": 2, "name": "bigpkg", "version": "3.0.0", "arch": ["any"],
+             "license": "MIT", "requires": {}, "url": big_url,
+             "sha256": hashlib.sha256(big_bytes).hexdigest(),
+             "size": len(big_bytes)}))
+        code, out = run(client, "index", "--root", str(repo))
+        built = json.loads((repo / "index.json").read_text())
+        check("index builder url entry", code == 0
+              and built["packages"]["bigpkg"]["url"] == big_url
+              and built["packages"]["bigpkg"]["sha256"]
+              == hashlib.sha256(big_bytes).hexdigest()
+              and built["packages"]["bigpkg"]["size"] == len(big_bytes)
+              and "source" not in built["packages"]["bigpkg"])
 
     print()
     if FAILURES:

@@ -135,6 +135,27 @@ def normalize_meta(raw: dict, where: str = "package") -> dict:
     for key in ("conflicts", "provides"):
         value = meta.get(key) or []
         meta[key] = [str(v).lower() for v in value] if isinstance(value, list) else [str(value).lower()]
+    # External .airp artifact (docs/aircake.md): the index entry points at
+    # a hosted .airp file (e.g. a GitHub Release asset) instead of a folder
+    # in the index repo, so big packages never bloat the index bucket.
+    # For url entries sha256 is the .airp FILE hash (folder entries use a
+    # tree hash); it is required -- an unverifiable download is refused.
+    url = str(meta.get("url") or "")
+    if url:
+        parsed = urllib.parse.urlparse(url)
+        local = parsed.hostname in ("localhost", "127.0.0.1", "::1")
+        if parsed.scheme != "https" and not (parsed.scheme == "http" and local):
+            raise ValueError(f"{where}: package url must be https:// (got {url!r})")
+        if not url.split("?", 1)[0].endswith(".airp"):
+            raise ValueError(f"{where}: package url must point at a .airp file (got {url!r})")
+        digest = str(meta.get("sha256") or "").lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"{where}: url package needs a sha256 file hash in the index")
+        meta["url"], meta["sha256"] = url, digest
+        if meta.get("size") is not None:
+            meta["size"] = int(meta["size"])
+            if meta["size"] <= 0:
+                raise ValueError(f"{where}: bad package size {meta['size']}")
     return meta
 
 def check_arch(meta: dict):
@@ -279,6 +300,30 @@ class ForgeClient:
         host, owner, repo, ref, sub = self.parse(source)
         sha = self.get_sha(host, owner, repo, ref)
         return self.fetch_zip(host, owner, repo, sha), sha, self.prefix(host, sub)
+
+    def fetch_url_airp(self, entry: dict) -> bytes:
+        """Download an external .airp and verify size + file sha256.
+
+        The index (small, on Bitbucket) is the trust anchor: whatever host
+        serves the bytes (GitHub Releases, a mirror, ...), they must match
+        the hash the index pinned, or nothing is unpacked.
+        """
+        url = entry["url"]
+        print(f"[AirCake] Fetching {entry['name']} {entry['version']} from {url}")
+        data = self._get(url, "generic")
+        if len(data) > MAX_PACKAGE_BYTES + 16 * 1024 * 1024:
+            raise ValueError(f"{entry['name']}: downloaded .airp is too large")
+        if entry.get("size") and len(data) != entry["size"]:
+            raise ValueError(
+                f"{entry['name']}: size mismatch (index says {entry['size']} bytes, "
+                f"downloaded {len(data)}). Refusing to install.")
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != entry["sha256"]:
+            raise ValueError(
+                f"{entry['name']}: .airp hash mismatch (index says "
+                f"{entry['sha256'][:12]}…, downloaded {actual[:12]}…). "
+                "Refusing to install.")
+        return data
 
 # ------------------------------------------------------------------ sources
 
@@ -669,7 +714,15 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
     p = paths()
     name = entry["name"]
     airp_path = entry.get("_airp_path")
-    if airp_path:
+    url_airp = bool(entry.get("url")) and not airp_path
+    if url_airp:
+        # External .airp (index url + file sha256): fetch, verify the file
+        # hash, then the exact same safe unpack / payload-hash / ownership
+        # path as a local .airp. No forge zipball, no folder tree hash.
+        data = client.fetch_url_airp(entry)
+        commit = entry["sha256"]
+        prefix = ""
+    elif airp_path:
         # A local .airp file (docs/airp.md): zip with package.json at the
         # root and a files/ payload. Same safe unpack, hash and ownership
         # rules as a fetched package; no forge, no network.
@@ -680,8 +733,8 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         data, commit, prefix = client.fetch_archive(entry)
     stage = p["staging"] / name
     try:
-        archive_digest = extract_zip(data, stage, prefix, strip_root=not airp_path)
-        if entry.get("sha256") and not airp_path:
+        archive_digest = extract_zip(data, stage, prefix, strip_root=not (airp_path or url_airp))
+        if entry.get("sha256") and not airp_path and not url_airp:
             actual = tree_hash_dir(stage)
             if actual != entry["sha256"]:
                 raise ValueError(
@@ -699,7 +752,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         else:
             meta = entry
         check_arch(meta)
-        if airp_path and meta.get("sha256"):
+        if (airp_path or url_airp) and meta.get("sha256"):
             payload_dir = stage / "files"
             actual = tree_hash_dir(payload_dir) if payload_dir.is_dir() else ""
             if actual != meta["sha256"]:
@@ -752,7 +805,8 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                 Path(old_file["path"]).unlink(missing_ok=True)
         record = {
             "name": name, "version": meta["version"], "release": meta["release"],
-            "source": entry.get("source", ""), "source_name": entry.get("_source_name", "main"),
+            "source": entry.get("source") or entry.get("url", ""), "url": entry.get("url", ""),
+            "source_name": entry.get("_source_name", "main"),
             "commit": commit, "archive_sha256": archive_digest,
             "requires": meta["requires"], "provides": meta["provides"],
             "reason": old.get("reason", reason) if reason == "dependency" else reason,
@@ -843,9 +897,18 @@ def build_index(root: Path) -> dict:
                                       "license", "maintainer", "homepage", "description",
                                       "icon", "requires", "conflicts", "provides")}
         entry["format"] = 2
-        entry["source"] = f"{base}/{folder.name}@main"
-        entry["path"] = f"{PACKAGE_PREFIX}/{folder.name}"
-        entry["sha256"] = tree_hash_dir(folder)
+        if meta.get("url"):
+            # External artifact stub: packages/<name>/package.json carries
+            # url + file sha256 (+size); the .airp itself is hosted
+            # elsewhere (GitHub Releases), never in this repo.
+            entry["url"] = meta["url"]
+            entry["sha256"] = meta["sha256"]
+            if meta.get("size"):
+                entry["size"] = meta["size"]
+        else:
+            entry["source"] = f"{base}/{folder.name}@main"
+            entry["path"] = f"{PACKAGE_PREFIX}/{folder.name}"
+            entry["sha256"] = tree_hash_dir(folder)
         packages[meta["name"]] = entry
     return {"format": 2, "generated_by": "aircake index", "packages": packages}
 
@@ -1020,7 +1083,7 @@ def main(argv=None, client: ForgeClient = None):
             shown = entry or installed
             for key in ("name", "version", "release", "arch", "license", "maintainer",
                         "homepage", "description", "requires", "conflicts", "provides",
-                        "source"):
+                        "source", "url", "sha256", "size"):
                 if shown.get(key) not in (None, "", [], {}):
                     print(f"{key:<12} {shown[key]}")
             print(f"{'installed':<12} {installed['version'] if installed else 'no'}")
