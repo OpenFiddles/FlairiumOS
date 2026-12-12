@@ -139,7 +139,10 @@ jobs:
         run: |
           mkdir -p dist
           set -o pipefail
-          ./flarium image 2>&1 | tee dist/build.log
+          if ! ./flarium image 2>&1 | tee dist/build.log; then
+            echo "::error::disk-image failed: $(tail -5 dist/build.log | tr '\n' ' ')"
+            exit 1
+          fi
           ls -lh dist/flarium-disk.img
 
       - name: Upload build log
