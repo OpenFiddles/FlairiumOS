@@ -1,0 +1,55 @@
+flarium report: system.txt, proven in a real UEFI boot
+======================================================
+
+Image: dist/flarium-disk.img built by ./flarium image from commit 4eac544
+(3,765,436,416 bytes). QEMU q35, OVMF (UEFI), -enable-kvm, 3072 MB, 4 CPUs,
+virtio disk with snapshot=on, virtio NIC on the user network. No physical PC
+and no USB stick exist here. One boot, as the setup user flarium (uid 1000),
+on ttyS0:
+
+  flarium:~$ whoami; id -u
+  flarium
+  1000
+  flarium:~$ flarium report --out /tmp
+  flarium report: gather the values, write /tmp/flarium-report-2026-12-12-4eac544
+  flarium report: /tmp/flarium-report-2026-12-12-4eac544
+    13 files, 93332 bytes
+  OK: the bundle holds the version block and uname; init BusyBox init
+
+The bundle then held system.txt, 895 bytes, written by the report command:
+
+  # Which desktop this machine runs, and what its last update did.
+  # Every value here was read on this machine when flarium report ran.
+
+  desktop profile: full
+    read from: /etc/flarium/setup.conf (DESKTOP_PROFILE=full)
+  desktop session: plasma
+    read from: /usr/local/bin/flarium-session --profile-session full
+  desktop mode: full
+    read from: /usr/local/bin/flarium-mode --current
+
+  Flarium version block (flarium version):
+    flarium version
+
+    Flarium Ember, version 0.1, from /etc/flarium-build
+    commit  4eac544257d067ac99b7efc55c2e790b486952ab on main
+    date    2026-12-11 22:46:44 -0800
+    built   2026-12-12 06:51:43 UTC
+    repo    /usr/local/bin
+
+  Update state (flarium-update status):
+    FlairiumOS 0.1 (Ember)
+      desktop profile: full
+      last update: never (no /var/lib/flarium/update-state yet)
+      config backups kept: 0 (in /var/lib/flarium/backups)
+      log: /var/log/flarium-update.log
+
+The version block and the update state are the same values that
+/etc/flarium-build and /usr/local/bin/flarium-update print on that machine;
+nothing is typed into system.txt.
+
+Checks on this image: ./flarium check-image = 12 checks passed, 0 failed,
+0 skipped, exit 0; bash scripts/ci-check.sh = all checks passed, exit 0.
+
+Not proven in a boot: the line for a machine with no flarium-update installed.
+The image always installs the updater, so that branch was not run.
