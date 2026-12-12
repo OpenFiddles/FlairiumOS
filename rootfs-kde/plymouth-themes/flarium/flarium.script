@@ -1,0 +1,95 @@
+# FlariumOS boot splash: the Flarium wallpaper, the wordmark and one quiet
+# pulse. Plymouth's "script" module runs this file.
+#
+# The picture is background.png, a render of the wallpaper SVG made when the
+# theme is installed (scripts/plymouth-theme.sh calls scripts/boot-theme.py,
+# the same render the GRUB menu uses). Nothing here is drawn from scratch: the
+# colours below are the ones in rootfs-kde/wallpapers/Flarium.
+#
+# The text uses the system font, so the splash adds no font file. If the font is
+# missing, Image.Text returns an empty image and the boot still shows the
+# wallpaper and the ink background below it.
+
+# The project colours, as 0..1 red, green and blue.
+ink_r = 0.078; ink_g = 0.051; ink_b = 0.043;        # #140d0b, the sky
+ember_r = 0.909; ember_g = 0.384; ember_b = 0.173;  # #e8622c, the ember disc
+warm_r = 0.725; warm_g = 0.643; warm_b = 0.604;     # #b9a49a, the soft grey
+
+# The ink colour fills the screen before the picture arrives, so the first frame
+# is the wallpaper's sky and not black or white.
+Window.SetBackgroundTopColor(ink_r, ink_g, ink_b);
+Window.SetBackgroundBottomColor(ink_r, ink_g, ink_b);
+
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+
+# Cover, not stretch: scale by the larger of the two ratios and place the
+# overflow off the screen edges, which crop it. A 16:9 picture on the portrait
+# panel keeps the ember disc round instead of turning it into an oval.
+background_image = Image("background.png");
+background_w = background_image.GetWidth();
+background_h = background_image.GetHeight();
+
+if (background_w > 0 && background_h > 0)
+  {
+    width_scale = screen_w / background_w;
+    height_scale = screen_h / background_h;
+    if (width_scale > height_scale)
+      scale = width_scale;
+    else
+      scale = height_scale;
+
+    scaled_w = Math.Int(background_w * scale);
+    scaled_h = Math.Int(background_h * scale);
+    if (scaled_w < screen_w)
+      scaled_w = screen_w;
+    if (scaled_h < screen_h)
+      scaled_h = screen_h;
+
+    background_sprite = Sprite(background_image.Scale(scaled_w, scaled_h));
+    background_sprite.SetX(screen_x - (scaled_w - screen_w) / 2);
+    background_sprite.SetY(screen_y - (scaled_h - screen_h) / 2);
+    background_sprite.SetZ(0);
+  }
+
+# The wordmark. The size follows the screen width, so 720x1280 portrait and
+# 1280x720 landscape both get a mark that reads at a glance.
+wordmark_size = Math.Int(screen_w / 16);
+if (wordmark_size < 28)
+  wordmark_size = 28;
+
+wordmark_image = Image.Text("Flarium", ember_r, ember_g, ember_b, 1.0,
+                            "Sans " + wordmark_size);
+wordmark_x = screen_x + (screen_w - wordmark_image.GetWidth()) / 2;
+wordmark_y = screen_y + Math.Int(screen_h * 0.58) - wordmark_image.GetHeight() / 2;
+wordmark_sprite = Sprite(wordmark_image);
+wordmark_sprite.SetX(wordmark_x);
+wordmark_sprite.SetY(wordmark_y);
+wordmark_sprite.SetZ(10);
+
+strapline_size = Math.Int(wordmark_size * 0.45);
+if (strapline_size < 12)
+  strapline_size = 12;
+
+strapline_image = Image.Text("Starting FlariumOS", warm_r, warm_g, warm_b, 1.0,
+                             "Sans " + strapline_size);
+strapline_sprite = Sprite(strapline_image);
+strapline_sprite.SetX(screen_x + (screen_w - strapline_image.GetWidth()) / 2);
+strapline_sprite.SetY(wordmark_y + wordmark_image.GetHeight() + strapline_size / 2);
+strapline_sprite.SetZ(10);
+
+# One slow pulse of the wordmark, about two seconds a cycle. It says the machine
+# is alive without a spinner and without progress text drawn over the picture.
+pulse_angle = 0;
+
+fun refresh_callback ()
+  {
+    pulse_angle += (2 * Math.Pi) / 120;
+    if (pulse_angle > 2 * Math.Pi)
+      pulse_angle -= 2 * Math.Pi;
+    wordmark_sprite.SetOpacity(0.85 + 0.15 * (Math.Cos(pulse_angle) + 1) / 2);
+  }
+
+Plymouth.SetRefreshFunction(refresh_callback);

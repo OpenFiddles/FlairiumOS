@@ -1,0 +1,19 @@
+# FlariumOS boot splash theme, installed as
+# /usr/share/plymouth/themes/flarium/flarium.plymouth.
+#
+# Theme=flarium in /etc/plymouth/plymouthd.conf picks this directory. Plymouth's
+# "script" module draws it, so the theme is this file plus flarium.script and
+# one background picture: no compiled module and no theme package of its own.
+#
+# background.png is not in the repository: scripts/plymouth-theme.sh renders it
+# from rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg when
+# it installs the theme, so the splash shows the same picture the desktop shows
+# and follows the wallpaper when it changes.
+[Plymouth Theme]
+Name=Flarium
+Description=The Flarium wallpaper, the Flarium wordmark and a quiet pulse.
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/flarium
+ScriptFile=/usr/share/plymouth/themes/flarium/flarium.script
