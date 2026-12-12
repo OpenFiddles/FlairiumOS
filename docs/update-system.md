@@ -51,13 +51,16 @@ crash: each layer is skipped with a note.
    leaves the reboot to you.
 
 `--dry-run` prints the plan, runs `apk upgrade --simulate` and
-`aircake outdated`, and changes nothing (no backup, no state file).
+`aircake outdated`, and changes nothing (no backup, no state file). It
+takes the lock and writes its log line, so it needs write access to
+`/var/lib/flarium` and `/var/log`; on this image that means root. Without
+it, the dry run names the path it could not write and exits 1.
 
 ## Rollback, honestly
 
 `rollback-info --config <timestamp>` restores `/etc/flarium/` and the
 AirCake database from a backup (snapshotting the current state first,
-so the restore is itself undoable). That covers "the update broke my
+so the restore is itself undoable). That covers "the update broke your
 desktop profile / package records".
 
 Rolling back the Alpine packages themselves is **not** promised in v1:
@@ -109,15 +112,41 @@ are in `artifacts/update-proof.txt`.
    `last update: 2026-12-12 06:42:48`, `result: ok` and
    `config backups kept: 1`, and `rollback-info` listed that backup.
 
-Two defects were seen and are not fixed in this change:
+Two wrong messages were seen in that boot. Issue #25 fixes both:
 
-- `check` as a normal user reports "could not reach ... (offline?)" when the
-  real cause is that it cannot refresh the indexes without root.
-- `apply --dry-run` as a normal user fails with
+- `check` as a normal user reported "could not reach ... (offline?)" when the
+  real cause was that it could not refresh the indexes without root.
+- `apply --dry-run` as a normal user failed with
   `mkdir: can't create directory '/var/lib/flarium': Permission denied` and
-  then says `another update is already running (lock:
-  /var/lib/flarium/update.lock)`. It exits 1 and writes no state, but the
-  message is wrong: the dry run is documented as not needing root.
+  then said `another update is already running (lock:
+  /var/lib/flarium/update.lock)`, though the lock was never taken.
+
+How they are fixed:
+
+- `check` tells a permission problem from a network problem. When a tool
+  fails because this user cannot write the place it needs, `check` says so,
+  names that path (`/var/cache/apk` and `/lib/apk/db` for apk,
+  `/var/lib/aircake` for AirCake), and shows the tool's own error line. The
+  `(offline?)` wording now belongs only to a real failure to reach the
+  repositories.
+- `apply` takes the lock before every step that can fail on permissions, and
+  it says "another update is already running" only when the lock directory
+  really exists. A permission problem on `/var/lib/flarium`, on the log
+  directory or on the lock itself names that path, shows the real `mkdir`
+  error and exits 1.
+
+Proven fixed in two real UEFI boots of the image built with this
+`rootfs-kde/flarium-update` (`/etc/flarium-build` names `d4c836c`, the
+commit the build ran on), one as the normal user `flarium` and one as
+root. As `flarium`,
+`check` printed `not checked: this user cannot write the apk indexes and
+database.`, `the places it needs: /var/cache/apk and /lib/apk/db (both are
+root's)` and, for AirCake, `/var/lib/aircake`; `offline?` did not appear.
+`apply --dry-run` printed `flarium-update: this user cannot write
+/var/lib/flarium`, the real `mkdir: can't create directory
+'/var/lib/flarium': Permission denied` and exited 1, and no lock directory
+existed afterwards. As root both commands printed what they print today and
+exited 0. The transcripts are in `artifacts/update-proof-25.txt`.
 
 Not proven: a successful apply from the desktop without a root login, the
 apply failure path with an unreachable repository (both answered in the boot

@@ -1,0 +1,137 @@
+flarium-update: the two wrong messages, proven fixed in real boots
+===================================================================
+
+Image: dist/flarium-disk.img, built by ./flarium image from a tree that held
+the issue #25 fix. The build ran on commit d4c836c, which /etc/flarium-build
+names; rootfs-kde/flarium-update in that tree is byte for byte the file in
+this repository at commit cb438f7a (blob bcd5d737). Boots: QEMU q35, UEFI via
+OVMF, 3072 MB, 4 vCPU, virtio disk with snapshot=on, virtio NIC on QEMU's
+user-mode network, setup wizard answered on ttyS0, desktop started, then a
+login on the serial console. The transcripts are the guest's own output:
+artifacts/update25-console.log (user flarium) and
+artifacts/update25-root-console.log (root).
+
+Build commit printed by the installed tool in both boots:
+
+  build commit: d4c836c
+
+## One boot as the normal user flarium (uid 1000)
+
+  flarium:~$ whoami; id -u
+  flarium
+  1000
+
+  flarium:~$ flarium-update check
+  FlairiumOS 0.1 (Ember)
+    build commit: d4c836c
+    desktop profile: full
+
+  Alpine base system (apk):
+    not checked: this user cannot write the apk indexes and database.
+    the places it needs: /var/cache/apk and /lib/apk/db (both are root's)
+    run it as root: doas flarium-update check
+      ERROR: Unable to lock database: Permission denied
+      ERROR: Failed to open apk database: Permission denied
+
+  FlairiumOS packages (AirCake):
+    not checked: this user cannot write the AirCake database.
+    the place it needs: /var/lib/aircake (it is root's)
+    run it as root: doas flarium-update check
+      Error: Run as root (or doas/sudo) to modify FlairiumOS system directories.
+  UPDATE2-EXIT=0
+
+The word "offline?" does not appear. Each layer names the path this user
+cannot write and shows the tool's own error line. The two failures were about
+permissions, not about the network: "Unable to lock database" and the AirCake
+root check. In the root boot of the same image, on the same NIC, the same
+image reached the Alpine repositories and listed 8 packages, so the network
+worked in this pair of boots.
+
+  flarium:~$ flarium-update apply --dry-run
+  flarium-update: this user cannot write /var/lib/flarium
+  flarium-update:   mkdir: can't create directory '/var/lib/flarium': Permission denied
+  flarium-update: run it as root: doas flarium-update apply
+  UPDATE3-EXIT=1
+
+No mention of another update, and the lock really was never taken:
+
+  flarium:~$ ls -ld /var/lib/flarium /var/lib/flarium/update.lock
+  ls: /var/lib/flarium: No such file or directory
+  ls: /var/lib/flarium/update.lock: No such file or directory
+  UPDATE3B-EXIT=1
+
+## One boot as root, the same image
+
+A root login on the serial console, then both commands in one shell. (The
+image has no doas and its busybox su is not setuid, so su from the user shell
+prints "su: must be suid to work properly" and the root work needs a root
+login.)
+
+  flarium:~# whoami; id -u
+  root
+  0
+
+  flarium:~# flarium-update check
+  FlairiumOS 0.1 (Ember)
+    build commit: d4c836c
+    desktop profile: full
+
+  Alpine base system (apk):
+    8 package(s) can be upgraded:
+      Installed:                                Available:
+      apk-tools-2.14.13-r0                    < 2.14.14-r0
+      busybox-1.37.0-r20                      < 1.37.0-r21
+      busybox-binsh-1.37.0-r20                < 1.37.0-r21
+      libapk2-2.14.13-r0                      < 2.14.14-r0
+      libcrypto3-3.5.9-r0                     < 3.5.10-r0
+      libssl3-3.5.9-r0                        < 3.5.10-r0
+      ssl_client-1.37.0-r20                   < 1.37.0-r21
+      zlib-1.3.2-r1                           < 1.4-r0
+
+  FlairiumOS packages (AirCake):
+    Everything is up to date.
+  UPDATE5-EXIT=0
+
+  flarium:~# flarium-update apply --dry-run
+  === flarium-update apply 2026-12-12 12:33:30 (dry-run=1) ===
+  FlairiumOS 0.1 (Ember), profile: full
+  [dry-run] would back up config to /var/lib/flarium/backups/<timestamp>/
+  [dry-run] apk upgrade --simulate:
+  WARNING: This simulation is not reliable as apk-tools upgrade is available.
+  (1/8) Upgrading busybox (1.37.0-r20 -> 1.37.0-r21)
+  (2/8) Upgrading busybox-binsh (1.37.0-r20 -> 1.37.0-r21)
+  (3/8) Upgrading libcrypto3 (3.5.9-r0 -> 3.5.10-r0)
+  (4/8) Upgrading libssl3 (3.5.9-r0 -> 3.5.10-r0)
+  (5/8) Upgrading ssl_client (1.37.0-r20 -> 1.37.0-r21)
+  (6/8) Upgrading zlib (1.3.2-r1 -> 1.4-r0)
+  (7/8) Upgrading libapk2 (2.14.13-r0 -> 2.14.14-r0)
+  (8/8) Upgrading apk-tools (2.14.13-r0 -> 2.14.14-r0)
+  OK: 2715 MiB in 667 packages
+  [dry-run] aircake outdated:
+  Everything is up to date.
+  [dry-run] nothing was changed.
+  === done: ok ===
+  UPDATE6-EXIT=0
+  ls: /var/lib/flarium/update.lock: No such file or directory
+  drwxr-xr-x    2 root     root          4096 Dec 12 12:33 /var/lib/flarium
+  DONE4-DONE
+
+Root behaviour is what it was: check reads both layers and exits 0, the dry
+run prints the plan and exits 0, and it removes its own lock.
+
+## Checks on the same tree and image
+
+  $ ./flarium check-image
+  12 checks passed, 0 failed, 0 skipped
+  OK: dist/flarium-disk.img looks bootable
+
+  $ bash scripts/ci-check.sh
+  == all checks passed ==
+
+## Still not proven
+
+A real network failure in these two messages: nothing failed to reach a
+repository in either boot, so the (offline?) branch that a real failure still
+prints was not seen here. A lock that a running update really holds was not
+seen either; only the case with no lock, which now prints its own permission
+error.
