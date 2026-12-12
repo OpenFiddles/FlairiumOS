@@ -87,3 +87,11 @@ console wizard keeps asking explicitly.
    and merge setup into it?
 2. Privacy screen toggles: the three above, or add/remove any?
 3. Avatar: color/initial only, or photo picker too?
+
+## Run 2 update (2026-12-12)
+
+Superseded by the full liquid-glass flow: `installer-flow.md` (installer
+A1–A10 + first-boot B1–B9, exact system writes per screen) and the
+20-screen `prototype/setup-screen.html` (49 logic tests, real-Firefox
+screenshots in `prototype/shots/`). This file remains the original
+first-boot-only design record.

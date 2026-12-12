@@ -1,0 +1,298 @@
+# FlariumOS liquid-glass boot splash. Plymouth's "script" module runs this.
+#
+# Layout is authored at 1280x720 and scaled by one unit u (see below), the
+# same layout render_preview.py uses for the preview frames, so previews and
+# device cannot drift. Glass surfaces are PNGs because the script plugin can
+# only place images and text; it has no rectangle/circle drawing.
+#
+# Motion: 0.45s ease-out fade-in, halo breathing on a 2.4s sine, and the
+# progress fill lerps toward the reported progress every refresh so jumps in
+# the reported value never show as jumps on screen. See PLYMOUTH.md.
+
+# Colours (0..1), from the Flarium wallpaper / existing theme.
+ink_r = 0.078; ink_g = 0.051; ink_b = 0.043;        # #140d0b
+ink2_r = 0.133; ink2_g = 0.078; ink2_b = 0.055;     # #22140e
+cream_r = 0.965; cream_g = 0.933; cream_b = 0.906;  # #f6eee7
+warm_r = 0.725; warm_g = 0.643; warm_b = 0.604;     # #b9a49a
+
+# First frame is ink, never black/white flash; gradient matches the
+# wallpaper sky so the handoff to SDDM (same ink) is flicker-free.
+Window.SetBackgroundTopColor(ink_r, ink_g, ink_b);
+Window.SetBackgroundBottomColor(ink2_r, ink2_g, ink2_b);
+
+screen_x = Window.GetX();
+screen_y = Window.GetY();
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+cx = screen_x + screen_w / 2;
+
+# One scale unit: authored px * u. Height-driven, but the 560px panel must
+# also fit portrait panels (720x1280), so width caps it at 88% of screen.
+u = screen_h / 720;
+if (560 * u > screen_w * 0.88)
+  u = screen_w * 0.88 / 560;
+
+panel_w = 560 * u;
+panel_h = 348 * u;
+panel_x = cx - panel_w / 2;
+panel_y = screen_y + screen_h / 2 - panel_h / 2;
+
+# Optional wallpaper behind the glass, cover-scaled (crop, never stretch),
+# dimmed so the panel and text keep contrast.
+background_image = Image("background.png");
+if (background_image.GetWidth() > 0 && background_image.GetHeight() > 0)
+  {
+    width_scale = screen_w / background_image.GetWidth();
+    height_scale = screen_h / background_image.GetHeight();
+    if (width_scale > height_scale)
+      bg_scale = width_scale;
+    else
+      bg_scale = height_scale;
+    scaled_w = Math.Int(background_image.GetWidth() * bg_scale);
+    scaled_h = Math.Int(background_image.GetHeight() * bg_scale);
+    if (scaled_w < screen_w)
+      scaled_w = screen_w;
+    if (scaled_h < screen_h)
+      scaled_h = screen_h;
+    background_sprite = Sprite(background_image.Scale(scaled_w, scaled_h));
+    background_sprite.SetX(screen_x - (scaled_w - screen_w) / 2);
+    background_sprite.SetY(screen_y - (scaled_h - screen_h) / 2);
+    background_sprite.SetZ(0);
+    background_sprite.SetOpacity(0.5);
+  }
+
+# Helper: load an asset scaled by u, place it, return the sprite.
+fun place (file, x, y, z)
+  {
+    local.image;
+    local.sprite;
+    image = Image(file);
+    if (image.GetWidth() > 0)
+      image = image.Scale(Math.Int(image.GetWidth() * u),
+                          Math.Int(image.GetHeight() * u));
+    sprite = Sprite(image);
+    sprite.SetPosition(x, y, z);
+    return sprite;
+  }
+
+# Halo (breathing glow) behind the disc, then the glass panel (asset has
+# 28px of shadow padding around the 560x348 panel), then the disc.
+halo_sprite = place("halo.png", cx - 160 * u, panel_y + 6 * u, 5);
+panel_sprite = place("glass-panel.png", panel_x - 28 * u, panel_y - 28 * u, 10);
+disc_sprite = place("ember-disc.png", cx - 38 * u, panel_y + 44 * u, 20);
+
+wordmark_size = Math.Int(46 * u);
+if (wordmark_size < 20)
+  wordmark_size = 20;
+wordmark_image = Image.Text("Flarium", cream_r, cream_g, cream_b, 1.0,
+                            "Sans Bold " + wordmark_size);
+wordmark_sprite = Sprite(wordmark_image);
+wordmark_sprite.SetPosition(cx - wordmark_image.GetWidth() / 2,
+                            panel_y + 142 * u, 20);
+
+# Strapline depends on why Plymouth is running.
+mode = Plymouth.GetMode();
+strapline_text = "Starting FlariumOS";
+if (mode == "shutdown")
+  strapline_text = "Shutting down";
+else if (mode == "reboot")
+  strapline_text = "Restarting";
+else if (mode == "updates" || mode == "system-upgrade" ||
+         mode == "firmware-upgrade")
+  strapline_text = "Updating FlariumOS";
+
+strapline_size = Math.Int(19 * u);
+if (strapline_size < 11)
+  strapline_size = 11;
+strapline_image = Image.Text(strapline_text, warm_r, warm_g, warm_b, 1.0,
+                             "Sans " + strapline_size);
+strapline_sprite = Sprite(strapline_image);
+strapline_sprite.SetPosition(cx - strapline_image.GetWidth() / 2,
+                             panel_y + 142 * u + wordmark_image.GetHeight() +
+                               14 * u, 20);
+
+# Progress: track + fill cropped (not scaled) to the eased width, so the
+# ember gradient and rounded left end never distort.
+bar_w = 320 * u;
+bar_x = cx - bar_w / 2;
+bar_y = panel_y + panel_h - 52 * u;
+track_sprite = place("progress-track.png", bar_x, bar_y, 20);
+fill_image = Image("progress-fill.png");
+if (fill_image.GetWidth() > 0)
+  fill_image = fill_image.Scale(Math.Int(bar_w), Math.Int(6 * u));
+fill_sprite = Sprite();
+fill_sprite.SetPosition(bar_x, bar_y, 21);
+
+# Password (disk unlock) widgets, hidden until Plymouth asks.
+entry_w = 340 * u;
+entry_y = panel_y + panel_h - 46 * u - 50 * u;
+entry_sprite = place("glass-entry.png", cx - entry_w / 2, entry_y, 30);
+entry_sprite.SetOpacity(0);
+prompt_sprite = Sprite();
+prompt_sprite.SetPosition(cx, entry_y - 34 * u, 30);
+prompt_sprite.SetOpacity(0);
+bullet_image = Image("bullet.png");
+if (bullet_image.GetWidth() > 0)
+  bullet_image = bullet_image.Scale(Math.Int(16 * u), Math.Int(16 * u));
+
+# Message line under the panel (fsck, service notices).
+message_sprite = Sprite();
+message_sprite.SetZ(40);
+message_size = Math.Int(15 * u);
+if (message_size < 10)
+  message_size = 10;
+
+status = "normal";
+password_seen = 0;
+fade = 0;              # 0..1 ease-out fade-in
+pulse_angle = 0;
+target_progress = 0;   # what Plymouth reported
+shown_progress = 0;    # what is on screen (lerped toward target)
+fill_width = -1;
+
+fun apply_opacities ()
+  {
+    panel_sprite.SetOpacity(fade);
+    disc_sprite.SetOpacity(fade * (0.94 + 0.06 * (Math.Sin(pulse_angle) + 1) / 2));
+    halo_sprite.SetOpacity(fade * (0.55 + 0.45 * (Math.Sin(pulse_angle) + 1) / 2));
+    wordmark_sprite.SetOpacity(fade);
+    if (status == "normal")
+      {
+        strapline_sprite.SetOpacity(fade);
+        track_sprite.SetOpacity(fade);
+        if (fill_width > 0)
+          fill_sprite.SetOpacity(fade);
+        else
+          fill_sprite.SetOpacity(0);
+        entry_sprite.SetOpacity(0);
+        prompt_sprite.SetOpacity(0);
+      }
+    else
+      {
+        strapline_sprite.SetOpacity(0);
+        track_sprite.SetOpacity(0);
+        fill_sprite.SetOpacity(0);
+        entry_sprite.SetOpacity(fade);
+        prompt_sprite.SetOpacity(fade);
+      }
+  }
+
+fun refresh_callback ()
+  {
+    local.t;
+    # Fade-in: ~0.45s at Plymouth's 50Hz refresh, ease-out cubic.
+    if (fade < 1)
+      {
+        fade += 1 / 22;
+        if (fade > 1)
+          fade = 1;
+        t = 1 - fade;
+        fade_eased = 1 - t * t * t;
+      }
+    else
+      fade_eased = 1;
+
+    # Breathing halo/disc: 2.4s sine cycle.
+    pulse_angle += (2 * Math.Pi) / 120;
+    if (pulse_angle > 2 * Math.Pi)
+      pulse_angle -= 2 * Math.Pi;
+
+    # Ease the bar toward the reported progress (never backwards-jump,
+    # never teleport): exponential approach, ~0.3s time constant.
+    shown_progress += (target_progress - shown_progress) * 0.07;
+    if (target_progress - shown_progress < 0.001 &&
+        shown_progress - target_progress < 0.001)
+      shown_progress = target_progress;
+    new_width = Math.Int(bar_w * shown_progress);
+    if (new_width != fill_width && fill_image.GetWidth() > 0)
+      {
+        fill_width = new_width;
+        if (fill_width > 0)
+          fill_sprite.SetImage(fill_image.Crop(0, 0, fill_width,
+                                               fill_image.GetHeight()));
+      }
+
+    # apply_opacities uses raw fade; swap in the eased value.
+    raw_fade = fade;
+    fade = fade_eased;
+    apply_opacities();
+    fade = raw_fade;
+  }
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun progress_callback (duration, progress)
+  {
+    target_progress = progress;
+  }
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun display_password_callback (prompt, bullets)
+  {
+    global.status = "password";
+    global.password_seen = 1;
+    prompt_image = Image.Text(prompt, warm_r, warm_g, warm_b, 1.0,
+                              "Sans " + strapline_size);
+    prompt_sprite.SetImage(prompt_image);
+    prompt_sprite.SetX(cx - prompt_image.GetWidth() / 2);
+    spacing = 22 * u;
+    start_x = cx - bullets * spacing / 2;
+    for (index = 0; dialog_bullet[index] || index < bullets; index++)
+      {
+        if (!dialog_bullet[index])
+          {
+            dialog_bullet[index].sprite = Sprite(bullet_image);
+            dialog_bullet[index].sprite.SetZ(31);
+          }
+        dialog_bullet[index].sprite.SetX(start_x + index * spacing + 3 * u);
+        dialog_bullet[index].sprite.SetY(entry_y + 25 * u - 8 * u);
+        if (index < bullets)
+          dialog_bullet[index].sprite.SetOpacity(1);
+        else
+          dialog_bullet[index].sprite.SetOpacity(0);
+      }
+    apply_opacities();
+  }
+
+fun display_normal_callback ()
+  {
+    global.status = "normal";
+password_seen = 0;
+    for (index = 0; dialog_bullet[index]; index++)
+      dialog_bullet[index].sprite.SetOpacity(0);
+    apply_opacities();
+  }
+
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+fun display_message_callback (text)
+  {
+    message_image = Image.Text(text, warm_r, warm_g, warm_b, 1.0,
+                               "Sans " + message_size);
+    message_sprite.SetImage(message_image);
+    message_sprite.SetX(cx - message_image.GetWidth() / 2);
+    message_sprite.SetY(panel_y + panel_h + 26 * u);
+    message_sprite.SetOpacity(0.9);
+  }
+
+fun hide_message_callback (text)
+  {
+    message_sprite.SetOpacity(0);
+  }
+
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+
+# Final frame at full opacity: with `plymouth quit --retain-splash` this is
+# the frame SDDM takes over from, so it must be the settled composition.
+fun quit_callback ()
+  {
+    fade = 1;
+    shown_progress = target_progress;
+    apply_opacities();
+    message_sprite.SetOpacity(0);
+  }
+
+Plymouth.SetQuitFunction(quit_callback);

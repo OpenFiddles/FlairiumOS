@@ -73,3 +73,16 @@ Estimates are for one person + AI help, not a team.
 0.2.0 headline: Wayland (9) + login/lock branding (17) + firmware/NM (10).
 0.3.0 headline: installer (8) + Flatpak/Discover (11) + Welcome Center (19).
 Ongoing: aircake trust/catalog (3, 20, 25), docs (16), hardware matrix (5).
+
+## Run 2 update (2026-12-12): liquid glass + installer + Plymouth
+
+New direction from Alyshia (liquid-glass design, full installer that
+"gets settled on your disk", Plymouth pretty startup, animation, no UI
+slop, test everything) moves item 8 (installer) from 0.3.0 sketch to a
+designed, prototyped, plan-tested state on this branch:
+`installer-flow.md`, `animation-language.md`, `plymouth.md`,
+`test-report.md`, 20-screen prototype, plan-only
+`scripts/flarium-install-plan.py` (22 tests), `flarium-glass` Plymouth
+theme (previewed, not boot-tested). Still missing before any of it ships:
+real disk helper behind the planner, QEMU/bare-metal Plymouth boot test,
+SDDM/Plasma splash matching the handoff spec, Wayland session (item 9).
