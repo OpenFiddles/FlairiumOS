@@ -383,7 +383,13 @@ def check_root(image: Image) -> tuple[str, int] | None:
                "fix: rebuild the image; the grub.cfg written by disk-image.sh is broken")
         return None
 
-    for path in set(kernels) | set(initrds):
+    # Kernels named only inside a GRUB `if [ -f ... ]` guard are optional
+    # entries (this is what broke verify at 9e1f3c5: the conditional
+    # EmberKen entry made check-image demand /boot/vmlinuz-ember from an
+    # Alpine-kernel image, failing the job and skipping the artifact
+    # upload). Only unguarded kernel/initrd paths must exist.
+    guarded = set(re.findall(r"if \[ -f \(\$root\)(\S+) \]", config))
+    for path in (set(kernels) | set(initrds)) - guarded:
         found = debugfs_stat(tool, fs, path)
         if found is None or found[0] == 0:
             report("FAIL", "root",

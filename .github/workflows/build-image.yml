@@ -30,7 +30,7 @@ on:
 # Tag builds are never cancelled mid-release.
 concurrency:
   group: build-image-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -147,6 +147,9 @@ jobs:
         run: ./flarium check-image dist/flarium-disk.img
 
       - name: Compress and checksum
+        # Even if verify failed: a built image must still become a
+        # downloadable artifact for diagnosis, never silently skipped.
+        if: ${{ !cancelled() && hashFiles('dist/flarium-disk.img') != '' }}
         id: package
         run: |
           version=$(sed -n 's/^ID=//p' VERSION)
@@ -159,9 +162,11 @@ jobs:
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: Upload image artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.package.outputs.name }}
+          name: flariumos-ember-${{ github.sha }}
+          if-no-files-found: warn
           path: |
             dist/release/*.img.xz
             dist/release/SHA256SUMS
