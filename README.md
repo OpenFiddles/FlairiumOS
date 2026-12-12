@@ -566,6 +566,11 @@ desktop starts. It asks for the things a normal PC needs and writes them:
 | User name | `flarium` | `adduser`, groups `wheel audio video input tty dialout` |
 | User password | empty = locked | `chpasswd` |
 | Root password | empty = locked | `chpasswd` |
+| Desktop profile | Full desktop | the user's `kwinrc`/`baloofilerc`, panel pins |
+
+The profile is Full desktop, Lightweight (animations and file indexing
+off, for old hardware), or Minimal (bare Plasma, Dolphin + Konsole pins);
+see `docs/setup-profiles.md`.
 
 The record is `/etc/flarium/setup.conf`; no password is written into it. When it
 says `DONE=1`, later boots go straight to the desktop. To see the questions

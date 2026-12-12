@@ -23,6 +23,63 @@ SESSION=/usr/local/bin/flarium-session
 
 cmdline() { tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n "s/^$1=//p" | head -1; }
 
+# Desktop profiles: full (default), lightweight, minimal. Applied by seeding
+# config in the new user's home; apps are never uninstalled by a profile.
+# Keys verified against the shipped Plasma 6: kwin.kcfg ([KDE]
+# AnimationDurationFactor, [Compositing] Enabled, [NightColor] Active) and
+# libKF6Baloo (baloofilerc [Basic Settings] Indexing-Enabled).
+ini_set() {  # ini_set <file> <group> <key> <value>
+    _f=$1 _g=$2 _k=$3 _v=$4
+    mkdir -p "$(dirname "$_f")"
+    [ -f "$_f" ] || : > "$_f"
+    # Drop any earlier setting of this key, then append group+key; KConfig
+    # merges repeated groups and the last value wins.
+    sed -i "/^$_k=/d" "$_f" 2>/dev/null || true
+    printf '\n[%s]\n%s=%s\n' "$_g" "$_k" "$_v" >> "$_f"
+}
+
+apply_profile() {  # apply_profile <full|lightweight|minimal> <home>
+    _p=$1 _home=$2
+    _cfg="$_home/.config"
+    mkdir -p "$_cfg"
+    case $_p in
+        lightweight)
+            ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 0
+            ini_set "$_cfg/kwinrc" Compositing Enabled true
+            ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled false
+            ;;
+        minimal)
+            ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 0
+            ini_set "$_cfg/kwinrc" Compositing Enabled false
+            ini_set "$_cfg/kwinrc" NightColor Active false
+            ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled false
+            # Bare pins: a per-user copy of the panel layout template with
+            # only Dolphin + Konsole. Plasma searches the user's data dir
+            # before /usr/local/share, so this overrides the shipped pins
+            # for this user only. Skipped if the template is absent.
+            _tpl=/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js
+            if [ -f "$_tpl" ]; then
+                _dst="$_home/.local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents"
+                mkdir -p "$_dst"
+                sed -e '/systemsettings.desktop/d' \
+                    -e 's|.*firefox\.desktop.*|                                ])|' \
+                    "$_tpl" > "$_dst/layout.js"
+            fi
+            ;;
+        *)  # full, and anything unknown: the shipped defaults, explicit
+            ini_set "$_cfg/kwinrc" KDE AnimationDurationFactor 1
+            ini_set "$_cfg/kwinrc" Compositing Enabled true
+            ini_set "$_cfg/baloofilerc" "Basic Settings" Indexing-Enabled true
+            ;;
+    esac
+}
+
+# Offline-testable entry: flarium-setup --apply-profile <profile> <home>
+if [ "${1:-}" = "--apply-profile" ]; then
+    apply_profile "${2:-full}" "${3:?home directory needed}"
+    exit 0
+fi
+
 # Output goes to tty1 and, when the machine has one, to the serial port: a
 # machine with no working graphics is debugged over that cable. Input is always
 # the PC keyboard on tty1.
@@ -224,12 +281,28 @@ while :; do
     out "  the two passwords differ, try again"
 done
 
+out "  Desktop profile"
+out "    1 Full desktop   Plasma effects and animations, file indexing,"
+out "                     all default apps and panel pins"
+out "    2 Lightweight    same desktop, animations and file indexing off,"
+out "                     for old or low-memory hardware"
+out "    3 Minimal        bare Plasma, Dolphin + Konsole pins, effects and"
+out "                     indexing off (apps stay installed)"
+menu "  Desktop profile" 3
+case $choice in
+    1) DESKTOP_PROFILE=full ;;
+    2) DESKTOP_PROFILE=lightweight ;;
+    3) DESKTOP_PROFILE=minimal ;;
+esac
+out "  profile: $DESKTOP_PROFILE"
+
 out ""
 out "  host name   $HOST"
 out "  user        $USER_NAME"
 out "  language    $LANG_NAME ($LANG_CODE)"
 out "  keyboard    $KB"
 out "  time zone   $TZ"
+out "  profile     $DESKTOP_PROFILE"
 if [ -n "$USER_PASS" ]; then
     out "  user pass   set"
 else
@@ -350,7 +423,10 @@ KXKB
             [ -e "$USER_HOME/.config/$(basename "$f")" ] || cp "$f" "$USER_HOME/.config/" 2>/dev/null || true
         done
     fi
-    chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" 2>/dev/null || true
+    # Desktop profile config (full/lightweight/minimal), after skel seeding
+    # so profile values win over the shipped defaults.
+    apply_profile "$DESKTOP_PROFILE" "$USER_HOME"
+    chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true
 fi
 
 # The record the session reads. No password ever goes in this file.
@@ -363,6 +439,7 @@ USERNAME=$USER_NAME
 LANGUAGE=$LANG_CODE
 KEYBOARD=$KB
 TIMEZONE=$TZ
+DESKTOP_PROFILE=$DESKTOP_PROFILE
 RECORD
 chmod 644 "$CONF"
 
