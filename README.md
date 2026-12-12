@@ -4,9 +4,10 @@ Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
 installs its applications with `aircake` from a package repository on Bitbucket.
 
 The desktop is the Plasma 6.3.6 set from Alpine's own packages (Qt 6.8, KDE
-Frameworks 6) and a Plymouth splash for the boot. No Plasma 5 session, theme,
-widget or boot-screen file is carried, and Flarium adds no panel layout or
-window-manager script of its own: what Plasma draws is what its packages ship.
+Frameworks 6) and a Plymouth boot splash drawn from the Flarium wallpaper. No
+Plasma 5 session, theme or widget is carried, and Flarium adds no panel layout
+or window-manager script of its own: what Plasma draws is what its packages
+ship.
 
 The build makes three images:
 
@@ -26,7 +27,7 @@ The build makes three images:
 | Arch | amd64 (x86_64) |
 | Screen | 720x1280 portrait (`FLARIUM_ORIENTATION=landscape` gives 1280x720) |
 | Desktop | KDE Plasma 6.3.6 from Alpine's packages, X11 session, KWin + plasmashell |
-| Boot splash | Plymouth 24.004.60, stock `spinner` theme, started before the root is mounted |
+| Boot splash | Plymouth 24.004.60, Flarium theme: the wallpaper, the wordmark and a quiet pulse, started before the root is mounted |
 | Package manager | `aircake` (Python 3, musl) |
 | Preview | noVNC on port 3000, QEMU VNC on 127.0.0.1:5900 |
 
@@ -43,8 +44,9 @@ flarium                      host command: ./flarium doctor, ./flarium image,
                              image as /usr/local/bin/flarium
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
-rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body
-                             and the Plymouth splash settings (plymouthd.conf)
+rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body,
+                             the Plymouth theme (plymouth-themes/flarium) and the
+                             splash settings (plymouthd.conf)
 rootfs-disk/init             hardware boot: initramfs /init that finds the flarium
                              partition and switch_roots into it
 scripts/kde-rootfs.sh        Alpine minirootfs + Plasma 6 and Plymouth packages in a chroot
@@ -57,6 +59,8 @@ scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
 scripts/fetch-sources.sh     downloads and verifies the pinned kernel and BusyBox
+scripts/plymouth-theme.sh    installs the Flarium Plymouth theme into a rootfs and
+                             renders its background from the wallpaper
 scripts/boot.sh              headless self-test boot of the base image
 scripts/preview.sh           boot the base image and publish it over noVNC
 scripts/shot.py              save the QEMU screen as a PNG
@@ -354,7 +358,8 @@ FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 
 `kde-boot.sh` copies `rootfs-kde/flarium-session` and `rootfs-kde/flarium-x11`
 into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
-`packages.conf` as `/etc/aircake.conf`, installs `rootfs-kde/plymouthd.conf` as
+`packages.conf` as `/etc/aircake.conf`, installs the Flarium Plymouth theme with
+`scripts/plymouth-theme.sh`, installs `rootfs-kde/plymouthd.conf` as
 `/etc/plymouth/plymouthd.conf`, and starts the session on tty1. It does not add
 any Plasma configuration: the desktop is the one the packages draw.
 
@@ -433,7 +438,8 @@ What you see on first boot:
 1. The boot menu: the Flarium wallpaper with three entries, `Start FlariumOS`,
    `FlariumOS (landscape desktop)` and `FlariumOS safe mode`, and a five-second
    countdown. See [Boot selection screen](#boot-selection-screen).
-2. The Plymouth splash: a dark screen with a small spinner dot that turns.
+2. The Plymouth splash: the Flarium wallpaper, the word `Flarium` in the ember
+   colour and the line `Starting FlariumOS`, with the wordmark pulsing slowly.
 3. The first-boot setup on the console: language, keyboard layout, time zone,
    host name, user name and password, root password. See
    [First boot: setup](#first-boot-setup).
@@ -492,7 +498,7 @@ the real image file:
   `BOOTX64.EFI` (PE32+ x86-64, 843 776 bytes, on the FAT ESP), both reading the
   same `grub.cfg`;
 - QEMU with OVMF (UEFI) boots this image file and the boot was watched frame by
-  frame: the GRUB menu, the Plymouth spinner, then the Plasma desktop, with
+  frame: the GRUB menu, the Plymouth splash, then the Plasma desktop, with
   `/dev/vda3` mounted as ext4 from the initramfs and Xorg on the real DRM
   device. See `artifacts/flarium-hardware-boot.png` (an earlier running desktop,
   scaled from 1280x800 to 320x200) and `artifacts/flarium-disk-build.log` (a
@@ -580,13 +586,32 @@ be changed.
 ## Boot splash
 
 The boot shows Plymouth, the same splash program Debian, Fedora and Ubuntu use,
-with its stock `spinner` theme: a plain dark screen with a small progress dot.
-There is no Flarium logo, no picture and no drawn mock art on the boot screen.
+with Flarium's own `flarium` theme: the Flarium wallpaper, the word `Flarium` in
+the ember colour, the line `Starting FlariumOS` under it, and a slow pulse of
+the wordmark. It is a real theme, not a stock one renamed: Plymouth's `script`
+module draws it from files in this repository.
 
-- The packages are Alpine's `plymouth`, `plymouth-drm` and `plymouth-themes`
-  (24.004.60). `scripts/kde-rootfs.sh packages` installs them.
+- `rootfs-kde/plymouth-themes/flarium/flarium.plymouth` is the theme key file
+  (`ModuleName=script`) and `flarium.script` is what it draws.
+- The background is a render of
+  `rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg`, made at
+  image build time by `scripts/boot-theme.py`, the same render the GRUB menu
+  uses. The script scales it to cover the screen, so the wallpaper's circle
+  stays round in portrait and in landscape. No rendered picture is committed:
+  the SVG is the source, as for the desktop and the menu.
+- `scripts/plymouth-theme.sh <rootfs>` installs the theme as
+  `/usr/share/plymouth/themes/flarium` and renders the background.
+  `scripts/kde-boot.sh` and `scripts/disk-image.sh` both call it, so the QEMU
+  boot and the USB image show the same splash.
 - `rootfs-kde/plymouthd.conf` is installed as `/etc/plymouth/plymouthd.conf`
-  and sets `Theme=spinner`, `ShowDelay=0` and `DeviceTimeout=8`.
+  and sets `Theme=flarium`, `ShowDelay=0` and `DeviceTimeout=8`.
+- The packages are Alpine's `plymouth`, `plymouth-drm` and `plymouth-themes`
+  (24.004.60). `scripts/kde-rootfs.sh packages` installs them; the stock themes
+  stay in the rootfs as a fallback, and nothing points at them.
+- The wordmark uses the system font through Plymouth's label plugin
+  (`font-dejavu` and `font-noto` are in the image), so the theme adds no font
+  file. If the font or the background is missing, the splash still fills the
+  screen with the wallpaper's ink colour and the boot goes on.
 - `rootfs-disk/init` starts `plymouthd` from the real root with
   `--mode=boot` once the Flarium partition is mounted, so the daemon runs with
   that root's own libraries and needs nothing copied into the initramfs. It
@@ -663,10 +688,11 @@ Verified in the KDE guest:
 
 - Base image boots and the self-test passes.
 - KDE edition boots to Plasma 6, portrait 720x1280, noVNC on port 3000.
-- Plymouth draws its `spinner` splash on the guest display before the desktop
-  and quits as the session starts; the screen was checked frame by frame in
-  QEMU with UEFI. The Flarium progress lines appear on the serial port only
-  while the splash is up.
+- The boot splash is the Flarium theme, not the stock `spinner` one: both
+  build paths install it and point `plymouthd.conf` at it. The progress lines of
+  the initramfs and the session appear on the serial port only while the splash
+  is up. A boot with this theme was not watched yet (see below), so the frame by
+  frame proof above is still the one of the earlier `spinner` boot.
 - `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
 - `aircake install` and `remove` work against a public Bitbucket repository.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
@@ -710,5 +736,10 @@ Verified in the KDE guest:
   and gets a root shell (`uid=0(root)`). The transcript is
   `artifacts/su-console.log`.
 
-Not verified yet: install of a package from the private `flairium-packages`
-repository inside the guest, because that needs the real token.
+Not verified yet: a boot that shows the Flarium splash. The theme files and the
+background render pass `bash scripts/ci-check.sh`, and
+`scripts/plymouth-theme.sh` was run on a staging directory, but no image was
+built and booted with the new theme, so its look and its script are not proven
+on a screen. Also not verified: install of a package from the private
+`flairium-packages` repository inside the guest, because that needs the real
+token.
