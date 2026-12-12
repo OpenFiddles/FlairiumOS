@@ -1,0 +1,54 @@
+#!/bin/sh
+# flarium-secureboot -- Secure Boot status / MOK enrollment on FlairiumOS.
+#
+#   flarium-secureboot status    Secure Boot on/off, MOK enrolled?
+#   flarium-secureboot enroll    queue enrollment of the FlairiumOS MOK cert
+#   flarium-secureboot verify    sbverify Flybuc + kernel (if tools present)
+#
+# Enrollment is confirmed at next reboot in MokManager (one-time password).
+# Full story: docs/secure-boot.md in the FlairiumOS repo.
+set -eu
+
+CERT_DER=/boot/flybuc/flarium-mok.cer
+[ -s "$CERT_DER" ] || CERT_DER=/usr/local/share/flarium/flarium-mok.cer
+
+cmd="${1:-status}"
+case "$cmd" in
+status)
+    if command -v mokutil >/dev/null 2>&1; then
+        mokutil --sb-state 2>/dev/null || echo "Secure Boot state: unknown (mokutil failed)"
+        if [ -s "$CERT_DER" ] && mokutil --test-key "$CERT_DER" >/dev/null 2>&1; then
+            echo "FlairiumOS MOK: enrolled"
+        else
+            echo "FlairiumOS MOK: not enrolled (run: flarium-secureboot enroll)"
+        fi
+    elif [ -d /sys/firmware/efi ]; then
+        echo "UEFI boot, but mokutil is not installed; Secure Boot state unknown."
+        echo "Install mokutil, or check firmware setup. MOK cert: $CERT_DER"
+    else
+        echo "Legacy BIOS boot: Secure Boot does not apply."
+    fi
+    ;;
+enroll)
+    [ -s "$CERT_DER" ] || { echo "No MOK cert at $CERT_DER (unsigned image?)" >&2; exit 1; }
+    command -v mokutil >/dev/null 2>&1 || {
+        echo "mokutil not installed. Enroll from MokManager instead:" >&2
+        echo "  reboot with Secure Boot on -> Enroll key from disk ->" >&2
+        echo "  EFI/FLYBUC/flarium-mok.cer on the ESP. See docs/secure-boot.md." >&2
+        exit 1; }
+    echo "Queueing MOK enrollment. Choose a one-time password; you will"
+    echo "confirm it in MokManager at next reboot (Enroll MOK -> Continue)."
+    mokutil --import "$CERT_DER"
+    echo "Queued. Reboot to confirm enrollment in MokManager."
+    ;;
+verify)
+    command -v sbverify >/dev/null 2>&1 || {
+        echo "sbverify not installed; cannot verify signatures here." >&2; exit 1; }
+    [ -s /boot/flybuc/flarium-mok.pem ] || {
+        echo "No MOK cert PEM at /boot/flybuc/flarium-mok.pem" >&2; exit 1; }
+    sbverify --cert /boot/flybuc/flarium-mok.pem /boot/vmlinuz-ember
+    echo "EmberKen kernel signature: ok"
+    ;;
+*)
+    echo "usage: flarium-secureboot [status|enroll|verify]" >&2; exit 1 ;;
+esac

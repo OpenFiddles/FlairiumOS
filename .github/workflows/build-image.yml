@@ -84,7 +84,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            e2fsprogs kmod xz-utils file curl ca-certificates
+            e2fsprogs kmod xz-utils file curl ca-certificates sbsigntool shim-signed mokutil openssl
           mke2fs -V 2>&1 | head -1
           modprobe --version | head -1
 
@@ -134,6 +134,17 @@ jobs:
 
       - name: Host disk tools (GRUB BIOS+UEFI, FAT, mtools)
         run: bash scripts/setup-disk-tools.sh
+
+      - name: "Secure Boot signing setup (optional, secrets-gated)"
+        # Placeholders: with no FLARIUM_MOK_* secrets this is a no-op and
+        # the image is unsigned (documented fallback). With them, the MOK
+        # key/cert are decoded into runner temp and disk-image.sh builds
+        # the shim -> signed Flybuc -> signed EmberKen chain. No keys in
+        # the repo, ever. docs/secure-boot.md
+        env:
+          FLARIUM_MOK_KEY_B64: ${{ secrets.FLARIUM_MOK_KEY_B64 }}
+          FLARIUM_MOK_CERT_B64: ${{ secrets.FLARIUM_MOK_CERT_B64 }}
+        run: bash scripts/secure-boot-ci.sh
 
       - name: Build disk image
         run: |
@@ -216,7 +227,7 @@ jobs:
 
               sudo dd if=flariumos-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
 
-          Verify downloads against SHA256SUMS first. Secure Boot must be off (unsigned bootloader). Source: https://gitlab.com/openfiddles/FlairiumOS"
+          Verify downloads against SHA256SUMS first. Secure Boot: signed builds enroll the FlairiumOS MOK once via MokManager (docs/secure-boot.md); unsigned builds need Secure Boot off. Source: https://gitlab.com/openfiddles/FlairiumOS"
           # Idempotent: a re-run of this job replaces the assets instead
           # of failing because the release already exists.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

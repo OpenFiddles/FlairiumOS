@@ -115,20 +115,16 @@ Theme pieces:
 If the font, theme or background is missing, GRUB keeps its text menu and
 still boots. A pretty menu must never be a boot dependency.
 
-## Secure Boot plan
+## Secure Boot
 
-GRUB is currently unsigned, so Secure Boot usually needs disabling.
-Plan, in order:
-
-1. Ship Fedora-style `shim` + signed GRUB, or sign our GRUB with a Flarium
-   MOK (Machine Owner Key) and walk the user through MOK enrollment on
-   first boot — one firmware screen, documented with pictures.
-2. Sign the EmberKen kernel with the same key; lockdown mode
-   only after module signing is proven not to break WiFi/GPU modules.
-3. Keep an unsigned fallback image for hardware that refuses enrollment.
-
-Key custody: private key never in the repo; CI signing via GitHub Actions
-secrets once the image workflow is the release path.
+Implemented as an opt-in signed chain (unsigned remains the fallback):
+Microsoft-signed shim -> enrolled FlairiumOS MOK -> MOK-signed Flybuc ->
+MOK-signed EmberKen. Full design, the own-MOK vs distro shim-review
+options, key custody, CI secrets and the first-boot enrollment
+walkthrough: **docs/secure-boot.md**. Scripts:
+`scripts/secure-boot-make-key.sh`, `scripts/secure-boot-sign.sh`,
+`scripts/secure-boot-ci.sh`; on-system `flarium-secureboot status|enroll`.
+No private key ever enters this repo.
 
 ## Custom bootloader options (future)
 

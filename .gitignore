@@ -21,3 +21,7 @@ artifacts/flarium-smoke-bios.png
 artifacts/flarium-boot-menu.png
 artifacts/flarium-boot-menu-safe.png
 artifacts/grub-theme-bg.png
+
+# Secure Boot private keys: NEVER commit (docs/secure-boot.md).
+*.key
+*flarium-mok*.pem

@@ -92,6 +92,22 @@ case "$KVER" in
     *) echo "disk-image: FATAL: KERNEL_RELEASE=$KVER is not an EmberKen release" >&2; exit 1 ;;
 esac
 
+# Secure Boot (docs/secure-boot.md): signed only when the full set is given
+# (shim + MokManager + MOK key/cert, normally from CI secrets). Unset = the
+# unsigned fallback image, unchanged. Partial config fails, never half-signs.
+SB=0
+if [ -n "${FLARIUM_SB_SHIM:-}${FLARIUM_SB_MM:-}${FLARIUM_SB_KEY:-}${FLARIUM_SB_CERT:-}" ]; then
+    for v in FLARIUM_SB_SHIM FLARIUM_SB_MM FLARIUM_SB_KEY FLARIUM_SB_CERT; do
+        eval "val=\${$v:-}"
+        [ -s "$val" ] || { echo "disk-image: FATAL: $v='$val' missing (Secure Boot needs shim+mm+key+cert, docs/secure-boot.md)" >&2; exit 1; }
+    done
+    command -v sbsign >/dev/null || { echo "disk-image: FATAL: sbsign not found (apt install sbsigntool)" >&2; exit 1; }
+    SB=1
+    echo "Secure Boot: signing Flybuc + EmberKen with MOK (shim chain)"
+else
+    echo "Secure Boot: unsigned image (fallback; set FLARIUM_SB_* to sign, docs/secure-boot.md)"
+fi
+
 echo "== [1/6] stage the root filesystem =="
 # Fresh rootfs may not have /usr/local/bin yet; install(1) without -D
 # fails instantly on a missing destination directory.
@@ -107,6 +123,7 @@ install -m 0755 rootfs-kde/flarium-update  "$R/usr/local/bin/flarium-update"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
+install -m 0755 rootfs-kde/flarium-secureboot "$R/usr/local/bin/flarium-secureboot"
 install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
 # Android apps via Waydroid (docs/waydroid.md): the wrapper ships in
 # the image, waydroid itself installs on demand -- the Android image
@@ -474,6 +491,16 @@ search --no-floppy --label --set=root flarium
 configfile ($root)/boot/grub/grub.cfg
 EARLY
 
+if [ "$SB" -eq 1 ]; then
+    bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$S/boot/vmlinuz-ember"
+    install -m 0644 "$FLARIUM_SB_CERT" "$S/boot/flybuc/flarium-mok.pem"
+    if [ -s "${FLARIUM_SB_CERT_DER:-}" ]; then
+        install -m 0644 "$FLARIUM_SB_CERT_DER" "$S/boot/flybuc/flarium-mok.cer"
+    elif command -v openssl >/dev/null; then
+        openssl x509 -in "$FLARIUM_SB_CERT" -outform DER -out "$S/boot/flybuc/flarium-mok.cer"
+    fi
+fi
+
 need_kb=$(du -sk "$S" | cut -f1)
 # + 6% for ext4 metadata and the journal, + 384 MiB of slack.
 need_bytes=$((need_kb * 1024 * 106 / 100 + 384 * 1024 * 1024))
@@ -557,13 +584,26 @@ with open(path, "r+b") as f:
     f.write(struct.pack("<I", lba))      # GRUB_BOOT_MACHINE_KERNEL_SECTOR
 PATCH
 
-# UEFI: the removable-media path, so no firmware boot entry is needed.
-mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
-# Flybuc's own EFI path (same binary): firmware boot entries can point at
-# \EFI\FLYBUC\FLYBUC.EFI; BOOTX64.EFI stays as the removable fallback.
-mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/FLYBUC/FLYBUC.EFI
+if [ "$SB" -eq 1 ]; then
+    # Signed chain: shim at the removable path, MOK-signed Flybuc as the
+    # grubx64.efi shim loads, MokManager for first-boot MOK enrollment,
+    # public cert on the ESP. BIOS core.img stays unsigned (no SB there).
+    bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$WORK/BOOTX64.EFI"
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$FLARIUM_SB_SHIM" ::/EFI/BOOT/BOOTX64.EFI
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/grubx64.efi
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$FLARIUM_SB_MM" ::/EFI/BOOT/mmx64.efi
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/FLYBUC/FLYBUC.EFI
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$S/boot/flybuc/flarium-mok.cer" ::/EFI/FLYBUC/flarium-mok.cer
+    echo "  UEFI: shim BOOTX64.EFI -> signed Flybuc grubx64.efi/FLYBUC.EFI + mmx64.efi + flarium-mok.cer (Secure Boot)"
+else
+    # UEFI: the removable-media path, so no firmware boot entry is needed.
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+    # Flybuc's own EFI path (same binary): firmware boot entries can point at
+    # \EFI\FLYBUC\FLYBUC.EFI; BOOTX64.EFI stays as the removable fallback.
+    mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/FLYBUC/FLYBUC.EFI
+    echo "  UEFI: Flybuc at /EFI/FLYBUC/FLYBUC.EFI + /EFI/BOOT/BOOTX64.EFI fallback ($(stat -c%s "$WORK/BOOTX64.EFI") bytes) on the ESP, unsigned"
+fi
 echo "  BIOS: boot.img in the MBR, core.img ($core_bytes bytes) at LBA $bios_lba"
-echo "  UEFI: Flybuc at /EFI/FLYBUC/FLYBUC.EFI + /EFI/BOOT/BOOTX64.EFI fallback ($(stat -c%s "$WORK/BOOTX64.EFI") bytes) on the ESP"
 
 [ "$KEEP_STAGE" -eq 1 ] || rm -rf "$S"
 sync

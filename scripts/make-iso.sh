@@ -126,7 +126,17 @@ configfile ($root)/boot/grub/grub.cfg
 CFG
 fi
 MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/esp.img" ::/EFI/BOOT/BOOTX64.EFI "$TREE/EFI/BOOT/BOOTX64.EFI"
-cp "$TREE/EFI/BOOT/BOOTX64.EFI" "$TREE/EFI/FLYBUC/FLYBUC.EFI"
+# Flybuc's own path from the ESP (when Secure Boot signed, BOOTX64.EFI is
+# shim and FLYBUC.EFI is the signed GRUB -- they are not the same binary).
+if ! MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/esp.img" ::/EFI/FLYBUC/FLYBUC.EFI "$TREE/EFI/FLYBUC/FLYBUC.EFI" 2>/dev/null; then
+    cp "$TREE/EFI/BOOT/BOOTX64.EFI" "$TREE/EFI/FLYBUC/FLYBUC.EFI"
+fi
+# Secure Boot chain (docs/secure-boot.md): carry shim's companions into the
+# ISO tree when the ESP has them; absent = unsigned fallback ISO.
+for f in grubx64.efi mmx64.efi; do
+    MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/esp.img" "::/EFI/BOOT/$f" "$TREE/EFI/BOOT/$f" 2>/dev/null || true
+done
+MTOOLS_SKIP_CHECK=1 mcopy -i "$WORK/esp.img" ::/EFI/FLYBUC/flarium-mok.cer "$TREE/EFI/FLYBUC/flarium-mok.cer" 2>/dev/null || true
 cp "$WORK/esp.img" "$TREE/boot/grub/efi.img"
 
 # BIOS El Torito core: same modules as the disk image, plus iso9660 so
