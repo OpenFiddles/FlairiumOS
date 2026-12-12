@@ -96,6 +96,20 @@ Item {
     Item {
         id: lockscreenContainer
         anchors.fill: parent
+        // Flarium Motion preset 7: lock sheet springs in (1.04 -> 1,
+        // +48px rise, spring 3.8 / damping 0.35). Unlock reveals the
+        // desktop already stamped beneath (KWin effect re-stamps).
+        property real stampScale: 1.04
+        property real stampY: 48
+        scale: stampScale
+        transform: Translate { y: lockscreenContainer.stampY }
+        Component.onCompleted: { lockStamp.start(); lockRise.start() }
+        SpringAnimation { id: lockStamp; target: lockscreenContainer
+            property: "stampScale"; to: 1.0
+            spring: 3.8; damping: 0.35; epsilon: 0.0005 }
+        SpringAnimation { id: lockRise; target: lockscreenContainer
+            property: "stampY"; to: 0
+            spring: 3.8; damping: 0.35; epsilon: 0.001 }
 
         // Header bar and action drawer
         HeaderComponent {
@@ -132,7 +146,7 @@ Item {
             anchors.fill: parent
 
             Behavior on opacity {
-                NumberAnimation {}
+                SpringAnimation { spring: 3.8; damping: 0.35; epsilon: 0.001 }
             }
 
             // This take a while to load, don't pause initial lockscreen and wallpaper loading for it

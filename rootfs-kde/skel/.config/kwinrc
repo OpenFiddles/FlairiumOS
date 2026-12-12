@@ -13,9 +13,16 @@ flarium-motionEnabled=true
 scaleEnabled=false
 blurEnabled=false
 contrastEnabled=false
-fadingpopupsEnabled=true
+fadingpopupsEnabled=false
+# flarium-motion handles popups + notifications itself (presets 3/4)
 maximizeEnabled=true
 windowviewEnabled=true
+
+[Effect-flarium-motion]
+OpenDuration=320
+CloseDuration=220
+InScale=0.92
+OutScale=0.94
 
 [Compositing]
 Enabled=true

@@ -20,6 +20,7 @@
 // taken once: the second click cannot queue a second switch.
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Effects
 import org.kde.plasma.plasmoid
 import org.kde.plasma.plasma5support as Plasma5Support
 
@@ -78,6 +79,26 @@ PlasmoidItem {
 
     fullRepresentation: Rectangle {
         id: page
+        // Flarium Motion entrance: boot stamp (1.06 -> 1, firm spring)
+        // + blur-to-unblur (18px -> 0, 280ms). Blur is transition-only;
+        // resting page is solid + sharp, layer turns off when done.
+        property real stampScale: 1.06
+        property real blurAmount: 0.56
+        scale: stampScale
+        transformOrigin: Item.Center
+        layer.enabled: blurAmount > 0.001
+        layer.effect: MultiEffect {
+            blurEnabled: true
+            blurMax: 32
+            blur: page.blurAmount
+        }
+        Component.onCompleted: { stampAnim.start(); unblurAnim.start() }
+        SpringAnimation { id: stampAnim; target: page
+            property: "stampScale"; to: 1.0
+            spring: 4.2; damping: 0.38; epsilon: 0.0005 }
+        NumberAnimation { id: unblurAnim; target: page
+            property: "blurAmount"; to: 0; duration: 280
+            easing.type: Easing.OutCubic }
         implicitWidth: 780
         implicitHeight: 860
         color: "#0f2b3d"

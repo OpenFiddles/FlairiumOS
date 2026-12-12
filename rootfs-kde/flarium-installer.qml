@@ -12,7 +12,14 @@ Window {
     width: 1280; height: 800
     title: "Install FlairiumOS Ember"
     color: "#0f2b3d"
+    // Preset 1 boot stamp on the whole wizard: 1.06 -> 1 spring.
+    property real stampScale: 1.06
+    Component.onCompleted: stampAnim.start()
+    SpringAnimation { id: stampAnim; target: root; property: "stampScale"
+        to: 1.0; spring: 4.2; damping: 0.38; epsilon: 0.0005 }
     property int step: 0
+    property int stepDir: 1
+    onStepChanged: { contentSlide.restart() }
     property string desktop: "mobile"
     property var runtimes: ({android: true, windows: false, macos: false})
     property string language: "en_US.UTF-8"
@@ -55,6 +62,13 @@ Window {
                font.pixelSize: 34; font.italic: true }
         Text { x: 36; y: 82; text: "Ember installer"; color: "#ffb27a"
                font.pixelSize: 17 }
+        // Flarium Motion preset 8: indicator springs between steps
+        // (spring 3.2 / damping 0.34, FlariumMotionPresets.qml).
+        Rectangle {
+            x: 22; width: 6; height: 62; radius: 3; color: "#f2762e"; z: 2
+            y: 132 + root.step * 68
+            Behavior on y { SpringAnimation { spring: 3.2; damping: 0.34; epsilon: 0.001 } }
+        }
         Column {
             x: 22; y: 132; spacing: 6
             Repeater {
@@ -93,11 +107,27 @@ Window {
 
     // Step bodies are intentionally plain cards/fields: solid OpenFiddles,
     // no glass, no shared template with the desktop apps.
-    Loader {
+    // Preset 8 card slide: from +64px (forward) / -64px (back), spring
+    // settle, fade in. Interruptible: changing step restarts from the
+    // current offset via the spring, never jumps.
+    Item {
+        id: contentWrap
         x: 390; y: 178; width: 830; height: 480
+        property real slideX: 0
+        scale: root.stampScale
+        transformOrigin: Item.Center
+        transform: Translate { x: contentWrap.slideX }
+        SpringAnimation { id: contentSlide; target: contentWrap
+            property: "slideX"; from: 64 * root.stepDir; to: 0
+            spring: 3.2; damping: 0.34; epsilon: 0.001 }
+        NumberAnimation on opacity { id: contentFade; from: 0.25; to: 1
+            duration: 220; easing.type: Easing.OutCubic }
+    Loader {
+        anchors.fill: parent
         sourceComponent: [languagePage, networkPage, preparePage, copyPage,
                           userPage, desktopPage, runtimesPage,
                           finishPage][root.step]
+    }
     }
 
     Component { id: languagePage
@@ -267,7 +297,7 @@ Window {
         color: "#14364e"; border.color: "#2a5a7a"; border.width: 2
         Text { anchors.centerIn: parent; text: "← Back"; color: "#fff7ed"
                font.pixelSize: 20; font.bold: true }
-        MouseArea { anchors.fill: parent; onClicked: root.step-- }
+        MouseArea { anchors.fill: parent; onClicked: { root.stepDir = -1; root.step-- } }
     }
     Rectangle { // Next / Finish
         x: 940; y: 706; width: 280; height: 54; radius: 14; color: "#f2762e"
@@ -277,7 +307,7 @@ Window {
                       "Continue →", "Continue →", "Install desktop →",
                       "Continue →", "Finish & reboot →"][root.step] }
         MouseArea { anchors.fill: parent; onClicked: {
-            if (root.step < 7) root.step++
+            if (root.step < 7) { root.stepDir = 1; root.step++ }
             else console.log("FLARIUM_INSTALL_CHOICES " + JSON.stringify(
                 {language: root.language, keyboard: root.keyboard,
                  hostname: root.hostname, timezone: root.timezone,
