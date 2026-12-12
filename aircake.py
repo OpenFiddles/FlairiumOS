@@ -12,6 +12,11 @@ import argparse, base64, difflib, hashlib, io, json, os, platform, re, shutil, s
 import subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
+# AirCake is universal: one Python 3 stdlib-only file, runs anywhere
+# python3 does (FlairiumOS, any Linux, macOS, Termux). AirP creates
+# .airp packages; AirCake installs/manages them. Separate tools.
+VERSION = "0.1.0"
+
 # The official package repository: one public Bitbucket repo, one folder per
 # package under packages/. index.json at its root lists every package. This is
 # the main mirror; `aircake change <url-or-spec>` points it elsewhere, and
@@ -971,7 +976,8 @@ def completion_script(shell: str) -> str:
 # --------------------------------------------------------------------- main
 
 def main(argv=None, client: ForgeClient = None):
-    p = argparse.ArgumentParser(prog="aircake", description="FlairiumOS Package Manager (musl + Plasma 6)")
+    p = argparse.ArgumentParser(prog="aircake", description="AirCake: the FlairiumOS package manager (universal, Python 3 stdlib only)")
+    p.add_argument("--version", "-V", action="version", version=f"aircake {VERSION}")
     p.add_argument("-y", "--yes", action="store_true", help="answer yes to prompts")
     p.add_argument("--refresh", action="store_true", help="ignore the index cache")
     sub = p.add_subparsers(dest="cmd")
