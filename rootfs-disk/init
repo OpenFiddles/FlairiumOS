@@ -50,9 +50,10 @@ say "root disk: $(cmdline flarium.root)"
 # modprobe loads each driver with its dependencies in the right order. Modules
 # for hardware that is not present fail harmlessly. drm, simpledrm and the two
 # emulator display drivers are here for Plymouth: the splash needs a DRM node
-# before the real root exists.
+# before the real root exists. cdrom, sr_mod, loop and isofs are for the release
+# CD: an optical device only exposes the Flarium root through a loop device.
 MD=/lib/modules/$KVER
-modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev ahci ata_piix sd_mod nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd drm drm_kms_helper simpledrm bochs virtio-gpu"
+modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev ahci ata_piix sd_mod cdrom sr_mod loop isofs nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd drm drm_kms_helper simpledrm bochs virtio-gpu"
 loaded=0
 wanted_mods=0
 for m in $modules; do
@@ -113,10 +114,45 @@ while [ "$n" -lt 30 ]; do
     sleep 1
 done
 
+# A release CD is the one medium the search above cannot see: the ISO appends
+# the Flarium root as a partition of its own GPT, and Linux gives an optical
+# device no partition nodes. /dev/sr0 is attached to a loop device with -P, so
+# the kernel reads that GPT and creates /dev/loop0p1, p2, p3 - and the root is
+# then an ordinary ext4 partition. Nothing is written to the CD: the loop is
+# read-only, and only the partition mounted from it is written to.
+if [ -z "$found" ]; then
+    for cd in /dev/sr*; do
+        [ -b "$cd" ] || continue
+        say "optical: $cd, reading its partition table through a loop device"
+        err=$(losetup -rP /dev/loop0 "$cd" 2>&1)
+        if [ $? -ne 0 ]; then
+            say "optical: losetup /dev/loop0 $cd failed: $err"
+            continue
+        fi
+        tries=0
+        while [ "$tries" -lt 10 ]; do
+            for dev in /dev/loop0p*; do
+                [ -b "$dev" ] || continue
+                mount -t ext4 -o rw "$dev" /newroot 2>/dev/null || continue
+                if [ -f /newroot/etc/flarium-disk ]; then
+                    found=$dev
+                    break
+                fi
+                umount /newroot 2>/dev/null
+            done
+            [ -n "$found" ] && break
+            tries=$((tries + 1))
+            sleep 1
+        done
+        [ -n "$found" ] && break
+        losetup -d /dev/loop0 2>/dev/null
+    done
+fi
+
 if [ -z "$found" ]; then
     SPLASH=0   # the shell and the reason must be visible on the console
     say "FATAL: no ext4 filesystem labelled flarium found"
-    say "devices: $(ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* 2>/dev/null | tr '\n' ' ')"
+    say "devices: $(ls /dev/vd* /dev/sd* /dev/nvme* /dev/mmcblk* /dev/sr* /dev/loop* 2>/dev/null | tr '\n' ' ')"
     say "dropping to a shell on the console"
     exec /bin/sh
 fi
