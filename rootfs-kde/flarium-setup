@@ -301,7 +301,7 @@ else
         exec sh -i <&3 >&3 2>&3
     }
 fi
-for g in wheel audio video input tty; do
+for g in wheel audio video input tty dialout; do
     addgroup "$USER_NAME" "$g" >/dev/null 2>&1 || true
 done
 

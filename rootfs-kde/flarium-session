@@ -156,6 +156,30 @@ for m in evdev psmouse usbhid xhci_pci ehci_pci; do
 done
 say "  input:  $(ls /dev/input 2>/dev/null | tr '\n' ' ')"
 
+# The kernel makes /dev/input/event*, but Xorg finds a keyboard and a mouse
+# through libinput, and libinput reads the udev database. Nothing starts udev in
+# this image -- there is no service manager -- so until it runs the desktop
+# comes up and takes no key press at all. eudev is installed; start it here, as
+# root, and let it look at the devices that exist now.
+mkdir -p /run/udev
+if [ -x /sbin/udevd ] && ! pgrep -x udevd >/dev/null 2>&1; then
+    /sbin/udevd --daemon 2>/dev/null || true
+    udevadm trigger --action=add --type=subsystems >/dev/null 2>&1 || true
+    udevadm trigger --action=add --type=devices >/dev/null 2>&1 || true
+    udevadm settle --timeout=15 >/dev/null 2>&1 || true
+fi
+say "  udev:   udevd=$(pgrep -x udevd | head -1) data=$([ -d /run/udev/data ] && echo present || echo missing)"
+
+# The serial port belongs to root alone at boot. The first-boot user is in the
+# dialout group, which is the group a serial port is for, as on other desktops:
+# with it a person at the desk can use a null-modem cable or a BMC, and the
+# smoke run can read the desktop's answer on the port. Writing the port is not
+# a privilege -- it is a byte stream out of the machine.
+if [ -e /dev/ttyS0 ]; then
+    chgrp dialout /dev/ttyS0 2>/dev/null || true
+    chmod 0660 /dev/ttyS0 2>/dev/null || true
+fi
+
 # Plymouth holds the framebuffer until it is told to quit, and Xorg cannot take
 # the DRM device over while it does. Tell it the desktop is next, then let go of
 # the screen: the console is free for the session from here on.
