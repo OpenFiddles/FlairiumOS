@@ -65,8 +65,9 @@ same artifact; a `v*` tag publishes it as a Release.
 
 The build makes three images:
 
-- **base** — BusyBox userspace, a prebuilt Alpine kernel, one initramfs. Boots in
-  about a second and proves the toolchain works.
+- **base** — BusyBox userspace, the pinned EmberKen kernel
+  (`dist/vmlinuz-ember`, the same kernel release as the disk image), one
+  initramfs. Boots in about a second and proves the toolchain works.
 - **KDE edition** — the Alpine rootfs with Plasma 6, shared into the guest over
   virtio-9p, shown in a browser with noVNC on port 3000.
 - **disk image** — one raw disk with GRUB, the kernel and the same Plasma rootfs
@@ -89,8 +90,8 @@ The build makes three images:
 
 ```
 build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
-detect-arch.sh               writes .build/target.env (kernel and BusyBox URLs)
-sources.lock                 sha256 pins for kernel, BusyBox, minirootfs
+detect-arch.sh               writes .build/target.env (BusyBox URL, QEMU settings)
+sources.lock                 sha256 pins for BusyBox and the Alpine minirootfs
 VERSION                      the release name and id: `flarium version` prints them
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
 flarium                      host command: ./flarium doctor, ./flarium image,
@@ -112,7 +113,7 @@ scripts/smoke.py             boots a built image (UEFI or --bios) and proves Pla
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
-scripts/fetch-sources.sh     downloads and verifies the pinned kernel and BusyBox
+scripts/fetch-sources.sh     downloads and verifies the pinned BusyBox and EmberKen kernel
 scripts/plymouth-theme.sh    installs the Flarium Plymouth theme into a rootfs and
                              renders its background from the wallpaper
 scripts/boot.sh              headless self-test boot of the base image
@@ -400,7 +401,7 @@ by a few minutes, so a fresh push appears on GitHub shortly after.
 ```sh
 ./scripts/setup-host.sh          # QEMU, noVNC, websockify
 ./detect-arch.sh                 # writes .build/target.env
-./scripts/fetch-sources.sh       # kernel + BusyBox, hashes checked
+./scripts/fetch-sources.sh       # BusyBox and the EmberKen kernel, checksums checked
 ./build.sh                       # writes dist/flarium-0.1-amd64-initrd.gz
 ./scripts/boot.sh                # headless boot, prints PASS or FAIL
 ./scripts/preview.sh             # boot again, noVNC on port 3000
