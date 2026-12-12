@@ -23,10 +23,14 @@ CACHE="$ROOT/cache"
 # The desktop stack. Plasma 6 on Wayland, software-renderable, no systemd.
 # python3 is part of the base image on purpose: the Flarium package manager is
 # written in Python, and a shell without an interpreter cannot ship one.
+# doas is here because the Desktop Mode screen (flarium-mode) installs
+# profiles as root from any session, Minimal included, and the setup
+# user (wheel) needs a way to become root when the root password is
+# locked. kdialog (below) is that screen's GUI face.
 # linux-lts is here because the image boots from this rootfs: its kernel and
 # the modules in /lib/modules must match, and disk-image.sh reads both.
-PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts"
-PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings"
+PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 linux-lts doas"
+PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
 # The apps a desktop is expected to open things with: browser, editor, image
 # viewer, archive manager, PDF reader, screenshots, and the standard user
 # folders. Without these first boot is a panel with almost nothing to launch.

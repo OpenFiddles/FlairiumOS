@@ -43,11 +43,47 @@ monitor side by side, a shell, and exit. Missing optional apps are named
 and skipped, never fatal. `flarium-tui --check` prints the dashboard and
 exits, for smoke tests.
 
-Switching later: edit `DESKTOP_PROFILE` in `/etc/flarium/setup.conf`
-(and install the profile first: `apk add xfce4 xfce4-terminal &&
-aircake install desktop-xfce`, or the TUI equivalents), or simply re-run
-`flarium-setup --force` and choose again. Nothing is uninstalled by
-switching; Plasma stays in the image either way.
+## Switching later
+
+Use the **Desktop Mode** screen — the Rust system setup app
+(separate project, `~/workspace/flarium-setup`; ships as the
+`flarium-setup` .airp package, see `docs/airp.md`). It shows the
+current mode, the installed profile packages and the setup summary,
+and switches with the same rules as first boot: install what the new
+mode needs, then record `DESKTOP_PROFILE`, failure keeps the old mode.
+It offers to restart the session now (clean logout; inittab respawns
+the session in the new mode) or apply at next boot.
+
+- Launcher: **Desktop Mode** in the app menu
+  (`flarium-mode.desktop`), or run `flarium-mode` in any terminal —
+  Konsole, Xfce Terminal, the Minimal TUI (menu entry there too) or a
+  bare tty. `flarium-mode` is a shell launcher/fallback: it execs the
+  Rust binary (`/usr/local/bin/flarium-setup-gui`) when installed,
+  else shows its own terminal menu (kdialog dialog when a display is
+  there). `FLARIUM_MODE_SHELL=1` forces the fallback.
+- CLI: `flarium-mode full|light|minimal [--yes] [--restart]`,
+  `flarium-mode --current`, `flarium-mode --dry-run`.
+- Switching needs root for apk/aircake/setup.conf. The setup user is
+  in `wheel` and doas ships configured for wheel
+  (`/etc/doas.d/flarium.conf`, `permit persist :wheel`), so the screen
+  elevates through doas and asks for your own password — root may be
+  locked.
+- The setup screen also shows the setup summary (user, language,
+  timezone) and can re-run first-boot setup.
+
+Fresh install / factory reset: when `/etc/flarium/setup.conf` is
+missing, the first-boot wizard prefers the Rust setup screen when it
+is installed (it records the desktop-mode choice, then the wizard
+asks language/user/password questions with that profile as default),
+and falls back to its own console questions without it.
+`FLARIUM_SETUP_SHELL=1` forces the shell wizard. Factory reset is
+deleting `/etc/flarium/setup.conf` and rebooting.
+
+By hand it still works too: edit `DESKTOP_PROFILE` in
+`/etc/flarium/setup.conf` (install the profile first:
+`apk add xfce4 xfce4-terminal && aircake install desktop-xfce`, or the
+TUI equivalents), or re-run `flarium-setup --force`. Nothing is
+uninstalled by switching; Plasma stays in the image either way.
 
 Offline checks: `flarium-setup --apply-profile light <home>` writes the
 config a profile seeds, and `flarium-session --profile-session <profile>`

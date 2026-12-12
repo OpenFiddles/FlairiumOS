@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Mode
+Name[en_GB]=Desktop Mode
+GenericName=Switch desktop mode
+Comment=Switch between Full (KDE Plasma), Light (Xfce) and Minimal (text TUI)
+Exec=/usr/local/bin/flarium-mode
+Icon=preferences-desktop
+Terminal=true
+Categories=Settings;System;
+Keywords=Flarium;Desktop;Mode;Profile;Plasma;Xfce;TUI;Switch;
+StartupNotify=true

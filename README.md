@@ -574,6 +574,14 @@ Minimal are aircake packages in the public Bitbucket package repo, not
 base-image weight: setup downloads them when chosen and falls back to
 Plasma if it cannot. See `docs/setup-profiles.md`.
 
+Switch modes any time after setup with the **Desktop Mode** screen
+(`flarium-mode`, app-menu launcher included): the Rust system setup
+app, shipped as the `flarium-setup` .airp package (`.airp` is the
+package file format, built with `airp init`/`airp make` — see
+`docs/airp.md`). Fresh install / factory reset (no
+`/etc/flarium/setup.conf`) runs that setup executable when installed,
+with the shell wizard as fallback.
+
 The record is `/etc/flarium/setup.conf`; no password is written into it. When it
 says `DONE=1`, later boots go straight to the desktop. To see the questions
 again, run `flarium-setup --force`; `flarium.setup=skip` on the kernel command

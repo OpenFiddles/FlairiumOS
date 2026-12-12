@@ -309,6 +309,36 @@ def main():
         code, out = run(client, "outdated")
         check("outdated clean", code == 0 and "up to date" in out)
 
+        # ---- local .airp file install (docs/airp.md)
+        airp_payload = {"bin/airpdemo": b"#!/bin/sh\necho airp\n"}
+        airp_meta = {"format": 2, "name": "airpdemo", "version": "1.2.0",
+                     "release": 1, "arch": ["any"], "license": "MIT",
+                     "description": "airp test package", "requires": {},
+                     "sha256": tree_hash(airp_payload)}
+        airp_path = root / "airpdemo-1.2.0.airp"
+        with zipfile.ZipFile(airp_path, "w") as zf:
+            zf.writestr("package.json", json.dumps(airp_meta, indent=2) + "\n")
+            for rel, content in airp_payload.items():
+                info = zipfile.ZipInfo(f"files/{rel}")
+                info.external_attr = 0o755 << 16
+                zf.writestr(info, content)
+        code, out = run(client, "install", str(airp_path))
+        check(".airp installs", code == 0 and (usr / "bin/airpdemo").exists()
+              and os.access(usr / "bin/airpdemo", os.X_OK))
+        check(".airp db record", aircake.load_db()["airpdemo"]["source"]
+              == f"airp:{airp_path}")
+        # tampered payload hash is refused, old install kept
+        bad_meta = dict(airp_meta, version="1.2.1", sha256="0" * 64)
+        bad_path = root / "airpdemo-1.2.1.airp"
+        with zipfile.ZipFile(bad_path, "w") as zf:
+            zf.writestr("package.json", json.dumps(bad_meta) + "\n")
+            zf.writestr("files/bin/airpdemo", b"#!/bin/sh\necho evil\n")
+        code, out = run(client, "install", str(bad_path))
+        check(".airp hash mismatch refused", code != 0 and "hash mismatch" in out
+              and aircake.load_db()["airpdemo"]["version"] == "1.2.0")
+        code, out = run(client, "remove", "airpdemo")
+        check(".airp remove", code == 0 and not (usr / "bin/airpdemo").exists())
+
         # ---- index builder emits format 2 + tree hash
         repo = root / "packages-repo"
         folder = repo / "packages/hello"

@@ -459,7 +459,7 @@ def resolve(names: list, index: dict, installed: dict) -> list:
 
 # -------------------------------------------------------------- safe unpack
 
-def extract_zip(data: bytes, dest: Path, prefix: str = "") -> str:
+def extract_zip(data: bytes, dest: Path, prefix: str = "", strip_root: bool = True) -> str:
     """Extract a package archive into staging, refusing anything unsafe.
 
     Rejects absolute/.. paths, symlinks, hardlinks, devices and fifos, and
@@ -484,7 +484,9 @@ def extract_zip(data: bytes, dest: Path, prefix: str = "") -> str:
                                  "(symlinks, devices and fifos are not allowed)")
             if item.is_dir() or not parts:
                 continue
-            rel = parts[1:] if len(parts) > 1 else parts  # strip zipball root
+            # Forge zipballs wrap everything in a root folder; a .airp
+            # package keeps package.json at the archive root instead.
+            rel = parts[1:] if strip_root and len(parts) > 1 else parts
             if want:
                 if rel[:len(want)] == want:
                     rel = rel[len(want):]
@@ -666,11 +668,20 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
     """Stage, verify, then place one package; roll back on any failure."""
     p = paths()
     name = entry["name"]
-    data, commit, prefix = client.fetch_archive(entry)
+    airp_path = entry.get("_airp_path")
+    if airp_path:
+        # A local .airp file (docs/airp.md): zip with package.json at the
+        # root and a files/ payload. Same safe unpack, hash and ownership
+        # rules as a fetched package; no forge, no network.
+        data = Path(airp_path).read_bytes()
+        commit = hashlib.sha256(data).hexdigest()
+        prefix = ""
+    else:
+        data, commit, prefix = client.fetch_archive(entry)
     stage = p["staging"] / name
     try:
-        archive_digest = extract_zip(data, stage, prefix)
-        if entry.get("sha256"):
+        archive_digest = extract_zip(data, stage, prefix, strip_root=not airp_path)
+        if entry.get("sha256") and not airp_path:
             actual = tree_hash_dir(stage)
             if actual != entry["sha256"]:
                 raise ValueError(
@@ -688,6 +699,14 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         else:
             meta = entry
         check_arch(meta)
+        if airp_path and meta.get("sha256"):
+            payload_dir = stage / "files"
+            actual = tree_hash_dir(payload_dir) if payload_dir.is_dir() else ""
+            if actual != meta["sha256"]:
+                raise ValueError(
+                    f"{name}: .airp payload hash mismatch (package.json says "
+                    f"{str(meta['sha256'])[:12]}…, archive holds {actual[:12]}…). "
+                    "Refusing to install.")
         if depth == 0 and meta["requires"]:
             # Direct-spec installs learn their dependencies from the tree.
             for dep_entry in resolve(list(meta["requires"]), index, load_db()):
@@ -754,6 +773,15 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         return record
     finally:
         shutil.rmtree(stage, ignore_errors=True)
+
+def read_airp_meta(path: Path) -> dict:
+    """Validated package.json from a local .airp file (docs/airp.md)."""
+    try:
+        with zipfile.ZipFile(path) as zf:
+            raw = json.loads(zf.read("package.json").decode("utf-8"))
+    except (zipfile.BadZipFile, KeyError) as e:
+        raise ValueError(f"{path} is not a .airp package (no package.json at its root)") from e
+    return normalize_meta(raw, where=f"{path} package.json")
 
 def install_names(client: ForgeClient, names: list, index: dict, force: set = ()):
     installed = load_db()
@@ -1015,21 +1043,36 @@ def main(argv=None, client: ForgeClient = None):
             if bad:
                 raise ValueError(f"{bad} package(s) failed verification")
         elif args.cmd == "install":
-            index = merged_index(client, refresh=args.refresh)
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
                 args.pkg = [k.rsplit("/", 1)[-1] for k in manifest["dependencies"]]
                 if not args.pkg:
                     print("Nothing to install.")
                     return
+            # Local .airp files install without touching the index (their
+            # dependencies, if any, still resolve from it).
+            airps = [r for r in args.pkg if r.endswith(".airp")]
+            rest = [r for r in args.pkg if not r.endswith(".airp")]
+            index = merged_index(client, refresh=args.refresh) if rest else {}
             names, direct = [], []
-            for raw in args.pkg:
+            for raw in rest:
                 if raw.lower() in index or (":" not in raw and "/" not in raw):
                     names.append(raw.lower())
                 else:
                     direct.append(raw)
             if names:
                 install_names(client, names, index)
+            for raw in airps:
+                path = Path(raw)
+                if not path.is_file():
+                    raise ValueError(f"{raw}: no such .airp file")
+                meta = read_airp_meta(path)
+                if meta.get("requires") and not index:
+                    index = merged_index(client, refresh=args.refresh)
+                entry = {**meta, "source": f"airp:{path}",
+                         "_source": f"airp:{path}", "_source_name": "airp",
+                         "_airp_path": str(path)}
+                install_entry(client, entry, "explicit", index)
             for raw in direct:
                 sub_name = raw.split("@")[0].rsplit("/", 1)[-1].lower()
                 entry = normalize_meta({"name": sub_name, "source": raw})

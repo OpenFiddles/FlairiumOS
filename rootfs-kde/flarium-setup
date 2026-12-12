@@ -193,12 +193,12 @@ ask_hidden() {  # ask_hidden <question> -> sets $answer, nothing echoed
     out ""
 }
 
-menu() {  # menu <question> <count> -> sets $choice to 1..count
-    _q=$1 _n=$2
+menu() {  # menu <question> <count> [default] -> sets $choice to 1..count
+    _q=$1 _n=$2 _def=${3:-1}
     while :; do
-        prompt "$_q [1]: "
+        prompt "$_q [$_def]: "
         IFS= read -r choice <&3 || choice=""
-        [ -n "$choice" ] || choice=1
+        [ -n "$choice" ] || choice=$_def
         case $choice in
             *[!0-9]*) choice="" ;;
         esac
@@ -222,6 +222,19 @@ valid_user() {
     esac
     [ ${#1} -le 32 ]
 }
+
+# Fresh install / factory reset (no setup.conf): the Rust system setup
+# screen is the setup executable when it is installed (the flarium-setup
+# .airp package, /usr/local/bin/flarium-setup-gui). It runs first and
+# records the desktop-mode choice; this wizard then asks the questions
+# that need a bare console (language, user, passwords) with that profile
+# as the default. Without the Rust binary -- or with FLARIUM_SETUP_SHELL=1
+# -- this shell wizard is the whole setup, as before. Factory reset is
+# deleting /etc/flarium/setup.conf and rebooting.
+RUST_SETUP=/usr/local/bin/flarium-setup-gui
+if [ ! -f "$CONF" ] && [ -x "$RUST_SETUP" ] && [ -z "${FLARIUM_SETUP_SHELL:-}" ]; then
+    "$RUST_SETUP" --no-restart-offer <&3 >>"$TTY" 2>&1 || true
+fi
 
 # ---------------------------------------------------------------- questions
 out ""
@@ -334,7 +347,12 @@ out "    2 Light          Xfce desktop instead of Plasma; same apps,"
 out "                     folders and defaults, much lighter"
 out "    3 Minimal        text only: TUI dashboard and menu on the"
 out "                     console (tmux, editor, files, monitor), no X"
-menu "  Desktop profile" 3
+_profile_default=1
+case $(sed -n 's/^DESKTOP_PROFILE=//p' "$CONF" 2>/dev/null | head -1) in
+    light|lightweight) _profile_default=2 ;;
+    minimal)           _profile_default=3 ;;
+esac
+menu "  Desktop profile" 3 "$_profile_default"
 case $choice in
     1) DESKTOP_PROFILE=full ;;
     2) DESKTOP_PROFILE=light ;;

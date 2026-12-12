@@ -1,0 +1,453 @@
+#!/bin/sh
+# flarium-mode -- switch desktop mode after setup, any time.
+#
+#   flarium-mode                 the switcher screen (GUI dialog when a
+#                                display and kdialog are there, else a
+#                                terminal menu -- Konsole, Xfce Terminal,
+#                                the Minimal TUI and a bare tty all work)
+#   flarium-mode full|light|minimal [--yes] [--restart]
+#   flarium-mode --current       print the recorded mode and exit
+#   flarium-mode --dry-run ...   print what a switch would do, change nothing
+#
+# Modes are the setup profiles: Full is KDE Plasma from the image, Light is
+# Xfce and Minimal is the text TUI, both aircake packages from the public
+# Bitbucket repo (packages/desktop-xfce, packages/desktop-tui). Switching
+# installs the target profile first (apk system packages + aircake payload,
+# the same steps flarium-setup takes), and only then records
+# DESKTOP_PROFILE in /etc/flarium/setup.conf, preserving its other keys.
+# Any failure keeps the old mode: setup.conf never promises a desktop that
+# is not there. Nothing is uninstalled by switching.
+#
+# The new mode starts at the next session: flarium-session reads
+# DESKTOP_PROFILE at every start, and inittab respawns it when a session
+# ends. "Restart now" therefore just logs the current session out cleanly
+# (Plasma/Xfce logout; in Minimal, exiting the TUI) -- it never kills the
+# desktop out from under unsaved work without an explicit yes.
+#
+# Installing packages and writing setup.conf need root. The setup user is
+# in wheel and doas ships configured for wheel (permit persist), so the
+# screen elevates through doas (or sudo where present) and asks for the
+# user's own password. FLARIUM_SETUP_CONF / FLARIUM_AIRCAKE override the
+# record path and the aircake command, for offline tests; the defaults are
+# the real ones.
+set -u
+
+# The real implementation is the Rust system setup app (separate project,
+# ~/workspace/flarium-setup; ships as the flarium-setup .airp package and
+# installs as /usr/local/bin/flarium-setup-gui). This shell script is the
+# launcher/fallback for images without it: same modes, same rules, plain
+# terminal menu (kdialog when a display is there). FLARIUM_MODE_SHELL=1
+# forces this fallback.
+if [ -x /usr/local/bin/flarium-setup-gui ] && [ -z "${FLARIUM_MODE_SHELL:-}" ]; then
+    exec /usr/local/bin/flarium-setup-gui "$@"
+fi
+
+CONF=${FLARIUM_SETUP_CONF:-/etc/flarium/setup.conf}
+AIRCAKE=${FLARIUM_AIRCAKE:-aircake}
+SETUP_BIN=${FLARIUM_SETUP_BIN:-/usr/local/bin/flarium-setup}
+
+DRY_RUN=0
+ASSUME_YES=0
+RESTART=0
+TARGET=""
+
+usage() {
+    cat <<'EOF'
+usage: flarium-mode [full|light|minimal] [--yes] [--restart]
+       flarium-mode --current
+       flarium-mode --dry-run [full|light|minimal]
+
+  (no mode)     switcher screen: GUI dialog with a display + kdialog,
+                otherwise a terminal menu
+  full          KDE Plasma (in the image)
+  light         Xfce, same apps (aircake package desktop-xfce)
+  minimal       text-only TUI desktop (aircake package desktop-tui)
+  --yes         do not ask for confirmation
+  --restart     log the session out after switching, so the new mode
+                starts at once (asks first, unless --yes)
+  --current     print the recorded mode
+  --dry-run     print what would happen, change nothing
+EOF
+}
+
+# Ember palette, as ANSI colours. Plain when stdout is not a terminal.
+if [ -t 1 ]; then
+    EMBER=$(printf '\033[38;5;208m')
+    HORIZON=$(printf '\033[38;5;215m')
+    DIM=$(printf '\033[2m')
+    BOLD=$(printf '\033[1m')
+    RESET=$(printf '\033[0m')
+else
+    EMBER="" HORIZON="" DIM="" BOLD="" RESET=""
+fi
+
+say() { printf '%s\n' "$*"; }
+err() { printf 'flarium-mode: %s\n' "$*" >&2; }
+
+conf_get() {  # conf_get <key> -> value or empty
+    [ -r "$CONF" ] || return 0
+    sed -n "s/^$1=//p" "$CONF" | head -1
+}
+
+normalize_mode() {
+    case ${1:-} in
+        light|lightweight) echo light ;;
+        minimal)           echo minimal ;;
+        *)                 echo full ;;
+    esac
+}
+
+current_mode() { normalize_mode "$(conf_get DESKTOP_PROFILE)"; }
+
+mode_label() {
+    case $1 in
+        full)    echo "Full" ;;
+        light)   echo "Light" ;;
+        minimal) echo "Minimal" ;;
+    esac
+}
+
+mode_desc() {
+    case $1 in
+        full)    echo "KDE Plasma, the full desktop (in the image)" ;;
+        light)   echo "Xfce, same apps, lighter desktop (desktop-xfce)" ;;
+        minimal) echo "text-only TUI desktop, no X (desktop-tui)" ;;
+    esac
+}
+
+mode_pkg() {
+    case $1 in
+        light)   echo desktop-xfce ;;
+        minimal) echo desktop-tui ;;
+        *)       echo "" ;;
+    esac
+}
+
+mode_apk() {
+    case $1 in
+        light)   echo "xfce4 xfce4-terminal" ;;
+        minimal) echo "tmux micro htop mc curl git" ;;
+        *)       echo "" ;;
+    esac
+}
+
+pkg_installed() {  # pkg_installed <aircake package>
+    command -v "$AIRCAKE" >/dev/null 2>&1 || return 1
+    "$AIRCAKE" installed 2>/dev/null | grep -q "^$1 "
+}
+
+# The session body a mode needs on disk before setup.conf may name it.
+session_present() {
+    case $1 in
+        light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
+        minimal) [ -x /usr/local/bin/flarium-tui ] ;;
+        *)       return 0 ;;
+    esac
+}
+
+installed_profiles() {
+    _out=""
+    for _m in light minimal; do
+        _p=$(mode_pkg "$_m")
+        if pkg_installed "$_p"; then
+            _out="${_out:+$_out, }$_p"
+        fi
+    done
+    echo "${_out:-none yet}"
+}
+
+gui() {
+    [ -n "${DISPLAY:-}" ] && [ -z "${FLARIUM_MODE_NO_GUI:-}" ] \
+        && command -v kdialog >/dev/null 2>&1
+}
+
+# --- the screen ------------------------------------------------------------
+
+screen_terminal() {  # -> sets TARGET, or returns 1 on cancel
+    _cur=$(current_mode)
+    say ""
+    say "${EMBER}${BOLD}  FLARIUM -- Desktop Mode${RESET}"
+    say "${HORIZON}  ------------------------------------------${RESET}"
+    say "  current mode:  $(mode_label "$_cur") ($(mode_desc "$_cur"))"
+    say "  profile packages installed: $(installed_profiles)"
+    say ""
+    _n=0
+    for _m in full light minimal; do
+        _n=$((_n + 1))
+        _mark=" "
+        [ "$_m" = "$_cur" ] && _mark="*"
+        say "    $_n  $_mark $(mode_label "$_m") -- $(mode_desc "$_m")"
+    done
+    say "    0    Cancel"
+    say "  ${DIM}* = current mode; switching installs what the new mode needs,${RESET}"
+    say "  ${DIM}  and the new desktop starts at the next session.${RESET}"
+    printf '  Choose [0]: '
+    IFS= read -r _choice || _choice=0
+    case $_choice in
+        1) TARGET=full ;;
+        2) TARGET=light ;;
+        3) TARGET=minimal ;;
+        ""|0|q|cancel) return 1 ;;
+        *) err "enter 1, 2, 3 or 0"; return 1 ;;
+    esac
+    return 0
+}
+
+screen_gui() {  # -> sets TARGET, or returns 1 on cancel
+    _cur=$(current_mode)
+    _f=off _l=off _m=off
+    case $_cur in
+        full) _f=on ;;
+        light) _l=on ;;
+        minimal) _m=on ;;
+    esac
+    TARGET=$(kdialog --title "Flarium Desktop Mode" --radiolist \
+        "Current mode: $(mode_label "$_cur"). Profile packages installed: $(installed_profiles).
+Switching installs what the new mode needs; the new desktop starts at the next session." \
+        full "Full -- $(mode_desc full)" "$_f" \
+        light "Light -- $(mode_desc light)" "$_l" \
+        minimal "Minimal -- $(mode_desc minimal)" "$_m") || return 1
+    [ -n "$TARGET" ] || return 1
+    return 0
+}
+
+confirm() {  # confirm <question> -> 0 yes
+    [ "$ASSUME_YES" = 1 ] && return 0
+    [ "$DRY_RUN" = 1 ] && return 0
+    if gui; then
+        kdialog --title "Flarium Desktop Mode" --yesno "$1"
+        return $?
+    fi
+    printf '  %s [y/N]: ' "$1"
+    IFS= read -r _a || _a=""
+    case $_a in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
+}
+
+notify() {  # notify <text> -- GUI box when graphical, else a line
+    if gui; then
+        kdialog --title "Flarium Desktop Mode" --msgbox "$1" >/dev/null 2>&1 || say "  $1"
+    else
+        say "  $1"
+    fi
+}
+
+notify_error() {
+    if gui; then
+        kdialog --title "Flarium Desktop Mode" --error "$1" >/dev/null 2>&1 || err "$1"
+    else
+        err "$1"
+    fi
+}
+
+# --- switching -------------------------------------------------------------
+
+self_path() {
+    case $0 in
+        /*) echo "$0" ;;
+        *)  command -v "$0" 2>/dev/null || echo "$PWD/$0" ;;
+    esac
+}
+
+# Root is needed to apk/aircake-install and to write setup.conf. Elevate
+# through doas/sudo when present (the setup user is in wheel; doas ships
+# configured for it), re-running this script for the chosen mode. The
+# confirmation already happened, so the elevated run takes --yes; the
+# restart offer still happens there.
+elevate() {  # elevate <mode>
+    [ "$(id -u)" = 0 ] && return 0
+    _self=$(self_path)
+    _restart=""
+    [ "$RESTART" = 1 ] && _restart="--restart"
+    if command -v doas >/dev/null 2>&1; then
+        say "  switching needs root; doas will ask for your password"
+        # shellcheck disable=SC2086  # $_restart is a flag or empty, on purpose
+        exec doas env "FLARIUM_SETUP_CONF=$CONF" "FLARIUM_AIRCAKE=$AIRCAKE" \
+            "$_self" "$1" --yes $_restart
+    elif command -v sudo >/dev/null 2>&1; then
+        say "  switching needs root; sudo will ask for your password"
+        # shellcheck disable=SC2086
+        exec sudo env "FLARIUM_SETUP_CONF=$CONF" "FLARIUM_AIRCAKE=$AIRCAKE" \
+            "$_self" "$1" --yes $_restart
+    fi
+    notify_error "switching desktop mode needs root, and neither doas nor sudo is installed. Run as root:  flarium-mode $1"
+    return 1
+}
+
+install_mode() {  # install_mode <light|minimal> -> 0 when usable
+    _pkg=$(mode_pkg "$1")
+    _apk=$(mode_apk "$1")
+    if pkg_installed "$_pkg" && session_present "$1"; then
+        say "  $(mode_label "$1") is already installed ($_pkg)"
+        return 0
+    fi
+    say "  installing $(mode_label "$1"): apk add $_apk, then aircake install $_pkg"
+    say "  this needs the network, once; Full/Plasma needs neither"
+    # shellcheck disable=SC2086  # package list, split on purpose
+    if ! apk add --no-cache $_apk; then
+        notify_error "apk failed (offline?). Mode unchanged: still $(mode_label "$(current_mode)")."
+        return 1
+    fi
+    if ! command -v "$AIRCAKE" >/dev/null 2>&1; then
+        notify_error "aircake is not installed, so $_pkg cannot be fetched. Mode unchanged."
+        return 1
+    fi
+    "$AIRCAKE" update --refresh >/dev/null 2>&1 || true
+    if ! pkg_installed "$_pkg"; then
+        if ! "$AIRCAKE" -y install "$_pkg"; then
+            notify_error "aircake install $_pkg failed. Mode unchanged: still $(mode_label "$(current_mode)")."
+            return 1
+        fi
+    fi
+    if ! session_present "$1"; then
+        notify_error "$(mode_label "$1") session files are missing after install. Mode unchanged."
+        return 1
+    fi
+    say "  $(mode_label "$1") desktop installed"
+    return 0
+}
+
+# Per-user config a mode seeds (Xfce panel for Light, the profile marker
+# for Minimal), through flarium-setup's own --apply-profile so setup and
+# switching seed the same thing. Full is skipped on purpose: returning to
+# Plasma must not reset the user's Plasma config to shipped defaults.
+seed_mode() {  # seed_mode <mode>
+    [ "$1" = full ] && return 0
+    [ -x "$SETUP_BIN" ] || return 0
+    _user=$(conf_get USERNAME)
+    _home=""
+    if [ -n "$_user" ]; then
+        _home=$(awk -F: -v u="$_user" '$1 == u { print $6 }' /etc/passwd)
+    fi
+    [ -n "$_home" ] || _home=${HOME:-}
+    [ -n "$_home" ] && [ -d "$_home" ] || return 0
+    "$SETUP_BIN" --apply-profile "$1" "$_home" 2>/dev/null || true
+    if [ -n "$_user" ] && [ "$(id -u)" = 0 ]; then
+        _uid=$(id -u "$_user" 2>/dev/null || echo "")
+        [ -n "$_uid" ] && chown -R "$_uid:$_uid" "$_home/.config" 2>/dev/null || true
+    fi
+    return 0
+}
+
+record_mode() {  # record_mode <mode> -- DESKTOP_PROFILE, other keys kept
+    _dir=$(dirname "$CONF")
+    mkdir -p "$_dir" || return 1
+    _tmp="$CONF.tmp.$$"
+    if [ -f "$CONF" ]; then
+        grep -v '^DESKTOP_PROFILE=' "$CONF" > "$_tmp" || true
+    else
+        : > "$_tmp"
+    fi
+    printf 'DESKTOP_PROFILE=%s\n' "$1" >> "$_tmp"
+    chmod 644 "$_tmp"
+    mv "$_tmp" "$CONF"
+}
+
+# Clean session end; inittab respawns flarium-setup -> flarium-session,
+# which reads the new DESKTOP_PROFILE. Plasma/Xfce get their own logout;
+# Minimal cannot be logged out from a child of the TUI, so say what to do.
+restart_session() {
+    case ${XDG_CURRENT_DESKTOP:-} in
+        *XFCE*|*Xfce*)
+            if command -v xfce4-session-logout >/dev/null 2>&1; then
+                xfce4-session-logout --logout && return 0
+            fi
+            ;;
+    esac
+    if [ -n "${DISPLAY:-}" ] && command -v dbus-send >/dev/null 2>&1; then
+        if dbus-send --session --print-reply --dest=org.kde.Shutdown \
+                /Shutdown org.kde.Shutdown.logout >/dev/null 2>&1; then
+            return 0
+        fi
+        if command -v xfce4-session-logout >/dev/null 2>&1; then
+            xfce4-session-logout --logout && return 0
+        fi
+    fi
+    if [ -z "${DISPLAY:-}" ]; then
+        say "  to start it now: exit the TUI (menu 0) and the desktop"
+        say "  restarts in the new mode; or reboot."
+    else
+        say "  log out or reboot to start the new desktop."
+    fi
+    return 0
+}
+
+switch_mode() {  # switch_mode <mode>
+    _target=$1
+    _cur=$(current_mode)
+    if [ "$_target" = "$_cur" ]; then
+        notify "Already in $(mode_label "$_cur") mode -- nothing to switch."
+        return 0
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        say "  dry run: would switch $(mode_label "$_cur") -> $(mode_label "$_target")"
+        if [ "$_target" != full ]; then
+            if pkg_installed "$(mode_pkg "$_target")" && session_present "$_target"; then
+                say "  dry run: $(mode_pkg "$_target") already installed, no download needed"
+            else
+                say "  dry run: would apk add $(mode_apk "$_target")"
+                say "  dry run: would aircake -y install $(mode_pkg "$_target")"
+            fi
+        fi
+        say "  dry run: would set DESKTOP_PROFILE=$_target in $CONF (other keys kept)"
+        say "  dry run: would offer to restart the session now, or apply at next boot"
+        say "  dry run: nothing changed"
+        return 0
+    fi
+    confirm "Switch desktop mode from $(mode_label "$_cur") to $(mode_label "$_target") ($(mode_desc "$_target"))?" || {
+        say "  cancelled; still $(mode_label "$_cur")"
+        return 0
+    }
+    elevate "$_target" || return 1
+    if [ "$_target" != full ]; then
+        install_mode "$_target" || return 1
+    fi
+    seed_mode "$_target"
+    if ! record_mode "$_target"; then
+        notify_error "could not write $CONF. Mode unchanged: still $(mode_label "$_cur")."
+        return 1
+    fi
+    say "  desktop mode: $(mode_label "$_cur") -> $(mode_label "$_target")"
+    if [ "$(conf_get DONE)" != 1 ]; then
+        say "  note: first-boot setup has not run yet, so it will still"
+        say "  ask its questions (including the profile) on the next boot"
+    fi
+    if [ "$RESTART" = 1 ]; then
+        confirm "Restart the session now to start $(mode_label "$_target")? Unsaved work in open apps will be lost." \
+            && restart_session
+    elif [ "$ASSUME_YES" != 1 ]; then
+        if confirm "Restart the session now to start $(mode_label "$_target")? (No = next boot)"; then
+            restart_session
+        else
+            say "  $(mode_label "$_target") starts at the next boot / session"
+        fi
+    else
+        say "  $(mode_label "$_target") starts at the next boot / session"
+        say "  (log out, or run: flarium-mode $_target --restart)"
+    fi
+    return 0
+}
+
+# --- arguments -------------------------------------------------------------
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        full|light|lightweight|minimal) TARGET=$(normalize_mode "$1") ;;
+        --current) say "$(current_mode)"; exit 0 ;;
+        --dry-run) DRY_RUN=1 ;;
+        --yes|-y)  ASSUME_YES=1 ;;
+        --restart) RESTART=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) err "unknown argument: $1"; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [ -z "$TARGET" ]; then
+    if gui; then
+        screen_gui || { say "  cancelled; still $(mode_label "$(current_mode)")"; exit 0; }
+    else
+        screen_terminal || exit 0
+    fi
+fi
+
+switch_mode "$TARGET"
