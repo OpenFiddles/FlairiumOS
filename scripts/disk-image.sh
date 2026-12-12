@@ -164,6 +164,21 @@ fi
 # first boot); the desktop-mobile package carries the same script
 # for machines that switch to Mobile after install.
 install -m 0755 rootfs-kde/flarium-mobile "$R/usr/local/bin/flarium-mobile"
+# Light (Xfce) branding: Flarium GTK/xfwm4 theme, ember icon theme,
+# wallpaper, panel/menu/terminal seeds. The desktop-xfce package
+# carries the same files for machines that switch to Light later;
+# flarium-xfce-seed applies them once per home.
+mkdir -p "$R/usr/share/themes" "$R/usr/share/icons" \
+    "$R/usr/share/flarium/xfce" "$R/usr/share/backgrounds/flarium"
+rm -rf "$R/usr/share/themes/Flarium" "$R/usr/share/icons/Flarium"
+cp -a rootfs-kde/xfce/themes/Flarium "$R/usr/share/themes/Flarium"
+cp -a rootfs-kde/xfce/icons/Flarium "$R/usr/share/icons/Flarium"
+cp -a rootfs-kde/xfce/xfconf rootfs-kde/xfce/terminal "$R/usr/share/flarium/xfce/"
+install -m 0644 rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg \
+    "$R/usr/share/backgrounds/flarium/flarium-wallpaper.svg"
+install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png \
+    "$R/usr/share/backgrounds/flarium/flarium-wallpaper.png"
+install -m 0755 rootfs-kde/flarium-xfce-seed "$R/usr/local/bin/flarium-xfce-seed"
 # Mobile shell Ember overrides: status bar + navigation/task bar
 # containments (solid ink, ember line), Flarium Plasma theme and
 # look-and-feel. /usr/local/share is searched before /usr/share, so

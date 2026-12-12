@@ -56,15 +56,22 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
     mkdir -p "$_cfg"
     case $_p in
         light|lightweight)
-            # Xfce panel: the shipped default panel (terminal, files and
-            # browser launchers) with the app-finder launcher swapped for
-            # Settings, seeded per-user so the system default stays stock.
-            _src=/etc/xdg/xfce4/panel/default.xml
-            if [ -f "$_src" ]; then
-                _dst="$_cfg/xfce4/xfconf/xfce-perchannel-xml"
-                mkdir -p "$_dst"
-                sed 's/xfce4-appfinder\.desktop/xfce-settings-manager.desktop/' \
-                    "$_src" > "$_dst/xfce4-panel.xml"
+            # Brand Light OpenFiddles: Flarium theme/icons/wallpaper,
+            # bottom panel with the Flarium menu, terminal colours.
+            # Seed is once-only per home; --force here because setup
+            # choosing Light is the moment branding must land, even
+            # over a stock panel an earlier version seeded.
+            if [ -x /usr/local/bin/flarium-xfce-seed ]; then
+                HOME="$_home" XDG_CONFIG_HOME="$_cfg" \
+                    /usr/local/bin/flarium-xfce-seed --force || true
+            else
+                _src=/etc/xdg/xfce4/panel/default.xml
+                if [ -f "$_src" ]; then
+                    _dst="$_cfg/xfce4/xfconf/xfce-perchannel-xml"
+                    mkdir -p "$_dst"
+                    sed 's/xfce4-appfinder\.desktop/xfce-settings-manager.desktop/' \
+                        "$_src" > "$_dst/xfce4-panel.xml"
+                fi
             fi
             ;;
         mobile)
@@ -99,7 +106,7 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
 # xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
 install_profile() {
     case $1 in
-        light)   _apk="xfce4 xfce4-terminal" _pkg=desktop-xfce ;;
+        light)   _apk="xfce4 xfce4-terminal xfce4-whiskermenu-plugin" _pkg=desktop-xfce ;;
         minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
         mobile)  _apk="plasma-mobile" _pkg=desktop-mobile ;;
         *) return 0 ;;

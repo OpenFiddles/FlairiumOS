@@ -1,0 +1,13 @@
+# Flarium GTK2 fallback: palette only, GTK3 carries the real theme.
+gtk-color-scheme = "bg_color:#0f2b3d\nfg_color:#fff7ed\nbase_color:#14364e\ntext_color:#fff7ed\nselected_bg_color:#a9ddf5\nselected_fg_color:#0f2b3d\ntooltip_bg_color:#1d4a66\ntooltip_fg_color:#fff7ed"
+style "flarium-default" {
+  bg[NORMAL] = "#0f2b3d"
+  fg[NORMAL] = "#fff7ed"
+  base[NORMAL] = "#14364e"
+  text[NORMAL] = "#fff7ed"
+  bg[SELECTED] = "#a9ddf5"
+  fg[SELECTED] = "#0f2b3d"
+  bg[PRELIGHT] = "#1d4a66"
+  fg[PRELIGHT] = "#fff7ed"
+}
+class "*" style "flarium-default"

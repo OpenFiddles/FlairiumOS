@@ -1,0 +1,123 @@
+#!/bin/sh
+# flarium-xfce-seed -- brand the Light (Xfce) profile OpenFiddles.
+#
+# Seeds, once per home: Flarium GTK/xfwm4 theme, Flarium icons (ember
+# start button over Breeze), Flarium wallpaper, one bottom panel with
+# the Flarium menu + terminal/files/Firefox/settings launchers, and
+# the Flarium terminal colours. Baby sky #a9ddf5 selects, fiery
+# #f2762e accents, ink #0f2b3d underneath -- same palette as Plasma,
+# Mobile, Flybuc and the installer.
+#
+# Once-only: marker ~/.config/flarium/xfce-seeded-v1. After that the
+# user's own Xfce changes stick. --force reseeds (used by tests and
+# by setup when Light is (re)chosen before first Light boot).
+# --check verifies the seed files are present in this home.
+set -u
+
+HOME_DIR=${HOME:?HOME not set}
+CFG="${XDG_CONFIG_HOME:-$HOME_DIR/.config}"
+MARKER="$CFG/flarium/xfce-seeded-v1"
+FORCE=0
+[ "${1:-}" = "--force" ] && FORCE=1
+
+# Seed sources, first hit wins: image install, then the desktop-xfce
+# aircake package (AirCake installs under /usr/local), then a repo
+# checkout for offline tests.
+SRC=""
+for d in /usr/share/flarium/xfce /usr/local/share/flarium/xfce \
+         "${FLARIUM_XFCE_SRC:-}"; do
+    [ -n "$d" ] && [ -d "$d/xfconf" ] && { SRC=$d; break; }
+done
+
+wallpaper() {
+    for w in /usr/share/backgrounds/flarium/flarium-wallpaper.png \
+             /usr/local/share/backgrounds/flarium/flarium-wallpaper.png \
+             /usr/share/backgrounds/flarium/flarium-wallpaper.svg \
+             /usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg; do
+        [ -r "$w" ] && { echo "$w"; return; }
+    done
+    echo /usr/share/backgrounds/flarium/flarium-wallpaper.svg
+}
+
+menu_plugin() {
+    # Whisker when setup installed it, stock applications menu else.
+    # A panel config naming a missing plugin loses the menu button,
+    # so this is decided at seed time, on the machine.
+    for d in /usr/lib/xfce4/panel/plugins /usr/lib64/xfce4/panel/plugins \
+             /usr/local/lib/xfce4/panel/plugins; do
+        [ -e "$d/libwhiskermenu.so" ] && { echo whiskermenu; return; }
+    done
+    echo applicationsmenu
+}
+
+
+if [ "${1:-}" = "--live" ]; then
+    # xfdesktop 4.20 keys the wallpaper by an opaque monitor
+    # identifier (connector name on hardware, "default" on virtual
+    # displays); a seeded file alone can miss it. Setting every
+    # known identifier live, once the session bus is up, lands the
+    # Flarium wallpaper on the monitor that actually exists.
+    command -v xfconf-query >/dev/null 2>&1 || exit 0
+    WALL=$(wallpaper)
+    for m in monitor0 monitordefault monitorscreen monitorVirtual-1 \
+             monitorvirtual-1 monitorunknown monitorUnknown monitorXvfb \
+             monitorScreen monitor-1 monitorLVDS-1 monitoreDP-1 \
+             monitorDP-1 monitorHDMI-1 monitorVGA-1 monitorDVI-1 \
+             monitorVirtual1 monitordefault-0; do
+        xfconf-query -c xfce4-desktop \
+            -p "/backdrop/screen0/$m/workspace0/last-image" \
+            -n -t string -s "$WALL" 2>/dev/null
+        xfconf-query -c xfce4-desktop \
+            -p "/backdrop/screen0/$m/workspace0/image-style" \
+            -n -t int -s 5 2>/dev/null
+    done
+    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-mode \
+        -n -t bool -s true 2>/dev/null
+    xfconf-query -c xfce4-desktop -p /backdrop/single-workspace-number \
+        -n -t int -s 0 2>/dev/null
+    echo "xfce-seed: live wallpaper applied ($WALL)"
+    exit 0
+fi
+
+if [ "${1:-}" = "--check" ]; then
+    ok=1
+    for f in "$CFG/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml" \
+             "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml" \
+             "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" \
+             "$CFG/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml" \
+             "$CFG/xfce4/terminal/terminalrc" "$MARKER"; do
+        [ -s "$f" ] || { echo "xfce-seed check: MISSING $f"; ok=0; }
+    done
+    grep -q 'value="Flarium"' \
+        "$CFG/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml" 2>/dev/null \
+        || { echo "xfce-seed check: Flarium theme not selected"; ok=0; }
+    [ "$ok" = 1 ] && echo "xfce-seed check: ok (Flarium branded)"
+    [ "$ok" = 1 ]
+    exit $?
+fi
+
+if [ -e "$MARKER" ] && [ "$FORCE" != 1 ]; then
+    echo "xfce-seed: already seeded, user changes kept"
+    exit 0
+fi
+[ -n "$SRC" ] || { echo "xfce-seed: no seed sources found" >&2; exit 1; }
+
+DST="$CFG/xfce4/xfconf/xfce-perchannel-xml"
+mkdir -p "$DST" "$CFG/xfce4/terminal" "$CFG/flarium"
+WALL=$(wallpaper)
+MENU=$(menu_plugin)
+for f in xsettings xfwm4 xfce4-desktop xfce4-panel xfce4-terminal; do
+    sed -e "s|@WALLPAPER@|$WALL|g" -e "s|@MENU_PLUGIN@|$MENU|g" \
+        "$SRC/xfconf/$f.xml" > "$DST/$f.xml"
+done
+# Terminal colours ride xfconf (xfce4-terminal.xml above); seeding
+# terminalrc too makes xfce4-terminal migrate it over the channel
+# and lose the colours, so it is only a fallback for old versions.
+if [ -f "$SRC/xfconf/xfce4-terminal.xml" ]; then
+    rm -f "$CFG/xfce4/terminal/terminalrc"
+else
+    cp "$SRC/terminal/terminalrc" "$CFG/xfce4/terminal/terminalrc"
+fi
+printf 'seeded=%s menu=%s wallpaper=%s\n' "$(date +%Y-%m-%d 2>/dev/null)" \
+    "$MENU" "$WALL" > "$MARKER"
+echo "xfce-seed: Flarium Light branded (menu=$MENU)"

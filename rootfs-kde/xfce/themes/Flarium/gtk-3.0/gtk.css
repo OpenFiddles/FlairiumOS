@@ -1,0 +1,179 @@
+/* Flarium GTK theme for the Light (Xfce) profile.
+   OpenFiddles palette: baby sky #a9ddf5 = selection/focus/indicators,
+   fiery orange #f2762e = accent only (never text-bearing), deep-sky
+   ink #0f2b3d background, cream #fff7ed text. Solid, flat, no glass. */
+
+@define-color flarium_ink #0f2b3d;
+@define-color flarium_surface #14364e;
+@define-color flarium_surface2 #1d4a66;
+@define-color flarium_border #2a5a7a;
+@define-color flarium_sky #a9ddf5;
+@define-color flarium_fiery #f2762e;
+@define-color flarium_peach #ffb27a;
+@define-color flarium_cream #fff7ed;
+@define-color flarium_muted #b9d2e0;
+
+@define-color theme_bg_color @flarium_ink;
+@define-color theme_fg_color @flarium_cream;
+@define-color theme_base_color @flarium_surface;
+@define-color theme_text_color @flarium_cream;
+@define-color theme_selected_bg_color @flarium_sky;
+@define-color theme_selected_fg_color @flarium_ink;
+@define-color theme_tooltip_bg_color @flarium_surface2;
+@define-color theme_tooltip_fg_color @flarium_cream;
+@define-color insensitive_bg_color @flarium_surface;
+@define-color insensitive_fg_color @flarium_muted;
+@define-color borders @flarium_border;
+@define-color warning_color @flarium_peach;
+@define-color error_color #ff8a7a;
+@define-color success_color #9fe8b1;
+@define-color link_color @flarium_sky;
+
+window, dialog, .background {
+  background-color: @flarium_ink;
+  color: @flarium_cream;
+}
+
+headerbar, .titlebar {
+  background-color: @flarium_surface;
+  color: @flarium_cream;
+  border-bottom: 2px solid @flarium_sky;
+  box-shadow: none;
+}
+
+button {
+  background-color: @flarium_surface2;
+  color: @flarium_cream;
+  border: 1px solid @flarium_border;
+  border-radius: 6px;
+  padding: 4px 10px;
+  box-shadow: none;
+}
+button:hover { background-color: @flarium_border; }
+button:active, button:checked {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+}
+button.suggested-action {
+  background-color: @flarium_fiery;
+  color: @flarium_ink;
+  border-color: @flarium_fiery;
+  font-weight: bold;
+}
+button.destructive-action {
+  background-color: #b3402e;
+  color: @flarium_cream;
+}
+
+entry, textview, textview text, treeview, list, .view {
+  background-color: @flarium_surface;
+  color: @flarium_cream;
+  border-color: @flarium_border;
+}
+entry { border: 1px solid @flarium_border; border-radius: 6px; padding: 4px 8px; }
+entry:focus { border-color: @flarium_sky; box-shadow: 0 0 0 1px @flarium_sky; }
+
+*:selected, selection {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+}
+
+menu, .menu, popover, .popover {
+  background-color: @flarium_surface;
+  color: @flarium_cream;
+  border: 1px solid @flarium_border;
+}
+menuitem:hover, .menuitem:hover {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+}
+
+notebook > header {
+  background-color: @flarium_surface;
+  border-color: @flarium_border;
+}
+notebook > header tab:checked {
+  background-color: @flarium_ink;
+  color: @flarium_sky;
+  box-shadow: inset 0 -2px @flarium_fiery;
+}
+
+scrollbar { background-color: @flarium_ink; }
+scrollbar slider {
+  background-color: @flarium_surface2;
+  border-radius: 6px;
+  min-width: 8px; min-height: 8px;
+}
+scrollbar slider:hover { background-color: @flarium_sky; }
+
+progressbar trough { background-color: @flarium_surface; border-radius: 6px; }
+progressbar progress {
+  background-color: @flarium_fiery;
+  border-radius: 6px;
+}
+
+switch { background-color: @flarium_surface2; border-radius: 12px; }
+switch:checked { background-color: @flarium_sky; }
+switch slider { background-color: @flarium_cream; border-radius: 50%; }
+
+check, radio { color: @flarium_sky; }
+check:checked, radio:checked { color: @flarium_fiery; }
+
+tooltip {
+  background-color: @flarium_surface2;
+  color: @flarium_cream;
+  border: 1px solid @flarium_border;
+}
+
+separator { background-color: @flarium_border; }
+label:disabled, button:disabled { color: @flarium_muted; }
+link, *:link { color: @flarium_sky; }
+
+/* Xfce panel: solid ink bar, sky selection, fiery only as the
+   active-task underline accent. */
+.xfce4-panel {
+  background-color: @flarium_ink;
+  color: @flarium_cream;
+  border-top: 2px solid @flarium_sky;
+  font-weight: bold;
+}
+.xfce4-panel button {
+  background-color: transparent;
+  border: none;
+  border-radius: 6px;
+  color: @flarium_cream;
+}
+.xfce4-panel button:hover { background-color: @flarium_surface2; }
+.xfce4-panel button:checked, .xfce4-panel button:active {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+}
+.xfce4-panel .tasklist button:checked {
+  background-color: @flarium_surface2;
+  color: @flarium_cream;
+  box-shadow: inset 0 -3px @flarium_fiery;
+}
+
+/* Whisker menu (when installed): ink sheet, sky highlight. */
+#whiskermenu-window {
+  background-color: @flarium_ink;
+  color: @flarium_cream;
+  border: 1px solid @flarium_border;
+}
+#whiskermenu-window button:hover,
+#whiskermenu-window treeview:selected {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+}
+
+/* Desktop icon labels: cream on ink, sky when selected. */
+XfdesktopIconView.view {
+  background-color: transparent;
+  color: @flarium_cream;
+  text-shadow: 1px 1px 2px @flarium_ink;
+}
+XfdesktopIconView.view:active {
+  background-color: @flarium_sky;
+  color: @flarium_ink;
+  text-shadow: none;
+}

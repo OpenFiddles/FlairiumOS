@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-desktop" version="1.0">
+  <property name="backdrop" type="empty">
+    <property name="single-workspace-mode" type="bool" value="true"/>
+    <property name="single-workspace-number" type="int" value="0"/>
+    <property name="screen0" type="empty">
+      <property name="monitor0" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitordefault-0" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorVirtual1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitor-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorScreen" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorXvfb" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorUnknown" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorunknown" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorvirtual-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorDVI-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorVGA-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorLVDS-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitordefault" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorHDMI-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitoreDP-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorDP-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorVirtual-1" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+      <property name="monitorscreen" type="empty">
+        <property name="workspace0" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+          <property name="rgba1" type="array">
+            <value type="double" value="0.058824"/>
+            <value type="double" value="0.168627"/>
+            <value type="double" value="0.239216"/>
+            <value type="double" value="1.000000"/>
+          </property>
+        </property>
+        <property name="workspace1" type="empty">
+          <property name="color-style" type="int" value="0"/>
+          <property name="image-style" type="int" value="5"/>
+          <property name="last-image" type="string" value="@WALLPAPER@"/>
+        </property>
+      </property>
+    </property>
+  </property>
+  <property name="desktop-icons" type="empty">
+    <property name="icon-size" type="uint" value="48"/>
+    <property name="show-home" type="bool" value="true"/>
+    <property name="show-filesystem" type="bool" value="false"/>
+    <property name="show-trash" type="bool" value="true"/>
+    <property name="show-removable" type="bool" value="true"/>
+  </property>
+  <property name="last-settings-migration-version" type="int" value="1"/>
+</channel>

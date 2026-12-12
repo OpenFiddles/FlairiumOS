@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Flarium
+Comment=FlairiumOS Light (Xfce) look: baby sky blue and fiery orange on deep-sky ink
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Flarium
+MetacityTheme=Flarium
+IconTheme=Flarium
+CursorTheme=default
+ButtonLayout=menu:minimize,maximize,close

@@ -14,7 +14,7 @@ The four profiles are four different desktops, not trims of one:
 | Desktop | KDE Plasma 6 | Xfce 4.20 | text only, `flarium-tui` | Plasma Mobile 6.3 (phone shell) |
 | In the base image | yes — Plasma is the image default | no | no | no |
 | Default apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, Dolphin, Konsole, Settings | same apps, Thunar + Xfce Terminal added | tmux, micro, htop, mc, curl, git | Plasma Mobile shell + maliit keyboard (via `plasma-mobile`) |
-| Panel / launchers | Dolphin, Konsole, Settings, Firefox pins | Xfce panel: terminal, files, browser, settings | TUI menu + tmux workspace | phone home screen + app drawer |
+| Panel / launchers | Dolphin, Konsole, Settings, Firefox pins | Flarium-branded bottom panel: Whisker "Flarium" menu, terminal, files, Firefox, settings | TUI menu + tmux workspace | phone home screen + app drawer |
 | Night light, indexing | on | Plasma defaults seeded, unused by Xfce | n/a | Plasma Mobile defaults |
 | X server | yes | yes | **no** | **no** — Wayland (`kwin_wayland`, needs a DRM device) |
 
