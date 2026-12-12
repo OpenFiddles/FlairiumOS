@@ -207,6 +207,25 @@ else
     say "  net:    /usr/local/bin/flarium-network is not installed, so no address was asked for"
 fi
 
+# The clock, from the network that is now up. A machine with a dead CMOS
+# battery boots with a time that can be years wrong, and every file date and
+# log line carries it. One short attempt against one NTP server, then carry on:
+# no network or no answer gets one plain line and the desktop still starts. The
+# hardware clock is written only when the change is large, inside the helper.
+# flarium.emulated=1 keeps the QEMU path as it was: no query is sent there.
+if [ "$(cmdline flarium.emulated)" = 1 ]; then
+    say "  clock:  flarium.emulated=1, so the time was not set from the network"
+elif [ -x /usr/local/bin/flarium-clock ]; then
+    /usr/local/bin/flarium-clock set | while IFS= read -r line; do
+        say "  $line"
+    done
+    # Written after the step above, so the boot shows the corrected time in a
+    # later line: this is the time the desktop starts at.
+    say "  clock:  $(date -u '+%Y-%m-%d %H:%M:%S UTC'), the time the desktop starts at"
+else
+    say "  clock:  /usr/local/bin/flarium-clock is not installed, so the time was not set from the network"
+fi
+
 # The serial port belongs to root alone at boot. The first-boot user is in the
 # dialout group, which is the group a serial port is for, as on other desktops:
 # with it a person at the desk can use a null-modem cable or a BMC, and the
