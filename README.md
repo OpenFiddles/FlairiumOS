@@ -239,6 +239,11 @@ Both boots write to the image as they run, so the drive is opened with
 same afterwards. `--bios` can come before or after the image path.
 `--timeout SECONDS` raises the 300 s limit.
 
+The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
+`./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. The BIOS
+boot needs only QEMU and its own SeaBIOS. CI cannot run either: the job has no
+image and no emulator.
+
 ### Each desktop profile
 
 `--profile` boots one of the five desktops and passes only on that desktop's
