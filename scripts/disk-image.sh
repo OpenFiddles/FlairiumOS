@@ -86,7 +86,9 @@ if [ -z "$KVER" ] || [ ! -d "$R/lib/modules/$KVER" ]; then
     exit 1
 fi
 case "$KVER" in
-    *-flarium-ember) ;;
+    # Trailing + is setlocalversion's dirty-tree marker from the
+    # EmberKen Actions build (6.12.121-flarium-ember+).
+    *-flarium-ember|*-flarium-ember+) ;;
     *) echo "disk-image: FATAL: KERNEL_RELEASE=$KVER is not an EmberKen release" >&2; exit 1 ;;
 esac
 
