@@ -1,11 +1,15 @@
 {
     "KPlugin": {
-        "Authors": [{ "Name": "OpenFiddles" }],
-        "Description": "Solid Ember Plasma theme for FlairiumOS: dark ink, ember orange, flat. No liquid glass. Inherits stock widget SVGs, recoloured by the Flarium colour scheme.",
+        "Authors": [
+            {
+                "Name": "OpenFiddles"
+            }
+        ],
+        "Description": "OpenFiddles Plasma theme for FlairiumOS Full + Mobile: deep-sky ink, baby sky blue selection, fiery orange accent, flat. No liquid glass. Inherits stock widget SVGs, recoloured by the Flarium colour scheme.",
         "EnabledByDefault": true,
         "Id": "Flarium",
         "License": "GPLv2+",
-        "Name": "Flarium Ember"
+        "Name": "Flarium OpenFiddles"
     },
     "X-Plasma-API": "5.0"
 }

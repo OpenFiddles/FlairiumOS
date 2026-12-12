@@ -79,3 +79,18 @@ background, surfaces `#14364e`/`#1d4a66`, borders `#2a5a7a`, soft peach
 text. Old harsh `#e8622c`, `#ffa15c` and brown `#241a16` are gone from
 the tree (historical mentions only). Semantic green/red (success/error)
 stay, deliberately.
+
+## Full + Mobile branding (2026-12-12)
+
+Alyshia: "Fix that too" (Plasma Full + Mobile still looked stock).
+The desktoptheme `colors` file had missed the palette sweep and still
+carried the old harsh orange — it now matches `Flarium.colors`
+(baby sky `#a9ddf5` selection, fiery `#f2762e` accent, ink `#0f2b3d`).
+Full gets a real look-and-feel `org.flarium.ember.desktop` (scheme,
+Flarium Plasma theme, Ember wallpaper, breeze-dark icons) beside the
+Mobile `org.flarium.ember.mobile`; both install wholesale from
+`rootfs-kde/mobile-shell/{desktoptheme,look-and-feel}`. The panel
+layout's Kickoff button uses the `flarium-ember` icon, skel
+`kdeglobals`/`plasmarc` seed the scheme+theme before first session,
+and `flarium-desktop` now also applies the Plasma theme
+(`plasma-apply-desktoptheme Flarium`) with the same settle/log rules.

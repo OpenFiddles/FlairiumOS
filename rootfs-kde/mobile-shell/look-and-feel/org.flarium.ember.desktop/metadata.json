@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "OpenFiddles"
+            }
+        ],
+        "Description": "FlairiumOS Full desktop look: OpenFiddles baby sky + fiery orange, Flarium scheme/theme, Ember wallpaper, branded panel. No liquid glass.",
+        "Id": "org.flarium.ember.desktop",
+        "License": "GPLv2+",
+        "Name": "Flarium OpenFiddles"
+    },
+    "Keywords": "Desktop;FlairiumOS;Ember;OpenFiddles;",
+    "X-Plasma-APIVersion": "2"
+}

@@ -25,6 +25,9 @@ PACKAGE=/usr/share/wallpapers/Flarium
 WALLPAPER=$PACKAGE/contents/images/flarium-wallpaper.svg
 SCHEME=Flarium
 SCHEME_FILE=/usr/share/color-schemes/$SCHEME.colors
+THEME=Flarium
+THEME_DIR=/usr/local/share/plasma/desktoptheme/$THEME
+PLASMARC=$HOME/.config/plasmarc
 APPLETS=$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc
 KDE_GLOBALS=$HOME/.config/kdeglobals
 
@@ -39,6 +42,8 @@ if [ "${1:-}" = "--status" ]; then
         "$([ -r "$WALLPAPER" ] && echo present || echo MISSING)"
     printf 'scheme     %s %s\n' "$SCHEME_FILE" \
         "$([ -r "$SCHEME_FILE" ] && echo present || echo MISSING)"
+    printf 'theme      %s %s\n' "$THEME_DIR" \
+        "$([ -r "$THEME_DIR/colors" ] && echo present || echo MISSING)"
     printf 'menu entry %s %s\n' /usr/share/applications/flarium-about.desktop \
         "$([ -r /usr/share/applications/flarium-about.desktop ] && echo present || echo MISSING)"
     exit 0
@@ -148,5 +153,20 @@ else
     settle "plasma-apply-colorscheme $SCHEME" "$KDE_GLOBALS" \
         "ColorScheme=$SCHEME" "colour scheme $SCHEME" || {
         fail "colour scheme $SCHEME: still not the session default, $REASON"
+    }
+fi
+
+# Plasma theme (panel/widgets): baby-sky selection, fiery accent. Without
+# this Full kept the stock Breeze panel even with Flarium colours applied.
+if [ ! -r "$THEME_DIR/colors" ]; then
+    fail "Plasma theme $THEME: no readable theme at $THEME_DIR;"
+    fail "Plasma keeps its own panel theme"
+elif ! command -v plasma-apply-desktoptheme >/dev/null 2>&1; then
+    fail "Plasma theme $THEME: plasma-apply-desktoptheme is not installed;"
+    fail "Plasma keeps its own panel theme"
+else
+    settle "plasma-apply-desktoptheme $THEME" "$PLASMARC" \
+        "name=$THEME" "Plasma theme $THEME" || {
+        fail "Plasma theme $THEME: still not the session default, $REASON"
     }
 fi

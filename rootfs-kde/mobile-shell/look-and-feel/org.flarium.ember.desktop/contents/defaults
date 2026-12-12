@@ -1,0 +1,13 @@
+# Flarium Full desktop defaults (solid OpenFiddles, no liquid glass).
+[kdeglobals][General]
+ColorScheme=Flarium
+Name=Flarium
+
+[kdeglobals][Icons]
+Theme=breeze-dark
+
+[plasmarc][Theme]
+name=Flarium
+
+[Wallpaper]
+Image=Flarium
