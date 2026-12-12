@@ -686,8 +686,8 @@ def main() -> int:
                 if not failed:
                     elapsed = time.monotonic() - started
                     report("FAIL", name,
-                           f"no {meaning} in {elapsed:.0f} s: the serial log has "
-                           f"no '{marker}'",
+                           f"the serial log has no '{marker}' after "
+                           f"{elapsed:.0f} s",
                            f"timeout {timeout:.0f} s; raise it with --timeout")
                 break
             if name == "setup":
