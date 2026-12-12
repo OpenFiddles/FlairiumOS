@@ -814,7 +814,103 @@ report() {
     } > "$dir/serial-tail.txt" 2>&1
     [ -n "$serial_found" ] || echo "serial: no serial log found on this machine" >> "$notes"
 
-    # 9. the header: what this is, which init was found, and what is inside.
+    # 9. graphics: the DRM devices the kernel made, what is plugged into them,
+    #    the driver behind each card, and the graphics lines of this boot. All of
+    #    it is read from the kernel's own files; a machine without them says so
+    #    in one line instead of printing a made-up one.
+    {
+        echo "# graphics: the display side of this machine."
+        echo "# connectors: from /sys/class/drm, the kernel's record of the DRM cards"
+        echo "#             and their connectors, read when the command ran."
+        echo "# driver:     the module bound to each card, and its version."
+        echo "# boot:       the graphics lines of this boot's messages."
+        echo "# pci:        the display controllers lspci lists, when lspci is here."
+        echo
+        drm=/sys/class/drm
+        if [ ! -d "$drm" ]; then
+            echo "The kernel exposed no DRM device: there is no $drm on this system."
+        else
+            cards=0
+            conns=0
+            for card in "$drm"/card[0-9]*; do
+                [ -d "$card" ] || continue
+                case $(basename "$card") in
+                    *-*) continue ;;   # a connector, listed below
+                esac
+                name=$(basename "$card")
+                cards=$((cards + 1))
+                link=$(readlink -f "$card/device/driver" 2>/dev/null)
+                drv=${link##*/}
+                [ -n "$drv" ] || drv="none: no driver is bound to this card"
+                ver=""
+                [ -n "$link" ] && [ -r "$link/module/version" ] && \
+                    ver=$(cat "$link/module/version" 2>/dev/null)
+                if [ -n "$ver" ]; then
+                    echo "$name: driver $drv, version $ver"
+                elif [ -d "$link/module" ]; then
+                    echo "$name: driver $drv, its module has no version file"
+                elif [ -n "$link" ]; then
+                    echo "$name: driver $drv, built into the kernel: it has no module of its own"
+                else
+                    echo "$name: no driver is bound to this card"
+                fi
+            done
+            for conn in "$drm"/card[0-9]*-*; do
+                [ -d "$conn" ] || continue
+                name=$(basename "$conn")
+                conns=$((conns + 1))
+                status=$(cat "$conn/status" 2>/dev/null)
+                [ -n "$status" ] || status="status not readable"
+                en=$(cat "$conn/enabled" 2>/dev/null)
+                [ -n "$en" ] || en="not readable"
+                modes=$(tr '\n' ' ' < "$conn/modes" 2>/dev/null | sed 's/ *$//')
+                [ -n "$modes" ] || modes="none listed"
+                echo "$name: status $status, enabled $en, modes $modes"
+            done
+            echo
+            echo "# $cards DRM card(s), $conns connector(s) under $drm"
+        fi
+
+        echo
+        echo "# graphics lines of this boot's messages"
+        boot_text=""
+        boot_where=""
+        if [ -r /var/log/flarium-dmesg.log ]; then
+            boot_where=/var/log/flarium-dmesg.log
+            boot_text=$(cat /var/log/flarium-dmesg.log 2>/dev/null)
+        elif command -v dmesg >/dev/null 2>&1 && boot_text=$(dmesg 2>/dev/null) \
+             && [ -n "$boot_text" ]; then
+            boot_where=dmesg
+        fi
+        if [ -n "$boot_where" ]; then
+            echo "# read: $boot_where"
+            lines=$(printf '%s\n' "$boot_text" \
+                | grep -Ei 'drm|i915|amdgpu|radeon|nouveau|nvidia|virtio_gpu|qxl|mgag200|simpledrm|efifb|fb0' \
+                | tail -n 40)
+            if [ -n "$lines" ]; then
+                printf '%s\n' "$lines"
+            else
+                echo "no graphics line in $boot_where: the kernel logged none for a display driver"
+            fi
+        else
+            echo "no boot messages to read on this system: /var/log/flarium-dmesg.log is not readable and dmesg is absent or refused"
+        fi
+
+        echo
+        echo "# the display controllers lspci lists"
+        if command -v lspci >/dev/null 2>&1; then
+            pci=$(lspci 2>/dev/null | grep -Ei 'vga|3d|display')
+            if [ -n "$pci" ]; then
+                printf '%s\n' "$pci"
+            else
+                echo "lspci is installed and lists no VGA, 3D or Display controller"
+            fi
+        else
+            echo "lspci: not installed on this system, so no PCI display controller is listed"
+        fi
+    } > "$dir/graphics.txt" 2>&1
+
+    # 10. the header: what this is, which init was found, and what is inside.
     files=0
     for f in "$dir"/*; do
         [ -f "$f" ] && files=$((files + 1))
