@@ -118,7 +118,9 @@ install -m 0644 rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.
     "$R/usr/share/backgrounds/flarium/flarium-wallpaper.svg"
 install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png \
     "$R/usr/share/backgrounds/flarium/flarium-wallpaper.png"
-install -m 0755 rootfs-kde/flarium-xfce-seed "$R/usr/local/bin/flarium-xfce-seed"
+# No /usr/local/bin/flarium-xfce-seed here: the desktop-xfce
+# package owns that path (AirCake refuses to overwrite unowned
+# files), and setup installs the package before applying Light.
 # Mobile shell Ember overrides: status bar + navigation/task bar
 # containments (solid ink, ember line), Flarium Plasma theme and
 # look-and-feel. /usr/local/share is searched before /usr/share, so
