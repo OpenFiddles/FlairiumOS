@@ -214,6 +214,7 @@ when the command runs:
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |
 | `graphics.txt` | the display side of the machine: every connector under `/sys/class/drm` (`card0-DP-1`, `card0-HDMI-A-1`, ...) with its `status`, whether it is `enabled`, and the modes it offers; each card's driver name and version from `/sys/class/drm/card*/device/driver` and that module's `version`; the graphics lines of this boot's messages; and the VGA, 3D and Display controllers from `lspci`, which is used only when it is installed; a machine with no `/sys/class/drm` gets one line saying the kernel exposed no DRM device |
 | `serial-tail.txt` | the last 200 lines of a serial log: the file from `--serial PATH`, or else the first readable one of `/var/log/flarium-session.log` (the log the image writes), `artifacts/flarium-smoke.log`, `artifacts/flarium-smoke-bios.log`, `/var/log/flarium-serial.log` and `/var/log/kde-serial.log`; the file read and its size are written in it |
+| `disk.txt` | how full the root filesystem is: the `df -Pk /` line with the real size, used and free space, then the line `/usr/local/bin/flarium-spacecheck` prints, and its plain warning line when `/` is more than 90% full or has less than 500 MB free; when `df` is not installed the file says so in one line |
 | `README.txt` | the header: date, host, build, the init it found, and the file list |
 
 Nothing is made up. A value that cannot be read on that machine says so in
@@ -688,6 +689,16 @@ Verified in the KDE guest:
   ten `[drm]` and `bochs-drm` lines of that boot, and the plain line that
   `lspci` is not installed. The transcript is
   `artifacts/graphics-console.log`.
+- `flarium-session` writes how full `/` is into the session log on every boot,
+  from `df`, and warns there when it is nearly full. In a real UEFI boot of the
+  disk image the log had `disk: / size 3.5 GB, used 3.0 GB, free 433.5 MB, 87%
+  used` and `disk: WARNING: the filesystem at / is nearly full: 433.5 MB free of
+  3.5 GB, 87% used`. `flarium report` in that boot wrote `disk.txt` with
+  `/dev/vda3 3471528 3062576 392568 89% /` and the same check line. A real 20 MB
+  filesystem filled to 95% printed
+  `disk: WARNING: the filesystem at /tmp/fsx is nearly full: 1.0 MB free of 20.5
+  MB, 95% used`. The transcripts are `artifacts/disk-console.log` and
+  `artifacts/disk-nearly-full.log`.
 - `./flarium report --serial` with no path finds the image's own boot log,
   `/var/log/flarium-session.log`, in a real UEFI boot, and `serial-tail.txt`
   names that file and its size.
