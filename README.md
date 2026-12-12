@@ -9,6 +9,13 @@ Plasma 5 session, theme or widget is carried, and Flarium adds no panel layout
 or window-manager script of its own: what Plasma draws is what its packages
 ship.
 
+The kernel is its own project: **EmberKen**
+([GitLab](https://gitlab.com/openfiddles/EmberKen) ·
+[GitHub](https://github.com/OpenFiddles/EmberKen)) — EmberKen is just
+the kernel, this repo is just the OS. Images here ship Alpine's
+prebuilt `linux-lts` kernel; see
+[docs/custom-kernel.md](docs/custom-kernel.md).
+
 The build makes three images:
 
 - **base** — BusyBox userspace, a prebuilt Alpine kernel, one initramfs. Boots in
