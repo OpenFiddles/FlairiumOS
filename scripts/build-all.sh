@@ -3,20 +3,24 @@
 # repo bundles the kernel, and more. So it'll be simple as 123 build."
 #
 #   ./build              # everything below, artifact in dist/release/
+#   ./build --iso        # plain hybrid .iso artifact (no .xz/.gz wrapping)
 #   ./build --check      # dry run: print the plan, verify pins/tools, build nothing
 #
 # 1. Fetch: pinned sources (BusyBox) + the pinned EmberKen kernel release
 #    (EMBERKEN_VERSION, checksum-verified; no Alpine kernel fallback).
 # 2. Bundle: Plasma rootfs (reused if base/kde-rootfs exists), EmberKen
 #    installed as the only kernel, payloads if given, disk image.
-# 3. Verify + package: check-image reads the image back, then xz +
-#    SHA256SUMS land in dist/release/ as the downloadable artifact.
+# 3. Verify + package: check-image reads the image back, then the
+#    artifact + SHA256SUMS land in dist/release/. With --iso that is a
+#    plain hybrid .iso (El Torito BIOS+UEFI, Flybuc/GRUB, EmberKen,
+#    live/installer root) and nothing else; without it, the .img.xz.
 #
 # Options:
 #   --check            dry run / plan only (no downloads, no build)
 #   --rebuild-rootfs   rebuild base/kde-rootfs even if it exists
 #   --payloads DIR     bundle payloads (payloads.json + chunks) from DIR;
 #                      default: ./payloads if it has payloads.json
+#   --iso              plain .iso artifact only (raw .iso + SHA256SUMS)
 #   --no-compress      skip xz; artifact is the raw .img + SHA256SUMS
 #   --out PATH         image path (default dist/flarium-disk.img)
 set -euo pipefail
@@ -27,6 +31,7 @@ cd "$ROOT"
 CHECK=0
 REBUILD_ROOTFS=0
 COMPRESS=1
+ISO=0
 PAYLOADS_DIR=""
 OUT="dist/flarium-disk.img"
 
@@ -36,8 +41,9 @@ while [ $# -gt 0 ]; do
         --rebuild-rootfs) REBUILD_ROOTFS=1; shift ;;
         --payloads) PAYLOADS_DIR=${2:?--payloads needs a directory}; shift 2 ;;
         --no-compress) COMPRESS=0; shift ;;
+        --iso) ISO=1; shift ;;
         --out) OUT=${2:?--out needs a path}; shift 2 ;;
-        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "build: unknown argument '$1' (try ./build --help)" >&2; exit 2 ;;
     esac
 done
@@ -61,7 +67,11 @@ plan "kernel:   EmberKen ${EMBERKEN_VERSION}${EMBERKEN_LOCALVERSION} (${EMBERKEN
 plan "rootfs:   base/kde-rootfs$([ "$REBUILD_ROOTFS" = 1 ] && echo ' (rebuild)' || echo ' (reuse if present)')"
 plan "payloads: ${PAYLOADS_DIR:-none (small image; desktops/runtimes download on setup)}"
 plan "image:    $OUT"
-plan "artifact: dist/release/${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz) + SHA256SUMS"
+if [ "$ISO" = 1 ]; then
+    plan "artifact: dist/release/${ARTIFACT}.iso (plain, no compression) + SHA256SUMS"
+else
+    plan "artifact: dist/release/${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz) + SHA256SUMS"
+fi
 step "bundle manifest — everything in the image"
 plan "kernel:    EmberKen release (only kernel, no Alpine fallback)"
 plan "boot:      Flybuc = regular GNU GRUB for now, themed/named (BIOS+UEFI, /EFI/FLYBUC/FLYBUC.EFI)"
@@ -85,7 +95,7 @@ if [ "$CHECK" = 1 ]; then
     for f in EMBERKEN_VERSION VERSION scripts/fetch-emberken.sh \
              scripts/fetch-sources.sh scripts/kde-rootfs.sh \
              scripts/install-flarium-kernel.sh scripts/disk-image.sh \
-             scripts/check-image.py scripts/setup-disk-tools.sh \
+             scripts/check-image.py scripts/setup-disk-tools.sh scripts/make-iso.sh \
              rootfs-disk/grub-theme/theme.txt rootfs-disk/grub-theme/logo.png \
              scripts/grub-theme-assets.py scripts/plymouth-theme.sh \
              rootfs-kde/plymouthd.conf rootfs-kde/flarium-installer.qml \
@@ -157,15 +167,24 @@ fi
 step "3/3 verify + package artifact"
 ./flarium check-image "$OUT"
 mkdir -p dist/release
-if [ "$COMPRESS" = 1 ]; then
+if [ "$ISO" = 1 ]; then
+    # Plain hybrid ISO only: no .xz/.gz wrapping (Alyshia, 2026-12-12).
+    bash scripts/make-iso.sh "$OUT" "dist/release/${ARTIFACT}.iso"
+    (cd dist/release && sha256sum "${ARTIFACT}.iso" > SHA256SUMS)
+elif [ "$COMPRESS" = 1 ]; then
     xz -T0 -6 -c "$OUT" > "dist/release/${ARTIFACT}.img.xz"
+    (cd dist/release && sha256sum "${ARTIFACT}.img.xz" > SHA256SUMS)
 else
     cp "$OUT" "dist/release/${ARTIFACT}.img"
+    (cd dist/release && sha256sum "${ARTIFACT}.img" > SHA256SUMS)
 fi
-(cd dist/release && sha256sum "${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz)" > SHA256SUMS)
 ls -lh dist/release/
 cat dist/release/SHA256SUMS
 echo
 echo "Done. Artifact: dist/release/ (image: $OUT)"
-echo "Write it to a USB stick (>=8 GB): ./flarium flash, or dd/Rufus (DD mode)/Etcher."
+if [ "$ISO" = 1 ]; then
+    echo "Burn it, boot it as a VM CD, or dd it to a USB stick (>=8 GB) as-is."
+else
+    echo "Write it to a USB stick (>=8 GB): ./flarium flash, or dd/Rufus (DD mode)/Etcher."
+fi
 echo "Unsigned image: disable Secure Boot, or use legacy BIOS boot."

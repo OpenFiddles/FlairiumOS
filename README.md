@@ -26,6 +26,7 @@ the whole OS:
 
 ```sh
 ./build            # that's it
+./build --iso      # plain hybrid .iso artifact (no .xz/.gz wrapping)
 ./build --check    # dry run first: plan + pins/tools, builds nothing
 ```
 
@@ -36,7 +37,9 @@ the whole OS:
    (`--payloads DIR`, or `./payloads/`), and the disk image.
 3. **Verify + package** — the image is read back and checked, then
    `dist/release/flariumos-<version>-ember-<sha>.img.xz` + `SHA256SUMS`
-   are written as the artifact. Write it to a USB stick (≥8 GB) with
+   are written as the artifact (`--iso`: plain
+   `flariumos-<version>-ember-<sha>.iso` + `SHA256SUMS` only, ready to
+   burn, boot as a VM CD, or dd). Write it to a USB stick (≥8 GB) with
    `./flarium flash`, `dd`, Rufus (DD mode) or Etcher; the image is
    unsigned, so disable Secure Boot or use legacy BIOS boot.
 
@@ -380,9 +383,9 @@ mirror. `.github/workflows/build-image.yml` runs on the mirror: every push to
 `main` runs the checks above plus the AirCake test suite, then builds the
 full disk image (Plasma rootfs, EmberKen kernel, GRUB
 for BIOS + UEFI), verifies it with `./flarium check-image`, and uploads
-`flariumos-<version>-ember-<sha>.img.xz`, the same system as a hybrid
-`.iso.xz` (El Torito BIOS+UEFI, GPT ESP + ext4 root; decompress, then burn
-it or dd it to USB), and `SHA256SUMS` as a workflow artifact (kept 14
+a plain hybrid `flariumos-<version>-ember-<sha>.iso` (El Torito
+BIOS+UEFI, GPT ESP + ext4 root; no decompression -- burn it, boot it as
+a VM CD, or dd it to USB) and `SHA256SUMS` as a workflow artifact (kept 14
 days). Start one by hand from the GitHub repo's **Actions** tab ("Build
 FlariumOS image" → "Run workflow"). Pushing a tag like `v0.1.0` also
 publishes the image, ISO and checksums as GitHub Release assets. The mirror lags GitLab

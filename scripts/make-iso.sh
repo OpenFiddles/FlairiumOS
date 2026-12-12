@@ -19,8 +19,9 @@
 #
 # Nothing is rebuilt: the ESP and root partitions are lifted out of the
 # disk image byte for byte, so the ISO can never drift from the .img it
-# was made from. The result is uncompressed and several GiB; release
-# packaging xz-compresses it (GitHub release assets cap at 2 GiB).
+# was made from. The result is a plain, uncompressed .iso (Alyshia,
+# 2026-12-12: no .xz/.gz wrapping) -- burn it, boot it as a VM CD, or
+# dd it to a USB stick as-is.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -51,7 +52,8 @@ GRUB_PC="$TOOLS/usr/lib/grub/i386-pc"
     exit 1
 }
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/flarium-iso.XXXXXX")
+mkdir -p "$ROOT/dist"
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/dist}/flarium-iso.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 # Partition layout from the image's own GPT: ESP by type GUID, root as the

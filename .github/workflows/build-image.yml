@@ -159,24 +159,19 @@ jobs:
         # before anything is uploaded.
         run: ./flarium check-image dist/flarium-disk.img
 
-      - name: Compress and checksum
+      - name: Package plain ISO and checksum
         # Even if verify failed: a built image must still become a
         # downloadable artifact for diagnosis, never silently skipped.
+        # Alyshia, 2026-12-12: plain .iso only, no .xz/.gz wrapping.
+        # The release artifact is the raw hybrid ISO + SHA256SUMS.
         if: ${{ !cancelled() && hashFiles('dist/flarium-disk.img') != '' }}
         id: package
         run: |
           version=$(sed -n 's/^ID=//p' VERSION)
           name="flariumos-${version}-ember-${GITHUB_SHA::7}"
           mkdir -p dist/release
-          xz -T0 -6 -c dist/flarium-disk.img > "dist/release/${name}.img.xz"
-          # Hybrid ISO (El Torito BIOS+UEFI, GPT ESP + ext4 root lifted
-          # from the disk image). Raw it is several GiB, over GitHub's
-          # 2 GiB release-asset cap, so it ships xz-compressed like the
-          # image: decompress, then burn it or dd it to a USB stick.
-          bash scripts/make-iso.sh dist/flarium-disk.img "dist/${name}.iso"
-          xz -T0 -6 -c "dist/${name}.iso" > "dist/release/${name}.iso.xz"
-          rm -f "dist/${name}.iso"
-          (cd dist/release && sha256sum "${name}.img.xz" "${name}.iso.xz" > SHA256SUMS)
+          bash scripts/make-iso.sh dist/flarium-disk.img "dist/release/${name}.iso"
+          (cd dist/release && sha256sum "${name}.iso" > SHA256SUMS)
           cat dist/release/SHA256SUMS
           ls -lh dist/release/
           echo "name=${name}" >> "$GITHUB_OUTPUT"
@@ -188,11 +183,10 @@ jobs:
           name: flariumos-ember-${{ github.sha }}
           if-no-files-found: warn
           path: |
-            dist/release/*.img.xz
-            dist/release/*.iso.xz
+            dist/release/*.iso
             dist/release/SHA256SUMS
           retention-days: 14
-          compression-level: 0 # already xz-compressed; do not zip it again
+          compression-level: 0 # plain .iso, stored as-is
 
   release:
     name: Publish GitHub Release
@@ -217,19 +211,23 @@ jobs:
           ls -lh dist/release/
           notes="Bootable FlariumOS Ember (GPT, Flybuc/GRUB BIOS+UEFI, Plasma rootfs, EmberKen kernel -- see EMBERKEN_VERSION).
 
-          Two downloads, same system:
-          - .img.xz: raw disk image. Decompress and write to a USB stick (8 GB+).
-          - .iso.xz: hybrid ISO. Decompress, then burn it, boot it as a VM CD, or write it to a USB stick the same way.
+          One download: a plain hybrid .iso (no decompression needed).
+          Burn it, boot it as a VM CD, or write it to a USB stick (8 GB+):
 
-              xz -d flariumos-*.img.xz
-              sudo dd if=flariumos-*.img of=/dev/sdX bs=4M status=progress conv=fsync
+              sudo dd if=flariumos-*.iso of=/dev/sdX bs=4M status=progress conv=fsync
 
           Verify downloads against SHA256SUMS first. Secure Boot must be off (unsigned bootloader). Source: https://gitlab.com/openfiddles/FlairiumOS"
           # Idempotent: a re-run of this job replaces the assets instead
           # of failing because the release already exists.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
-              dist/release/*.img.xz dist/release/*.iso.xz dist/release/SHA256SUMS
+              dist/release/*.iso dist/release/SHA256SUMS
+            # Plain .iso only: drop any .xz assets an earlier run of this
+            # tag published before the plain-ISO switch.
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --json assets --jq '.assets[].name' | grep '\.xz$' | while read -r a; do
+              gh release delete-asset "$GITHUB_REF_NAME" "$a" --repo "$GITHUB_REPOSITORY" --yes
+            done || true
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" --notes "$notes"
           else
@@ -237,6 +235,6 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" \
               --notes "$notes" \
-              dist/release/*.img.xz dist/release/*.iso.xz dist/release/SHA256SUMS
+              dist/release/*.iso dist/release/SHA256SUMS
           fi
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url --jq .url
