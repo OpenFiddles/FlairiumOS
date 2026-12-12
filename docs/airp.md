@@ -1,4 +1,14 @@
-# .airp packages and the airp tool
+# .airp packages: AirP creates, AirCake manages
+
+Two separate tools, two separate jobs:
+
+- **AirP** (`airp`) is the package *creator*: `airp init` scaffolds a
+  package, `airp make` builds it into a `.airp` file.
+- **AirCake** (`aircake`) is the package *manager*: it installs,
+  removes, and upgrades packages on the system.
+
+AirP makes packages; AirCake manages them. Neither does the other's
+job.
 
 `.airp` is the FlairiumOS package file format: one file per package,
 built with `airp make`, installed with `aircake install ./thing.airp`.
@@ -40,9 +50,11 @@ flarium-setup-0.1.0.airp
   absolute/`..` paths, symlinks, devices, fifos, duplicates, and the
   size/file-count caps in aircake's safe unpack.
 
-## The airp tool
+## The AirP tool (package creator)
 
-`airp` is a Rust binary from the flarium-setup project
+`airp` is a Rust binary from the flarium-setup project. It only
+creates and inspects packages — installing them is AirCake's job,
+separately.
 (`~/workspace/flarium-setup`, `src/bin/airp.rs`):
 
 ```
