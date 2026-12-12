@@ -632,55 +632,35 @@ module draws it from files in this repository.
 
 ## Packages: aircake and Bitbucket
 
-Packages come from the private Bitbucket repository
-`openfiddles/flairium-packages`. There is one folder per package under
-`packages/`, and `index.json` at the root lists them all:
-
-```
-packages/<name>/package.json    name, version, description, icon, requires
-packages/<name>/aircake.sh      optional install script
-packages/<name>/<files>         the program, launcher and icon
-index.json                      what `aircake search` and `aircake list` read
-```
-
-`aircake` reads `/etc/aircake.conf` (from `packages.conf`):
-
-```
-index = bitbucket:openfiddles/flairium-packages@main
-bitbucket_token_env = AIRCAKE_BITBUCKET_TOKEN
-bitbucket_user_env = AIRCAKE_BITBUCKET_USER
-```
-
-The repository is private, so aircake needs a token in the environment. Set the
-secret **`AIRCAKE_BITBUCKET_TOKEN`** to an Atlassian API token that has the
-`read:repository:bitbucket` scope. If Bitbucket asks for basic auth, also set
-`AIRCAKE_BITBUCKET_USER` to the Atlassian account email.
-
-Tokens are read from the environment only. They are never written to the
-repository, to a manifest, or to a log. Do not commit a token to this project.
+Packages come from the public Bitbucket repository
+`openfiddles/flairium-packages` — open and free, no token needed. There is one
+folder per package under `packages/`, and `index.json` at the root lists them
+all. A package ships `package.json` metadata (format 2: version, arch,
+license, versioned `requires`, conflicts, provides) and a `files/` payload
+tree mirroring its install root; aircake never runs package code, verifies the
+package tree hash from the index before placing files, resolves dependencies,
+and records file ownership in `/var/lib/aircake/db.json`.
 
 In the guest:
 
 ```sh
-aircake search                 # list every package in index.json
+aircake list                   # every package in enabled sources
 aircake search hello           # filter
-aircake install bitbucket:openfiddles/flairium-packages/hello@main
-aircake remove  bitbucket:openfiddles/flairium-packages/hello@main
-aircake fetch   bitbucket:openfiddles/flairium-packages@main README.md
+aircake install hello          # dependencies first, ownership recorded
+aircake upgrade                # newer versions
+aircake verify                 # re-hash installed files
+aircake remove hello           # refused while something requires it
+aircake change <url-or-spec>   # point the main mirror elsewhere
+aircake source add <spec>      # extra mirror, disabled by default
+aircake source enable <name>   # opt in, with a trust warning
 ```
 
 `aircake index --root <checkout of flairium-packages>` rebuilds `index.json`
-from the package folders. GitHub and GitLab work as sources too
-(`github:owner/repo/path@ref`, `gitlab:owner/repo/path@ref`); they use
-`AIRCAKE_TOKEN`.
-
-Without the token, aircake stops with a clear error that names the variable:
-
-```
-Error: Bitbucket said no (HTTP 404). The flairium-packages repository is private, so
-aircake needs a token: set AIRCAKE_BITBUCKET_TOKEN to an Atlassian API token with the
-read:repository:bitbucket scope.
-```
+(format 2, with per-package tree hashes). The full format, sources model and
+trust model are in [docs/aircake.md](docs/aircake.md); tests are
+`python3 scripts/test-aircake.py` (fixtures, no network). Tokens
+(`AIRCAKE_BITBUCKET_TOKEN`, `AIRCAKE_TOKEN`) remain supported for private
+mirrors, read from the environment only, never written to disk or a log.
 
 ## Status
 
@@ -693,8 +673,9 @@ Verified in the KDE guest:
   the initramfs and the session appear on the serial port only while the splash
   is up. A boot with this theme was not watched yet (see below), so the frame by
   frame proof above is still the one of the earlier `spinner` boot.
-- `aircake` fails cleanly with no token and with a wrong token, and writes nothing.
-- `aircake install` and `remove` work against a public Bitbucket repository.
+- `aircake` list/search/install work against the public Bitbucket package
+  repository with no token; v2 (metadata, ownership DB, sources) is covered by
+  `scripts/test-aircake.py`.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
   desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
   --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
