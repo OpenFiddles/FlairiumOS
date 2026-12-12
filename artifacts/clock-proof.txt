@@ -1,0 +1,26 @@
+Clock proof for issue #22, from two real UEFI boots of dist/flarium-disk.img
+(3765436416 bytes) with the RTC set to 2001-01-01 (a PC with a dead CMOS
+battery). The image was started as built; the only change in the booted copy
+was one kernel parameter, flarium.ntp=10.0.2.2:1053, which points the client at
+the NTP server on the build host. That server answers with the build host's own
+clock (sntp-server.py in this environment), because this environment blocks
+outbound UDP 123, so a public time server cannot be reached from the guest.
+
+Boot 1, network up. The session log, with the line numbers grep printed:
+
+12:  network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+13:  clock: 10.0.2.2:1053 answered, offset +818742359.077771s: the clock went from 2001-01-01 00:01:55 to 2026-12-12 04:27:55 UTC (818742360 s later), the hardware clock was written, 818742360 s away from its own time
+14:  clock:  2026-12-12 04:27:55 UTC, the time the desktop starts at
+15:  user:   flarium (uid 1000), /home/flarium
+16:  session: x11 on Xorg (real DRM device), vt7
+
+date -u in the same boot, from the serial login:
+
+Sat Dec 12 04:28:13 UTC 2026
+
+Boot 2, no network device at all:
+
+13:  clock: no network, so the clock was not set from pool.ntp.org
+14:  clock:  2001-01-01 00:01:36 UTC, the time the desktop starts at
+
+Plasma started in both boots.
