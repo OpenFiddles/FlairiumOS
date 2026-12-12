@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""Boot a FlariumOS disk image and prove that Plasma comes up.
+"""Boot a FlariumOS disk image and prove that its desktop comes up.
 
-    flarium smoke [image] [--bios] [--timeout SECONDS]
+    flarium smoke [image] [--profile NAME] [--bios] [--timeout SECONDS]
+
+--profile picks which desktop the boot must prove: full (the default), light,
+minimal, mobile or landscape. The wizard answers this script types choose that
+profile, so the boot runs it the way a person's choice does; landscape is the
+GRUB entry of that name, picked with the keyboard, because the wizard has no
+landscape question. Each profile has its own pass markers, read from the guest's
+serial log, and its own files: artifacts/flarium-smoke.log and .png stay the
+Full profile's names, and the others get artifacts/flarium-smoke-<profile>.*
 
 The boot is the one a real PC does from the stick: the firmware, the image's own
 GRUB, kernel and initramfs, and the quiet Plymouth splash. By default it is
@@ -52,6 +60,25 @@ BIOS_PNG_PATH = "artifacts/flarium-smoke-bios.png"
 TIMEOUT = 300.0     # a boot to the desktop takes about a minute here
 SETTLE = 12.0       # after plasmashell starts, before the screenshot
 
+# The five desktops a boot can prove. The wizard asks for four of them; the
+# fifth, landscape, is the GRUB entry that starts Plasma the other way up.
+PROFILES = ("full", "light", "minimal", "mobile", "landscape")
+
+# The answer to the wizard's "Desktop profile [1]:" question, and the session
+# body that choice gives (flarium-session --profile-session).
+PROFILE_ANSWER = {"full": "1", "light": "2", "minimal": "3", "mobile": "4",
+                  "landscape": "1"}
+PROFILE_BODY = {"full": "plasma", "light": "xfce", "minimal": "tui",
+                "mobile": "mobile", "landscape": "plasma"}
+
+# Keys at the GRUB menu for a profile a person picks there, before the kernel
+# starts: down to "Desktop profile for this boot", Enter to open it, down to the
+# entry, Enter. A profile that is not here takes the first entry, as before.
+GRUB_MENU_TEXT = "Desktop profile for this boot"
+GRUB_KEYS = {
+    "landscape": ("down", "ret", "down", "down", "down", "down", "ret"),
+}
+
 # The keyboard step: a real Plasma window that takes typing, the string sent on
 # the emulated keyboard, and the file the window writes it into.
 KEY_TEST = "flarium keyboard ok"
@@ -61,33 +88,70 @@ KEY_FILE = "/tmp/flarium-keys.txt"
 KEY_BEGIN = "KBBEGIN"
 KEY_END = "KBDONE"
 
-# What the guest says when it gets further, in order. Each one is a line the
-# image already prints to the serial port: nothing is added inside the guest for
-# this check.
-MARKERS = (
+# What the guest says when it gets further. Each one is a line the image
+# already prints to the serial port: nothing is added inside the guest for this
+# check. The first two are the same for every profile; the rest are the profile's
+# own lines, taken from flarium-session and the session body it starts.
+COMMON_MARKERS = (
     ("splash", "splash: plymouthd running", "Plymouth is drawing the splash"),
     ("setup", "FLARIUM SETUP", "the first-boot setup screen is on the console"),
+)
+MARKERS = COMMON_MARKERS + (
     ("session", "session: x11 on Xorg", "the session started Xorg on the guest DRM device"),
+    ("profile", "profile: full -> plasma session", "the guest runs the Full profile"),
     ("plasma", "kwin + plasmashell started", "kwin_x11 and plasmashell launched"),
 )
+PROFILE_MARKERS = {
+    "full": MARKERS,
+    "light": COMMON_MARKERS + (
+        ("session", "session: x11 on Xorg", "the session started Xorg on the guest DRM device"),
+        ("profile", "profile: light -> xfce session", "the guest runs the Light profile"),
+        ("xfce", "session: light profile, Xfce body",
+         "the guest started the Xfce session body"),
+    ),
+    "minimal": COMMON_MARKERS + (
+        ("profile", "profile: minimal -> tui session", "the guest runs the Minimal profile"),
+        ("tui", "session: minimal TUI desktop (flarium-tui), no X",
+         "the text desktop started on the console"),
+    ),
+    "mobile": COMMON_MARKERS + (
+        ("profile", "profile: mobile -> mobile session", "the guest runs the Mobile profile"),
+        ("mobile", "session: mobile profile, Plasma Mobile (Wayland)",
+         "the Plasma Mobile session started"),
+        ("shell", "Plasma Mobile session: startplasmamobile (Wayland)",
+         "startplasmamobile started the phone shell"),
+    ),
+    "landscape": COMMON_MARKERS + (
+        ("mode", "screen: 1280x720 (landscape)",
+         "the guest reports the landscape mode it set"),
+        ("session", "session: x11 on Xorg", "the session started Xorg on the guest DRM device"),
+        ("desktop", "kwin + plasmashell started", "kwin_x11 and plasmashell launched"),
+    ),
+}
 
 # The first-boot setup is a console wizard, so it is answered the way a PC
 # answers it: the emulated keyboard, on tty1, by typing. Each pair is the tail of
 # a prompt the guest prints and the text to type after it. The defaults are
-# taken everywhere except the two passwords, so this also shows the defaults are
-# usable: host flarium, user flarium, layout us, UTC, English.
-SETUP_PROMPTS = (
-    ("Language [1]:", ""),
-    ("Keyboard layout (us, de, fr, ...) [us]:", ""),
-    ("Time zone [1]:", ""),
-    ("Host name [flarium]:", ""),
-    ("User name [flarium]:", ""),
-    ("Password for flarium (empty leaves it locked):", "flarium"),
-    ("Repeat the password:", "flarium"),
-    ("Root password (empty keeps root locked):", "flarium"),
-    ("Repeat the password:", "flarium"),
-    ("Write this and start Plasma? [Y/n]:", ""),
-)
+# taken everywhere except the two passwords and the desktop profile, so this
+# also shows the defaults are usable: host flarium, user flarium, layout us, UTC,
+# English.
+def setup_prompts(profile: str) -> tuple[tuple[str, str], ...]:
+    return (
+        ("Language [1]:", ""),
+        ("Keyboard layout (us, de, fr, ...) [us]:", ""),
+        ("Time zone [1]:", ""),
+        ("Host name [flarium]:", ""),
+        ("User name [flarium]:", ""),
+        ("Password for flarium (empty leaves it locked):", "flarium"),
+        ("Repeat the password:", "flarium"),
+        ("Root password (empty keeps root locked):", "flarium"),
+        ("Repeat the password:", "flarium"),
+        ("Desktop profile [1]:", PROFILE_ANSWER[profile]),
+        ("Install Android ART", ""),
+        ("Install Windows API", ""),
+        ("Install macOS apps", ""),
+        ("Write this and start the desktop? [Y/n]:", ""),
+    )
 
 # QEMU key names for the characters the answers use.
 KEY_NAMES = {c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789"}
@@ -110,10 +174,25 @@ def report(kind: str, name: str, text: str, extra: str | None = None) -> None:
 
 
 def usage() -> None:
-    print("usage: flarium smoke [image] [--bios] [--timeout SECONDS]\n"
+    print("usage: flarium smoke [image] [--profile NAME] [--bios] [--timeout SECONDS]\n"
+          "       --profile picks the desktop the boot must prove:\n"
+          "       full (the default), light, minimal, mobile or landscape;\n"
           "       --bios boots with SeaBIOS instead of OVMF, for a legacy PC;\n"
           f"       image defaults to {DEFAULT_IMAGE}, timeout to {TIMEOUT:.0f} s",
           file=sys.stderr)
+
+
+def smoke_paths(profile: str, bios: bool) -> tuple[str, str]:
+    """The boot log and screenshot for one profile.
+
+    The Full profile keeps the names the docs and the report already use, so
+    artifacts/flarium-smoke.log and .png are still this check's Full run.
+    """
+    if profile == "full":
+        name = "flarium-smoke-bios" if bios else "flarium-smoke"
+    else:
+        name = f"flarium-smoke-{profile}-bios" if bios else f"flarium-smoke-{profile}"
+    return f"artifacts/{name}.log", f"artifacts/{name}.png"
 
 
 def find_qemu() -> str | None:
@@ -220,7 +299,8 @@ def send_keys(sock: str, text: str) -> None:
     monitor(sock, "sendkey ret", wait=0.5)
 
 
-def answer_setup(sock: str, log_path: str, deadline: float) -> tuple[bool, str]:
+def answer_setup(sock: str, log_path: str, deadline: float,
+                 prompts: tuple[tuple[str, str], ...]) -> tuple[bool, str]:
     """Answer the first-boot wizard on tty1 and wait for it to finish.
 
     A key press can land while the console is still settling -- Plymouth has
@@ -228,7 +308,7 @@ def answer_setup(sock: str, log_path: str, deadline: float) -> tuple[bool, str]:
     not moved on. The check is the log growing, not a timer.
     """
     offset = 0
-    for question, answer in SETUP_PROMPTS:
+    for question, answer in prompts:
         while time.monotonic() < deadline:
             text = read_log(log_path)
             found = text.find(question, offset)
@@ -259,7 +339,7 @@ def answer_setup(sock: str, log_path: str, deadline: float) -> tuple[bool, str]:
 
     while time.monotonic() < deadline:
         if "setup: complete" in read_log(log_path):
-            return True, (f"answered {len(SETUP_PROMPTS)} prompts on the console, "
+            return True, (f"answered {len(prompts)} prompts on the console, "
                           f"record written, session started")
         time.sleep(0.3)
     return False, "the setup wizard did not finish after the last answer"
@@ -357,15 +437,94 @@ def prove_keyboard(log_path: str, sock: str,
                   f"it back on the serial port")
 
 
+def check_screen(sock: str, ppm: str, png_path: str, log_path: str) -> bool:
+    """Take a frame of the guest screen and say whether a desktop is on it.
+
+    The desktop paints in stages: kwin and the panel, then the wallpaper. Keep
+    looking until the screen is drawn, up to 90 s, so a slow first paint is not
+    called a black screen.
+    """
+    data = None
+    stats = None
+    end = time.monotonic() + 90
+    first = True
+    while time.monotonic() < end:
+        time.sleep(SETTLE if first else 6)
+        first = False
+        data = screendump(sock, ppm)
+        if data is None:
+            break
+        stats = ppm_to_png(data, png_path)
+        if stats[2] >= 32 and stats[3] >= 0.05:
+            break
+    if data is None or stats is None:
+        report("FAIL", "screen",
+               "QEMU wrote no screendump: the guest has no framebuffer",
+               f"see {log_path}")
+        return False
+    width, height, colours, lit = stats
+    if colours >= 32 and lit >= 0.05:
+        report("PASS", "screen",
+               f"{png_path} {width}x{height}, {colours} colours, "
+               f"{lit * 100:.0f}% of it lit")
+        return True
+    report("FAIL", "screen",
+           f"{png_path} {width}x{height} has {colours} colours and "
+           f"{lit * 100:.0f}% lit: that is a blank screen, not a desktop",
+           f"see {png_path} and {log_path}")
+    return False
+
+
+def prove_console(log_path: str, sock: str,
+                  deadline: float) -> tuple[bool, str]:
+    """Type a command on the console and read the guest's answer back.
+
+    The text-mode desktop runs on tty1 and takes the emulated keyboard. Each
+    line typed here is typed by this script and run by the guest; the answer is
+    the guest's own output on the serial port.
+    """
+    begin = "TUIBEGIN"
+    done = "TUIDONE"
+    typed = "flarium tui ok"
+    type_text(sock, f"echo {begin} > /dev/ttyS0")
+    time.sleep(1.5)
+    type_text(sock, f"echo {typed} > /dev/ttyS0")
+    time.sleep(1.5)
+    type_text(sock, f"echo {done} > /dev/ttyS0")
+    if wait_for(log_path, done, max(deadline, time.monotonic() + 90)) < 0:
+        return False, (f"the guest never printed {done} on the serial port, so "
+                       f"the text desktop did not take a typed command")
+    text = read_log(log_path)
+    start = text.find(begin)
+    end = text.find(done, start + 1)
+    if start < 0 or end < 0:
+        return False, f"the guest printed no {begin}..{done} block"
+    readback = text[start:end]
+    if typed not in readback:
+        shown = readback.replace("\r", "").strip().splitlines()[:4]
+        return False, (f"the console ran no {typed!r}; the guest said: "
+                       + " | ".join(line.strip() for line in shown))
+    return True, (f"the guest ran a command typed on the console and printed "
+                  f"{typed!r} back on the serial port")
+
+
 def main() -> int:
     image = DEFAULT_IMAGE
     timeout = TIMEOUT
     bios = False
+    profile = "full"
     args = sys.argv[1:]
     while args:
         arg = args.pop(0)
         if arg == "--bios":
             bios = True
+        elif arg == "--profile":
+            if not args:
+                usage()
+                return 2
+            profile = args.pop(0)
+        elif arg.startswith("--profile="):
+            profile = arg.split("=", 1)[1]
         elif arg == "--timeout":
             if not args:
                 usage()
@@ -385,10 +544,15 @@ def main() -> int:
         else:
             image = arg
 
-    log_path = BIOS_LOG_PATH if bios else LOG_PATH
-    png_path = BIOS_PNG_PATH if bios else PNG_PATH
+    if profile not in PROFILES:
+        print(f"smoke: unknown profile '{profile}': use one of "
+              f"{', '.join(PROFILES)}", file=sys.stderr)
+        return 2
+
+    log_path, png_path = smoke_paths(profile, bios)
     firmware = "BIOS (SeaBIOS, no OVMF)" if bios else "UEFI (OVMF)"
-    print(f"flarium smoke: boot {image} with {firmware} and look for Plasma\n")
+    print(f"flarium smoke: boot {image} with {firmware} and look for the "
+          f"{profile} desktop ({PROFILE_BODY[profile]} session)\n")
 
     if not os.path.isfile(image):
         report("FAIL", "image", f"{image} does not exist",
@@ -473,11 +637,32 @@ def main() -> int:
     try:
         report("PASS", "boot",
                f"{firmware}: {os.path.basename(code) if code else 'QEMU SeaBIOS'}, "
-               f"{image}, serial -> {log_path}")
+               f"{image}, profile {profile}, serial -> {log_path}")
+
+        # Landscape is not a wizard question: a person picks that GRUB entry, so
+        # this picks it too, with the same keys, while the menu is on the screen
+        # and before the kernel starts.
+        if profile in GRUB_KEYS:
+            end = started + 120
+            while time.monotonic() < end:
+                if GRUB_MENU_TEXT in read_log(log_path):
+                    break
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.4)
+            if GRUB_MENU_TEXT not in read_log(log_path):
+                report("FAIL", "grub", f"no '{GRUB_MENU_TEXT}' in the boot log",
+                       f"see {log_path}")
+                return 1
+            time.sleep(1)
+            for key in GRUB_KEYS[profile]:
+                monitor(sock, f"sendkey {key}", wait=0.6)
+            report("PASS", "grub",
+                   f"picked the landscape entry at the GRUB menu on the keyboard")
 
         # The guest prints these as it goes, so each marker is waited for in
         # turn. A FATAL line from the initramfs or the session ends the wait.
-        for name, marker, meaning in MARKERS:
+        for name, marker, meaning in PROFILE_MARKERS[profile]:
             stage = name
             deadline = started + timeout
             found = False
@@ -506,7 +691,8 @@ def main() -> int:
                            f"timeout {timeout:.0f} s; raise it with --timeout")
                 break
             if name == "setup":
-                answered, detail = answer_setup(sock, log_path, started + timeout)
+                answered, detail = answer_setup(sock, log_path, started + timeout,
+                                                setup_prompts(profile))
                 if not answered:
                     report("FAIL", name, detail, f"see {log_path}")
                     break
@@ -517,57 +703,38 @@ def main() -> int:
                        f"{meaning} ({time.monotonic() - started:.0f} s)")
 
         else:
-            # Every marker was seen: let Plasma paint, then read the screen.
-            # The BIOS path paints its first full frame later, so there it keeps
-            # taking a frame until the screen is drawn, up to 120 s. The UEFI
-            # run keeps its one fixed wait.
-            stage = "screen"
-            data = None
-            stats = None
-            # The desktop paints in stages: kwin and plasmashell, then the panel,
-            # then the wallpaper. Keep looking at the screen until it is drawn,
-            # up to 90 s, so a slow first paint is not called a black screen.
-            end = time.monotonic() + 90
-            first = True
-            while time.monotonic() < end:
-                time.sleep(SETTLE if first else 6)
-                first = False
-                data = screendump(sock, ppm)
-                if data is None:
-                    break
-                stats = ppm_to_png(data, png_path)
-                if stats[2] >= 32 and stats[3] >= 0.05:
-                    break
-            if data is None or stats is None:
-                report("FAIL", "screen",
-                       "QEMU wrote no screendump: the guest has no framebuffer",
-                       f"see {log_path}")
-            else:
-                width, height, colours, lit = stats
-                if colours >= 32 and lit >= 0.05:
-                    report("PASS", "screen",
-                           f"{png_path} {width}x{height}, {colours} colours, "
-                           f"{lit * 100:.0f}% of it lit")
-                    ok = True
-                else:
-                    report("FAIL", "screen",
-                           f"{png_path} {width}x{height} has {colours} colours and "
-                           f"{lit * 100:.0f}% lit: that is a blank screen, not a desktop",
-                           f"see {png_path} and {log_path}")
+            # Every marker was seen. What is checked next belongs to the
+            # profile: the graphical ones must paint a desktop, the text one must
+            # run a typed command, and Plasma must also take the keyboard.
+            ok = True
+            if profile in ("full", "light", "landscape"):
+                stage = "screen"
+                if not check_screen(sock, ppm, png_path, log_path):
+                    ok = False
 
-            # Last check: can a person type into the desktop? Keys go in through
-            # the emulated keyboard and come back out of the guest, not from a
-            # file this script wrote.
-            stage = "keyboard"
-            typed, detail = prove_keyboard(log_path, sock, started + timeout)
-            if typed:
-                report("PASS", "keyboard",
-                       f"{detail} ({time.monotonic() - started:.0f} s)")
-            else:
-                ok = False
-                report("FAIL", "keyboard", detail,
-                       f"see {log_path}; when Xorg lists no keyboard, look at udevd "
-                       "and /run/udev first, then the input driver and XKB data")
+            if profile in ("full", "landscape"):
+                # Keys go in through the emulated keyboard and come back out of
+                # the guest, not from a file this script wrote.
+                stage = "keyboard"
+                typed, detail = prove_keyboard(log_path, sock, started + timeout)
+                if typed:
+                    report("PASS", "keyboard",
+                           f"{detail} ({time.monotonic() - started:.0f} s)")
+                else:
+                    ok = False
+                    report("FAIL", "keyboard", detail,
+                           f"see {log_path}; when Xorg lists no keyboard, look at udevd "
+                           "and /run/udev first, then the input driver and XKB data")
+
+            if profile == "minimal":
+                stage = "console"
+                typed, detail = prove_console(log_path, sock, started + timeout)
+                if typed:
+                    report("PASS", "console",
+                           f"{detail} ({time.monotonic() - started:.0f} s)")
+                else:
+                    ok = False
+                    report("FAIL", "console", detail, f"see {log_path}")
     finally:
         if proc.poll() is None:
             try:
@@ -586,12 +753,13 @@ def main() -> int:
 
     if ok:
         print(f"\n{passed} checks passed, 0 failed")
-        print(f"OK: Plasma came up in the guest ({firmware}) and took the typed "
-              f"keys; boot log {log_path}, screenshot {png_path}")
+        print(f"OK: the {profile} desktop came up in the guest ({firmware}) and "
+              f"answered its own check; boot log {log_path}, screenshot {png_path}")
         return 0
 
     print(f"\n{passed} checks passed, {failed} failed")
-    print(f"FAIL: Plasma did not come up; the last 40 lines of {log_path}:\n")
+    print(f"FAIL: the {profile} desktop did not come up; the last 40 lines of "
+          f"{log_path}:\n")
     for line in read_log(log_path).splitlines()[-40:]:
         print(f"  {line}")
     return 1
