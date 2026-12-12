@@ -673,7 +673,10 @@ aircake source enable <name>   # opt in, with a trust warning
 Long-term, AirCake replaces apk entirely — Rust rewrite, the Flarium layer
 as `.airp` packages, Alpine mirrored through a converter, then apk out of
 the image. The phased plan, risks and decision points are in
-[docs/replacing-apk.md](docs/replacing-apk.md).
+[docs/replacing-apk.md](docs/replacing-apk.md). Flarium's own Rust apps
+replace the bundled KDE apps the same way — Firefox excepted, it stays;
+the replacement map, toolkit reasoning and migration plan are in
+[docs/rust-apps.md](docs/rust-apps.md).
 
 `aircake index --root <checkout of flairium-packages>` rebuilds `index.json`
 (format 2, with per-package tree hashes). The full format, sources model and
