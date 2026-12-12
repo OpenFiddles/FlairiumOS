@@ -25,6 +25,7 @@ need() {
         "$PREFIX/usr/lib/grub/x86_64-efi/normal.mod" \
         "$PREFIX/usr/sbin/mkfs.vfat" \
         "$PREFIX/usr/bin/mcopy" \
+        "$PREFIX/usr/bin/xorriso" \
         "$PREFIX/usr/share/OVMF/OVMF_CODE_4M.fd"; do
         [ -e "$f" ] || return 1
     done
@@ -36,13 +37,13 @@ if need; then
     echo "   already unpacked"
 else
     python3 scripts/fetch-debs.py --prefix "$PREFIX" --cache "$CACHE" \
-        grub-pc-bin grub-efi-amd64-bin grub-common dosfstools mtools ovmf
+        grub-pc-bin grub-efi-amd64-bin grub-common dosfstools mtools ovmf xorriso
 fi
 
 echo "== [2/2] check =="
 export LD_LIBRARY_PATH="$PREFIX/usr/lib/x86_64-linux-gnu:$PREFIX/usr/lib"
 missing=0
-for t in usr/bin/grub-mkimage usr/sbin/mkfs.vfat usr/bin/mcopy; do
+for t in usr/bin/grub-mkimage usr/sbin/mkfs.vfat usr/bin/mcopy usr/bin/xorriso; do
     if [ -x "$PREFIX/$t" ]; then
         echo "   $t"
     else

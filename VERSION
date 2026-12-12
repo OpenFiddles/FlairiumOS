@@ -1,4 +1,4 @@
 # FlariumOS release. `./flarium version` and ./detect-arch.sh read this file;
 # it is the only place the release is written down.
-ID=0.1
+ID=0.1.0
 NAME=Ember

@@ -380,10 +380,12 @@ mirror. `.github/workflows/build-image.yml` runs on the mirror: every push to
 `main` runs the checks above plus the AirCake test suite, then builds the
 full disk image (Plasma rootfs, EmberKen kernel, GRUB
 for BIOS + UEFI), verifies it with `./flarium check-image`, and uploads
-`flariumos-<version>-ember-<sha>.img.xz` with `SHA256SUMS` as a workflow
-artifact (kept 14 days). Start one by hand from the GitHub repo's **Actions**
-tab ("Build FlariumOS image" → "Run workflow"). Pushing a tag like `v0.1.0`
-also publishes the image as a GitHub Release asset. The mirror lags GitLab
+`flariumos-<version>-ember-<sha>.img.xz`, the same system as a hybrid
+`.iso.xz` (El Torito BIOS+UEFI, GPT ESP + ext4 root; decompress, then burn
+it or dd it to USB), and `SHA256SUMS` as a workflow artifact (kept 14
+days). Start one by hand from the GitHub repo's **Actions** tab ("Build
+FlariumOS image" → "Run workflow"). Pushing a tag like `v0.1.0` also
+publishes the image, ISO and checksums as GitHub Release assets. The mirror lags GitLab
 by a few minutes, so a fresh push appears on GitHub shortly after.
 
 ## Build and boot the base image
