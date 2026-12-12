@@ -15,9 +15,33 @@ ship.
 The kernel is its own project: **EmberKen**
 ([GitLab](https://gitlab.com/openfiddles/EmberKen) ·
 [GitHub](https://github.com/OpenFiddles/EmberKen)) — EmberKen is just
-the kernel, this repo is just the OS. Images here ship Alpine's
+the kernel, this repo is just the OS. Images here ship the
 pinned EmberKen kernel only — Alpine's `linux-lts` is dropped; see
 [docs/custom-kernel.md](docs/custom-kernel.md) and `EMBERKEN_VERSION`.
+
+## Build it: 1-2-3
+
+This repo bundles everything — kernel included — so one command builds
+the whole OS:
+
+```sh
+./build            # that's it
+./build --check    # dry run first: plan + pins/tools, builds nothing
+```
+
+1. **Fetch** — pinned sources plus the pinned **EmberKen** kernel release
+   (`EMBERKEN_VERSION`, checksum-verified; no Alpine kernel fallback).
+2. **Bundle** — Plasma rootfs (reused if `base/kde-rootfs` exists;
+   `--rebuild-rootfs` to redo), EmberKen as the only kernel, payloads
+   (`--payloads DIR`, or `./payloads/`), and the disk image.
+3. **Verify + package** — the image is read back and checked, then
+   `dist/release/flariumos-<version>-ember-<sha>.img.xz` + `SHA256SUMS`
+   are written as the artifact. Write it to a USB stick (≥8 GB) with
+   `./flarium flash`, `dd`, Rufus (DD mode) or Etcher; the image is
+   unsigned, so disable Secure Boot or use legacy BIOS boot.
+
+GitHub Actions runs the same steps on every push to main and uploads the
+same artifact; a `v*` tag publishes it as a Release.
 
 The build makes three images:
 

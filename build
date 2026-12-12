@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# FlairiumOS 1-2-3 build: ./build (see scripts/build-all.sh, ./build --help)
+set -euo pipefail
+exec "$(cd "$(dirname "$0")" && pwd)/scripts/build-all.sh" "$@"

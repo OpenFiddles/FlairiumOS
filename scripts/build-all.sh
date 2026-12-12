@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Build FlairiumOS in one command. Alyshia, 2026-12-12: "The FlairiumOS
+# repo bundles the kernel, and more. So it'll be simple as 123 build."
+#
+#   ./build              # everything below, artifact in dist/release/
+#   ./build --check      # dry run: print the plan, verify pins/tools, build nothing
+#
+# 1. Fetch: pinned sources (BusyBox) + the pinned EmberKen kernel release
+#    (EMBERKEN_VERSION, checksum-verified; no Alpine kernel fallback).
+# 2. Bundle: Plasma rootfs (reused if base/kde-rootfs exists), EmberKen
+#    installed as the only kernel, payloads if given, disk image.
+# 3. Verify + package: check-image reads the image back, then xz +
+#    SHA256SUMS land in dist/release/ as the downloadable artifact.
+#
+# Options:
+#   --check            dry run / plan only (no downloads, no build)
+#   --rebuild-rootfs   rebuild base/kde-rootfs even if it exists
+#   --payloads DIR     bundle payloads (payloads.json + chunks) from DIR;
+#                      default: ./payloads if it has payloads.json
+#   --no-compress      skip xz; artifact is the raw .img + SHA256SUMS
+#   --out PATH         image path (default dist/flarium-disk.img)
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+CHECK=0
+REBUILD_ROOTFS=0
+COMPRESS=1
+PAYLOADS_DIR=""
+OUT="dist/flarium-disk.img"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --check|--dry-run) CHECK=1; shift ;;
+        --rebuild-rootfs) REBUILD_ROOTFS=1; shift ;;
+        --payloads) PAYLOADS_DIR=${2:?--payloads needs a directory}; shift 2 ;;
+        --no-compress) COMPRESS=0; shift ;;
+        --out) OUT=${2:?--out needs a path}; shift 2 ;;
+        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) echo "build: unknown argument '$1' (try ./build --help)" >&2; exit 2 ;;
+    esac
+done
+
+# Payloads: explicit flag wins; else ./payloads when it carries a manifest.
+if [ -z "$PAYLOADS_DIR" ] && [ -f payloads/payloads.json ]; then
+    PAYLOADS_DIR=payloads
+fi
+
+# shellcheck disable=SC1091
+. ./EMBERKEN_VERSION
+VERSION_ID=$(sed -n 's/^ID=//p' VERSION)
+SHORT_SHA=$(git rev-parse --short=7 HEAD 2>/dev/null || echo local)
+ARTIFACT="flariumos-${VERSION_ID}-ember-${SHORT_SHA}"
+
+step() { printf '\n== %s ==\n' "$*"; }
+plan() { printf '  %s\n' "$*"; }
+
+step "FlairiumOS ${VERSION_ID} Ember — 1-2-3 build"
+plan "kernel:   EmberKen ${EMBERKEN_VERSION}${EMBERKEN_LOCALVERSION} (${EMBERKEN_RELEASE_TAG}, pinned + checksum-verified)"
+plan "rootfs:   base/kde-rootfs$([ "$REBUILD_ROOTFS" = 1 ] && echo ' (rebuild)' || echo ' (reuse if present)')"
+plan "payloads: ${PAYLOADS_DIR:-none (small image; desktops/runtimes download on setup)}"
+plan "image:    $OUT"
+plan "artifact: dist/release/${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz) + SHA256SUMS"
+
+if [ "$CHECK" = 1 ]; then
+    step "check (dry run — nothing downloaded or built)"
+    fail=0
+    for tool in bash curl python3 sha256sum xz git; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            plan "ok    $tool"
+        else
+            plan "MISS  $tool"; fail=1
+        fi
+    done
+    for f in EMBERKEN_VERSION VERSION scripts/fetch-emberken.sh \
+             scripts/fetch-sources.sh scripts/kde-rootfs.sh \
+             scripts/install-flarium-kernel.sh scripts/disk-image.sh \
+             scripts/check-image.py scripts/setup-disk-tools.sh; do
+        if [ -e "$f" ]; then plan "ok    $f"; else plan "MISS  $f"; fail=1; fi
+    done
+    [ -n "${EMBERKEN_SHA256SUMS_SHA256:-}" ] \
+        && plan "ok    EmberKen SHA256SUMS itself is pinned" \
+        || plan "warn  EMBERKEN_SHA256SUMS_SHA256 empty (assets still verified)"
+    if [ -d base/kde-rootfs/etc ]; then
+        plan "ok    rootfs present (will be reused)"
+    else
+        plan "note  no rootfs yet — step 2 builds it (~3 GiB download)"
+    fi
+    if [ -n "$PAYLOADS_DIR" ]; then
+        [ -f "$PAYLOADS_DIR/payloads.json" ] \
+            && plan "ok    $PAYLOADS_DIR/payloads.json" \
+            || { plan "MISS  $PAYLOADS_DIR/payloads.json"; fail=1; }
+    fi
+    [ "$fail" = 0 ] && echo "build --check: ready. Run ./build" \
+                    || { echo "build --check: fix the MISS lines above" >&2; exit 1; }
+    exit 0
+fi
+
+step "1/3 fetch — pinned sources + EmberKen kernel"
+./detect-arch.sh
+./scripts/fetch-sources.sh
+./scripts/fetch-emberken.sh
+
+step "2/3 bundle — rootfs + kernel + payloads + image"
+if [ "$REBUILD_ROOTFS" = 1 ] || [ ! -d base/kde-rootfs/etc ]; then
+    ./scripts/kde-rootfs.sh base packages
+else
+    echo "rootfs: reusing base/kde-rootfs (--rebuild-rootfs to redo it)"
+fi
+./scripts/install-flarium-kernel.sh \
+    --artifact "cache/emberken/$EMBERKEN_RELEASE_TAG"
+test -s base/kde-rootfs/boot/vmlinuz-ember
+test ! -e base/kde-rootfs/boot/vmlinuz-lts
+bash scripts/setup-disk-tools.sh
+mkdir -p dist "$(dirname "$OUT")"
+if [ -n "$PAYLOADS_DIR" ]; then
+    FLARIUM_PAYLOADS_DIR="$PAYLOADS_DIR" ./flarium image --out "$OUT"
+else
+    ./flarium image --out "$OUT"
+fi
+
+step "3/3 verify + package artifact"
+./flarium check-image "$OUT"
+mkdir -p dist/release
+if [ "$COMPRESS" = 1 ]; then
+    xz -T0 -6 -c "$OUT" > "dist/release/${ARTIFACT}.img.xz"
+else
+    cp "$OUT" "dist/release/${ARTIFACT}.img"
+fi
+(cd dist/release && sha256sum "${ARTIFACT}.img$([ "$COMPRESS" = 1 ] && echo .xz)" > SHA256SUMS)
+ls -lh dist/release/
+cat dist/release/SHA256SUMS
+echo
+echo "Done. Artifact: dist/release/ (image: $OUT)"
+echo "Write it to a USB stick (>=8 GB): ./flarium flash, or dd/Rufus (DD mode)/Etcher."
+echo "Unsigned image: disable Secure Boot, or use legacy BIOS boot."
