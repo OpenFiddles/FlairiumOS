@@ -1,0 +1,93 @@
+#!/bin/sh
+# flarium-runtimes -- install/status for the app runtimes setup offers:
+#   airpacket  native .airp (AirCake+AirP, in the image, always on)
+#   windows    Windows API via Wine (real, mature) + windows-runtime pkg
+#   android    Android ART, our custom near-native runtime on EmberKen
+#              binder (in progress; package is a stub today)
+#   macos      macOS apps via Darling study (partial; stub today)
+# See docs/runtimes.md for the honest maturity table. Installing is
+# always non-fatal: setup must never lose the desktop over a runtime.
+set -u
+
+CONF=${FLARIUM_RUNTIMES_CONF:-/etc/flarium/runtimes.conf}
+
+record() {  # record <csv>
+    mkdir -p "$(dirname "$CONF")" 2>/dev/null || return 0
+    printf 'RUNTIMES=%s\n' "$1" > "$CONF" 2>/dev/null || true
+}
+recorded() { sed -n 's/^RUNTIMES=//p' "$CONF" 2>/dev/null | head -1; }
+
+pkg_installed() {
+    command -v aircake >/dev/null 2>&1 && \
+        aircake installed 2>/dev/null | grep -q "^$1 "
+}
+
+install_one() {
+    case $1 in
+        airpacket)
+            echo "airpacket: native .airp runtime (AirCake+AirP) is in the image, always on"
+            ;;
+        windows)
+            echo "windows: installing Wine (Windows API, mature) + windows-runtime"
+            apk add --no-cache wine || echo "windows: apk wine failed (offline?); retry later: flarium-runtimes install windows"
+            aircake_install windows-runtime
+            ;;
+        android)
+            echo "android: installing android-runtime (custom ART on EmberKen binder; in progress, stub today)"
+            aircake_install android-runtime
+            [ -e /dev/binder ] || echo "android: no /dev/binder here; needs an EmberKen boot for ART"
+            ;;
+        macos)
+            echo "macos: installing macos-runtime (Darling study; partial, stub today)"
+            aircake_install macos-runtime
+            ;;
+        *) echo "unknown runtime: $1 (airpacket|windows|android|macos)" >&2; return 1 ;;
+    esac
+}
+
+aircake_install() {
+    if ! command -v aircake >/dev/null 2>&1; then
+        echo "  aircake missing; cannot install $1 yet"
+        return 0
+    fi
+    if pkg_installed "$1"; then
+        echo "  $1 already installed"
+    elif ! aircake -y install "$1"; then
+        echo "  $1 not installed (offline or not published yet); choice recorded, retry: flarium-runtimes install ${1%-runtime}"
+    fi
+    return 0
+}
+
+case ${1:-status} in
+    list)
+        cat <<'EOF'
+airpacket  native .airp apps (AirCake+AirP) -- always on
+windows    Windows apps via Wine -- real/mature
+android    Android apps via custom ART on EmberKen -- in progress
+macos      macOS apps via Darling study -- partial/study
+EOF
+        ;;
+    status)
+        echo "recorded: $(recorded)"
+        for r in airpacket windows android macos; do
+            case $r in
+                airpacket) echo "airpacket: in the image (always on)" ;;
+                windows) command -v wine >/dev/null 2>&1 && echo "windows: wine present" || echo "windows: wine not installed" ;;
+                android) pkg_installed android-runtime && echo "android: android-runtime installed (stub)" || echo "android: not installed" ;;
+                macos) pkg_installed macos-runtime && echo "macos: macos-runtime installed (stub)" || echo "macos: not installed" ;;
+            esac
+        done
+        ;;
+    install)
+        shift
+        [ $# -gt 0 ] || { echo "usage: flarium-runtimes install <runtime>..." >&2; exit 1; }
+        csv="airpacket"
+        for r in "$@"; do
+            install_one "$r" || true
+            case ",$csv," in *",$r,"*) ;; *) csv="$csv,$r" ;; esac
+        done
+        record "$csv"
+        echo "runtimes recorded: $csv"
+        ;;
+    *) echo "usage: flarium-runtimes {list|status|install <runtime>...}" >&2; exit 1 ;;
+esac

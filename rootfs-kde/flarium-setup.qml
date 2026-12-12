@@ -28,14 +28,30 @@ PlasmoidItem {
 
     preferredRepresentation: fullRepresentation
     implicitWidth: 780
-    implicitHeight: 640
+    implicitHeight: 860
     Layout.minimumWidth: 780
-    Layout.minimumHeight: 640
+    Layout.minimumHeight: 860
 
     property var setupData: @FLARIUM_DATA@
     property string choiceFile: "@CHOICE_FILE@"
     property bool chosen: false
     property string chosenLabel: ""
+    property var runtimeOn: ({})
+    Component.onCompleted: {
+        var m = {};
+        var rts = root.setupData.runtimes || [];
+        for (var i = 0; i < rts.length; i++)
+            m[rts[i].id] = !!rts[i].on;
+        root.runtimeOn = m;
+    }
+    function runtimesCsv() {
+        var out = ["airpacket"];
+        var rts = root.setupData.runtimes || [];
+        for (var i = 0; i < rts.length; i++)
+            if (rts[i].id !== "airpacket" && root.runtimeOn[rts[i].id])
+                out.push(rts[i].id);
+        return out.join(",");
+    }
 
     Plasma5Support.DataSource {
         id: executable
@@ -56,14 +72,14 @@ PlasmoidItem {
         root.chosenLabel = label || choice;
         // Record the choice for the launcher, then close this window.
         // pkill matches only this applet's plasmawindowed process.
-        executable.exec("sh -c 'printf %s " + choice + " > " + root.choiceFile
+        executable.exec("sh -c 'printf %s " + choice + "|" + root.runtimesCsv() + " > " + root.choiceFile
                         + "; pkill -f org.flarium.setup'");
     }
 
     fullRepresentation: Rectangle {
         id: page
         implicitWidth: 780
-        implicitHeight: 640
+        implicitHeight: 860
         color: "#140d0b"
         focus: true
         Keys.onPressed: function (event) {
@@ -225,6 +241,104 @@ PlasmoidItem {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.choose(modelData.id, modelData.label)
                     }
+                }
+            }
+
+
+            Text {
+                text: "App runtimes — toggle, then Apply or pick a mode above"
+                color: "#ffa15c"
+                font.pixelSize: 15
+                font.bold: true
+            }
+            Grid {
+                columns: 2
+                spacing: 10
+                width: parent.width
+                Repeater {
+                    model: root.setupData.runtimes
+                    delegate: Rectangle {
+                        id: rtCard
+                        readonly property bool isOn: !!root.runtimeOn[modelData.id]
+                        width: (parent.width - 10) / 2
+                        height: 76
+                        radius: 8
+                        color: rtCard.isOn ? "#33200f" : "#241a16"
+                        border.color: rtCard.isOn ? "#e8622c" : "#4a3428"
+                        border.width: rtCard.isOn ? 2 : 1
+                        opacity: modelData.locked ? 0.85 : 1
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 2
+                            Row {
+                                spacing: 8
+                                Rectangle {
+                                    width: 26; height: 26; radius: 13
+                                    color: rtCard.isOn ? "#e8622c" : "#3a2418"
+                                    border.color: "#e8622c"; border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.glyph
+                                        color: rtCard.isOn ? "#140d0b" : "#ffa15c"
+                                        font.pixelSize: 13; font.bold: true
+                                    }
+                                }
+                                Text {
+                                    text: modelData.label
+                                    color: "#ffa15c"; font.pixelSize: 15; font.bold: true
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Text {
+                                    text: rtCard.isOn ? "ON" : "OFF"
+                                    color: rtCard.isOn ? "#e8622c" : "#b0968a"
+                                    font.pixelSize: 11; font.bold: true
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+                            Text {
+                                text: modelData.desc
+                                color: "#f3e7df"; font.pixelSize: 11
+                                width: parent.width; wrapMode: Text.WordWrap
+                            }
+                            Text {
+                                text: modelData.state
+                                color: "#b0968a"; font.pixelSize: 10
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: !modelData.locked
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                var m = root.runtimeOn;
+                                m[modelData.id] = !m[modelData.id];
+                                root.runtimeOn = m;
+                                root.runtimeOnChanged();
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: parent.width
+                height: 44
+                radius: 8
+                color: applyMouse.pressed ? "#4a2a18"
+                     : applyMouse.containsMouse ? "#3a2418" : "#241a16"
+                border.color: "#e8622c"
+                border.width: 1
+                Text {
+                    anchors.centerIn: parent
+                    text: "Apply runtimes"
+                    color: "#ffa15c"; font.pixelSize: 14; font.bold: true
+                }
+                MouseArea {
+                    id: applyMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.choose("runtimes", "app runtimes")
                 }
             }
 

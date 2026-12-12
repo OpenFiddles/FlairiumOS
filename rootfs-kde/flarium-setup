@@ -379,6 +379,20 @@ case $choice in
 esac
 out "  profile: $DESKTOP_PROFILE"
 
+# App runtimes (docs/runtimes.md): AirPacket native .airp is always
+# on; the rest are honest-maturity choices. Install is non-fatal.
+out "  App runtimes (AirPacket .airp native is always on)"
+RUNTIMES=airpacket
+ask_runtime() {  # ask_runtime <id> <label>
+    prompt "    Install $2? [y/N]: "
+    IFS= read -r answer <&3 || answer=""
+    case $answer in y|Y|yes|YES) RUNTIMES="$RUNTIMES,$1" ;; esac
+}
+ask_runtime android "Android ART (custom, in progress)"
+ask_runtime windows "Windows API via Wine (real, can be slow)"
+ask_runtime macos "macOS apps via Darling study (partial)"
+out "  runtimes: $RUNTIMES"
+
 out ""
 out "  host name   $HOST"
 out "  user        $USER_NAME"
@@ -386,6 +400,7 @@ out "  language    $LANG_NAME ($LANG_CODE)"
 out "  keyboard    $KB"
 out "  time zone   $TZ"
 out "  profile     $DESKTOP_PROFILE"
+out "  runtimes    $RUNTIMES"
 if [ -n "$USER_PASS" ]; then
     out "  user pass   set"
 else
@@ -516,6 +531,10 @@ KXKB
     # Desktop profile config (full/light/minimal), after skel seeding
     # so profile values win over the shipped defaults.
     apply_profile "$DESKTOP_PROFILE" "$USER_HOME"
+    if [ "$RUNTIMES" != airpacket ] && [ -x /usr/local/bin/flarium-runtimes ]; then
+        # shellcheck disable=SC2086
+        /usr/local/bin/flarium-runtimes install $(printf '%s' "$RUNTIMES" | tr ',' ' ') || true
+    fi
     chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true
 fi
 
@@ -530,6 +549,7 @@ LANGUAGE=$LANG_CODE
 KEYBOARD=$KB
 TIMEZONE=$TZ
 DESKTOP_PROFILE=$DESKTOP_PROFILE
+RUNTIMES=$RUNTIMES
 RECORD
 chmod 644 "$CONF"
 

@@ -52,11 +52,17 @@ else
     summary="host $host   kernel $kernel   memory $memory   setup record: not set up yet   current mode: $current"
 fi
 
+runtimes_recorded=$(conf_get RUNTIMES)
+[ -n "$runtimes_recorded" ] || runtimes_recorded=$(sed -n 's/^RUNTIMES=//p' /etc/flarium/runtimes.conf 2>/dev/null | head -1)
 data=$(python3 - "$current" "$summary" \
     "$(state_for '')" "$(state_for desktop-xfce)" \
-    "$(state_for desktop-tui)" "$(state_for desktop-mobile)" <<'PYDATA'
+    "$(state_for desktop-tui)" "$(state_for desktop-mobile)" \
+    "$runtimes_recorded" "$(state_for android-runtime)" \
+    "$(state_for windows-runtime)" "$(state_for macos-runtime)" <<'PYDATA'
 import json, sys
 current, summary, s_full, s_light, s_minimal, s_mobile = sys.argv[1:7]
+recorded, s_android, s_windows, s_macos = sys.argv[7:11]
+on = set(recorded.split(",")) if recorded else set()
 print(json.dumps({
     "current": current,
     "summary": summary,
@@ -69,6 +75,20 @@ print(json.dumps({
          "desc": "text-only TUI desktop, no X (desktop-tui)"},
         {"id": "mobile", "label": "Mobile", "glyph": "P", "state": s_mobile,
          "desc": "Plasma Mobile phone shell, Wayland (desktop-mobile)"},
+    ],
+    "runtimes": [
+        {"id": "airpacket", "label": "AirPacket", "glyph": "A",
+         "state": "native, always on", "locked": True, "on": True,
+         "desc": ".airp apps, our own runtime"},
+        {"id": "android", "label": "Android ART", "glyph": "R",
+         "state": s_android, "locked": False, "on": "android" in on,
+         "desc": "custom ART on EmberKen, in progress"},
+        {"id": "windows", "label": "Windows API", "glyph": "W",
+         "state": s_windows, "locked": False, "on": "windows" in on,
+         "desc": "Wine, real but can be slow"},
+        {"id": "macos", "label": "macOS apps", "glyph": "M",
+         "state": s_macos, "locked": False, "on": "macos" in on,
+         "desc": "Darling study, partial"},
     ],
 }))
 PYDATA
@@ -120,6 +140,21 @@ META
 plasmawindowed "$PLUGIN"
 choice=$(cat "$choice_file" 2>/dev/null || true)
 rm -f "$choice_file"
+runtimes_csv=${choice#*|}
+[ "$runtimes_csv" = "$choice" ] && runtimes_csv=""
+choice=${choice%%|*}
+# Runtime toggles ride along: install them (non-fatal) before any
+# mode switch, in Konsole so output/doas are visible.
+if [ -n "$runtimes_csv" ]; then
+    rt_cmd="flarium-runtimes install $(printf '%s' "$runtimes_csv" | tr ',' ' ')"
+    if [ -n "${FLARIUM_SETUP_WINDOW_DRYRUN:-}" ]; then
+        echo "dry run: would run in Konsole: $rt_cmd"
+    elif [ "$choice" = "runtimes" ]; then
+        exec konsole -e sh -c "$rt_cmd; echo done; sleep 3"
+    else
+        konsole -e sh -c "$rt_cmd; echo done; sleep 3" || true
+    fi
+fi
 case $choice in
     full|light|minimal|mobile)
         [ "$choice" = "$current" ] && { echo "already in $current mode"; exit 0; }
@@ -131,6 +166,10 @@ case $choice in
             exec konsole -e "$BACKEND" "$choice"
         fi
         exec konsole -e env FLARIUM_MODE_SHELL=1 /usr/local/bin/flarium-mode "$choice"
+        ;;
+    runtimes)
+        [ -n "${FLARIUM_SETUP_WINDOW_DRYRUN:-}" ] || echo "runtimes applied; still $current"
+        exit 0
         ;;
     rerun)
         if [ -n "${FLARIUM_SETUP_WINDOW_DRYRUN:-}" ]; then

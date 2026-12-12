@@ -84,6 +84,7 @@ install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about
 install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
 install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
 install -m 0644 rootfs-kde/flarium-setup.qml "$R/usr/share/flarium/flarium-setup.qml"
+install -m 0755 rootfs-kde/flarium-runtimes "$R/usr/local/bin/flarium-runtimes"
 install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-window"
 # Mobile session body + Ember seed (wallpaper/scheme/home icons on
 # first boot); the desktop-mobile package carries the same script
