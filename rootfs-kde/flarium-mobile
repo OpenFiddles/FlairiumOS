@@ -28,7 +28,7 @@ set -u
 
 WALL_CANDIDATES="/usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg
 /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"
-MARKER_NAME=flarium-mobile-seeded-v3
+MARKER_NAME=flarium-mobile-seeded-v4
 
 wallpaper_path() {
     for _w in $WALL_CANDIDATES; do
@@ -101,7 +101,11 @@ mob = ini_set(read("plasmamobilerc"), "InitialStart", "wizardRun", "true")
 # battery percentage; navigation (task) bar enabled.
 for _k, _v in (("statusBarScaleFactor", "1.5"), ("dateInStatusBar", "true"),
                ("showBatteryPercentage", "true"),
-               ("navigationPanelEnabled", "true")):
+               ("navigationPanelEnabled", "true"),
+               # Android/iOS-close: recents cards show live previews,
+               # haptics on for gesture feedback.
+               ("taskSwitcherPreviewsEnabled", "true"),
+               ("vibrationsEnabled", "true")):
     mob = ini_set(mob, "General", _k, _v)
 write("plasmamobilerc", mob)
 
@@ -153,6 +157,9 @@ rc_name = "plasma-org.kde.plasma.mobileshell-appletsrc"
 rc = read(rc_name)
 if not rc.strip():
     img = f"Image=file://{wall}\n" if wall else ""
+    # Folio reads/writes Pages/Favourites at containment root
+    # (proven: shell rewrites root Pages on save, chroot 2026-12-12);
+    # [General] copy kept as belt-and-braces for other readers.
     rc = f"""[Containments][1]
 Favourites={favs_json}
 Pages={pages_json}
@@ -163,6 +170,10 @@ lastScreen=0
 location=0
 plugin=org.kde.plasma.mobile.homescreen.folio
 wallpaperplugin=org.kde.image
+
+[Containments][1][General]
+Favourites={favs_json}
+Pages={pages_json}
 
 [Containments][1][Shortcuts]
 global=Meta+F1
@@ -199,12 +210,25 @@ else:
         k = re.search(r"(?m)^" + re.escape(key) + r"=(.*)$", m.group(1))
         return k.group(1) if k else None
 
-    pages = group_key(rc, "Containments][1", "Pages")
-    if pages is None or pages.strip() in ("", "[]", "[[]]"):
+    # Folio config lives in [General]; v3 seed wrote containment
+    # root, so migrate those values in if General is still blank.
+    gen = "Containments][1][General"
+    if group_key(rc, "Containments][1", "Pages") in (None, "", "[]", "[[]]"):
         rc = ini_set(rc, "Containments][1", "Pages", pages_json)
-    fav = group_key(rc, "Containments][1", "Favourites")
-    if fav is None or fav.strip() in ("", "[]"):
+    if group_key(rc, "Containments][1", "Favourites") in (None, "", "[]"):
         rc = ini_set(rc, "Containments][1", "Favourites", favs_json)
+    pages = group_key(rc, gen, "Pages")
+    if pages is None or pages.strip() in ("", "[]", "[[]]"):
+        old = group_key(rc, "Containments][1", "Pages")
+        rc = ini_set(rc, gen, "Pages",
+                     old if old and old.strip() not in ("", "[]", "[[]]")
+                     else pages_json)
+    fav = group_key(rc, gen, "Favourites")
+    if fav is None or fav.strip() in ("", "[]"):
+        old = group_key(rc, "Containments][1", "Favourites")
+        rc = ini_set(rc, gen, "Favourites",
+                     old if old and old.strip() not in ("", "[]")
+                     else favs_json)
     if wall:
         for n in (1, 2, 3):
             g = f"Containments][{n}][Wallpaper][org.kde.image][General"

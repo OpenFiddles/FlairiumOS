@@ -1,0 +1,25 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.kde.plasma.mobile.homescreen.folio",
+        "Name": "Flarium Home",
+        "Description": "Solid Ember FlairiumOS override of the Plasma Mobile Folio homescreen (no fork; stock QML logic, Ember styling: plated icons, dock pill, solid app drawer).",
+        "License": "GPLv2+",
+        "Authors": [
+            {
+                "Name": "Marco Martin",
+                "Email": "mart@kde.org"
+            },
+            {
+                "Name": "OpenFiddles"
+            }
+        ],
+        "Category": "Containments",
+        "Website": "https://plasma-mobile.org"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-ContainmentType": "Desktop",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

@@ -3,7 +3,7 @@
     "KPlugin": {
         "Id": "org.kde.plasma.mobile.taskpanel",
         "Name": "Flarium Navigation Bar",
-        "Description": "Solid Ember FlairiumOS override of the Plasma Mobile org.kde.plasma.mobile.taskpanel containment (no fork; stock QML, Ember styling).",
+        "Description": "Solid Ember FlairiumOS override of the Plasma Mobile org.kde.plasma.mobile.taskpanel containment (no fork; stock actions, Ember styling, home-indicator pill: tap/swipe-up for Home, swipe-up-and-hold or long-press for Recents).",
         "License": "GPLv2+",
         "Authors": [
             {

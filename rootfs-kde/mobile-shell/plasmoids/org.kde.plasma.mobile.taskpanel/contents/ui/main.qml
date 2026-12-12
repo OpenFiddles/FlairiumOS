@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2021-2023 Devin Lin <devin@kde.org>
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Flarium override (2026-12-12): stock navigation/task panel, solid
-// Ember ink bar + ember top line (was transparent/light over the
-// wallpaper). Shadows /usr/local/share over Alpine stock; no fork.
+// Ember ink bar + ember edge line (was transparent/light over the
+// wallpaper), home-indicator pill + swipe gestures in
+// NavigationPanelComponent.qml. Shadows /usr/local/share over Alpine
+// stock; no fork.
 
 import QtQuick 2.4
 import QtQuick.Layouts 1.1
@@ -168,7 +170,15 @@ ContainmentItem {
         Kirigami.Theme.colorSet: Kirigami.Theme.Complementary
         Kirigami.Theme.inherit: false
 
-        color: "#1a120f" // solid Ember ink, always
+        // Solid Ember ink whenever the bar is shown. In the "hidden"
+        // state (fullscreen app) the component slides out by offset
+        // and stock makes this rect transparent; keeping it ink left
+        // a solid block behind with the buttons slid away, so match
+        // stock there and fade with the slide.
+        color: navigationPanel.state == "hidden" ? "transparent" : "#1a120f"
+        Behavior on color {
+            ColorAnimation { duration: Kirigami.Units.longDuration }
+        }
 
         property real offset: 0
 
@@ -187,12 +197,17 @@ ContainmentItem {
             ]
         }
 
+        // ember line on the bar's inner edge: top in portrait, left
+        // when the bar sits on the right edge in landscape. (Stock
+        // Constants.navigationPanelOnSide() currently always returns
+        // false, so portrait is the live path; keep both correct.)
         Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: 2
+            x: 0
+            y: 0
+            width: root.inLandscape ? 2 : parent.width
+            height: root.inLandscape ? parent.height : 2
             color: "#e8622c"
+            visible: navigationPanel.state != "hidden"
             z: 2
         }
 

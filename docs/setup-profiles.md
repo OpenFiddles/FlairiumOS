@@ -111,7 +111,7 @@ seed — `ColorScheme=Flarium`, the Ember wallpaper on every
 mobileshell containment, Folio home page + favourites with the
 default apps that are actually installed, and no second Plasma
 Mobile wizard over Flairium setup. Marker:
-`~/.config/flarium-mobile-seeded-v3`; later user changes stick.
+`~/.config/flarium-mobile-seeded-v4`; later user changes stick.
 Check with `flarium-mobile --check`, seed by hand with
 `flarium-mobile --seed-only`. The image ships `flarium-mobile` +
 ember icons; the `desktop-mobile` package carries the same script
@@ -130,6 +130,23 @@ bar (solid ink, ember top line, `flarium-ember` home button), the
 (quick-settings tiles, action/app drawer and lock screen inherit the
 solid Ember colours; lock wallpaper seeded too). Quick-settings
 tiles themselves are stock Plasma Mobile, recoloured by the scheme.
+
+Android/iOS-close polish (2026-12-12): Folio home/drawer override
+(solid rounded-square icon backplates, favourites dock pill, solid
+ink app drawer with search pill + grid, ember page dots), mobileshell
+lock-screen override (big clock/date, solid notification cards,
+swipe-up pill, PIN pad, no wallpaper blur), iOS-style home pill in
+the nav bar (tap/swipe-up = Home, swipe-up-pause or long-press =
+Recents, haptics), and a `mobiletaskswitcher` KWin-effect override
+(solid ink recents cards/shade, ember home icon). Seed v4 writes
+Folio `Pages`/`Favourites` at containment root (where Folio
+reads/writes them; proven in chroot) plus a `[General]` copy, and
+enables task-switcher previews + vibrations. Honest gap: in the
+nested Xvfb chroot test the dock pill + home pill render and seeded
+Pages survive a shell run, but home icon delegates still do not
+visibly render (stock Folio behaves the same in that harness);
+real-device/first-boot check still needed. Quick-settings shade and
+drawer swipe are likewise not click/swipe-tested in chroot.
 
 Setup window: solid Ember cards (no liquid glass), hover/focus
 states, current-mode pill, click or keys `1`–`4`, `R` re-runs
