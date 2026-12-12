@@ -52,10 +52,13 @@ usage() {
 flarium -- FlariumOS on the build host
 
 usage: ./flarium version           name this build: release, commit, date, repo
-       ./flarium smoke [P] [--bios]  boot P in QEMU and pass only when Plasma
-                                   starts: UEFI with OVMF by default, or
-                                   SeaBIOS with --bios (default image
-                                   dist/flarium-disk.img)
+       ./flarium smoke [P] [--profile NAME] [--bios]
+                                   boot P in QEMU and pass only when the chosen
+                                   desktop starts: full (the default), light,
+                                   minimal, mobile or landscape; UEFI with OVMF
+                                   by default, or SeaBIOS with --bios (default
+                                   image dist/flarium-disk.img); each profile
+                                   writes its own artifacts/flarium-smoke-NAME.log
        ./flarium doctor            check the host and the cached KDE rootfs:
                                    python3, disk, token, rootfs modes, setuid su
                                    (qemu and noVNC are optional: the QEMU preview only)
