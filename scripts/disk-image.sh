@@ -90,6 +90,7 @@ install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
+install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
 # The flarium command, so `flarium version` and `flarium report` work on the
 # booted machine: there is no VERSION file and no git there, so it reads the
 # build block scripts/build-info.sh writes below.
@@ -122,15 +123,6 @@ install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about
 install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
 install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
 install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
-# Flarium desktop defaults: panel layout with working pins (stock pins
-# Discover, which is not installed) and /etc/skel user defaults (mimeapps,
-# night light, user dirs). /usr/local/share is searched before /usr/share,
-# so the layout template overrides Plasma's stock one.
-mkdir -p "$R/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents" "$R/etc/skel"
-install -m 0644 rootfs-kde/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js \
-    "$R/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js"
-cp -a rootfs-kde/skel/. "$R/etc/skel/"
-
 sh scripts/build-info.sh "$R"
 echo "  look:   wallpaper Flarium (SVG), colour scheme Flarium, About Flarium menu entry"
 
