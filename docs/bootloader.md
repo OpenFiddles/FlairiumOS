@@ -38,11 +38,43 @@ free-software way, never relicensing it:
    still replace the GRUB base — it would keep the Flybuc name. Until
    it boots on Alyshia's hardware, Flybuc-on-GRUB is the bootloader.
 
-Design direction (Alyshia, 2026-12-12): **solid Ember** — dark ink
-(`#140d0b`), ember orange (`#e8622c`), horizon (`#ffa15c`), clean flat
-shapes. **No liquid glass**, no translucency, no gradients. This supersedes
-the 2026-12-11 liquid-glass direction; the overnight prototype and any
+Design direction (Alyshia, 2026-12-12): **OpenFiddles colours** — baby
+sky blue (`#a9ddf5`) balanced with fiery orange (`#f2762e`, softened from
+the old harsh `#e8622c` and kept as an accent, never a text background),
+on deep-sky ink (`#0f2b3d`), with soft peach (`#ffb27a`) and cream
+(`#fff7ed`). Clean flat shapes. **No liquid glass**, no translucency, no
+gradients. Contrast: baby sky on ink 10.0:1 (selection bar, ink text),
+cream on ink 13.8:1 (menu text), fiery orange on ink 5.2:1 (progress bar
+and disc only). This supersedes both the 2026-12-11 liquid-glass direction
+and the first solid-Ember orange; the overnight prototype and any
 `flarium-glass` Plymouth work are not the direction.
+
+## What customizing GRUB does for us now
+
+Honest answer: today it changes **what the user sees and chooses**, not how
+the kernel boots. Concretely, Flybuc-on-GRUB gives us:
+
+- **Identity at power-on** — Flybuc name, OpenFiddles sky/ember theme,
+  cursive wordmark and gem-E icons instead of a stock GRUB screen, so the
+  machine reads as FlairiumOS from the first second.
+- **Our menu, our choices** — Start, the one-boot desktop-profile submenu
+  (Full/Light/Minimal/Mobile via `flarium.profile=`), safe mode, and
+  About Flybuc, with an 8s timeout. No fallback kernel entry, because
+  EmberKen is the only kernel.
+- **Our EFI path** — `\EFI\FLYBUC\FLYBUC.EFI` (plus the `BOOTX64.EFI`
+  removable fallback), so firmware boot entries say Flybuc, and a future
+  fork/signing story has a stable place to land.
+- **A safe failure mode** — if theme/font/background go missing, GRUB
+  falls back to its text menu and still boots; theming can never brick a
+  boot.
+- **The fork on-ramp** — theme, menu and config are already ours and
+  GPL-clean, so forking GRUB source later (version string, baked theme,
+  trimmed modules, signing) is branding a base we already ship, not a
+  rewrite.
+
+What it does **not** do yet: no GRUB source changes, no Secure Boot
+signing, no touch, no faster boot. Those are the fork/signing/Rust steps
+in the plan above.
 
 ## The chain today
 
@@ -51,8 +83,8 @@ firmware (UEFI or BIOS)
   -> Flybuc (EFI/FLYBUC/FLYBUC.EFI + BOOTX64.EFI fallback on the ESP,
        or core.img in the BIOS boot partition; based on GNU GRUB)
        early config finds root by LABEL=flarium, reads /boot/grub/grub.cfg
-       themed gfxmenu: wallpaper background, flat icons, solid ember
-       selection bar, horizon timeout bar (8s)
+       themed gfxmenu: wallpaper background, flat icons, baby-sky
+       selection bar, fiery-orange timeout bar (8s)
   -> kernel (/boot/vmlinuz-ember, EmberKen — the only kernel; Alpine's
        linux-lts is dropped, see docs/custom-kernel.md)
   -> initramfs (/boot/flarium-initramfs.gz, busybox + storage/display modules)
@@ -104,7 +136,7 @@ secrets once the image workflow is the release path.
   Lowest-effort upgrade if GRUB theming limits bite.
 - **systemd-boot** — UEFI only, dead simple, no theming to speak of.
   Fine for a Mobile-only image, wrong for the flagship menu.
-- **Rust Flybuc** — a future own Rust UEFI bootloader keeping the Flybuc name: solid Ember menu,
+- **Rust Flybuc** — a future own Rust UEFI bootloader keeping the Flybuc name: OpenFiddles sky/ember menu,
   touch support for Mobile, profile picker as big flat tiles, kernel +
   initramfs loading, fallback entry baked in. The long-term Flarium way;
   GRUB stays until it boots on Alyshia's hardware. Rust UEFI (`uefi` crate)

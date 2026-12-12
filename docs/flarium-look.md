@@ -14,11 +14,15 @@ script, and the default panel with only the wallpaper and the colours changed.
 | Applies the look | `rootfs-kde/flarium-desktop` | `/usr/local/bin/flarium-desktop` |
 | Build block | `scripts/build-info.sh` | `/etc/flarium-build` |
 
-The wallpaper is a flat vector drawing in the project colours — ink `#140d0b`
-for the sky, `#24140f` and `#3a1c12` for the ground, ember `#e8622c` for the disc
-and `#ffa15c` for the horizon line — so it is sharp on 720x1280 and on
-2560x1600, and it is a real file in this repository, not a rendered copy. The
-colour scheme uses the same four colours.
+The wallpaper is a flat vector drawing in the OpenFiddles colours
+(Alyshia, 2026-12-12: the old orange was harsh) — deep-sky ink `#0f2b3d`
+for the sky, baby sky blue `#a9ddf5` as the balancing colour, fiery orange
+`#f2762e` softened and kept as an accent for the disc, soft peach `#ffb27a`
+for the horizon line, cream `#fff7ed` for text. Contrast: baby sky on ink
+10.0:1, cream on ink 13.8:1, fiery orange on ink 5.2:1, and text never
+sits on the orange. It is sharp on 720x1280 and on 2560x1600, and it is a
+real file in this repository, not a rendered copy. The colour scheme uses
+the same palette.
 
 ## How the session applies it
 

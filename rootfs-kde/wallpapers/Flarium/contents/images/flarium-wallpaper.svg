@@ -2,20 +2,20 @@
 <!--
   Flarium wallpaper: the project colours and nothing else.
 
-    ink    #140d0b   the deep warm dark of the sky
-    warm   #24140f   the warm dark of the ground
-    ember  #e8622c   the ember disc
-    flare  #ffa15c   the lit horizon line
+    ink    #0f2b3d   deep-sky ink, the night sky
+    sky    #a9ddf5   baby sky blue (OpenFiddles), the balancing colour
+    ember  #f2762e   fiery orange, softened, the ember disc (accent only)
+    flare  #ffb27a   soft peach, the lit horizon line
 
   A flat vector drawing, so it is sharp on 720x1280 and on 2560x1600 alike and
   the repository carries the picture itself, not a rendered copy.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"
      preserveAspectRatio="xMidYMid slice" width="1600" height="1000">
-  <rect x="0" y="0" width="1600" height="1000" fill="#140d0b"/>
-  <circle cx="800" cy="400" r="130" fill="#e8622c"/>
-  <rect x="0" y="580" width="1600" height="160" fill="#1d110e"/>
-  <rect x="0" y="740" width="1600" height="2" fill="#ffa15c"/>
-  <rect x="0" y="740" width="1600" height="120" fill="#24140f"/>
-  <rect x="0" y="860" width="1600" height="140" fill="#3a1c12"/>
+  <rect x="0" y="0" width="1600" height="1000" fill="#0f2b3d"/>
+  <circle cx="800" cy="400" r="130" fill="#f2762e"/>
+  <rect x="0" y="580" width="1600" height="160" fill="#14364e"/>
+  <rect x="0" y="740" width="1600" height="2" fill="#ffb27a"/>
+  <rect x="0" y="740" width="1600" height="120" fill="#173a56"/>
+  <rect x="0" y="860" width="1600" height="140" fill="#1d4a66"/>
 </svg>

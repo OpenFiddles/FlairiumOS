@@ -332,7 +332,7 @@ THEME="$S/boot/grub/themes/flarium"
 if [ -f "$S/boot/grub/unicode.pf2" ]; then
     install -d "$THEME"
     install -m 0644 rootfs-disk/grub-theme/theme.txt "$THEME/theme.txt"
-    # Solid Ember icons + selection/progress slices, generated flat in code.
+    # OpenFiddles sky/ember icons + selection/progress slices, generated flat in code.
     python3 scripts/grub-theme-assets.py "$THEME" >/dev/null
     # FlairiumOS cursive wordmark over the title; EmberKen gem-E flame
     # as the flarium/emberken menu icons (overrides the generated disc).

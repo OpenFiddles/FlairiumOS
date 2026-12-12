@@ -14,11 +14,12 @@ desktop-image: "background.png"
 # stretched 16:9 wallpaper turns the ember disc into an oval.
 desktop-image-scale-method: "crop"
 title-text: "Flybuc  -  FlairiumOS Ember"
-title-color: "#ffa15c"
-# Solid Ember design (Alyshia, 2026-12-12): dark ink, ember orange, clean
-# flat shapes. No liquid glass, no translucency, no gradients anywhere in
-# the boot chain. Selection is a solid ember bar (select_*.png slices from
-# scripts/grub-theme-assets.py); icons are flat solid tiles.
+title-color: "#a9ddf5"
+# OpenFiddles design (Alyshia, 2026-12-12): baby sky blue (#a9ddf5)
+# balanced with fiery orange (#f2762e, softened, accent only) on deep-sky
+# ink (#0f2b3d). Clean flat shapes, no liquid glass/translucency/gradients.
+# Selection is a baby-sky bar with ink text (10.0:1 contrast); the orange
+# never carries text. Icons are flat solid tiles.
 
 # The list sits over the dark band of the wallpaper; the ember disc stays
 # behind the title area, so the text is always readable.
@@ -40,24 +41,24 @@ title-color: "#ffa15c"
     item_height = 36
     item_padding = 6
     item_spacing = 4
-    item_color = "#b9a49a"
-    selected_item_color = "#140d0b"
+    item_color = "#eaf6fc"
+    selected_item_color = "#0f2b3d"
     selected_item_pixmap_style = "select_*.png"
     icon_width = 32
     icon_height = 32
     item_icon_space = 10
 }
 
-# Timeout progress: solid horizon bar, GRUB fills it as the countdown runs.
+# Timeout progress: fiery-orange bar (accent only), GRUB fills it as the countdown runs.
 + progress_bar {
     id = "__timeout__"
     left = 12%
     top = 84%
     width = 76%
     height = 6
-    fg_color = "#ffa15c"
-    bg_color = "#261814"
-    border_color = "#261814"
+    fg_color = "#f2762e"
+    bg_color = "#173a56"
+    border_color = "#173a56"
     bar_style = "progress_*.png"
     highlight_style = "progress_*.png"
 }
@@ -68,7 +69,7 @@ title-color: "#ffa15c"
     left = 12%
     top = 88%
     align = "left"
-    color = "#8a756c"
+    color = "#b9d2e0"
 }
 
 # Honest credit, always on screen: Flybuc is our name/theme/config layer
@@ -78,5 +79,5 @@ title-color: "#ffa15c"
     left = 12%
     top = 92%
     align = "left"
-    color = "#8a756c"
+    color = "#b9d2e0"
 }
