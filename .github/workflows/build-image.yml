@@ -113,7 +113,7 @@ jobs:
           ./detect-arch.sh
           ./scripts/fetch-sources.sh
 
-      - name: Fetch pinned EmberKen kernel (gate: no Alpine fallback)
+      - name: "Fetch pinned EmberKen kernel (gate: no Alpine fallback)"
         # Fails loudly until the pinned EmberKen Release exists. This is
         # deliberately before the rootfs build so a missing kernel stops
         # the job in seconds, not after a 3 GiB rootfs.
