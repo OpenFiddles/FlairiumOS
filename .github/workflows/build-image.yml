@@ -137,8 +137,18 @@ jobs:
 
       - name: Build disk image
         run: |
-          ./flarium image
+          mkdir -p dist
+          set -o pipefail
+          ./flarium image 2>&1 | tee dist/build.log
           ls -lh dist/flarium-disk.img
+
+      - name: Upload build log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: flariumos-build-log-${{ github.sha }}
+          path: dist/build.log
+          if-no-files-found: warn
 
       - name: Verify image structure
         # Reads the image back as data: GPT, partitions, both GRUBs, EFI

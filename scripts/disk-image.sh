@@ -91,6 +91,9 @@ case "$KVER" in
 esac
 
 echo "== [1/6] stage the root filesystem =="
+# Fresh rootfs may not have /usr/local/bin yet; install(1) without -D
+# fails instantly on a missing destination directory.
+mkdir -p "$R/usr/local/bin" "$R/usr/local/share" "$R/etc" "$R/boot"
 # The image must boot by itself, so it gets the same session files
 # scripts/kde-boot.sh installs into the rootfs before a QEMU boot. The desktop
 # is the packaged Plasma 6 one: no panel layout and no KWin script are
