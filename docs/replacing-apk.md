@@ -274,3 +274,45 @@ Two pieces can start before the Rust rewrite finishes:
    not guessed.
 
 Either one is a few days of work and de-risks everything after it.
+
+## Update 2026-12-12: apk2airp exists, starter set published
+
+Step 1 above is done. **`apk2airp` 0.1.0** (Rust, MIT, its own project
+like AirP; published as the `apk2airp` package) converts Alpine `.apk`
+→ `.airp`: `.PKGINFO` mapping (version/release split, arch, license,
+maintainer, plain deps → `requires`, `so:`/`cmd:`/`pc:` virtual deps →
+`system_requires`, versioned provides recorded), payload mirroring `/`
+with `"scope": "system"`, hardlinks/in-package symlinks materialized
+as copies, external symlinks and setuid modes recorded + warned,
+conffiles parsed from `protected_paths.d` (`-` = generated, not
+protected) plus `/etc` files, and maintainer scripts **classified
+into declarative hooks** (`user`/`group`, `ca-certificates`,
+`font-cache`, `ldconfig`, …) with hash + status recorded — never run,
+never silently dropped: an unclassifiable script refuses conversion
+unless `--allow-scripts` records it unexecuted for review. Conversion
+is deterministic. CLI: `convert`, `fetch <name>` (Alpine index →
+download → convert), `info`.
+
+Proven on real Alpine v3.22 packages: `tzdata` (603 files, hardlinks),
+`ca-certificates` (trigger + post-deinstall classify cleanly to
+`ca-certificates` hooks), KF6 core `kcoreaddons`/`kconfig`/`karchive`/
+`solid` (soname symlinks materialized), and `busybox` correctly
+**refused** (its `--install -s` script is not declarative yet).
+Converted packages install with today's aircake into a scratch root
+(landing under `/usr/local/usr/...` until system scope lands).
+
+**Starter set published** to Bitbucket `flairium-packages` (index now
+14 packages): `apk2airp`, `tzdata`, `ca-certificates`, `kcoreaddons`,
+`kconfig`, `karchive`, `solid` — verified `aircake install` from
+Bitbucket with no token. **Storage rule:** Bitbucket Free caps the
+workspace at 1 GB, so the index repo stays tiny; big converted
+packages publish as external `.airp` artifacts (GitHub Releases /
+GitLab Package Registry) with stub `package.json` `url`+`sha256`+
+`size` entries (see `docs/aircake.md`). Overflow hosting still needs
+an upload credential (GitHub repo + release token, or GitLab PAT) —
+the starter set is small enough to live in-repo meanwhile.
+
+What the spike sized: metadata mapping is the easy 90%. The real
+Phase 1/3 work is system-scope install, versioned provides resolving
+`system_requires`, hooks actually executing, and the script long tail
+(busybox-class packages).
