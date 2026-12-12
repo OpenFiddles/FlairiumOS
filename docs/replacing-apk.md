@@ -1,0 +1,276 @@
+# Replacing apk: AirCake becomes the system package manager
+
+Long-term direction (Alyshia, 2026-12-11): **apk eventually goes away.**
+AirCake — rewritten in Rust, like the rest of Flarium's own tooling — becomes
+the one system package manager, and AirP stays the package creator. This
+document is the phased plan for getting there without breaking updates,
+security fixes, or the desktop on the way.
+
+It is a plan, not a schedule. Each phase is useful on its own, each phase
+leaves the system shippable, and no phase starts until the previous one is
+boring and proven. If a later phase never happens, FlairiumOS still works.
+
+## Where we actually are (Phase 0, today)
+
+FlairiumOS is an Alpine 3.22 system with a Flarium layer on top:
+
+- **apk owns the base system.** `scripts/kde-rootfs.sh` unpacks the Alpine
+  minirootfs, points `/etc/apk/repositories` at Alpine `main` + `community`
+  (dl-cdn.alpinelinux.org), and `apk add`s the named package lists
+  (`PACKAGES_CORE/PLASMA/APPS/BOOT/XORG/DISPLAY`: dbus, elogind, mesa,
+  python3, linux-lts, Plasma 6, Firefox/Kate/Gwenview/Ark/Okular, Plymouth,
+  Xorg, …). The test rootfs currently carries ~900 apk packages (that count
+  includes test additions like cargo, Xfce and Plasma Mobile; the shipped
+  image is smaller) from 63 entries in `/etc/apk/world`.
+- **apk is also a runtime dependency.** Choosing a desktop profile in setup
+  (`rootfs-kde/flarium-setup`, `rootfs-kde/flarium-mode`) runs
+  `apk add xfce4 xfce4-terminal` (Light), `apk add tmux micro htop mc curl
+  git` (Minimal) or `apk add plasma-mobile` (Mobile), then
+  `aircake install desktop-<profile>` for the Flarium payload.
+  `flarium-update` runs `apk upgrade` for the base and AirCake for Flarium
+  packages (see [update-system.md](update-system.md)).
+- **AirCake owns the Flarium layer.** Format-2 metadata, `files/` payload
+  mirroring `/usr/local`, versioned `requires`, `conflicts`, `provides`,
+  arch checks, dependency resolution with cycle detection, staged
+  hash-verified unpack, an ownership DB (`/var/lib/aircake/db.json`) that
+  refuses to clobber unowned files, journal rollback, `upgrade`/`verify`/
+  `outdated`/`autoremove`, main-mirror `change`, extra sources disabled by
+  default, and local `.airp` installs. AirP creates packages
+  (`init`/`create`/`make`/`push`/…); AirCake manages them. See
+  [aircake.md](aircake.md) and [airp.md](airp.md).
+- **AirCake never runs package code.** That is a deliberate trust decision,
+  and it is also the single biggest gap versus apk (below).
+
+What apk does for us that is easy to forget, measured in the current
+rootfs: `/lib/apk/db/scripts.tar` holds ~70 maintainer-script entries and
+`/lib/apk/db/triggers` watches 17 path patterns. Those scripts and triggers
+create users/groups, regenerate the CA bundle, rebuild the font cache,
+refresh dbus/udev data, run `ldconfig`-equivalents, regenerate the
+initramfs (`mkinitfs`) when the kernel changes, fix setuid bits, and more.
+Any replacement has to do all of that, or consciously decide not to.
+
+## The phases
+
+### Phase 1 — AirCake in Rust, closing the feature gaps
+
+Rewrite AirCake in Rust (the standing "everything Rust" direction) with
+byte-compatible behaviour first: same format-2 metadata, same DB, same
+commands, the existing Python test suite ported as the acceptance test.
+Then close the gaps that block system packages, in this order:
+
+1. **System paths.** Today payloads mirror `/usr/local` only. System
+   packages need `/usr`, `/etc`, `/lib`, `/var`, `/boot` — with a payload
+   layout that says so explicitly (e.g. `files/` mirrors `/` for
+   `scope: system` packages, `/usr/local` for the default scope), ownership
+   records per absolute path, and the same refusal to clobber unowned
+   files. Symlinks must become first-class (Alpine relies on them heavily:
+   busybox applets, library sonames); today unpack rejects them outright.
+   Ownership, modes (including setuid/setgid/sticky), and uid/gid must be
+   recorded and restored, not just mode.
+2. **Maintainer scripts policy.** apk packages run pre/post install/upgrade/
+   deinstall scripts as root. AirCake's answer cannot be "run arbitrary
+   code" (that throws away the trust model) and cannot be "never" (system
+   packages need users created, caches rebuilt). The middle path:
+   **declarative hooks** in metadata — `users`, `groups`, `services`,
+   `triggers` (paths to watch), and a small set of named, AirCake-implemented
+   actions (`ldconfig`, `font-cache`, `ca-certificates`, `initramfs`,
+   `icon-cache`, `desktop-database`, …) — plus, only if a real package
+   proves it necessary, signed scripts for first-party system packages.
+   Decision point for Alyshia (below).
+3. **Triggers.** Path-watch triggers like apk's: when files under
+   `/usr/share/fonts`, `/usr/share/ca-certificates`, `/lib/modules/*`, …
+   change in a transaction, run the matching named action once at the end.
+4. **Config files (conffiles).** `/etc` files a package ships must survive
+   upgrades: record the shipped hash; if the admin edited the file, keep
+   the edit and drop the new version beside it (`.airp-new`), never
+   silently overwrite. apk's protected-paths behaviour is the reference.
+5. **Virtual provides, versioned.** `provides` exists but is unversioned;
+   Alpine uses versioned provides (`so:libfoo.so.1`, `cmd:…`, `pc:…`)
+   everywhere. AirCake needs versioned provides and the resolver to match.
+   (Versioned `requires` already exists.)
+6. **DB locking and transactions.** One writer at a time (lock file with
+   stale-lock recovery), and a transaction journal that survives power
+   loss mid-install: either the whole transaction lands or it rolls back
+   on next run. The current journal covers a single install failing, not
+   the machine dying.
+7. **Signatures.** Signed index (minisign is the already-planned step) and
+   per-package hashes in the index for *every* package, not just when the
+   index builder remembered. No system package installs unsigned, ever.
+8. **Users/groups.** Declarative creation with fixed uid/gid ranges,
+   recorded in the DB, never reused after removal.
+
+Exit criteria: Rust AirCake passes the ported suite plus new tests for
+each gap; it can install a hand-made system-scope package into a scratch
+root and remove it leaving zero trace.
+
+### Phase 2 — AirCake manages the Flarium system layer
+
+Before touching Alpine's packages, eat our own cooking: everything that is
+*ours* becomes an AirCake package.
+
+- The `rootfs-kde/` overlay (session, setup, mode switcher, update tool,
+  Plymouth theme, panel layout, skel defaults, wallpaper, about window)
+  is built by AirP into `.airp` packages (`flarium-session`,
+  `flarium-setup`, `flarium-theme`, …) and installed by AirCake during
+  image build instead of being copied in by shell scripts.
+- `flarium-update` then has two clean layers: AirCake for everything
+  Flarium (already true) and apk only for the Alpine base.
+- Desktop profiles stop shelling out to apk for their Flarium half
+  (already true) and declare their Alpine dependencies in metadata
+  (`system_requires`, informational until Phase 3) so the dependency is
+  visible in one place.
+- The image build records an AirCake lockfile (exact versions + hashes)
+  next to `sources.lock`, so an image is reproducible and auditable.
+
+Exit criteria: a fresh image contains zero hand-copied Flarium files;
+`aircake verify` covers the whole Flarium layer; removing a Flarium
+package in a test rootfs removes exactly its files.
+
+### Phase 3 — Mirror Alpine packages as `.airp`
+
+Now the base system, without forking Alpine's work: convert Alpine's
+binary packages into AirCake packages and serve them from our own repo.
+
+- **Converter (`apk2airp`, an AirP subcommand or sibling tool).** An `.apk`
+  is a signed tar.gz with `.PKGINFO` metadata, data files, and optional
+  scripts. The converter maps metadata (name, version+release, arch,
+  license, depends → `requires`, provides → versioned provides, replaces/
+  conflicts), turns the data tree into a `files/` payload at system scope,
+  and — the hard part — **classifies the scripts**: most Alpine scripts do
+  one of the named declarative actions (user creation, cache rebuild,
+  trigger registration) and convert cleanly; the rest are flagged for a
+  human to review, rewrite as hooks, or carry as signed first-party
+  scripts under the Phase 1 policy. No silent script dropping: a package
+  whose script we cannot represent does not convert until someone looks.
+- **Own repository infrastructure.** Index generation with signatures,
+  mirrors (the `change`/`source` machinery already supports pointing
+  elsewhere), a CDN or at least a second host so one Bitbucket outage
+  cannot brick updates, and retention of old versions for rollback.
+- **Sync, don't fork.** A scheduled job tracks Alpine 3.22 (later: each
+  supported release), converts new/changed packages, runs the converter's
+  checks plus a boot smoke test, and publishes. Security updates flow
+  Alpine → converter → our index with a target lag measured in hours, and
+  an alert when the lag grows. This is the phase where we take on an SLA
+  we currently get for free from Alpine.
+- **Reproducibility.** Conversion is deterministic (same `.apk` in, same
+  `.airp` out, hash recorded), so anyone can audit that our package is
+  Alpine's package and nothing else — that is the OpenFiddles promise
+  applied to the base system.
+
+Exit criteria: the full package set of a shipped image exists as `.airp`
+in our repo; a test rootfs built by AirCake from those packages (apk not
+invoked) boots to the desktop in QEMU and passes the smoke test.
+
+### Phase 4 — AirCake replaces apk in the image
+
+- **Bootstrap.** AirCake is a static Rust binary; the image build seeds it
+  (and its signing keys) into the rootfs directly, the same way the
+  minirootfs is unpacked today. First boot needs no apk to install the
+  package manager. Recovery: a static AirCake + minimal package set on
+  the install media / initramfs so a broken system can reinstall its own
+  packages.
+- **Kernel, firmware, bootloader.** `linux-lts`, firmware blobs, GRUB/
+  systemd-boot/shim, and the initramfs become system packages with hooks:
+  kernel install triggers initramfs regeneration and bootloader entry
+  update, keeping the previous kernel bootable. This is the scariest
+  part; it gets its own test matrix (QEMU BIOS+UEFI, bare metal) before
+  it ships.
+- **Rollback.** With every file owned and hashed, AirCake can offer real
+  rollback: keep the previous version of each package in a local cache,
+  `aircake rollback` restores the last transaction (config files
+  excepted, per conffile rules). Atomic A/B system partitions are a
+  possible later step, not a Phase 4 requirement.
+- **apk removal.** Once an image builds, boots, updates and rolls back
+  with AirCake alone, apk and `/lib/apk` come out of the image. Alpine
+  remains the upstream we mirror (Phase 3), credited as such.
+
+Exit criteria: shipped image has no apk; update from release N to N+1
+works on real hardware; a deliberately broken update rolls back.
+
+### Phase 5 — Our own base (only if it earns it)
+
+The endgame, and deliberately last: stop mirroring and build the base
+ourselves. Options, in increasing effort: fork Alpine's aports for the
+~900 packages we ship; adopt a source-based build (abuild-style recipes
+feeding AirP); or a from-source toolchain (musl, busybox, LLVM/GCC) with
+our own kernel config — the custom kernel Alyshia parked earlier
+("we have a prebuilt already; we build later") belongs here. aarch64
+(mobile/Pi) multiplies every cost in this phase. This phase is a
+multi-year commitment to security maintenance; it happens only if
+FlairiumOS has the people to carry it, and Phases 1–4 are valuable
+without it.
+
+## Risks, honestly
+
+- **Security updates are the whole game.** Today Alpine's team patches
+  the base and `apk upgrade` delivers it. From Phase 3 on, any delay or
+  breakage in our converter/mirror is a delay in security fixes on user
+  machines. Mitigations: automated sync, lag alerting, signed index,
+  keeping the apk path working until Phase 4 exit criteria are met, and
+  never shipping a phase we cannot staff.
+- **Scale.** ~900 packages, ~70 script entries, 17 trigger paths in the
+  current rootfs. The converter handles the bulk, but the long tail of
+  weird scripts is human work, and it recurs every Alpine release.
+- **Maintainer scripts are load-bearing.** Users/groups, caches,
+  initramfs, setuid bits, service enablement. A declarative-hooks system
+  that misses one breaks boot in ways that only show on real hardware.
+- **Trust.** Moving from Alpine's signed repos to our signed index makes
+  OpenFiddles the root of trust for the whole OS. Key custody (offline
+  signing key, rotation plan) matters more than any code in this plan.
+- **Updates must never brick.** Transactions, rollback, previous-kernel
+  boot entry, and a recovery path are prerequisites, not polish.
+- **Bus factor.** This is a small project. Every phase must leave the
+  system in a state one person can maintain.
+
+## Decision points for Alyshia
+
+1. **Script policy:** declarative hooks only (safer, some packages need
+   rewrites), or signed first-party scripts allowed (faster conversion,
+   more trust placed in our signing key)?
+2. **Mirror scope:** convert only the packages we ship (~900), or the
+   whole Alpine main+community (tens of thousands — a real distro repo)?
+3. **Hosting:** where do the signed index and packages live long-term
+   (Bitbucket today; CDN/mirrors cost money or favours)?
+4. **Channels:** stable only, or stable + dev via `aircake change`
+   (machinery exists)?
+5. **Phase 5 appetite:** is owning the base a goal, or is "Alpine,
+   mirrored and managed by AirCake" the destination?
+
+## Rough effort (one focused developer, calendar time)
+
+| Phase | Effort | Notes |
+|---|---|---|
+| 1. Rust AirCake + gaps | weeks | rewrite is the small part; hooks/triggers/conffiles are the work |
+| 2. Flarium layer as packages | days–weeks | mostly packaging what exists |
+| 3. Converter + mirror | weeks–months | converter days; script long-tail and infra are the tail |
+| 4. apk out of the image | weeks | kernel/bootloader/rollback testing dominates |
+| 5. Own base | years | a distro, with a distro's obligations |
+
+## What NOT to do
+
+- **Don't fork apk.** Replacing it is the goal; maintaining a fork of it
+  is the worst of both worlds.
+- **Don't break updates to get there.** Every phase keeps `flarium-update`
+  working on shipped images; no flag-day migrations.
+- **Don't run unsigned code or packages** to make conversion easier.
+- **Don't silently drop maintainer scripts** in conversion.
+- **Don't start Phase 3+ before the signed index exists.**
+- **Don't promise dates.** Phases ship when their exit criteria pass.
+
+## Concrete next step (small, soon)
+
+Two pieces can start before the Rust rewrite finishes:
+
+1. **`apk2airp` converter prototype spec + spike:** convert one boring
+   package (e.g. `tzdata`, no scripts) and one hard one (e.g.
+   `ca-certificates`, triggers + scripts) into `.airp` files, install
+   both into a scratch root with a system-scope prototype, and write down
+   every metadata field that does not map. That report sizes Phase 3
+   honestly.
+2. **System-scope design note for AirCake:** payload layout, symlink and
+   ownership recording, conffile rules, hook vocabulary — reviewed
+   against the 70 script entries and 17 trigger paths in the current
+   rootfs, so the vocabulary is grounded in what Alpine actually does,
+   not guessed.
+
+Either one is a few days of work and de-risks everything after it.

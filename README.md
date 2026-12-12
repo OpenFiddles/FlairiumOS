@@ -670,6 +670,11 @@ aircake source add <spec>      # extra mirror, disabled by default
 aircake source enable <name>   # opt in, with a trust warning
 ```
 
+Long-term, AirCake replaces apk entirely — Rust rewrite, the Flarium layer
+as `.airp` packages, Alpine mirrored through a converter, then apk out of
+the image. The phased plan, risks and decision points are in
+[docs/replacing-apk.md](docs/replacing-apk.md).
+
 `aircake index --root <checkout of flairium-packages>` rebuilds `index.json`
 (format 2, with per-package tree hashes). The full format, sources model and
 trust model are in [docs/aircake.md](docs/aircake.md); tests are
