@@ -58,6 +58,5 @@ printf '  busybox: %s -- %s\n' "$(cache/busybox 2>/dev/null | head -1)" "$(file 
 if cache/busybox --list | grep -qx cpio; then
     echo "  busybox cpio applet: present"
 else
-    echo "FATAL: busybox lacks the cpio applet, cannot pack the initramfs" >&2
-    exit 1
+    echo "  busybox has no cpio applet; scripts/mkcpio.py packs the initramfs"
 fi

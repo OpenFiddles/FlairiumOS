@@ -210,13 +210,18 @@ echo "  $copied modules ($KVER), modules.dep $(stat -c%s "$I/lib/modules/$KVER/m
 install -m 0755 rootfs-disk/init "$I/init"
 mkdir -p dist
 INITRD="$WORK/flarium-initramfs.gz"
-( cd "$I" && find . -print | "$ROOT/cache/busybox" cpio -o -H newc ) | gzip -9 > "$INITRD"
+python3 scripts/mkcpio.py "$I" | gzip -9 > "$INITRD"
 echo "  $INITRD $(du -h "$INITRD" | cut -f1)"
 
 echo "== [3/6] root filesystem tree =="
 S="$WORK/root"
 rm -rf "$S"
-cp -a --reflink=auto "$R/." "$S/"
+cp -a --no-preserve=ownership --reflink=auto "$R/." "$S/"
+# The rootfs doubles as the build/test chroot, so it accumulates cargo
+# caches, scratch builds and screenshots. None of that ships.
+rm -rf "$S"/tmp/* "$S"/home/*/.cargo "$S"/home/*/.cache \
+       "$S"/root/flarium-setup "$S"/root/flarium-notes "$S"/root/crate-test \
+       "$S"/root/*.xwd "$S"/var/cache/apk/*
 install -m 0644 "$INITRD" "$S/boot/flarium-initramfs.gz"
 printf 'FlariumOS disk image. Built by scripts/disk-image.sh; do not edit.\n' > "$S/etc/flarium-disk"
 

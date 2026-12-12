@@ -171,7 +171,7 @@ chmod +x "$I/init"
 
 mkdir -p dist
 INITRD="dist/flarium-kde-amd64-initrd.gz"
-( cd "$I" && find . -print | "$ROOT/cache/busybox" cpio -o -H newc ) | gzip -9 > "$INITRD.part"
+python3 scripts/mkcpio.py "$I" | gzip -9 > "$INITRD.part"
 mv "$INITRD.part" "$INITRD"
 echo "  $INITRD  $(du -h "$INITRD" | cut -f1)"
 
