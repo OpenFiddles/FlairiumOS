@@ -3,6 +3,9 @@
 
 # FlairiumOS
 
+For a task-oriented guide to the project, see the
+[FlairiumOS Wiki](wiki/Home.md).
+
 Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
 installs its applications with `aircake` from a package repository on Bitbucket.
 
