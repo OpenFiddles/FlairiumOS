@@ -11,7 +11,7 @@ cd "$ROOT"
 . .build/target.env
 
 QEMU="toolchain/bin/qemu-system-x86_64"
-KERNEL="dist/vmlinuz-${FLARIUM_ARCH}"
+KERNEL="dist/vmlinuz-ember"
 INITRD="dist/flarium-${FLARIUM_VERSION_ID}-${FLARIUM_ARCH}-initrd.gz"
 
 [ -x "$QEMU" ] || { echo "host toolchain missing: run scripts/setup-host.sh" >&2; exit 1; }
