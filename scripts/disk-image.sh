@@ -89,6 +89,7 @@ install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-x11     "$R/usr/local/bin/flarium-x11"
 install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spacecheck"
+install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
 # The flarium command, so `flarium version` and `flarium report` work on the
 # booted machine: there is no VERSION file and no git there, so it reads the
 # build block scripts/build-info.sh writes below.
