@@ -83,8 +83,12 @@ jobs:
         # ./toolchain/disk, the layout scripts/disk-image.sh expects.
         run: |
           sudo apt-get update -qq
+          # qemu-system-x86 is for the release ISO boot proof at the end of
+          # the job (./flarium smoke --iso). OVMF comes from
+          # scripts/setup-disk-tools.sh with the GRUB .debs.
           sudo apt-get install -y -qq --no-install-recommends \
-            e2fsprogs kmod xz-utils file curl ca-certificates sbsigntool shim-signed mokutil openssl
+            e2fsprogs kmod xz-utils file curl ca-certificates sbsigntool shim-signed mokutil openssl \
+            qemu-system-x86
           mke2fs -V 2>&1 | head -1
           modprobe --version | head -1
 
@@ -193,6 +197,18 @@ jobs:
           test "$iso_bytes" -lt 2147483648
           ls -lh dist/release/
           echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+      - name: Boot the release ISO
+        # The file people download is the .iso, so the .iso is what gets
+        # booted: QEMU with OVMF, attached as a CD-ROM, with the guest's own
+        # report as the pass rule. A CD that does not reach the desktop fails
+        # the job, so a broken release is not uploaded. Issue #30.
+        # No /dev/kvm on the runner, so QEMU uses TCG and the boot is slow:
+        # the timeout is raised for that.
+        if: ${{ !cancelled() && hashFiles('dist/release/*.iso') != '' }}
+        run: |
+          iso=$(ls dist/release/*.iso | head -1)
+          ./flarium smoke --iso="$iso" --timeout 1500
 
       - name: Upload image artifact
         if: ${{ !cancelled() }}
