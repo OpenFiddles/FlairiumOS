@@ -1,21 +1,22 @@
 #!/bin/sh
-# Install a built Flarium kernel artifact into a rootfs, so the disk image can
+# Install a built EmberKen kernel artifact into a rootfs, so the disk image can
 # offer it as a boot entry.
 #
 #   scripts/install-flarium-kernel.sh --artifact DIR [--rootfs DIR]
 #
-# The artifact is the folder the "Build Flarium kernel" workflow uploads
-# (.github/workflows/build-kernel.yml): vmlinuz-<version><localversion>,
-# modules-<version><localversion>.tar.gz and config-<version><localversion>,
-# plus SHA256SUMS. This script does not build anything and does not guess: it
-# fails if a file is missing or if the modules tarball holds more than one
-# kernel release.
+# The artifact is the folder an EmberKen build produces: vmlinuz-*, a modules
+# tarball holding lib/modules/<release>/, and config-*. This script does not
+# build anything and does not guess: it fails if a file is missing or if the
+# modules tarball holds more than one kernel release.
 #
 # What lands in the rootfs, all of it from that artifact:
-#   /boot/vmlinuz-flarium-ember          the kernel image
-#   /boot/config-<release>               the .config it was built from
-#   /lib/modules/<release>/              its modules, with modules.dep
-#   /etc/flarium-kernel                  the release string and those paths
+#   /boot/vmlinuz-ember                 the kernel image (the file
+#                                       scripts/disk-image.sh looks for before
+#                                       it writes the "FlariumOS (EmberKen
+#                                       kernel)" menu entry)
+#   /boot/config-<release>              the .config it was built from
+#   /lib/modules/<release>/             its modules, with modules.dep
+#   /etc/flarium-kernel                 the release string and those paths
 #
 # The release (for example 6.12.121-flarium-ember) is read from the modules
 # tarball, not invented here. Alpine's own kernel is left alone: this script
@@ -25,14 +26,13 @@ set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ART=""
 R="$ROOT/base/kde-rootfs"
-NAME="vmlinuz-flarium-ember"
+NAME="vmlinuz-ember"
 
 usage() {
     cat <<'EOF'
 usage: scripts/install-flarium-kernel.sh --artifact DIR [--rootfs DIR]
 
-  --artifact DIR   folder with vmlinuz-*, modules-*.tar.gz and config-*
-                   (the artifact the kernel workflow uploads)
+  --artifact DIR   folder with vmlinuz-*, a modules tarball and config-*
   --rootfs DIR     rootfs to install into (default: base/kde-rootfs, the
                    root filesystem scripts/disk-image.sh packs into the image)
 EOF
@@ -135,7 +135,7 @@ echo "  $R/lib/modules/$release/modules.dep ($(stat -c %s "$R/lib/modules/$relea
 
 mkdir -p "$R/etc"
 cat > "$R/etc/flarium-kernel" <<EOF
-# The Flarium kernel installed in this image's /boot.
+# The EmberKen kernel installed in this image's /boot.
 # Written by scripts/install-flarium-kernel.sh from a built kernel artifact;
 # every value names a file that script put in this rootfs.
 KERNEL_RELEASE=$release
