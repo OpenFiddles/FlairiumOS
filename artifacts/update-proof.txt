@@ -1,0 +1,156 @@
+flarium-update, proven in a real UEFI boot of dist/flarium-disk.img
+=====================================================================
+
+Image: dist/flarium-disk.img, built by ./flarium image from commit f49c318
+(3,765,436,416 bytes, GRUB in BIOS and UEFI mode, ext4 LABEL=flarium).
+QEMU: q35, OVMF (UEFI), -enable-kvm, 3072 MB, 4 CPUs, virtio disk with
+snapshot=on, virtio NIC on QEMU's user network. No physical PC and no USB
+stick were used. The guest image is the shipped one; nothing was patched.
+
+Two boots were needed because apply needs root, and this image has no doas
+and su is not setuid: the session user cannot become root, so apply ran from
+a root login on the serial console of a second boot. Everything below is
+copied from the two serial transcripts. "boot 1" is as the session user
+flarium (uid 1000); "boot 2" is as root (uid 0). The image is started fresh
+each time, so neither boot sees the other's files.
+
+Boot 1: the session user, before any update
+-------------------------------------------
+
+whoami; id -u; ls -l /var/lib/flarium/update-state /var/log/flarium-update.log
+  flarium
+  1000
+  ls: /var/lib/flarium/update-state: No such file or directory
+  ls: /var/log/flarium-update.log: No such file or directory
+
+flarium-update status; echo "$m-EXIT=$?"
+  FlairiumOS 0.1 (Ember)
+    desktop profile: full
+    last update: never (no /var/lib/flarium/update-state yet)
+    config backups kept: 0 (in /var/lib/flarium/backups)
+    log: /var/log/flarium-update.log
+  UPDATE1-EXIT=0
+
+flarium-update check; echo "$m-EXIT=$?"
+  FlairiumOS 0.1 (Ember)
+    build commit: f49c318
+    desktop profile: full
+
+  Alpine base system (apk):
+    could not reach the Alpine repositories (offline?) -- skipped
+
+  FlairiumOS packages (AirCake):
+    could not check (offline?) -- Error: Run as root (or doas/sudo) to modify FlairiumOS system directories.
+  UPDATE2-EXIT=0
+
+The network was up in that boot: the session log had
+  network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+and the clock line was
+  clock: pool.ntp.org did not answer within 8 s, so the clock was not set
+  clock:  2026-12-12 06:14:51 UTC, the time the desktop starts at
+The "offline?" words are the tool's own. As a normal user aircake refuses with
+its own root message, so check cannot refresh that index; apk's own words are
+the only evidence for its layer. In the boot where apply ran as root, both
+repositories answered. See the issue.
+
+flarium-update apply --dry-run; echo "$m-EXIT=$?"
+  mkdir: can't create directory '/var/lib/flarium': Permission denied
+  flarium-update: another update is already running (lock: /var/lib/flarium/update.lock).
+  If no update is running, remove that directory and try again.
+  UPDATE3-EXIT=1
+This is a defect: the dry run is documented as needing no root, but it makes
+the state directory before it checks, fails to, then reports the failure as a
+stale lock. No state file and no log were written (exit 1).
+
+Boot 2: root, apply against the real repositories
+-------------------------------------------------
+
+whoami; id -u; ls -l /var/lib/flarium/update-state /var/log/flarium-update.log
+  root
+  0
+  ls: /var/lib/flarium/update-state: No such file or directory
+  ls: /var/log/flarium-update.log: No such file or directory
+
+flarium-update apply --yes; echo "$m-EXIT=$?"
+  === flarium-update apply 2026-12-12 06:42:48 (dry-run=0) ===
+  FlairiumOS 0.1 (Ember), profile: full
+  config backup: /var/lib/flarium/backups/20261212-064248
+  --- apk upgrade (Alpine base) ---
+  fetch https://dl-cdn.alpinelinux.org/alpine/v3.22/main/x86_64/APKINDEX.tar.gz
+  fetch https://dl-cdn.alpinelinux.org/alpine/v3.22/community/x86_64/APKINDEX.tar.gz
+  Upgrading critical system libraries and apk-tools:
+  (1/1) Upgrading apk-tools (2.14.13-r0 -> 2.14.14-r0)
+  Executing busybox-1.37.0-r20.trigger
+  Continuing the upgrade transaction with new apk-tools:
+  (1/7) Upgrading busybox (1.37.0-r20 -> 1.37.0-r21)
+  Executing busybox-1.37.0-r21.post-upgrade
+  (2/7) Upgrading busybox-binsh (1.37.0-r20 -> 1.37.0-r21)
+  (3/7) Upgrading libcrypto3 (3.5.9-r0 -> 3.5.10-r0)
+  (4/7) Upgrading libssl3 (3.5.9-r0 -> 3.5.10-r0)
+  (5/7) Upgrading ssl_client (1.37.0-r20 -> 1.37.0-r21)
+  (6/7) Upgrading zlib (1.3.2-r1 -> 1.4-r0)
+  (7/7) Upgrading libapk2 (2.14.13-r0 -> 2.14.14-r0)
+  Executing busybox-1.37.0-r21.trigger
+  Executing ca-certificates-20261020-r0.trigger
+  OK: 2715 MiB in 667 packages
+  apk upgrade: ok
+  --- aircake update + upgrade (FlairiumOS packages) ---
+  [AirCake] Index updated: 7 package(s) from 1 source(s).
+  aircake upgrade: ok
+  === done: ok ===
+
+  Update finished. If the kernel or Plasma changed, reboot when
+  you are ready -- flarium-update never reboots for you.
+  UPDATE4-EXIT=0
+
+The log file and the state file it wrote
+----------------------------------------
+
+  -rw-r--r--    1 root     root          1218 Dec 12 06:42 /var/log/flarium-update.log
+  1218 /var/log/flarium-update.log
+  (the same 1218 bytes as printed above, from the log file itself)
+
+  -rw-r--r--    1 root     root            70 Dec 12 06:42 /var/lib/flarium/update-state
+  70 /var/lib/flarium/update-state
+  LAST_RUN=2026-12-12 06:42:48
+  RESULT=ok
+  VERSION=FlairiumOS 0.1 (Ember)
+
+  /var/lib/flarium/backups/20261212-064248  (24.0K, "du -sh" from rollback-info)
+
+  flarium-update status; echo "$m-EXIT=$?"
+    FlairiumOS 0.1 (Ember)
+      desktop profile: full
+      last update: 2026-12-12 06:42:48
+      result:      ok
+      config backups kept: 1 (in /var/lib/flarium/backups)
+      log: /var/log/flarium-update.log
+    UPDATE5-EXIT=0
+
+  flarium-update rollback-info; echo "$m-EXIT=$?"
+    Config backups (newest last), in /var/lib/flarium/backups:
+      20261212-064248  (24.0K)
+    ...
+    UPDATE6-EXIT=0
+
+So in a real boot: status reads real values and says "never" with no state
+file; check prints the real build commit and profile, and honestly fails to
+reach either index as a normal user; apply with root really fetched the
+Alpine index and upgraded 7 packages, really refreshed the AirCake index and
+upgraded, wrote its log and its state file where docs/update-system.md says,
+and left one config backup. The update is on the booted snapshot only (QEMU
+snapshot=on): the image file on this host was not changed.
+
+Not proven
+----------
+- A successful apply with no root: apply is designed to refuse that. This
+  image has no doas, and its busybox su is not setuid, so the session user
+  could not become root in the running desktop; apply ran from a root login
+  on the serial console instead.
+- The apply failure path with an unreachable repository: in the boot where
+  apply ran, both repositories answered, so the "clean error" path of apk
+  and aircake failing inside apply was not seen. check's own "offline?" line
+  was seen as a normal user (boot 1).
+- A boot on a physical PC and a USB stick: there is none here.
+- A kernel or Plasma change that needs a reboot: the 7 packages upgraded
+  were apk-tools, busybox, libcrypto3, libssl3, ssl_client, zlib and libapk2.
