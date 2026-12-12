@@ -1,0 +1,12 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [{ "Name": "OpenFiddles" }],
+        "Description": "FlairiumOS Mobile look: solid Ember status/nav bars, Flarium scheme + theme, Ember wallpaper. No liquid glass.",
+        "Id": "org.flarium.ember.mobile",
+        "License": "GPLv2+",
+        "Name": "Flarium Ember Mobile"
+    },
+    "Keywords": "Phone;Mobile;FlairiumOS;Ember;",
+    "X-Plasma-APIVersion": "2"
+}

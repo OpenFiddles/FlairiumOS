@@ -12,7 +12,12 @@
 #   * mobileshell appletsrc: Ember wallpaper on every containment,
 #     Folio home page + favourites bar with the default apps
 #   * plasmamobilerc wizardRun=true (Flairium setup already ran;
-#     no second wizard on top of it)
+#     no second wizard on top of it), status bar scale 1.5 (stock 1.0
+#     clock/icons were tiny), date + battery % on, nav panel on
+#   * plasmarc Theme=Flarium + Ember look-and-feel (quick-settings
+#     tiles/drawer/lock screen inherit solid Ember colours), lock
+#     screen wallpaper = Ember. Status/nav bar QML overrides ship in
+#     rootfs-kde/mobile-shell/ (installed /usr/local/share/plasma).
 # A marker file makes it once-only: wallpaper/home changes the user
 # makes afterwards stick. Existing non-empty home pages are kept.
 #
@@ -23,7 +28,7 @@ set -u
 
 WALL_CANDIDATES="/usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg
 /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"
-MARKER_NAME=flarium-mobile-seeded-v2
+MARKER_NAME=flarium-mobile-seeded-v3
 
 wallpaper_path() {
     for _w in $WALL_CANDIDATES; do
@@ -83,12 +88,31 @@ def ini_set(text, group, key, value):
 # Colour scheme: solid Ember everywhere, phone shell included.
 kde = read("kdeglobals")
 kde = ini_set(kde, "General", "ColorScheme", "Flarium")
-kde = ini_set(kde, "KDE", "LookAndFeelPackage", "org.kde.breeze.mobile")
+lnf = "org.flarium.ember.mobile" if any(
+    os.path.exists(os.path.join(d, "plasma/look-and-feel/org.flarium.ember.mobile"))
+    for d in ("/usr/local/share", "/usr/share",
+              os.path.expanduser("~/.local/share"))) else "org.kde.breeze.mobile"
+kde = ini_set(kde, "KDE", "LookAndFeelPackage", lnf)
 write("kdeglobals", kde)
 
 # No second (Plasma Mobile) wizard over Flairium first-boot setup.
 mob = ini_set(read("plasmamobilerc"), "InitialStart", "wizardRun", "true")
+# Status bar Alyshia can actually see: bigger clock/indicators, date,
+# battery percentage; navigation (task) bar enabled.
+for _k, _v in (("statusBarScaleFactor", "1.5"), ("dateInStatusBar", "true"),
+               ("showBatteryPercentage", "true"),
+               ("navigationPanelEnabled", "true")):
+    mob = ini_set(mob, "General", _k, _v)
 write("plasmamobilerc", mob)
+
+# Plasma theme + lock screen: solid Ember everywhere the shell draws
+# (quick-settings tiles, action drawer, app drawer, lock screen).
+write("plasmarc", ini_set(read("plasmarc"), "Theme", "name", "Flarium"))
+if wall:
+    write("kscreenlockerrc", ini_set(
+        read("kscreenlockerrc"),
+        "Greeter][Wallpaper][org.kde.image][General", "Image",
+        f"file://{wall}"))
 
 # Home page + favourites: the apps every profile ships. Only apps
 # whose .desktop exists get seeded, so a missing Notes/Firefox
@@ -199,6 +223,11 @@ check_seeded() {
     _ok=1
     grep -q '^ColorScheme=Flarium$' "$_cfg/kdeglobals" 2>/dev/null \
         && echo "scheme: Flarium" || { echo "scheme: NOT Flarium"; _ok=0; }
+    grep -q '^statusBarScaleFactor=1.5$' "$_cfg/plasmamobilerc" 2>/dev/null \
+        && echo "status bar: scale 1.5, date + battery %" \
+        || { echo "status bar: NOT seeded"; _ok=0; }
+    grep -q '^name=Flarium$' "$_cfg/plasmarc" 2>/dev/null \
+        && echo "plasma theme: Flarium" || { echo "plasma theme: NOT Flarium"; _ok=0; }
     grep -q 'flarium-wallpaper' \
         "$_cfg/plasma-org.kde.plasma.mobileshell-appletsrc" 2>/dev/null \
         && echo "wallpaper: Ember" || { echo "wallpaper: NOT Ember"; _ok=0; }

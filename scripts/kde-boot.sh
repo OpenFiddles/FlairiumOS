@@ -89,6 +89,14 @@ install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-
 # first boot); the desktop-mobile package carries the same script
 # for machines that switch to Mobile after install.
 install -m 0755 rootfs-kde/flarium-mobile "$R/usr/local/bin/flarium-mobile"
+# Mobile shell Ember overrides: status bar + navigation/task bar
+# containments (solid ink, ember line), Flarium Plasma theme and
+# look-and-feel. /usr/local/share is searched before /usr/share, so
+# these shadow Alpine's stock Plasma Mobile QML without forking it.
+mkdir -p "$R/usr/local/share/plasma"
+cp -a rootfs-kde/mobile-shell/plasmoids "$R/usr/local/share/plasma/"
+cp -a rootfs-kde/mobile-shell/desktoptheme "$R/usr/local/share/plasma/"
+cp -a rootfs-kde/mobile-shell/look-and-feel "$R/usr/local/share/plasma/"
 mkdir -p "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/128x128/apps" "$R/usr/share/icons/hicolor/64x64/apps"
 install -m 0644 assets/logo/ember-logo-256.png "$R/usr/share/icons/hicolor/256x256/apps/flarium-ember.png"
 install -m 0644 assets/logo/ember-logo-128.png "$R/usr/share/icons/hicolor/128x128/apps/flarium-ember.png"

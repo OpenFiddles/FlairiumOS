@@ -111,12 +111,25 @@ seed — `ColorScheme=Flarium`, the Ember wallpaper on every
 mobileshell containment, Folio home page + favourites with the
 default apps that are actually installed, and no second Plasma
 Mobile wizard over Flairium setup. Marker:
-`~/.config/flarium-mobile-seeded-v2`; later user changes stick.
+`~/.config/flarium-mobile-seeded-v3`; later user changes stick.
 Check with `flarium-mobile --check`, seed by hand with
 `flarium-mobile --seed-only`. The image ships `flarium-mobile` +
 ember icons; the `desktop-mobile` package carries the same script
 plus wallpaper/colour-scheme/icons under `files/share/` for machines
 that switch after install.
+
+Mobile shell is Ember, not stock-transparent (2026-12-12, "I need a
+status bar and etc."): `rootfs-kde/mobile-shell/` ships QML overrides
+installed to `/usr/local/share/plasma/` (searched before `/usr/share`,
+so they shadow Alpine's stock Plasma Mobile without forking it) —
+status bar containment (solid ink bar, ember underline, stock
+clock/signal/bluetooth/wifi/volume/battery/tray indicators; seed sets
+`statusBarScaleFactor=1.5`, date + battery % on), navigation/task
+bar (solid ink, ember top line, `flarium-ember` home button), the
+`Flarium` Plasma theme and `org.flarium.ember.mobile` look-and-feel
+(quick-settings tiles, action/app drawer and lock screen inherit the
+solid Ember colours; lock wallpaper seeded too). Quick-settings
+tiles themselves are stock Plasma Mobile, recoloured by the scheme.
 
 Setup window: solid Ember cards (no liquid glass), hover/focus
 states, current-mode pill, click or keys `1`–`4`, `R` re-runs

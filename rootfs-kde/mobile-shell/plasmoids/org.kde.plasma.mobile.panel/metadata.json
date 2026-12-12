@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "org.kde.plasma.mobile.panel",
+        "Name": "Flarium Status Bar",
+        "Description": "Solid Ember FlairiumOS override of the Plasma Mobile org.kde.plasma.mobile.panel containment (no fork; stock QML, Ember styling).",
+        "License": "GPLv2+",
+        "Authors": [
+            {
+                "Name": "OpenFiddles"
+            }
+        ],
+        "Category": "Containments"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-ContainmentType": "Panel"
+}
