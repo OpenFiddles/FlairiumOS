@@ -6,17 +6,20 @@
 # Nothing here builds an image, mounts a rootfs or downloads a source: every
 # check reads the files in this checkout. The first failing check is printed with
 # its file name, and the script exits 1, so the pipeline fails.
+#
+# The tests run here too, one suite at a time: a suite that fails prints its last
+# lines and fails the job, so a red pipeline means real behaviour is broken, not
+# only that a file has a syntax error.
 set -euo pipefail
 
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 
 SHELL_FILES=(flarium build build.sh detect-arch.sh scripts/*.sh)
-PY_FILES=(aircake.py scripts/boot-theme.py scripts/grub-theme-assets.py scripts/check-image.py scripts/fetch-debs.py scripts/make-payloads.py scripts/mkgpt.py scripts/shot.py scripts/smoke.py scripts/test-aircake.py scripts/xwd2png.py)
 
 fail=0
 step() { printf '\n== %s ==\n' "$*"; }
 
-step "[1/4] shellcheck"
+step "[1/5] shellcheck"
 shellcheck --version | sed -n '2p'
 # One call for all files: shellcheck reports every file, and its exit code is
 # non-zero when any of them has a finding, whatever the severity.
@@ -27,7 +30,7 @@ else
     fail=1
 fi
 
-step "[2/4] syntax: bash -n, and sh -n for the POSIX one"
+step "[2/5] syntax: bash -n, and sh -n for the POSIX one"
 for f in "${SHELL_FILES[@]}"; do
     if bash -n "$f"; then
         echo "  bash -n $f: ok"
@@ -44,17 +47,87 @@ else
     fail=1
 fi
 
-step "[3/4] python3 -m py_compile"
+step "[3/5] python3 -m py_compile: every Python file in the tree"
+# The list comes from the tree, not from this script, so a new tool or test is
+# compiled the moment it lands and cannot be forgotten here. Every scripts/*.py
+# and aircake.py is in; any other *.py is in when its first line asks for python3.
+# py_compile reads the file and writes byte code, it does not import it, so a
+# file that needs a package CI does not have still gets its syntax checked.
+PY_FILES=()
+while IFS= read -r f; do
+    PY_FILES+=("$f")
+done < <(python3 - <<'PY'
+import glob
+import os
+
+files = set(glob.glob("scripts/*.py"))
+if os.path.exists("aircake.py"):
+    files.add("aircake.py")
+for path in glob.glob("**/*.py", recursive=True):
+    if path in files:
+        continue
+    try:
+        with open(path, "rb") as handle:
+            first = handle.readline(200)
+    except OSError:
+        continue
+    if first.startswith(b"#!") and b"python3" in first:
+        files.add(path)
+for path in sorted(files):
+    print(path)
+PY
+)
+if [ "${#PY_FILES[@]}" -eq 0 ]; then
+    echo "  no Python files found in the tree" >&2
+    fail=1
+fi
 for f in "${PY_FILES[@]}"; do
-    if python3 -m py_compile "$f"; then
+    if PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile "$f"; then
         echo "  py_compile $f: ok"
     else
         echo "  py_compile $f: FAILED" >&2
         fail=1
     fi
 done
+echo "  ${#PY_FILES[@]} Python files compiled"
 
-step "[4/4] sources.lock format"
+step "[4/5] test suites"
+# Every scripts/test-*.py runs, so a new suite is picked up by its name. The one
+# exception is scripts/test-motion.py: it renders a video and needs Pillow and
+# ffmpeg, which this job does not install. Run it by hand on a host that has them.
+TESTS=()
+for f in scripts/test-*.py; do
+    if [ "$f" = "scripts/test-motion.py" ]; then
+        echo "  skip $f (renders a video: needs Pillow and ffmpeg)"
+        continue
+    fi
+    TESTS+=("$f")
+done
+if [ "${#TESTS[@]}" -eq 0 ]; then
+    echo "  no test suite found: expected scripts/test-*.py" >&2
+    fail=1
+fi
+for t in "${TESTS[@]}"; do
+    log=$(mktemp)
+    if PYTHONDONTWRITEBYTECODE=1 python3 "$t" >"$log" 2>&1; then
+        code=0
+    else
+        code=$?
+    fi
+    echo "  exit $code: $t"
+    if [ "$code" -eq 0 ]; then
+        # The suite's own summary is on its last lines; show those, not the rest.
+        tail -n 4 "$log" | sed 's/^/    /'
+    else
+        echo "  FAILED $t (exit $code), last 15 lines of its output:" >&2
+        tail -n 15 "$log" | sed 's/^/    /' >&2
+        fail=1
+    fi
+    rm -f "$log"
+done
+echo "  ${#TESTS[@]} suites run"
+
+step "[5/5] sources.lock format"
 # The pins are checked as data, never fetched: a hash that is wrong here is
 # reported, not downloaded. scripts/fetch-sources.sh still checks at build time
 # that the pin matches the file it downloads.
