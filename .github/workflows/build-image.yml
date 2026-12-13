@@ -215,13 +215,7 @@ jobs:
           if ! ./flarium smoke --iso="$iso" --profile installer --timeout 600; then
             # Surface the guest serial log in the run annotations: an exit
             # code alone cannot be diagnosed from outside the runner.
-            tail -80 artifacts/flarium-smoke-installer-iso.log > /tmp/smoke-tail.txt
-            python3 - <<'PYEOF'
-            import pathlib
-            tail = pathlib.Path("/tmp/smoke-tail.txt").read_text(errors="replace")
-            enc = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-            print(f"::error::boot smoke failed; guest serial log tail:%0A{enc}")
-            PYEOF
+            python3 -c "import pathlib; t=pathlib.Path('artifacts/flarium-smoke-installer-iso.log').read_text(errors='replace').splitlines()[-80:]; e='%0A'.join(t).replace('%','%25',1); print('::error::boot smoke failed; guest serial log tail:%0A'+'%0A'.join(x.replace('%','%25') for x in t))"
             exit 1
           fi
 
