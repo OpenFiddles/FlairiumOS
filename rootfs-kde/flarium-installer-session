@@ -41,6 +41,13 @@ fi
 export WLR_RENDERER=${WLR_RENDERER:-pixman}
 export QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software}
 export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland}
+# Plymouth holds DRM master from the initramfs; cage hangs forever waiting
+# for the screen unless the splash quits first (run #62: splash + cage
+# markers at 54s, wizard never started). Same quit flarium-session does.
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+    say_serial "plymouth released the screen"
+fi
 if command -v cage >/dev/null 2>&1; then
     say_serial "cage session starting (single-window installer)"
     exec cage -- /usr/local/bin/flarium-installer --window 2>/dev/ttyS0
