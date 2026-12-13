@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlairiumOS Installer — prototype</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:#bfe3f7;color:#173042;min-height:100vh}
+.win{max-width:980px;margin:24px auto;background:#f4fbff;border-radius:20px;overflow:hidden;display:flex;box-shadow:0 18px 50px rgba(23,48,66,.25);min-height:640px}
+.side{width:210px;background:#8fd0f5;padding:22px 16px;flex:none}
+.logo{font-weight:800;font-size:20px}.ember{color:#e8734a}
+.step{padding:10px 12px;border-radius:12px;margin:6px 0;font-weight:600;color:#24506e}
+.step.on{background:#fff;color:#173042;box-shadow:inset 4px 0 #e8734a}
+.step.done::after{content:" ●";color:#e8734a}
+main{flex:1;padding:28px;min-width:0}
+h1{font-size:26px;margin:0 0 6px}.sub{color:#4a6b80;margin:0 0 18px}
+.card{display:block;width:100%;text-align:left;background:#fff;border:2px solid #d7ecf8;border-radius:16px;padding:14px 16px;margin:10px 0;cursor:pointer;font-size:16px;color:#173042}
+.card b{display:block}.card span{color:#4a6b80;font-size:14px}
+.card.sel{border-color:#e8734a;background:#fff4ec}
+.row{display:flex;gap:12px;margin-top:20px}
+button.nav{flex:1;padding:14px;border-radius:14px;border:none;font-weight:800;font-size:16px;cursor:pointer}
+.next{background:#e8734a;color:#fff}.back{background:#d7ecf8;color:#173042}
+.bar{height:12px;background:#d7ecf8;border-radius:99px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,#7ec8f7,#f2a65a);transition:width .4s}
+.tag{display:inline-block;background:#e8734a;color:#fff;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:800}
+.tag.sky{background:#3d9bd6}
+label.tog{display:flex;justify-content:space-between;gap:14px;background:#fff;border:2px solid #d7ecf8;border-radius:16px;padding:13px 16px;margin:9px 0;cursor:pointer}
+input[type=text],input[type=password]{width:100%;padding:13px;border:2px solid #d7ecf8;border-radius:12px;font-size:16px;margin:6px 0 14px}
+.note{font-size:13px;color:#4a6b80;margin-top:14px}
+@media(max-width:640px){.win{flex-direction:column;margin:0;border-radius:0;min-height:100vh}
+.side{width:auto;display:flex;flex-wrap:wrap;gap:4px;padding:14px}.logo{width:100%}
+.step{padding:6px 9px;font-size:13px}main{padding:18px}}
+</style></head><body>
+<div class="win"><aside class="side"><div class="logo">Flairium<span class="ember">OS</span></div><div id="steps"></div></aside>
+<main id="app"></main></div>
+<script>
+const STEPS=["Prepare","Copy","Drivers","User","Desktop","Runtimes"];
+let step=0,sel={type:"alongside",enc:null,boot:null,desktop:"light",
+ drivers:{"driver-wifi-intel":true,"driver-graphics-mesa":true,"driver-audio-sof":true,"driver-wifi-realtek":false},
+ apps:{firefox:true,files:true,terminal:true,music:false,notes:false},
+ runtimes:{android:true,windows:false,macos:false},
+ privacy:{location:false,crash:true,updates:true,stats:false,suggest:false,accounts:false}};
+const $=id=>document.getElementById(id);
+function side(){$("steps").innerHTML=STEPS.map((s,i)=>
+ `<div class="step ${i===step?"on":i<step?"done":""}">${s}</div>`).join("")}
+function nav(back,next){return `<div class="row">${back?`<button class="nav back" id="bk">Back</button>`:""}
+<button class="nav next" id="nx">${next||"Continue"}</button></div>
+<p class="note">Solid Ember decision prototype. Simulated disks and progress; nothing touches a real disk. Real install and boot are untested.</p>`}
+function wire(){const b=$("bk");if(b)b.onclick=()=>{step=Math.max(0,step-1);render()};
+ $("nx").onclick=()=>{step=Math.min(6,step+1);render()}}
+function cards(key,items){return items.map(([v,t,d])=>
+ `<button class="card ${sel[key]===v?"sel":""}" data-k="${key}" data-v="${v}"><b>${t}</b><span>${d}</span></button>`).join("")}
+function toggles(group,items){return items.map(([v,t,d,tag])=>
+ `<label class="tog"><span><b>${t}</b> ${tag?`<span class="tag ${tag[1]||""}">${tag[0]}</span>`:""}<br><small>${d}</small></span>
+ <input type="checkbox" data-g="${group}" data-v="${v}" ${sel[group][v]?"checked":""}></label>`).join("")}
+function render(){side();const a=$("app");
+ if(step===0)a.innerHTML=`<h1>Prepare</h1><p class="sub">Hardware check passed · Accessibility: narrator, magnification, high contrast available now · English (US), US keyboard</p>
+ <p class="sub"><b>License:</b> FlairiumOS is free and open. The code always stays public.</p>
+ ${cards("type",[["keep","Keep my files","Reinstall the system, keep your files"],["alongside","Install alongside","Keep Windows, choose at startup"],["clean","Clean install","Erase the disk and start fresh"]])}
+ <h3>Protect this computer if it is lost?</h3>
+ ${cards("enc",[["on","Encryption on","Startup password; recovery key shown next"],["off","Encryption off","Fastest startup"]])}
+ ${sel.type==="alongside"?`<h3>Which system starts first?</h3>${cards("boot",[["flairiumos","FlairiumOS first",""],["existing","Windows first",""]])}
+ <p class="note">⚠ BitLocker check runs before resizing a Windows disk. Recovery partition (2 GB) is created either way.</p>`:""}${nav(false)}`;
+ if(step===1)a.innerHTML=`<h1>Copy</h1><p class="sub">Verified copy: every payload is hash-checked before it installs.</p>
+ <div class="bar"><div class="fill" style="width:72%"></div></div>
+ <p>Copying base system… 72% · EmberKen kernel · cage setup · AirCake</p>
+ <p class="note">Then: drivers, restart into the installed system, and setup continues on disk.</p>${nav(true)}`;
+ if(step===2)a.innerHTML=`<h1>Drivers</h1><p class="sub">AirDrivers (.aird) matched to detected hardware. Select or deselect each.</p>
+ ${toggles("drivers",[["driver-wifi-intel","Intel WiFi","8086 network device detected",["MATCHED"]],
+ ["driver-graphics-mesa","Graphics (Mesa)","Display device detected",["MATCHED"]],
+ ["driver-audio-sof","Audio (SOF)","Audio device detected",["MATCHED"]],
+ ["driver-wifi-realtek","Realtek WiFi","No matching hardware found",["NOT MATCHED","sky"]]])}${nav(true)}`;
+ if(step===3)a.innerHTML=`<h1>Make it yours</h1><p class="sub">Local account, or Autek later. Empty password = no password, anyone with the machine can sign in.</p>
+ <label>Display name<input type="text" value="Alyshia"></label>
+ <label>Username<input type="text" value="alyshia"></label>
+ <label>Password<input type="password" placeholder="Optional"></label>${nav(true)}`;
+ if(step===4)a.innerHTML=`<h1>Desktop & apps</h1><p class="sub">Pick your own apps, no bundles. Essentials pre-checked.</p>
+ ${cards("desktop",[["full","Full (Plasma)","~1.6 GB"],["light","Light (Xfce)","~450 MB"],["minimal","Minimal (text)","~0 MB"],["mobile","Mobile","~1.3 GB"]])}
+ ${toggles("apps",[["firefox","Firefox","Web browser"],["files","Files",""],["terminal","Terminal",""],["music","Music",""],["notes","Notes",""]])}${nav(true)}`;
+ if(step===5)a.innerHTML=`<h1>Runtimes & privacy</h1><p class="sub">AirPacket is locked on. Others are honest about maturity.</p>
+ ${toggles("runtimes",[["android","Android apps","ART, in progress"],["windows","Windows apps","Wine/Proton, some apps slow"],["macos","macOS apps","Darling, experimental"]])}
+ <h3>Privacy</h3>
+ ${toggles("privacy",[["location","Location",""],["crash","Crash reports",""],["updates","Update checks",""],["stats","Usage statistics",""],["suggest","App suggestions",""],["accounts","Online accounts",""]])}
+ <p class="note">Update check runs here (skippable offline). Import from Windows: Documents, Pictures, bookmarks detected.</p>${nav(true,"Finish")}`;
+ if(step===6)a.innerHTML=`<h1>Welcome to FlairiumOS</h1><p class="sub">Ember glow startup · remove the install media · short tour, then your desktop.</p>
+ <div class="card"><b>Your choices</b><span>Install: ${sel.type} · Encryption: ${sel.enc||"asked"} · Desktop: ${sel.desktop} ·
+ Drivers: ${Object.keys(sel.drivers).filter(k=>sel.drivers[k]).join(", ")}</span></div>
+ ${nav(true,"Restart prototype")}`;
+ a.querySelectorAll(".card[data-k]").forEach(c=>c.onclick=()=>{sel[c.dataset.k]=c.dataset.v;render()});
+ a.querySelectorAll("input[data-g]").forEach(c=>c.onchange=()=>{sel[c.dataset.g][c.dataset.v]=c.checked});
+ wire(); if(step===6)$("nx").onclick=()=>{step=0;render()};
+}
+render();
+</script></body></html>

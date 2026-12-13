@@ -139,3 +139,28 @@ payloads/
   (choices JSON contract is done and tested).
 - Autek sign-in (later, by design), alongside-install, encryption.
 - Boot test of cage wizard on real hardware / QEMU with DRM.
+
+## Windows-style essentials (Alyshia, 2026-12-12 night)
+
+Approved plan: hardware check + accessibility on screen one,
+language/keyboard, friendly license, install type (keep-my-files /
+alongside / clean), partitioning (EFI + system + recovery,
+BitLocker warning, encryption ask + recovery key, boot-order ask),
+verified copy, drivers/firmware, restart into installed system,
+user, desktop profiles, app checklist (no bundles), runtimes, full
+privacy toggles, update check, import from Windows, welcome tour.
+Her six decisions: encryption ask, boot-order ask, full privacy
+set, pick-your-own apps, Ember glow startup.
+
+Logic: `scripts/flarium-installer-essentials.py` (hardware check,
+BitLocker signature detection, partition plans, encryption/boot
+asks, privacy/accessibility config written to target, Windows
+import detection, drivers step). Dry-run plans + file-target config
+are tested (`scripts/test-aird-installer.py`, 14 tests); real disk
+partitioning and boot remain untested on hardware.
+
+Drivers: selectable `.aird` AirDrivers matched to detected
+hardware — see `docs/aird.md`. Sidebar gains a Drivers step:
+Prepare / Copy / Drivers / User / Desktop / Runtimes.
+Prototype: `prototype/installer.html` (solid Ember, click-through
+tested, screenshots in `prototype/shots/`).

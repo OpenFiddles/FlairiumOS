@@ -137,6 +137,15 @@ def normalize_meta(raw: dict, where: str = "package") -> dict:
     if not isinstance(requires, dict):
         raise ValueError(f"{where}: requires must be an object or a list")
     meta["requires"] = {str(k).lower(): str(v or "") for k, v in requires.items()}
+    # Driver packages (.aird, docs/aird.md): kind + hardware match rules
+    # ride along so the installer can offer selectable AirDrivers.
+    meta["kind"] = str(meta.get("kind") or "app")
+    if meta["kind"] not in ("app", "driver", "desktop", "runtime"):
+        raise ValueError(f"{where}: unknown package kind {meta['kind']!r}")
+    hw = meta.get("hardware") or {}
+    if not isinstance(hw, dict):
+        raise ValueError(f"{where}: hardware must be an object")
+    meta["hardware"] = hw
     for key in ("conflicts", "provides"):
         value = meta.get(key) or []
         meta[key] = [str(v).lower() for v in value] if isinstance(value, list) else [str(value).lower()]
@@ -151,8 +160,8 @@ def normalize_meta(raw: dict, where: str = "package") -> dict:
         local = parsed.hostname in ("localhost", "127.0.0.1", "::1")
         if parsed.scheme != "https" and not (parsed.scheme == "http" and local):
             raise ValueError(f"{where}: package url must be https:// (got {url!r})")
-        if not url.split("?", 1)[0].endswith(".airp"):
-            raise ValueError(f"{where}: package url must point at a .airp file (got {url!r})")
+        if not url.split("?", 1)[0].endswith((".airp", ".aird")):
+            raise ValueError(f"{where}: package url must point at a .airp/.aird file (got {url!r})")
         digest = str(meta.get("sha256") or "").lower()
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError(f"{where}: url package needs a sha256 file hash in the index")
@@ -900,7 +909,8 @@ def build_index(root: Path) -> dict:
         meta = normalize_meta(raw, where=f"{folder.name}/package.json")
         entry = {k: meta[k] for k in ("format", "name", "version", "release", "arch",
                                       "license", "maintainer", "homepage", "description",
-                                      "icon", "requires", "conflicts", "provides")}
+                                      "icon", "requires", "conflicts", "provides",
+                                      "kind", "hardware")}
         entry["format"] = 2
         if meta.get("url"):
             # External artifact stub: packages/<name>/package.json carries
