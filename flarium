@@ -2,8 +2,9 @@
 # flarium -- the FlariumOS command on the build host.
 #
 #   ./flarium version      name the build: release, git commit, date, repo path
-#   ./flarium smoke        boot a built image and look for Plasma: UEFI by
-#                          default, or --bios for a legacy BIOS machine
+#   ./flarium smoke        boot a built image and look for the desktop: UEFI by
+#                          default, or --bios for a legacy BIOS machine; --iso
+#                          boots the release .iso from dist/release as a CD-ROM
 #   ./flarium doctor       check that this host can build and boot FlariumOS
 #   ./flarium image        build the disk image for a USB stick and real hardware
 #   ./flarium flash        write the image to a stick and check the copy
@@ -52,13 +53,15 @@ usage() {
 flarium -- FlariumOS on the build host
 
 usage: ./flarium version           name this build: release, commit, date, repo
-       ./flarium smoke [P] [--profile NAME] [--bios]
+       ./flarium smoke [P] [--profile NAME] [--iso] [--bios]
                                    boot P in QEMU and pass only when the chosen
                                    desktop starts: full (the default), light,
                                    minimal, mobile or landscape; UEFI with OVMF
                                    by default, or SeaBIOS with --bios (default
-                                   image dist/flarium-disk.img); each profile
-                                   writes its own artifacts/flarium-smoke-NAME.log
+                                   image dist/flarium-disk.img); --iso boots the
+                                   release .iso from dist/release as a CD-ROM;
+                                   each run writes its own
+                                   artifacts/flarium-smoke[-NAME][-iso].log
        ./flarium doctor            check the host and the cached KDE rootfs:
                                    python3, disk, token, rootfs modes, setuid su
                                    (qemu and noVNC are optional: the QEMU preview only)
