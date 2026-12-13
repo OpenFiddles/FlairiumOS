@@ -122,16 +122,25 @@ install_profile() {
     esac
     out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
     out "  profile: setup downloads everything; this needs the network"
-    if ! apk add --no-cache $_apk; then
-        out "  profile: apk failed (offline?); will retry on next boot"
+    log "install_profile $1: apk add --no-cache $_apk"
+    # The package list is meant to split into arguments.
+    # shellcheck disable=SC2086
+    if ! step apk add --no-cache $_apk; then
+        out "  profile: apk add failed; will retry on next boot"
+        out "  profile: the output is in $LOG"
         return 1
     fi
     if command -v aircake >/dev/null 2>&1; then
-        aircake update --refresh >/dev/null 2>&1 || true
+        # aircake update --refresh used to go to /dev/null, and its error is the
+        # reason the install below fails: keep it in the log.
+        if ! step aircake update --refresh; then
+            log "aircake update --refresh failed; the index may be stale, install will say why"
+        fi
         if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
             out "  profile: $_pkg already installed"
-        elif ! aircake -y install "$_pkg"; then
+        elif ! step aircake -y install "$_pkg"; then
             out "  profile: aircake install $_pkg failed; will retry on next boot"
+            out "  profile: the output is in $LOG"
             return 1
         fi
     else
@@ -157,6 +166,46 @@ if [ "${1:-}" = "--apply-profile" ]; then
     apply_profile "${2:-full}" "${3:?home directory needed}"
     exit 0
 fi
+
+# ---------------------------------------------------------------- the log
+# Every step that can fail writes its real command, its exit code and the last
+# lines of its own output to this file. The console stays as short as it was: it
+# names the file once, and each failure points at it. A machine nobody can watch
+# -- a USB stick, a VM, a report from someone else -- then explains itself
+# afterwards, instead of leaving one summary line and nothing to read.
+LOG=/var/log/flarium-setup.log
+mkdir -p /var/log 2>/dev/null || true
+# touch, not ': >>file': busybox sh abandons the whole script when the
+# redirection of a special builtin fails, and a read-only /var -- the root of a
+# release CD, mounted from a read-only loop device -- is a normal case here.
+if ! touch "$LOG" 2>/dev/null; then
+    # Give the log a writable /var/log for this boot, so the path is the same
+    # whether the root can be written or not.
+    mount -t tmpfs -o mode=755 tmpfs /var/log 2>/dev/null || true
+    touch "$LOG" 2>/dev/null || LOG=/tmp/flarium-setup.log
+fi
+# Last resort: never write to a path that turns every log line into an error.
+touch "$LOG" 2>/dev/null || LOG=/dev/null
+STEP_OUT=/tmp/flarium-setup.step
+
+log() {
+    printf '%s | %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--:--:--')" "$*" \
+        >>"$LOG" 2>/dev/null
+    return 0
+}
+
+# step <command...>: run one step and record, in the log, the command as it was
+# run, the last 20 lines of its own output and its exit code. The step's output
+# is kept in $STEP_OUT too, so a caller can still read it. Returns the step's
+# own exit code; nothing is printed on the console here.
+step() {
+    printf '$ %s\n' "$*" >>"$LOG" 2>/dev/null
+    "$@" >"$STEP_OUT" 2>&1
+    _rc=$?
+    tail -n 20 "$STEP_OUT" | sed 's/^/    /' >>"$LOG" 2>/dev/null
+    printf 'exit %s\n' "$_rc" >>"$LOG" 2>/dev/null
+    return $_rc
+}
 
 # Output goes to tty1 and, when the machine has one, to the serial port: a
 # machine with no working graphics is debugged over that cable. Input is always
@@ -274,6 +323,9 @@ out "  FLARIUM SETUP"
 out "  --------------"
 out "  A few questions, then this machine starts its desktop."
 out "  Enter takes the default shown in [brackets]."
+out ""
+out "  Steps and their output are logged in $LOG"
+log "flarium-setup started: log $LOG, console $TTY, serial $SERIAL"
 out ""
 
 out "  Language"
@@ -444,12 +496,15 @@ done
 
 # ---------------------------------------------------------------- apply
 echo "FLARIUM SETUP: applying" >>"$SERIAL" 2>/dev/null
+# The answers, without the passwords: what a failed step was working with.
+log "answers: host=$HOST user=$USER_NAME language=$LANG_CODE keyboard=$KB timezone=$TZ profile=$DESKTOP_PROFILE runtimes=$RUNTIMES"
 
-mkdir -p "$CONF_DIR" /etc/X11/xorg.conf.d /etc/conf.d
+mkdir -p "$CONF_DIR" /etc/X11/xorg.conf.d /etc/conf.d ||
+    log "mkdir $CONF_DIR /etc/X11/xorg.conf.d /etc/conf.d: exit $?"
 
 # Machine name.
-printf '%s\n' "$HOST" > /etc/hostname
-hostname "$HOST" 2>/dev/null || true
+printf '%s\n' "$HOST" > /etc/hostname || log "write /etc/hostname: exit $?"
+step hostname "$HOST" || true
 cat > /etc/hosts <<HOSTS
 127.0.0.1   localhost
 127.0.1.1   $HOST
@@ -459,7 +514,7 @@ HOSTS
 # Keyboard: console layout for a VT, X layout for Plasma.
 printf 'keymap="%s"\n' "$KB" > /etc/conf.d/keymaps
 if [ -d /usr/share/bkeymaps ] && command -v loadkeys >/dev/null 2>&1; then
-    loadkeys "$KB" >/dev/null 2>&1 || true
+    step loadkeys "$KB" || true
 fi
 cat > /etc/X11/xorg.conf.d/20-flarium-keyboard.conf <<KEYBOARD
 # Written by flarium-setup at first boot.
@@ -484,30 +539,46 @@ printf 'LANG=%s.UTF-8\n' "$LANG_CODE" > /etc/locale.conf
 if id "$USER_NAME" >/dev/null 2>&1; then
     out "  user $USER_NAME exists, keeping it"
 else
-    adduser -D -s /bin/sh "$USER_NAME" >/dev/null 2>&1 || {
+    # busybox's own message is the reason (a full disk, a read-only root, a bad
+    # entry in /etc/passwd), so it goes in the log before the console line.
+    if ! step adduser -D -s /bin/sh "$USER_NAME"; then
         out "  FATAL: could not create user $USER_NAME"
+        out "  the reason is in $LOG"
         exec sh -i <&3 >&3 2>&3
-    }
+    fi
 fi
 for g in wheel audio video input tty dialout; do
-    addgroup "$USER_NAME" "$g" >/dev/null 2>&1 || true
+    step addgroup "$USER_NAME" "$g" || true
 done
 
 set_password() {  # set_password <user> <password>
-    printf '%s:%s\n' "$1" "$2" | chpasswd 2>/dev/null && return 0
+    # The password itself is never logged: the command and its exit code are.
+    printf '%s:%s\n' "$1" "$2" | chpasswd 2>>"$LOG" && return 0
     # No chpasswd on this image: busybox passwd reads the password twice.
-    printf '%s\n%s\n' "$2" "$2" | passwd "$1" >/dev/null 2>&1
+    printf '%s\n%s\n' "$2" "$2" | passwd "$1" >>"$LOG" 2>&1
 }
 
 if [ -n "$USER_PASS" ]; then
-    set_password "$USER_NAME" "$USER_PASS" || out "  WARNING: the user password was not set"
+    if set_password "$USER_NAME" "$USER_PASS"; then
+        log "chpasswd $USER_NAME: exit 0"
+    else
+        log "chpasswd $USER_NAME: exit $?"
+        out "  WARNING: the user password was not set"
+        out "  the reason is in $LOG"
+    fi
 else
-    passwd -l "$USER_NAME" >/dev/null 2>&1 || true
+    step passwd -l "$USER_NAME" || true
 fi
 if [ -n "$ROOT_PASS" ]; then
-    set_password root "$ROOT_PASS" || out "  WARNING: the root password was not set"
+    if set_password root "$ROOT_PASS"; then
+        log "chpasswd root: exit 0"
+    else
+        log "chpasswd root: exit $?"
+        out "  WARNING: the root password was not set"
+        out "  the reason is in $LOG"
+    fi
 else
-    passwd -l root >/dev/null 2>&1 || true
+    step passwd -l root || true
 fi
 
 # Plasma's own language settings for this user. KDE reads these from the user's
@@ -547,23 +618,47 @@ KXKB
     # setup hands over. Ask for the lease here, once, and say nothing when the
     # machine has no cable (the profile step reports that in its own line).
     if [ -x /usr/local/bin/flarium-network ]; then
-        /usr/local/bin/flarium-network up 2>/dev/null | while IFS= read -r line; do
+        if step /usr/local/bin/flarium-network up; then
+            log "flarium-network up: exit 0"
+        else
+            log "flarium-network up: exit $? (no cable, or no network device)"
+        fi
+        # What flarium-network said, on the console as before, and in the log.
+        while IFS= read -r line; do
             out "  $line"
-        done
+        done <"$STEP_OUT"
     fi
+    # A profile that cannot be downloaded keeps the answers (this comment used
+    # to promise that and then delete setup.conf, sending the person back to the
+    # first question with the host name, user and passwords gone). The machine
+    # records Full instead, says so, and starts Plasma.
+    DESKTOP_FALLBACK=0
     if ! install_profile "$DESKTOP_PROFILE"; then
-        out "  profile: download failed (offline?); keeping $DESKTOP_PROFILE, setup will retry next boot"
-        rm -f "$CONF"
-        exec /usr/local/bin/flarium-installer-session
+        _wanted=$DESKTOP_PROFILE
+        DESKTOP_PROFILE=full
+        DESKTOP_FALLBACK=1
+        out "  profile: $_wanted could not be downloaded (see $LOG)"
+        out "  profile: this machine starts Plasma (full) instead"
+        log "profile $_wanted failed: setup.conf will record full, the session starts Plasma"
+    fi
+    if [ "$DESKTOP_FALLBACK" = 1 ] && ! command -v plasmashell >/dev/null 2>&1; then
+        # Full is not there either: one plain line, and a shell instead of the
+        # first question again. setup.conf is not written, so the next boot
+        # asks the questions once more with a working network.
+        out "  FATAL: no desktop could be installed; this machine needs a network and a reboot"
+        out "  the reason is in $LOG"
+        log "fallback to full failed: plasmashell is not installed, setup.conf not written"
+        exec sh -i <&3 >&3 2>&3
     fi
     # Desktop profile config (full/light/minimal), after skel seeding
     # so profile values win over the shipped defaults.
-    apply_profile "$DESKTOP_PROFILE" "$USER_HOME"
+    apply_profile "$DESKTOP_PROFILE" "$USER_HOME" || log "apply_profile $DESKTOP_PROFILE: exit $?"
     if [ "$RUNTIMES" != airpacket ] && [ -x /usr/local/bin/flarium-runtimes ]; then
         # shellcheck disable=SC2086
-        /usr/local/bin/flarium-runtimes install $(printf '%s' "$RUNTIMES" | tr ',' ' ') || true
+        step /usr/local/bin/flarium-runtimes install $(printf '%s' "$RUNTIMES" | tr ',' ' ') || true
     fi
-    chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null || true
+    chown -R "$USER_UID:$USER_UID" "$USER_HOME/.config" "$USER_HOME/.local" 2>/dev/null ||
+        log "chown $USER_HOME/.config: exit $?"
 fi
 
 # The record the session reads. No password ever goes in this file.
@@ -579,7 +674,8 @@ TIMEZONE=$TZ
 DESKTOP_PROFILE=$DESKTOP_PROFILE
 RUNTIMES=$RUNTIMES
 RECORD
-chmod 644 "$CONF"
+chmod 644 "$CONF" || log "chmod $CONF: exit $?"
+log "wrote $CONF: DONE=1 host=$HOST user=$USER_NAME profile=$DESKTOP_PROFILE runtimes=$RUNTIMES"
 
 out ""
 out "  setup: complete"
