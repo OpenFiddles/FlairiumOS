@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Check a FlariumOS disk image before it is written to a USB stick.
+"""Check a FlariumOS disk image or release ISO before it is handed out.
 
     flarium check-image [path]      (default dist/flarium-disk.img)
 
-Every check reads the bytes of the image file: no root, no loop device, no
-mount, no QEMU. The layout constants come from scripts/mkgpt.py, the same
-module that writes the table, so the checker and the builder cannot drift.
+The file is read as bytes: no root, no loop device, no mount, no QEMU. An
+ISO9660 file is recognised by its own volume descriptor and read the same way:
+its GPT, its El Torito catalogue, its hybrid MBR, its ESP and its ext4 root,
+found by what each partition holds. For a disk image the layout constants come
+from scripts/mkgpt.py, the same module that writes the table, so the checker
+and the builder cannot drift.
 
 Output is the same shape as `flarium doctor`: one PASS / FAIL / SKIP line per
 check, the reason under a FAIL, a summary, and exit 0 only when nothing failed.
@@ -47,6 +50,13 @@ MENU_BACKGROUND = f"{MENU_THEME_DIR}/background.png"
 passed = 0
 failed = 0
 skipped = 0
+
+# Where the ESP and the ext4 root start inside the file being read. The disk
+# image has them at the fixed LBAs scripts/mkgpt.py writes. The release ISO
+# carries the same two partitions, but xorriso places them where it needs them,
+# so that file's own GPT decides the offsets (see check_iso_parts).
+ESP_OFFSET = mkgpt.ESP_LBA * SECTOR
+ROOT_OFFSET = mkgpt.ROOT_LBA * SECTOR
 
 
 def report(kind: str, name: str, text: str, extra: str | None = None) -> None:
@@ -191,7 +201,7 @@ def check_parts(image: Image, parts: list[tuple[int, int, str]]) -> None:
                "fix: rebuild the image")
         return
 
-    boot = image.read(mkgpt.ESP_LBA * SECTOR, 512)
+    boot = image.read(ESP_OFFSET, 512)
     fat_type = boot[82:90]
     if fat_type != b"FAT32   ":
         report("FAIL", "parts",
@@ -199,7 +209,7 @@ def check_parts(image: Image, parts: list[tuple[int, int, str]]) -> None:
                "fix: rebuild the image")
         return
 
-    superblock = image.read(mkgpt.ROOT_LBA * SECTOR + 1024, 1024)
+    superblock = image.read(ROOT_OFFSET + 1024, 1024)
     magic = superblock[56:58]
     if magic != b"\x53\xef":
         report("FAIL", "parts",
@@ -209,6 +219,167 @@ def check_parts(image: Image, parts: list[tuple[int, int, str]]) -> None:
     report("PASS", "parts",
            f"BIOS boot 1 MiB at LBA {mkgpt.BIOS_LBA}, EFI system 64 MiB FAT32 at LBA "
            f"{mkgpt.ESP_LBA}, flarium ext4 ({human(sectors * SECTOR)}) at LBA {first}")
+
+
+# ---- the release ISO -----------------------------------------------------
+#
+# The ISO is a different container for the same bytes: an ISO9660 filesystem,
+# the ESP and the ext4 root as three GPT partitions, with an El Torito
+# catalogue for a BIOS boot and a UEFI boot. Its partitions are found by what
+# they hold, not by index, because xorriso chooses both their LBAs and their
+# GPT type GUIDs.
+
+ISO_VD_SIZE = 2048
+ISO_VD_SECTOR = 16          # the primary volume descriptor
+ISO_BOOT_SECTOR = 17        # the boot record volume descriptor
+EL_TORITO = b"EL TORITO SPECIFICATION"
+
+
+def iso_volume_id(image: Image) -> str | None:
+    """The ISO9660 volume id, or None when the file is not an ISO9660 image."""
+    vd = image.read(ISO_VD_SECTOR * ISO_VD_SIZE, ISO_VD_SIZE)
+    if len(vd) < 80 or vd[1:6] != b"CD001" or vd[0] != 1:
+        return None
+    return vd[40:72].split(b"\x00")[0].decode("ascii", "replace").strip()
+
+
+def partition_content(image: Image, first: int) -> str:
+    """Say what a GPT partition holds, from the bytes it starts with."""
+    at = first * SECTOR
+    fat = image.read(at, 512)
+    if len(fat) == 512 and fat[82:90] == b"FAT32   ":
+        return "fat32"
+    superblock = image.read(at + 1024, 1024)
+    if len(superblock) == 1024 and superblock[56:58] == b"\x53\xef":
+        return "ext4"
+    # The ISO9660 filesystem usually starts at the primary volume descriptor,
+    # sometimes 16 of its 2048-byte blocks before it: accept both.
+    for start in (at, at + ISO_VD_SECTOR * ISO_VD_SIZE):
+        vd = image.read(start, 7)
+        if len(vd) == 7 and vd[1:6] == b"CD001":
+            return "iso9660"
+    return "other"
+
+
+def check_iso_parts(image: Image, parts: list[tuple[int, int, str]]) -> bool:
+    """The ISO's three real partitions, each named by what it holds."""
+    global ESP_OFFSET, ROOT_OFFSET
+    found: dict[str, tuple[int, int]] = {}
+    for first, last, _kind in parts:
+        kind = partition_content(image, first)
+        if kind not in found:
+            found[kind] = (first, last)
+    missing = [name for name in ("iso9660", "fat32", "ext4") if name not in found]
+    if missing:
+        report("FAIL", "parts",
+               f"the ISO's GPT holds no {', '.join(missing)} partition: "
+               f"{len(parts)} partitions, none of them is it",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return False
+
+    iso_lba = found["iso9660"][0]
+    esp_first, esp_last = found["fat32"]
+    root_first, root_last = found["ext4"]
+    ESP_OFFSET = esp_first * SECTOR
+    ROOT_OFFSET = root_first * SECTOR
+
+    fat_type = image.read(ESP_OFFSET, 512)[82:90]
+    if fat_type != b"FAT32   ":
+        report("FAIL", "parts",
+               f"the ISO's EFI partition at LBA {esp_first} is not FAT32: "
+               f"boot sector type {fat_type!r}",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return False
+    if image.read(ROOT_OFFSET + 1024 + 56, 2) != b"\x53\xef":
+        report("FAIL", "parts",
+               f"the ISO's partition at LBA {root_first} is not ext4",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return False
+
+    report("PASS", "parts",
+           f"ISO9660 filesystem at LBA {iso_lba}, EFI system FAT32 "
+           f"({human((esp_last - esp_first + 1) * SECTOR)}) at LBA {esp_first}, "
+           f"flarium ext4 ({human((root_last - root_first + 1) * SECTOR)}) "
+           f"at LBA {root_first}, each named by its own bytes")
+    return True
+
+
+def check_iso_boot(image: Image) -> None:
+    """The El Torito catalogue: one BIOS entry and one UEFI entry, both real."""
+    record = image.read(ISO_BOOT_SECTOR * ISO_VD_SIZE, ISO_VD_SIZE)
+    if len(record) != ISO_VD_SIZE or record[1:6] != b"CD001":
+        report("FAIL", "boot",
+               "no ISO9660 boot record volume descriptor at sector 17: a CD drive "
+               "would find nothing to boot",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return
+    if record[7:30] != EL_TORITO:
+        report("FAIL", "boot",
+               f"the ISO's boot record names {record[7:30]!r}, not {EL_TORITO!r}",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return
+
+    catalog_lba, = struct.unpack_from("<I", record, 71)
+    catalog = image.read(catalog_lba * ISO_VD_SIZE, ISO_VD_SIZE)
+    if len(catalog) < 64 or catalog[0] != 1 or catalog[30:32] != b"\x55\xaa":
+        report("FAIL", "boot",
+               f"the El Torito catalogue at LBA {catalog_lba} has no valid "
+               "validation entry (need header id 1 and 55 aa)",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return
+
+    # The validation entry says which platform the default entry boots.
+    # Sections after it carry the other platform, with its own entry.
+    seen: dict[int, tuple[int, int]] = {}
+    entries = [(catalog[1], catalog[32:64])]
+    off = 64
+    while off + 64 <= len(catalog) and catalog[off] in (0x90, 0x91):
+        entries.append((catalog[off + 1], catalog[off + 32:off + 64]))
+        off += 32 if catalog[off] == 0x91 else 64
+    for platform, entry in entries:
+        bootable, sectors, lba = entry[0], struct.unpack_from("<H", entry, 6)[0], \
+            struct.unpack_from("<I", entry, 8)[0]
+        if bootable == 0x88:
+            seen[platform] = (lba, sectors)
+
+    names = {0x00: "BIOS", 0xEF: "UEFI"}
+    missing = [names[p] for p in names if p not in seen]
+    if missing:
+        report("FAIL", "boot",
+               f"the El Torito catalogue has no {' or '.join(missing)} boot entry: "
+               f"found {', '.join(names.get(p, hex(p)) for p in seen) or 'none'}",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return
+    for platform, (lba, sectors) in seen.items():
+        if lba * ISO_VD_SIZE >= image.size:
+            report("FAIL", "boot",
+                   f"the {names[platform]} boot image starts at LBA {lba}, past the end "
+                   f"of the file ({human(image.size)})",
+                   "fix: rebuild the ISO with scripts/make-iso.sh")
+            return
+
+    report("PASS", "boot",
+           f"El Torito catalogue at LBA {catalog_lba}: BIOS boot image at LBA "
+           f"{seen[0x00][0]}, UEFI boot image at LBA {seen[0xEF][0]}, both inside "
+           f"the file")
+
+
+def check_iso_mbr(image: Image) -> None:
+    """The hybrid MBR, for a stick written with dd rather than a CD."""
+    mbr = image.read(0, 440)
+    if b"GRUB " not in mbr:
+        report("FAIL", "mbr",
+               "no GRUB i386-pc stage 1 in the ISO's MBR (marker 'GRUB ' not found): "
+               "a USB stick written with dd would not boot on a BIOS machine",
+               "fix: rebuild the ISO with scripts/make-iso.sh")
+        return
+    table = image.read(446, 64)
+    parts = [table[i * 16:(i + 1) * 16] for i in range(4)]
+    used = [p for p in parts if p[4] != 0]
+    kinds = ", ".join(f"0x{p[4]:02x}" for p in used)
+    report("PASS", "mbr",
+           f"hybrid MBR: GRUB stage 1 marker present, {len(used)} partition "
+           f"entr{'y' if len(used) == 1 else 'ies'} ({kinds}), for a dd-written stick")
 
 
 def check_bios(image: Image) -> None:
@@ -290,7 +461,7 @@ def check_efi(image: Image) -> None:
     env["MTOOLS_SKIP_CHECK"] = "1"
 
     # @@offset picks the partition inside the whole image, so no loop device.
-    source = f"{image.path}@@{mkgpt.ESP_LBA * SECTOR}"
+    source = f"{image.path}@@{ESP_OFFSET}"
     with tempfile.TemporaryDirectory() as tmp:
         dest = os.path.join(tmp, "BOOTX64.EFI")
         result = subprocess.run([mcopy, "-n", "-i", source, "::/EFI/BOOT/BOOTX64.EFI", dest],
@@ -366,7 +537,7 @@ def check_root(image: Image) -> tuple[str, int] | None:
                "note: install e2fsprogs (debugfs) and run this again")
         return None
 
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     sizes = {}
     for path in (KERNEL_PATH, INITRAMFS_PATH, GRUB_CFG_PATH):
         found = debugfs_stat(tool, fs, path)
@@ -413,7 +584,7 @@ def check_root(image: Image) -> tuple[str, int] | None:
 
 
 def check_label(image: Image, config: str) -> None:
-    superblock = image.read(mkgpt.ROOT_LBA * SECTOR + 1024, 1024)
+    superblock = image.read(ROOT_OFFSET + 1024, 1024)
     actual = superblock[120:136].split(b"\x00")[0].decode("ascii", "replace")
     if actual != LABEL:
         report("FAIL", "label",
@@ -434,7 +605,7 @@ def check_label(image: Image, config: str) -> None:
     tool = debugfs()
     fstab_label = None
     if tool is not None:
-        text = debugfs_cat(tool, f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}", "/etc/fstab")
+        text = debugfs_cat(tool, f"{image.path}?offset={ROOT_OFFSET}", "/etc/fstab")
         if text:
             for line in text.splitlines():
                 match = re.match(r"LABEL=(\S+)\s+/\s", line)
@@ -485,7 +656,7 @@ def check_splash(image: Image, config: str) -> None:
                "note: install e2fsprogs (debugfs) and run this again")
         return
 
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     binary = debugfs_stat(tool, fs, PLYMOUTH_BIN)
     if binary is None or binary[0] == 0:
         report("FAIL", "splash",
@@ -567,7 +738,7 @@ def check_menu(image: Image, config: str) -> None:
                "note: install e2fsprogs (debugfs) and run this again")
         return
 
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     conf = debugfs_stat(tool, fs, MENU_THEME_CONF)
     if conf is None or conf[0] == 0:
         report("FAIL", "menu",
@@ -599,7 +770,7 @@ def check_setup(image: Image) -> None:
                "note: install e2fsprogs (debugfs) and run this again")
         return
 
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     found = debugfs_stat(tool, fs, SETUP_BIN)
     if found is None or found[0] == 0:
         report("FAIL", "setup",
@@ -636,7 +807,7 @@ def check_marker(image: Image) -> None:
         report("SKIP", "marker", f"{MARKER_PATH} not checked: no debugfs on this host",
                "note: install e2fsprogs (debugfs) and run this again")
         return
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     found = debugfs_stat(tool, fs, MARKER_PATH)
     if found is None or found[0] == 0:
         report("FAIL", "marker",
@@ -655,7 +826,7 @@ def check_command(image: Image) -> None:
         report("SKIP", "command", f"{COMMAND_PATH} not checked: no debugfs on this host",
                "note: install e2fsprogs (debugfs) and run this again")
         return
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     found = debugfs_stat(tool, fs, COMMAND_PATH)
     if found is None or found[0] == 0:
         report("FAIL", "command",
@@ -680,7 +851,7 @@ def check_bundle(image: Image) -> None:
         report("SKIP", "bundle", "bundle contents not checked: no debugfs on this host",
                "note: install e2fsprogs (debugfs) and run this again")
         return
-    fs = f"{image.path}?offset={mkgpt.ROOT_LBA * SECTOR}"
+    fs = f"{image.path}?offset={ROOT_OFFSET}"
     required = [
         "/boot/vmlinuz-ember", "/boot/flybuc/README.txt",
         "/usr/local/bin/aircake", "/etc/aircake.conf",
@@ -730,6 +901,24 @@ def check_bundle(image: Image) -> None:
            f"present ({len(required)} paths); {payload_note}")
 
 
+def check_contents(image: Image) -> None:
+    """Every check that reads files out of the ESP and the ext4 root."""
+    check_efi(image)
+    config = check_root(image)
+    if config is None:
+        report("SKIP", "label", "not checked: grub.cfg could not be read")
+        report("SKIP", "splash", "not checked: grub.cfg could not be read")
+        report("SKIP", "menu", "not checked: grub.cfg could not be read")
+    else:
+        check_label(image, config[0])
+        check_splash(image, config[0])
+        check_menu(image, config[0])
+    check_setup(image)
+    check_marker(image)
+    check_command(image)
+    check_bundle(image)
+
+
 def main() -> int:
     path = sys.argv[1] if len(sys.argv) > 1 else "dist/flarium-disk.img"
     print(f"flarium check-image: can {path} boot?\n")
@@ -746,34 +935,38 @@ def main() -> int:
         return 1
 
     image = Image(path)
+    volume = iso_volume_id(image)
+    is_iso = volume is not None
+    if is_iso:
+        print(f"       it is an ISO9660 image, volume id '{volume}'\n")
+    medium = "burn it or write it to a stick" if is_iso else "write it to a stick"
     try:
         if not check_file(image):
-            for name in ("gpt", "parts", "bios", "efi", "root", "label", "splash",
-                         "menu", "setup", "marker", "command"):
+            for name in ("gpt", "parts", "bios", "boot", "mbr", "efi", "root", "label",
+                         "splash", "menu", "setup", "marker", "command"):
                 report("SKIP", name, "not checked: the image is too small to hold a disk")
         else:
             parts = check_gpt(image)
             if parts is None:
-                for name in ("parts", "bios", "efi", "root", "label", "splash",
-                             "menu", "setup", "marker", "command"):
+                for name in ("parts", "bios", "boot", "mbr", "efi", "root", "label",
+                             "splash", "menu", "setup", "marker", "command"):
                     report("SKIP", name, "not checked: the partition table is not readable")
+            elif is_iso:
+                # The release file: same bytes as the disk image, in an ISO9660
+                # container with its own GPT, an El Torito catalogue and a
+                # hybrid MBR. Each partition is found by what it holds.
+                if check_iso_parts(image, parts):
+                    check_iso_boot(image)
+                    check_iso_mbr(image)
+                    check_contents(image)
+                else:
+                    for name in ("boot", "mbr", "efi", "root", "label", "splash",
+                                 "menu", "setup", "marker", "command"):
+                        report("SKIP", name, "not checked: the ISO's partitions were not found")
             else:
                 check_parts(image, parts)
                 check_bios(image)
-                check_efi(image)
-                config = check_root(image)
-                if config is None:
-                    report("SKIP", "label", "not checked: grub.cfg could not be read")
-                    report("SKIP", "splash", "not checked: grub.cfg could not be read")
-                    report("SKIP", "menu", "not checked: grub.cfg could not be read")
-                else:
-                    check_label(image, config[0])
-                    check_splash(image, config[0])
-                    check_menu(image, config[0])
-                check_setup(image)
-                check_marker(image)
-                check_command(image)
-                check_bundle(image)
+                check_contents(image)
     finally:
         image.f.close()
 
@@ -781,7 +974,7 @@ def main() -> int:
     print()
     print(f"{passed} checks passed, {failed} failed, {skipped} skipped")
     if failed:
-        print(f"ERROR: {path} failed {failed} of {total} checks; do not write it to a stick")
+        print(f"ERROR: {path} failed {failed} of {total} checks; do not {medium}")
         return 1
     print(f"OK: {path} looks bootable; see the notes above for anything skipped")
     return 0
