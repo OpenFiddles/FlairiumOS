@@ -20,10 +20,22 @@ if [ -r /etc/flarium/setup.conf ] && [ "${1:-}" != "--force" ]; then
     exec flarium-session
 fi
 if command -v seatd >/dev/null 2>&1 && [ ! -S /run/seatd.sock ]; then
-    seatd -g wheel >/var/log/flarium-seatd.log 2>&1 &
-    sleep 1
+    seatd -g wheel >/dev/ttyS0 2>&1 &
+    # Wait for the socket instead of assuming 1s is enough under emulation;
+    # cage died with "Unable to create seat" when it raced seatd (run #58).
+    n=0
+    while [ ! -S /run/seatd.sock ] && [ "$n" -lt 50 ]; do
+        sleep 0.2; n=$((n + 1))
+    done
 fi
-export LIBSEAT_BACKEND=${LIBSEAT_BACKEND:-seatd}
+if [ -S /run/seatd.sock ]; then
+    export LIBSEAT_BACKEND=${LIBSEAT_BACKEND:-seatd}
+else
+    # No seatd socket: libseat's builtin backend works as root and keeps
+    # the installer reachable instead of respawn-looping on tty1.
+    say_serial "seatd socket missing; libseat builtin backend"
+    export LIBSEAT_BACKEND=${LIBSEAT_BACKEND:-builtin}
+fi
 # Software rendering must work on any GPU-less box; cage/wlroots pick
 # the real DRM device when there is one.
 export WLR_RENDERER=${WLR_RENDERER:-pixman}
