@@ -742,6 +742,12 @@ def main() -> int:
                 if marker in text:
                     found = True
                     break
+                if text.count("installer: cage session starting") >= 6:
+                    report("FAIL", name,
+                           "installer session respawn-looping on tty1 "
+                           "(cage exits immediately); see log tail",
+                           f"see {log_path}")
+                    break
                 fatal = [line for line in text.splitlines() if "FATAL" in line]
                 if fatal:
                     report("FAIL", name, fatal[-1].strip(),

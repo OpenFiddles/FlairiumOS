@@ -212,13 +212,16 @@ jobs:
         if: ${{ !cancelled() && hashFiles('dist/release/*.iso') != '' }}
         run: |
           iso=$(ls dist/release/*.iso | head -1)
-          if ! ./flarium smoke --iso="$iso" --profile installer --timeout 900; then
+          if ! ./flarium smoke --iso="$iso" --profile installer --timeout 600; then
             # Surface the guest serial log in the run annotations: an exit
             # code alone cannot be diagnosed from outside the runner.
-            echo "::error::boot smoke failed; guest serial log tail:"
-            tail -60 artifacts/flarium-smoke-installer-iso.log | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            tail -80 artifacts/flarium-smoke-installer-iso.log > /tmp/smoke-tail.txt
+            python3 - <<'PYEOF'
+            import pathlib
+            tail = pathlib.Path("/tmp/smoke-tail.txt").read_text(errors="replace")
+            enc = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error::boot smoke failed; guest serial log tail:%0A{enc}")
+            PYEOF
             exit 1
           fi
 
