@@ -19,6 +19,18 @@ mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 if [ -r /etc/flarium/setup.conf ] && [ "${1:-}" != "--force" ]; then
     exec flarium-session
 fi
+# No service manager in this image, so nothing starts udev: wlroots finds
+# the DRM device and libinput finds keyboard/mouse through the udev
+# database. flarium-session starts eudev for the desktop; the installer
+# session must too, or cage sits waiting for a screen that never enumerates.
+mkdir -p /run/udev
+if [ -x /sbin/udevd ] && ! pgrep -x udevd >/dev/null 2>&1; then
+    /sbin/udevd --daemon >/dev/ttyS0 2>&1 || true
+    udevadm trigger --action=add --type=subsystems >/dev/null 2>&1 || true
+    udevadm trigger --action=add --type=devices >/dev/null 2>&1 || true
+    udevadm settle --timeout=15 >/dev/null 2>&1 || true
+    say_serial "udevd started"
+fi
 if command -v seatd >/dev/null 2>&1 && [ ! -S /run/seatd.sock ]; then
     seatd -g wheel >/dev/ttyS0 2>&1 &
     # Wait for the socket instead of assuming 1s is enough under emulation;
