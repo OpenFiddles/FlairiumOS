@@ -50,7 +50,7 @@ if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
 fi
 if command -v cage >/dev/null 2>&1; then
     say_serial "cage session starting (single-window installer)"
-    exec cage -- /usr/local/bin/flarium-installer --window 2>/dev/ttyS0
+    exec cage -d -- /usr/local/bin/flarium-installer --window 2>/dev/ttyS0
 elif command -v labwc >/dev/null 2>&1; then
     say_serial "labwc session starting (installer fallback)"
     exec labwc -s "/usr/local/bin/flarium-installer --window" 2>/dev/ttyS0
