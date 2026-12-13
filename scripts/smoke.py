@@ -660,13 +660,18 @@ def main() -> int:
         drive = (f"if=ide,file={os.path.abspath(image)},format=raw,"
                  "cache=writeback,snapshot=on")
         media = ["-drive", drive]
+    # A real PC has a network card, and the first-boot setup installs the
+    # desktop profile with apk over it: without a NIC the wizard cannot finish
+    # and restarts at its first question. User-mode networking, as kde-boot.sh
+    # uses; the guest picks up a lease from QEMU's own DHCP.
+    net = ["-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0"]
     if bios:
         # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
         command = [
             qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
-            *media,
+            *media, *net,
             "-vga", "std", "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
@@ -677,7 +682,7 @@ def main() -> int:
             "-m", "3072", "-smp", "4", "-no-reboot",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
-            *media,
+            *media, *net,
             "-vga", "std", "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
