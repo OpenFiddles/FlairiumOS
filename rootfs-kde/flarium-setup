@@ -105,6 +105,11 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
 # Alpine names verified in the 3.22 rootfs (xfce4 4.20 metapackage pulls
 # xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
 install_profile() {
+    # The image installs aircake in /usr/local/bin, and setup itself may run
+    # with a PATH that does not have it: look there first, so a profile that
+    # needs aircake is not reported as "not installed".
+    PATH=/usr/local/bin:$PATH
+    export PATH
     case $1 in
         # Setup downloads everything (Alyshia): even Full/Plasma + apps
         # are apk/AirCake downloads, not baked into the small image.
@@ -537,6 +542,15 @@ KXKB
     # the chosen one now (apk deps + aircake payload). Failure rewrites the
     # recorded profile to full, so setup.conf never promises a desktop
     # that is not there.
+    # The profile download needs an address, and nothing before this
+    # step brings the wired network up: flarium-session does it, but only after
+    # setup hands over. Ask for the lease here, once, and say nothing when the
+    # machine has no cable (the profile step reports that in its own line).
+    if [ -x /usr/local/bin/flarium-network ]; then
+        /usr/local/bin/flarium-network up 2>/dev/null | while IFS= read -r line; do
+            out "  $line"
+        done
+    fi
     if ! install_profile "$DESKTOP_PROFILE"; then
         out "  profile: download failed (offline?); keeping $DESKTOP_PROFILE, setup will retry next boot"
         rm -f "$CONF"
