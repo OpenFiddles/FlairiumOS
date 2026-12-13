@@ -5,6 +5,9 @@
 #   cage (single maximized window) -> labwc -> tty wizard (flarium-setup)
 # Rescue shell stays on tty2 via inittab. docs/installer.md.
 set -u
+# Serial markers: the boot smoke test reads the guest's own report, so say
+# on ttyS0 which face of the installer actually started.
+say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # No setup.conf yet = not installed: run the installer. Once installed,
@@ -23,10 +26,13 @@ export WLR_RENDERER=${WLR_RENDERER:-pixman}
 export QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software}
 export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland}
 if command -v cage >/dev/null 2>&1; then
+    say_serial "cage session starting (single-window installer)"
     exec cage -- flarium-installer --window
 elif command -v labwc >/dev/null 2>&1; then
+    say_serial "labwc session starting (installer fallback)"
     exec labwc -s "flarium-installer --window"
 else
+    say_serial "no cage/labwc; tty wizard"
     echo "flarium-installer-session: no cage/labwc; tty wizard" >&2
     exec flarium-setup
 fi

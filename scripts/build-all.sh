@@ -193,7 +193,12 @@ if [ "$ISO" = 1 ]; then
     # the file is built and before the build says it is done, so a CD that does
     # not reach the desktop fails the build instead of shipping. Issue #30.
     ./flarium check-image "dist/release/${ARTIFACT}.iso"
-    ./flarium smoke --iso="dist/release/${ARTIFACT}.iso"
+    # Small variant boots the cage installer, not a desktop: prove that.
+    if [ "$VARIANT" = small ]; then
+        ./flarium smoke --iso="dist/release/${ARTIFACT}.iso" --profile installer
+    else
+        ./flarium smoke --iso="dist/release/${ARTIFACT}.iso"
+    fi
 elif [ "$COMPRESS" = 1 ]; then
     xz -T0 -6 -c "$OUT" > "dist/release/${ARTIFACT}.img.xz"
     (cd dist/release && sha256sum "${ARTIFACT}.img.xz" > SHA256SUMS)

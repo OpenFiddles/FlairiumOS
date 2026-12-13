@@ -22,6 +22,8 @@ kbd
 cage
 seatd
 qt6-qtdeclarative
+# NOTE: the qml runner binary lives in qt6-qtdeclarative-dev (~350 MiB);
+# kde-rootfs.sh extracts just /usr/lib/qt6/bin/qml from that .apk instead.
 qt6-qtwayland
 mesa-egl
 font-dejavu

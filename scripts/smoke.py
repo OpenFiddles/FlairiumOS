@@ -68,14 +68,15 @@ SETTLE = 12.0       # after plasmashell starts, before the screenshot
 
 # The five desktops a boot can prove. The wizard asks for four of them; the
 # fifth, landscape, is the GRUB entry that starts Plasma the other way up.
-PROFILES = ("full", "light", "minimal", "mobile", "landscape")
+PROFILES = ("full", "light", "minimal", "mobile", "landscape", "installer")
 
 # The answer to the wizard's "Desktop profile [1]:" question, and the session
 # body that choice gives (flarium-session --profile-session).
 PROFILE_ANSWER = {"full": "1", "light": "2", "minimal": "3", "mobile": "4",
-                  "landscape": "1"}
+                  "landscape": "1", "installer": "1"}
 PROFILE_BODY = {"full": "plasma", "light": "xfce", "minimal": "tui",
-                "mobile": "mobile", "landscape": "plasma"}
+                "mobile": "mobile", "landscape": "plasma",
+                "installer": "cage installer"}
 
 # Keys at the GRUB menu for a profile a person picks there, before the kernel
 # starts: down to "Desktop profile for this boot", Enter to open it, down to the
@@ -126,6 +127,16 @@ PROFILE_MARKERS = {
          "the Plasma Mobile session started"),
         ("shell", "Plasma Mobile session: startplasmamobile (Wayland)",
          "startplasmamobile started the phone shell"),
+    ),
+    # The small release ISO boots the cage installer, not a desktop: no
+    # Plasma is baked in (setup downloads it), so the honest pass rule is
+    # splash -> cage session -> wizard window -> a drawn screen.
+    "installer": (
+        ("splash", "splash: plymouthd running", "Plymouth is drawing the splash"),
+        ("installer", "installer: cage session starting",
+         "the cage installer session started on tty1"),
+        ("wizard", "installer: wizard window starting",
+         "the installer wizard window launched under cage"),
     ),
     "landscape": COMMON_MARKERS + (
         ("mode", "screen: 1280x720 (landscape)",
@@ -767,7 +778,7 @@ def main() -> int:
             # profile: the graphical ones must paint a desktop, the text one must
             # run a typed command, and Plasma must also take the keyboard.
             ok = True
-            if profile in ("full", "light", "landscape"):
+            if profile in ("full", "light", "landscape", "installer"):
                 stage = "screen"
                 if not check_screen(sock, ppm, png_path, log_path):
                     ok = False

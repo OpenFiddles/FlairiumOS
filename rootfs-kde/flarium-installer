@@ -46,7 +46,7 @@ JSON
 }
 
 qml_runner() {
-    for runner in qml6 qml qmlscene6 qmlscene; do
+    for runner in /usr/lib/qt6/bin/qml qml6 qml qmlscene6 qmlscene; do
         command -v "$runner" >/dev/null 2>&1 && { echo "$runner"; return 0; }
     done
     return 1
@@ -70,8 +70,10 @@ case ${1:-run} in
         exit $ok ;;
     --window)
         runner=$(qml_runner) || {
+            echo "installer: FATAL no QML runner (/usr/lib/qt6/bin/qml missing)" >/dev/ttyS0 2>/dev/null || true
             echo "flarium-installer: no QML runner; TUI setup: flarium-setup" >&2
             exit 1; }
+        echo "installer: wizard window starting ($runner $QML)" >/dev/ttyS0 2>/dev/null || true
         exec "$runner" "$QML" ;;
     run)
         # Already inside a Wayland session (or cage unavailable): run the

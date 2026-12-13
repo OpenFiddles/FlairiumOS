@@ -138,6 +138,7 @@ jobs:
           test ! -e base/small-rootfs/usr/bin/firefox
           test ! -e base/small-rootfs/usr/bin/plasmashell
           test -x base/small-rootfs/usr/bin/cage
+          test -x base/small-rootfs/usr/lib/qt6/bin/qml
           du -sh base/small-rootfs
 
       - name: Host disk tools (GRUB BIOS+UEFI, FAT, mtools)
@@ -201,14 +202,30 @@ jobs:
       - name: Boot the release ISO
         # The file people download is the .iso, so the .iso is what gets
         # booted: QEMU with OVMF, attached as a CD-ROM, with the guest's own
-        # report as the pass rule. A CD that does not reach the desktop fails
-        # the job, so a broken release is not uploaded. Issue #30.
+        # report as the pass rule. This is the SMALL installer ISO (no
+        # Plasma baked in; setup downloads it), so the pass rule is the
+        # installer profile: splash -> cage session -> wizard window ->
+        # drawn screen. The full-desktop markers can never appear here.
+        # Issue #30.
         # No /dev/kvm on the runner, so QEMU uses TCG and the boot is slow:
         # the timeout is raised for that.
         if: ${{ !cancelled() && hashFiles('dist/release/*.iso') != '' }}
         run: |
           iso=$(ls dist/release/*.iso | head -1)
-          ./flarium smoke --iso="$iso" --timeout 1500
+          ./flarium smoke --iso="$iso" --profile installer --timeout 1500
+
+      - name: Upload boot smoke evidence
+        # The guest serial log + screenshot, pass or fail: a boot failure
+        # must be diagnosable from the run, not just an exit code.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: flariumos-boot-smoke-${{ github.sha }}
+          if-no-files-found: warn
+          path: |
+            artifacts/flarium-smoke-installer-iso.log
+            artifacts/flarium-smoke-installer-iso.png
+          retention-days: 14
 
       - name: Upload image artifact
         if: ${{ !cancelled() }}

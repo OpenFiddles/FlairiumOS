@@ -183,6 +183,8 @@ cmd_packages() {
     in_rootfs "$APK_ADD $PACKAGES_INSTALLER"
     in_rootfs "$APK_ADD $PACKAGES_XORG"
 
+    install_qml_runner
+
     echo "== display (Xvfb + x11vnc) =="
     in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
 
@@ -192,11 +194,24 @@ cmd_packages() {
     cmd_status
 }
 
+# Alpine ships the qml runner binary only in qt6-qtdeclarative-dev, a
+# ~350 MiB package whose /usr/lib/qt6/bin/qml symlink is dangling on a non-merged
+# /usr. The installer needs exactly one 89 KiB binary from it, so fetch the
+# .apk and extract just that, into the path flarium-installer looks for.
+install_qml_runner() {
+    [ -x "$R/usr/lib/qt6/bin/qml" ] && return 0
+    echo "== qml runner (extracted from qt6-qtdeclarative-dev) =="
+    in_rootfs 'cd /tmp && apk fetch --no-cache qt6-qtdeclarative-dev >/dev/null && mkdir -p /usr/lib/qt6/bin && tar -xzf qt6-qtdeclarative-dev-*.apk -C / usr/lib/qt6/bin/qml && rm -f qt6-qtdeclarative-dev-*.apk'
+    [ -x "$R/usr/lib/qt6/bin/qml" ] || { echo "FATAL: qml runner extraction failed" >&2; exit 1; }
+    echo "  present:    /usr/lib/qt6/bin/qml"
+}
+
 cmd_small() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== small installer rootfs (setup downloads everything) =="
     pkgs=$(grep -v '^#' "$ROOT/scripts/small-base-packages.txt" | grep -v '^$' | tr '\n' ' ')
     in_rootfs "$APK_ADD $pkgs"
+    install_qml_runner
     fix_inittab
     fix_busybox_suid
     cmd_status
@@ -220,7 +235,7 @@ cmd_status() {
         pkgs=$(grep -c '^P:' "$R/lib/apk/db/installed" || true)
     fi
     echo "  packages:   $pkgs"
-    for b in /usr/bin/cage /usr/bin/seatd /usr/bin/startplasma-wayland \
+    for b in /usr/bin/cage /usr/bin/seatd /usr/lib/qt6/bin/qml /usr/bin/startplasma-wayland \
              /usr/bin/plasmashell /usr/bin/Xorg /usr/bin/dbus-daemon \
              /usr/sbin/plymouthd /usr/bin/plymouth; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
