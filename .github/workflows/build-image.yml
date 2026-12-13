@@ -212,7 +212,15 @@ jobs:
         if: ${{ !cancelled() && hashFiles('dist/release/*.iso') != '' }}
         run: |
           iso=$(ls dist/release/*.iso | head -1)
-          ./flarium smoke --iso="$iso" --profile installer --timeout 1500
+          if ! ./flarium smoke --iso="$iso" --profile installer --timeout 900; then
+            # Surface the guest serial log in the run annotations: an exit
+            # code alone cannot be diagnosed from outside the runner.
+            echo "::error::boot smoke failed; guest serial log tail:"
+            tail -60 artifacts/flarium-smoke-installer-iso.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
       - name: Upload boot smoke evidence
         # The guest serial log + screenshot, pass or fail: a boot failure
