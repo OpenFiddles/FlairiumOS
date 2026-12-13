@@ -8,6 +8,10 @@ set -u
 # Serial markers: the boot smoke test reads the guest's own report, so say
 # on ttyS0 which face of the installer actually started.
 say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
+# BusyBox init's PATH does not include /usr/local/bin, where the flarium-*
+# tools live: cage could not find flarium-installer and tty1 respawn-looped
+# (CI runs #52-#57). Same PATH flarium-session sets for itself.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # No setup.conf yet = not installed: run the installer. Once installed,
@@ -27,10 +31,10 @@ export QT_QUICK_BACKEND=${QT_QUICK_BACKEND:-software}
 export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland}
 if command -v cage >/dev/null 2>&1; then
     say_serial "cage session starting (single-window installer)"
-    exec cage -- flarium-installer --window
+    exec cage -- /usr/local/bin/flarium-installer --window 2>/dev/ttyS0
 elif command -v labwc >/dev/null 2>&1; then
     say_serial "labwc session starting (installer fallback)"
-    exec labwc -s "flarium-installer --window"
+    exec labwc -s "/usr/local/bin/flarium-installer --window" 2>/dev/ttyS0
 else
     say_serial "no cage/labwc; tty wizard"
     echo "flarium-installer-session: no cage/labwc; tty wizard" >&2
