@@ -280,7 +280,18 @@ fn write_gpt(f: &mut fs::File, total: u64) -> Layout {
         f.seek(SeekFrom::Start(off)).unwrap();
         f.write_all(data).unwrap();
     };
-    put(0, &[0u8; 512]);
+    // Protective MBR with the 0xEE entry and 55AA boot signature, the same
+    // shape scripts/mkgpt.py and the Python installer write.
+    let mut mbr = [0u8; 512];
+    mbr[446] = 0x00;
+    mbr[447..450].copy_from_slice(&[0x00, 0x02, 0x00]);
+    mbr[450] = 0xEE;
+    mbr[451..454].copy_from_slice(&[0xFF, 0xFF, 0xFF]);
+    mbr[454..458].copy_from_slice(&1u32.to_le_bytes());
+    let span = (total - 1).min(0xFFFF_FFFF) as u32;
+    mbr[458..462].copy_from_slice(&span.to_le_bytes());
+    mbr[510..512].copy_from_slice(&[0x55, 0xAA]);
+    put(0, &mbr);
     put(SECTOR, &header(1, total - 1, 2));
     put(2 * SECTOR, &entries);
     let alt_entries = total - 1 - 32;
@@ -440,11 +451,74 @@ fn stage(c: &Choices, source: &Path, dir: &Path) {
         c.hostname, c.timezone, c.mirror, c.partition, c.bootloader));
     w("var/lib/flarium/payload-queue.txt", c.payloads().join("\n") + "\n");
     if c.bootloader != "none" {
-        w("boot/grub/grub.cfg",
-          "# Flybuc - FlairiumOS bootloader (based on GNU GRUB, GPLv3)\nset timeout=5\nmenuentry 'FlairiumOS Ember' {\n\
-           \x20 search --label flarium --set=root\n\
-           \x20 linux /boot/vmlinuz-ember root=LABEL=flarium rw quiet\n\
-           \x20 initrd /boot/initramfs-ember\n}\n".into());
+        w("boot/grub/grub.cfg", r#"# Flybuc - the FlairiumOS bootloader (based on GNU GRUB, GPLv3).
+# Installed by flarium-install. Boots the target's /boot/vmlinuz-ember and
+# /boot/flarium-initramfs.gz, with root found by LABEL=flarium.
+set flybuc_version="0.1"
+set timeout=8
+set default=0
+
+set gfxmode=auto
+set gfxpayload=keep
+insmod all_video
+insmod gfxterm
+insmod font
+insmod png
+if loadfont ($root)/boot/grub/unicode.pf2; then
+    terminal_output gfxterm serial
+    if [ -f ($root)/boot/grub/themes/flarium/theme.txt ]; then
+        insmod gfxmenu
+        set theme=($root)/boot/grub/themes/flarium/theme.txt
+    fi
+fi
+export theme
+
+menuentry "Start FlariumOS" --class flarium {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+submenu "Desktop profile for this boot" --class full {
+    menuentry "Full - KDE Plasma" --class full {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Light - Xfce" --class light {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Minimal - text desktop" --class minimal {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Mobile - Plasma Mobile" --class mobile {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Landscape desktop" --class full {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+}
+
+menuentry "FlariumOS (EmberKen kernel)" --class emberken {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+menuentry "About Flybuc" --class flybuc {
+    echo "Flybuc $flybuc_version - the FlairiumOS bootloader"
+    echo "Based on GNU GRUB, free software under the GNU GPLv3."
+    echo "Source and licence notices: /boot/flybuc/ on this disk,"
+    echo "docs/bootloader.md in the FlairiumOS repository."
+    sleep 8
+}
+
+menuentry "FlariumOS safe mode" --class safe {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+"#.into());
     }
 }
 
