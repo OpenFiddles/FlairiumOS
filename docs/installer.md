@@ -10,7 +10,7 @@ setup apk-adds the chosen desktop+apps and AirCake-installs payloads/
 runtimes during install. Network required. `--full` is the secondary
 baked variant.
 
-Status: **engine works end to end on a file target; boot test pending**.
+Status: **engine installs the bootloader and boots installed disks** — real QEMU UEFI (OVMF) and BIOS/CSM (SeaBIOS) installs from the release ISO boot their target disks with the CD detached. `flarium-install` writes Flybuc/GRUB into the MBR and BIOS boot partition and writes `/EFI/BOOT/BOOTX64.EFI` + `/EFI/FLYBUC/FLYBUC.EFI` onto the FAT32 ESP, plus a UEFI NVRAM entry when efivarfs is available; the target `/boot/grub/grub.cfg` boots the installed `/boot/vmlinuz-ember` and `/boot/flarium-initramfs.gz` with `LABEL=flarium`.
 `flarium-install` (Rust `rootfs-kde/flarium-install.rs`, no crates,
 `rustc --edition=2021 -O`; Python twin kept as fallback) does real
 partition/format/copy/user/config: GPT (1 MiB BIOS + 512 MiB ESP +
@@ -133,8 +133,10 @@ payloads/
 
 - Small-base rootfs build itself (package list exists:
   `scripts/small-base-packages.txt`) and its apk-closure measurement.
-- Block-device execution + manual partition editor + bootloader binary
-  install (grub.cfg is written; grub-install on ESP is boot-test work).
+- Manual partition editor; block-device execution in the Rust engine
+  (`rootfs-kde/flarium-install.rs`; Python is the live installer).
+  Bootloader binaries are staged into the live root by
+  `scripts/disk-image.sh` from the same GRUB build the disk image uses.
 - Wizard Finish -> engine invocation wiring in the cage session
   (choices JSON contract is done and tested).
 - Autek sign-in (later, by design), alongside-install, encryption.
