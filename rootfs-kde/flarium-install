@@ -556,21 +556,43 @@ def verify_file(target: Path, c=None):
     if not root:
         die("verify: no flarium root partition")
     td = None
+    loopdev = None
     if target.is_block_device():
         # On a real disk, verify the root partition in place. Copying the
         # whole partition into /tmp (a small RAM tmpfs on the live medium)
-        # fails with ENOSPC as soon as the disk is larger than RAM.
+        # fails with ENOSPC as soon as the disk is larger than RAM. Use the
+        # partition node when the kernel created it, else map the partition
+        # offset read-write through a loop device.
         node = partition_node(str(target), root.get("number", 3))
         img = None
-        for _ in range(50):
+        for _ in range(5):
             if os.path.exists(node):
                 img = Path(node)
                 break
-            if shutil.which("partprobe"):
-                subprocess.run(["partprobe", str(target)], capture_output=True)
-            time.sleep(0.2)
+            time.sleep(0.1)
         if img is None:
-            die(f"verify: partition node {node} did not appear for {target}")
+            offset = root["first_lba"] * SECTOR
+            free = subprocess.run(["losetup", "-f"], capture_output=True,
+                                  text=True)
+            candidates = []
+            if free.returncode == 0 and free.stdout.strip():
+                candidates.append(free.stdout.strip())
+            candidates += [f"/dev/loop{n}" for n in range(1, 16)]
+            seen = set()
+            for cand in candidates:
+                if not cand or cand in seen:
+                    continue
+                seen.add(cand)
+                attached = subprocess.run(
+                    ["losetup", "-o", str(offset), cand, str(target)],
+                    capture_output=True)
+                if attached.returncode == 0:
+                    loopdev = cand
+                    img = Path(cand)
+                    break
+            if img is None:
+                die(f"verify: cannot map {target} root offset {offset} "
+                    "to a loop device")
     else:
         td = tempfile.TemporaryDirectory()
         img = Path(td.name) / "root.img"
@@ -596,6 +618,8 @@ def verify_file(target: Path, c=None):
                     die("verify: user missing from target passwd")
         print("verify: OK")
     finally:
+        if loopdev is not None:
+            subprocess.run(["losetup", "-d", loopdev], capture_output=True)
         if td is not None:
             td.cleanup()
     return 0
