@@ -512,6 +512,23 @@ search --no-floppy --label --set=root flarium
 configfile ($root)/boot/grub/grub.cfg
 EARLY
 
+# GRUB 2.12 has no initrd module: the linux module provides both the linux and
+# the initrd command. Everything the menu needs is built into the image, so the
+# root partition does not have to carry a GRUB module directory.
+# png is the module that reads the theme background; gfxmenu draws it. Both
+# are in every image, so the menu is the same on a BIOS and on a UEFI machine.
+BIOS_MODULES=(biosdisk part_gpt ext2 search search_label configfile normal linux
+              echo test sleep boot minicmd serial terminal all_video video vga
+              gfxterm font gfxmenu png)
+EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux
+             echo test sleep boot minicmd serial terminal all_video video
+             gfxterm font gfxmenu png)
+
+grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
+    -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"
+grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
+    -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub "${EFI_MODULES[@]}"
+
 if [ "$SB" -eq 1 ]; then
     bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$S/boot/vmlinuz-ember"
     install -m 0644 "$FLARIUM_SB_CERT" "$S/boot/flybuc/flarium-mok.pem"
@@ -520,6 +537,27 @@ if [ "$SB" -eq 1 ]; then
     elif command -v openssl >/dev/null; then
         openssl x509 -in "$FLARIUM_SB_CERT" -outform DER -out "$S/boot/flybuc/flarium-mok.cer"
     fi
+    bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$WORK/BOOTX64.EFI"
+fi
+
+# The live root carries the real Flybuc/GRUB assets, so flarium-install can
+# install the same bootloader this image uses onto an installed target disk.
+BL="$S/usr/share/flarium/bootloader"
+rm -rf "$BL"
+install -d "$BL/bios" "$BL/efi"
+install -m 0644 "$TOOLS/usr/lib/grub/i386-pc/boot.img" "$BL/bios/boot.img"
+install -m 0644 "$WORK/core.img" "$BL/bios/core.img"
+if [ "$SB" -eq 1 ]; then
+    install -m 0644 "$FLARIUM_SB_SHIM" "$BL/efi/BOOTX64.EFI"
+    install -m 0644 "$WORK/BOOTX64.EFI" "$BL/efi/grubx64.efi"
+    install -m 0644 "$FLARIUM_SB_MM" "$BL/efi/mmx64.efi"
+    install -m 0644 "$WORK/BOOTX64.EFI" "$BL/efi/FLYBUC.EFI"
+    if [ -s "$S/boot/flybuc/flarium-mok.cer" ]; then
+        install -m 0644 "$S/boot/flybuc/flarium-mok.cer" "$BL/efi/flarium-mok.cer"
+    fi
+else
+    install -m 0644 "$WORK/BOOTX64.EFI" "$BL/efi/BOOTX64.EFI"
+    install -m 0644 "$WORK/BOOTX64.EFI" "$BL/efi/FLYBUC.EFI"
 fi
 
 need_kb=$(du -sk "$S" | cut -f1)
@@ -558,23 +596,6 @@ mmd -i "$OUT@@$((esp_lba * 512))" ::/EFI ::/EFI/BOOT ::/EFI/FLYBUC
 echo "  FAT32 ESP at LBA $esp_lba"
 
 echo "== [6/6] Flybuc (GRUB) for BIOS and UEFI =="
-# GRUB 2.12 has no initrd module: the linux module provides both the linux and
-# the initrd command. Everything the menu needs is built into the image, so the
-# root partition does not have to carry a GRUB module directory.
-# png is the module that reads the theme background; gfxmenu draws it. Both
-# are in every image, so the menu is the same on a BIOS and on a UEFI machine.
-BIOS_MODULES=(biosdisk part_gpt ext2 search search_label configfile normal linux
-              echo test sleep boot minicmd serial terminal all_video video vga
-              gfxterm font gfxmenu png)
-EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal linux
-             echo test sleep boot minicmd serial terminal all_video video
-             gfxterm font gfxmenu png)
-
-grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
-    -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"
-grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
-    -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub "${EFI_MODULES[@]}"
-
 # The first sector of core.img is GRUB's diskboot, and grub-mkimage builds it
 # for a core image that starts at LBA 1: it reads the rest from LBA 2. This
 # image puts core.img in the BIOS boot partition instead, so write the real LBA
@@ -611,7 +632,6 @@ if [ "$SB" -eq 1 ]; then
     # Signed chain: shim at the removable path, MOK-signed Flybuc as the
     # grubx64.efi that shim loads, MokManager for first-boot MOK enrollment,
     # public cert on the ESP. BIOS core.img stays unsigned (no SB there).
-    bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$WORK/BOOTX64.EFI"
     mcopy -i "$OUT@@$((esp_lba * 512))" "$FLARIUM_SB_SHIM" ::/EFI/BOOT/BOOTX64.EFI
     mcopy -i "$OUT@@$((esp_lba * 512))" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/grubx64.efi
     mcopy -i "$OUT@@$((esp_lba * 512))" "$FLARIUM_SB_MM" ::/EFI/BOOT/mmx64.efi
