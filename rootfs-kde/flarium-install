@@ -42,6 +42,84 @@ RUNTIMES = {"android": "android-runtime", "windows": "windows-runtime",
             "macos": "macos-runtime"}
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 EXCLUDE = {"proc", "sys", "dev", "run", "tmp", "mnt", "media", "lost+found"}
+SETUP_LOG_PATHS = ("/var/log/flarium-setup.log", "/tmp/flarium-setup.log")
+
+
+def setup_log_candidates():
+    paths = []
+    env = os.environ.get("FLARIUM_SETUP_LOG")
+    if env:
+        paths.append(env)
+    for path in SETUP_LOG_PATHS:
+        if path not in paths:
+            paths.append(path)
+    return paths
+
+
+def live_setup_log():
+    for path in setup_log_candidates():
+        if path and path != "/dev/null" and os.path.isfile(path):
+            return path
+    return None
+
+
+class _Tee:
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for stream in self.streams:
+            try:
+                stream.write(text)
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+        return len(text)
+
+    def flush(self):
+        for stream in self.streams:
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass
+
+
+def capture_setup_log():
+    """Also append this install's output to the live setup log when asked."""
+    path = os.environ.get("FLARIUM_SETUP_LOG")
+    if not path or path == "/dev/null" or not os.path.isfile(path):
+        return None
+    if not os.access(path, os.W_OK):
+        return None
+    try:
+        fh = open(path, "a", encoding="utf-8", errors="replace", buffering=1)
+    except OSError:
+        return None
+    sys.stdout = _Tee(sys.stdout, fh)
+    sys.stderr = _Tee(sys.stderr, fh)
+    return fh
+
+
+def copy_setup_log(root):
+    """Copy the live setup log into the staged target root, before format."""
+    src = live_setup_log()
+    dst = Path(root) / "var/log/flarium-setup.log"
+    if not src:
+        print("setup log: no live setup log found at /var/log/flarium-setup.log "
+              "or /tmp/flarium-setup.log; nothing copied")
+        return None
+    try:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        os.chmod(dst, 0o644)
+    except OSError as e:
+        die(f"cannot copy live setup log {src} into target "
+            f"/var/log/flarium-setup.log: {e}")
+    print(f"setup log: copied live setup log {src} to target "
+          "/var/log/flarium-setup.log")
+    if hasattr(sys.stdout, "flush"):
+        sys.stdout.flush()
+    return dst
 
 
 def _load_essentials():
@@ -153,7 +231,9 @@ def apply_drivers(c, root, drivers_dir, sysfs, size_bytes):
 
 
 def die(msg):
-    print(f"flarium-install: {msg}", file=sys.stderr); sys.exit(1)
+    src = live_setup_log()
+    where = f"; setup log: {src}" if src else ""
+    print(f"flarium-install: {msg}{where}", file=sys.stderr); sys.exit(1)
 
 
 def load_choices(path):
@@ -490,6 +570,8 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
         print("copy: staging base system...")
         stage(c, source, td / "root")
         apply_drivers(c, td / "root", drivers_dir, sysfs, size_bytes)
+        if copy_setup_log(td / "root"):
+            c["_setup_log_copied"] = True
         with open(target, "r+b" if block else "wb") as f:
             if not block:
                 f.truncate(size_bytes)
@@ -606,9 +688,12 @@ def verify_file(target: Path, c=None):
                 o.write(chunk); remaining -= len(chunk)
     try:
         if shutil.which("debugfs"):
-            for path in ("/etc/flarium/setup.conf", "/etc/passwd",
-                         "/var/lib/flarium/payload-queue.txt",
-                         "/etc/flarium/drivers.json"):
+            paths = ["/etc/flarium/setup.conf", "/etc/passwd",
+                     "/var/lib/flarium/payload-queue.txt",
+                     "/etc/flarium/drivers.json"]
+            if c and c.get("_setup_log_copied"):
+                paths.append("/var/log/flarium-setup.log")
+            for path in paths:
                 r = subprocess.run(["debugfs", "-R", f"cat {path}", str(img)],
                                    capture_output=True, text=True)
                 body = r.stdout.strip()
@@ -648,6 +733,8 @@ def main():
                     help="folder of .aird driver packages (default: /usr/share/flarium/drivers)")
     ap.add_argument("--sysfs", default="/sys", help="sysfs root for hardware detection")
     a = ap.parse_args()
+    if a.cmd == "install" and not a.dry_run:
+        capture_setup_log()
     c = load_choices(a.choices)
     drivers_dir = a.drivers_dir or default_drivers_dir()
 
