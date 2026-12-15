@@ -6,19 +6,42 @@
 #
 #   init -> seatd -> cage -- flarium-installer --window
 #
-# Sidebar steps: Prepare to install, Copy to disk, Make it yours
-# (Autek later / local user), Choose your desktop, Runtimes. Large
-# packages install from payloads/ on the medium (flarium-payloads),
-# hash-verified, offline; download is the fallback, not the plan.
+# Sidebar steps: Language, Network, Prepare to install, Copy to disk,
+# Drivers (.aird AirDrivers, matched to real /sys), Make it yours,
+# Desktop & software, Runtimes, Finish. On Finish the wizard prints the
+# choices JSON; this launcher then runs flarium-install.py against the
+# selected real disk. flarium-install calls the essentials planner and
+# the Drivers step, installs chosen .aird payloads hash-verified, and
+# keeps the answers in setup.conf.
 #
 #   flarium-installer            run under cage (falls back: labwc, TUI)
 #   flarium-installer --window   the QML wizard itself (inside cage)
 #   flarium-installer --data     print the wizard steps as JSON
+#   flarium-installer --drivers  print real driver catalogue + match state
 #   flarium-installer --check    report what is present, exit 0/1
 set -u
 
 QML=${FLARIUM_INSTALLER_QML:-/usr/share/flarium/flarium-installer.qml}
 [ -r "$QML" ] || QML=/usr/local/share/flarium/flarium-installer.qml
+SYSFS=${FLARIUM_SYSFS:-/sys}
+TOOLS=${FLARIUM_TOOLS_DIR:-/usr/local/bin}
+ESS="$TOOLS/flarium-installer-essentials.py"
+INSTALL="$TOOLS/flarium-install.py"
+[ -x "$INSTALL" ] || INSTALL="$TOOLS/flarium-install"
+if [ ! -r "$ESS" ]; then
+    here=$(cd "$(dirname "$0")" && pwd)
+    ESS="$here/../scripts/flarium-installer-essentials.py"
+    [ -x "$INSTALL" ] || INSTALL="$here/flarium-install"
+fi
+CAT=${FLARIUM_DRIVERS_DIR:-}
+if [ -z "$CAT" ]; then
+    for d in /run/flarium-medium/drivers /usr/share/flarium/drivers; do
+        if [ -d "$d" ]; then CAT=$d; break; fi
+    done
+fi
+[ -n "$CAT" ] || CAT="$(cd "$(dirname "$ESS")/.." 2>/dev/null && pwd)/drivers"
+
+say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
 
 data() {
     cat <<'JSON'
@@ -27,10 +50,11 @@ data() {
  {"id":"network","label":"Network","desc":"ethernet / wifi / mirror"},
  {"id":"prepare","label":"Prepare to install","desc":"disk, guided/manual"},
  {"id":"copy","label":"Copy to disk","desc":"base system"},
+ {"id":"drivers","label":"Drivers","desc":"AirDrivers (.aird), matched to /sys"},
  {"id":"user","label":"Make it yours","desc":"hostname / root / user / Autek later"},
  {"id":"desktop","label":"Desktop & software","desc":"Mobile / Light / Full / Minimal"},
  {"id":"runtimes","label":"Runtimes","desc":"Android / Windows / macOS / AirPacket"},
- {"id":"finish","label":"Finish","desc":"bootloader / reboot"}],
+ {"id":"finish","label":"Finish","desc":"install / setup.conf"}],
  "desktops":[
   {"id":"mobile","label":"Mobile","payload":"desktop-mobile"},
   {"id":"light","label":"Light","payload":"desktop-xfce"},
@@ -45,6 +69,97 @@ data() {
 JSON
 }
 
+# Print the real driver catalogue with match state from this system's /sys.
+drivers_text() {
+    python3 - "$ESS" "$CAT" "$SYSFS" <<'PYDATA'
+import importlib.util, os, sys
+ess_path, cat, sysfs = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("flarium_ess", ess_path)
+ess = importlib.util.module_from_spec(spec); spec.loader.exec_module(ess)
+rows = ess.drivers_step(cat, sysfs, selected=None)
+print(f"catalogue {cat} ({len(rows)} packages), sysfs {sysfs}")
+for r in rows:
+    state = ("MATCH " + ",".join(r.get("matched_devices", []))
+             if r.get("matched") else "NO MATCH")
+    print(f"{r['name']} {r.get('version','')} [{r.get('category','other')}] "
+          f"{state} {'SELECTED' if r.get('selected') else 'not selected'}")
+PYDATA
+}
+
+# Write the real disks + driver catalogue JSON for the QML wizard.
+build_data() {
+    out=$1
+    python3 - "$ESS" "$CAT" "$SYSFS" "$out" "${FLARIUM_INSTALL_TARGET:-}" <<'PYDATA'
+import importlib.util, json, os, re, sys
+ess_path, cat, sysfs, out, forced = sys.argv[1:6]
+spec = importlib.util.spec_from_file_location("flarium_ess", ess_path)
+ess = importlib.util.module_from_spec(spec); spec.loader.exec_module(ess)
+rows = ess.drivers_step(cat, sysfs, selected=None)
+
+def read(path, default=""):
+    try:
+        return open(path).read().strip()
+    except OSError:
+        return default
+
+mounted = set()
+try:
+    for line in open("/proc/mounts"):
+        mounted.add(line.split()[0])
+except OSError:
+    pass
+
+disks = []
+block_dir = "/sys/class/block"
+for name in sorted(os.listdir(block_dir)) if os.path.isdir(block_dir) else []:
+    if name.startswith(("loop", "ram", "sr", "dm-", "md", "zram", "nbd", "fd")):
+        continue
+    base = os.path.join(block_dir, name)
+    if os.path.exists(os.path.join(base, "partition")):
+        continue
+    try:
+        sectors = int(read(os.path.join(base, "size"), "0"))
+    except ValueError:
+        continue
+    size = sectors * 512
+    if size < 4 * 1024 ** 3:
+        continue
+    device = "/dev/" + name
+    if not os.path.exists(device):
+        continue
+    if any(re.match(rf"^{re.escape(device)}p?[0-9]*$", src) for src in mounted):
+        continue
+    model = (read(f"/sys/block/{name}/device/model")
+             or read(f"/sys/block/{name}/device/vendor") or "disk")
+    disks.append({"device": device, "name": name,
+                  "size_gib": round(size / 1024 ** 3, 2), "model": model})
+
+default_disk = ""
+if forced:
+    for d in disks:
+        if d["device"] == forced:
+            default_disk = forced
+if not default_disk and disks:
+    default_disk = disks[0]["device"]
+
+data = {
+    "disks": disks,
+    "disk": default_disk,
+    "drivers_dir": cat,
+    "drivers": [{k: r.get(k) for k in
+                 ("name", "version", "description", "category", "matched",
+                  "matched_devices", "recommended", "path", "selected")}
+                for r in rows],
+    "user": {"username": "flarium", "display_name": "Flarium",
+             "hostname": "flarium", "language": "en_US.UTF-8",
+             "keyboard": "us", "timezone": "America/Chicago",
+             "mirror": "https://dl-cdn.alpinelinux.org/alpine/v3.22"},
+}
+with open(out, "w") as fh:
+    json.dump(data, fh, indent=2)
+PYDATA
+}
+
 qml_runner() {
     for runner in /usr/lib/qt6/bin/qml qml6 qml qmlscene6 qmlscene; do
         command -v "$runner" >/dev/null 2>&1 && { echo "$runner"; return 0; }
@@ -54,6 +169,7 @@ qml_runner() {
 
 case ${1:-run} in
     --data) data ;;
+    --drivers) drivers_text ;;
     --check)
         ok=0
         for tool in cage seatd flarium-payloads aircake; do
@@ -63,6 +179,11 @@ case ${1:-run} in
                 echo "missing $tool"; ok=1
             fi
         done
+        for f in "$ESS" "$INSTALL"; do
+            if [ -r "$f" ]; then echo "ok      $f"; else echo "missing $f"; ok=1; fi
+        done
+        if [ -d "$CAT" ]; then echo "ok      drivers $CAT"; else
+            echo "missing drivers $CAT"; ok=1; fi
         if runner=$(qml_runner); then echo "ok      $runner"; else
             echo "missing qml runner (qt6-qtdeclarative)"; ok=1; fi
         if [ -r "$QML" ]; then echo "ok      $QML"; else
@@ -70,11 +191,72 @@ case ${1:-run} in
         exit $ok ;;
     --window)
         runner=$(qml_runner) || {
-            echo "installer: FATAL no QML runner (/usr/lib/qt6/bin/qml missing)" >/dev/ttyS0 2>/dev/null || true
+            say_serial "FATAL no QML runner (/usr/lib/qt6/bin/qml missing)"
             echo "flarium-installer: no QML runner; TUI setup: flarium-setup" >&2
             exit 1; }
-        echo "installer: wizard window starting ($runner $QML)" >/dev/ttyS0 2>/dev/null || true
-        exec "$runner" "$QML" ;;
+        work=$(mktemp -d "${TMPDIR:-/tmp}/flarium-installer.XXXXXX") || exit 1
+        : > /run/flarium-install.lock 2>/dev/null || true
+        cleanup() {
+            rm -f /run/flarium-install.lock 2>/dev/null || true
+            rm -rf "$work"
+        }
+        trap cleanup EXIT INT TERM
+        build_data "$work/data.json" || { say_serial "FATAL cannot build installer data"; exit 1; }
+        python3 - "$QML" "$work/data.json" "$work/wizard.qml" <<'PYQML'
+import json, sys
+src, data_path, dst = sys.argv[1:4]
+text = open(src, encoding="utf-8").read()
+if "@FLARIUM_DATA@" not in text:
+    raise SystemExit("flarium-installer: @FLARIUM_DATA@ missing from QML")
+data = json.load(open(data_path, encoding="utf-8"))
+open(dst, "w", encoding="utf-8").write(
+    text.replace("@FLARIUM_DATA@", json.dumps(data, separators=(",", ":"))))
+PYQML
+        drivers_text > "$work/drivers.txt"
+        cat "$work/drivers.txt" > /dev/ttyS0 2>/dev/null || true
+        echo "installer: wizard window starting ($runner $QML)" > /dev/ttyS0 2>/dev/null || true
+        "$runner" "$work/wizard.qml" >"$work/wizard.log" 2>&1
+        rc=$?
+        cat "$work/wizard.log" > /dev/ttyS0 2>/dev/null || true
+        choices=$(python3 - "$work/wizard.log" "$work/choices.json" <<'PYCHOICE'
+import json, sys
+log, out = sys.argv[1:3]
+obj = None
+try:
+    lines = open(log, encoding="utf-8", errors="replace").read().splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    if "FLARIUM_INSTALL_CHOICES " in line:
+        try:
+            obj = json.loads(line.split("FLARIUM_INSTALL_CHOICES ", 1)[1].strip())
+        except json.JSONDecodeError:
+            pass
+if obj is None:
+    raise SystemExit(0)
+with open(out, "w") as fh:
+    json.dump(obj, fh, indent=2)
+print("yes")
+PYCHOICE
+)
+        if [ "$choices" != "yes" ]; then
+            say_serial "wizard closed without install choices (qml exit $rc)"
+            exit 0
+        fi
+        target=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("disk") or "")' "$work/choices.json")
+        if [ -z "$target" ]; then
+            say_serial "FATAL no target disk chosen in the wizard"
+            exit 1
+        fi
+        rm -f /run/flarium-install.lock 2>/dev/null || true
+        say_serial "running flarium-install.py install --target $target"
+        "$INSTALL" install --choices "$work/choices.json" --target "$target" \
+            --confirm "ERASE:$target" --drivers-dir "$CAT" --sysfs "$SYSFS" \
+            >"$work/install.log" 2>&1
+        irc=$?
+        cat "$work/install.log" > /dev/ttyS0 2>/dev/null || true
+        say_serial "install finished rc=$irc"
+        exit $irc ;;
     run)
         # Already inside a Wayland session (or cage unavailable): run the
         # window directly, then labwc, then the tty wizard. The wizard
@@ -89,5 +271,5 @@ case ${1:-run} in
             echo "flarium-installer: no cage/labwc; falling back to TUI" >&2
             exec flarium-setup
         fi ;;
-    *) echo "usage: flarium-installer [--data|--check|--window]" >&2; exit 2 ;;
+    *) echo "usage: flarium-installer [--data|--drivers|--check|--window]" >&2; exit 2 ;;
 esac
