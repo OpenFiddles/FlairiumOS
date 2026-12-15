@@ -165,10 +165,9 @@ if [ ! -x /newroot/sbin/init ]; then
 fi
 
 # These must be tmpfs before /sbin/init starts: dbus writes sockets there.
-mkdir -p /newroot/run /newroot/tmp /newroot/dev/shm
+mkdir -p /newroot/run /newroot/tmp
 mount -t tmpfs -o mode=755  tmpfs /newroot/run     2>/dev/null
 mount -t tmpfs -o mode=1777 tmpfs /newroot/tmp     2>/dev/null
-mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 
 # Plymouth: start it from the real root, so the daemon runs with that root's own
 # libraries and needs nothing copied into this initramfs. It keeps running
@@ -212,8 +211,11 @@ mount --move /dev  /newroot/dev  2>/dev/null
 # ptys for the booted system. Alpine's openrc mounts devpts from its devfs
 # service; this image has no openrc, so the initramfs does it here. Without
 # this, /dev/pts is empty and every terminal program fails to open a pty.
-mkdir -p /newroot/dev/pts
+# /dev/shm must be created after /dev is moved: the moved devtmpfs replaces
+# the directory, and wlroots/Qt allocate their shared buffers and keymap here.
+mkdir -p /newroot/dev/pts /newroot/dev/shm
 mount -t devpts devpts /newroot/dev/pts 2>/dev/null
+mount -t tmpfs -o mode=1777 tmpfs /newroot/dev/shm 2>/dev/null
 
 start_splash
 
