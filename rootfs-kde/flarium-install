@@ -64,7 +64,7 @@ def live_setup_log():
 
 
 class _Tee:
-    def __init__(self, streams):
+    def __init__(self, *streams):
         self.streams = streams
 
     def write(self, text):
