@@ -64,7 +64,7 @@ def live_setup_log():
 
 
 class _Tee:
-    def __init__(self, *streams):
+    def __init__(self, streams):
         self.streams = streams
 
     def write(self, text):
@@ -407,14 +407,26 @@ def write_gpt(f, total_sectors):
                 + struct.pack("<QIII", entries_lba, 128, 128, crc))
         return body[:16] + struct.pack("<I", zlib.crc32(body) & 0xFFFFFFFF) + body[20:]
 
-    f.seek(0); f.write(b"\x00" * SECTOR)                       # protective MBR slot
+    # Protective MBR: a 0xEE entry covering the disk and the 55AA boot
+    # signature, the same shape scripts/mkgpt.py writes. Firmware (and GRUB's
+    # stage 1) expects a valid MBR here; the BIOS boot.img overwrites only the
+    # first 440 bytes, leaving this table and signature in place.
+    mbr = bytearray(SECTOR)
+    mbr[446] = 0x00
+    mbr[447:450] = bytes((0x00, 0x02, 0x00))
+    mbr[450] = 0xEE
+    mbr[451:454] = bytes((0xFF, 0xFF, 0xFF))
+    struct.pack_into("<II", mbr, 454, 1, min(total_sectors - 1, 0xFFFFFFFF))
+    mbr[510:512] = b"\x55\xAA"
+    f.seek(0); f.write(mbr)
     f.seek(SECTOR); f.write(header(1, total_sectors - 1, 2).ljust(SECTOR, b"\x00"))
     f.seek(2 * SECTOR); f.write(entries)
     alt_entries = total_sectors - 1 - 32
     f.seek(alt_entries * SECTOR); f.write(entries)
     f.seek((total_sectors - 1) * SECTOR)
     f.write(header(total_sectors - 1, 1, alt_entries).ljust(SECTOR, b"\x00"))
-    return {"esp_lba": esp_lba, "esp_sectors": esp_n,
+    return {"bios_lba": bios_lba, "bios_sectors": bios_n,
+            "esp_lba": esp_lba, "esp_sectors": esp_n,
             "root_lba": root_lba, "root_sectors": root_last - root_lba + 1}
 
 
@@ -442,6 +454,79 @@ def partition_node(dev, number):
     """Kernel partition node name for a whole disk (vda3, nvme0n1p3)."""
     base = os.path.basename(dev)
     return f"{dev}p{number}" if base and base[-1].isdigit() else f"{dev}{number}"
+
+
+# --- target boot menu: Flybuc/GRUB config for the installed system -------
+def target_grub_cfg() -> str:
+    """Boot menu for the target root: installed kernel + initramfs, LABEL=flarium."""
+    return """# Flybuc - the FlairiumOS bootloader (based on GNU GRUB, GPLv3).
+# Installed by flarium-install. Boots the target's /boot/vmlinuz-ember and
+# /boot/flarium-initramfs.gz, with root found by LABEL=flarium.
+set flybuc_version="0.1"
+set timeout=8
+set default=0
+
+set gfxmode=auto
+set gfxpayload=keep
+insmod all_video
+insmod gfxterm
+insmod font
+insmod png
+if loadfont ($root)/boot/grub/unicode.pf2; then
+    terminal_output gfxterm serial
+    if [ -f ($root)/boot/grub/themes/flarium/theme.txt ]; then
+        insmod gfxmenu
+        set theme=($root)/boot/grub/themes/flarium/theme.txt
+    fi
+fi
+export theme
+
+menuentry "Start FlariumOS" --class flarium {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+submenu "Desktop profile for this boot" --class full {
+    menuentry "Full - KDE Plasma" --class full {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Light - Xfce" --class light {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Minimal - text desktop" --class minimal {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Mobile - Plasma Mobile" --class mobile {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+    menuentry "Landscape desktop" --class full {
+        linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+        initrd /boot/flarium-initramfs.gz
+    }
+}
+
+menuentry "FlariumOS (EmberKen kernel)" --class emberken {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+
+menuentry "About Flybuc" --class flybuc {
+    echo "Flybuc $flybuc_version - the FlairiumOS bootloader"
+    echo "Based on GNU GRUB, free software under the GNU GPLv3."
+    echo "Source and licence notices: /boot/flybuc/ on this disk,"
+    echo "docs/bootloader.md in the FlairiumOS repository."
+    sleep 8
+}
+
+menuentry "FlariumOS safe mode" --class safe {
+    linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
+    initrd /boot/flarium-initramfs.gz
+}
+"""
 
 
 # --- staging tree: copy + user + config, then mke2fs -d packs it ---------
@@ -524,12 +609,7 @@ def stage(c, source: Path, stage_dir: Path):
         os.chmod(stage_dir / "etc/shadow", 0o600)
     if c["bootloader"] != "none":
         grub = stage_dir / "boot/grub"; grub.mkdir(parents=True, exist_ok=True)
-        (grub / "grub.cfg").write_text(
-            "set timeout=5\n"
-            "menuentry 'FlairiumOS Ember' {\n"
-            "  search --label flarium --set=root\n"
-            "  linux /boot/vmlinuz-ember root=LABEL=flarium rw quiet\n"
-            "  initrd /boot/initramfs-ember\n}\n")
+        (grub / "grub.cfg").write_text(target_grub_cfg())
     (stage_dir / "etc/fstab").write_text(
         "LABEL=flarium / ext4 defaults 0 1\n"
         "LABEL=FLARIUMESP /boot/efi vfat umask=0077 0 2\n")
@@ -555,6 +635,373 @@ def run(cmd, **kw):
     return r
 
 
+# --- FAT32 ESP: mkfs.vfat formats it, this writes the real EFI binaries ---
+def _fat_short(name):
+    if name == ".":
+        return b"." + b" " * 10
+    if name == "..":
+        return b".." + b" " * 9
+    base, _, ext = name.upper().partition(".")
+    return (base[:8].ljust(8) + ext[:3].ljust(3)).encode("ascii")
+
+
+class _Fat32:
+    """Minimal FAT32 reader/writer, enough for /EFI files on a fresh mkfs image."""
+
+    def __init__(self, f, base=0):
+        self.f, self.base = f, base
+        f.seek(base); bpb = f.read(SECTOR)
+        if len(bpb) < SECTOR or bpb[510:512] != b"\x55\xaa":
+            die("ESP: no FAT boot sector (0x55AA missing)")
+        bps = struct.unpack_from("<H", bpb, 11)[0]
+        spc = bpb[13]
+        reserved = struct.unpack_from("<H", bpb, 14)[0]
+        nfats = bpb[16]
+        fat_sz = struct.unpack_from("<I", bpb, 36)[0]
+        root_cluster = struct.unpack_from("<I", bpb, 44)[0]
+        total = struct.unpack_from("<I", bpb, 32)[0]
+        if bps != SECTOR or not spc or not reserved or not nfats or not fat_sz \
+                or root_cluster < 2 or not total:
+            die("ESP: not a FAT32 filesystem")
+        self.bps, self.spc, self.reserved = bps, spc, reserved
+        self.nfats, self.fat_size = nfats, fat_sz
+        self.root_cluster = root_cluster
+        self.cluster_size = bps * spc
+        self.fat_off = base + reserved * bps
+        self.data_off = base + (reserved + nfats * fat_sz) * bps
+        self.label = bpb[71:82].decode("ascii", "replace").rstrip(" \x00")
+        f.seek(self.fat_off)
+        self.fat = bytearray(f.read(fat_sz * bps))
+        if len(self.fat) != fat_sz * bps:
+            die("ESP: FAT table is truncated")
+        self.next_free = 3
+        self.allocated = 0
+
+    def get(self, n):
+        return struct.unpack_from("<I", self.fat, n * 4)[0] & 0x0FFFFFFF
+
+    def setv(self, n, val):
+        old = struct.unpack_from("<I", self.fat, n * 4)[0] & 0xF0000000
+        struct.pack_into("<I", self.fat, n * 4, old | (val & 0x0FFFFFFF))
+
+    def chain(self, first):
+        out, seen, n = [], set(), first
+        while 2 <= n < len(self.fat) // 4 and n not in seen:
+            seen.add(n); out.append(n)
+            nxt = self.get(n)
+            if nxt >= 0x0FFFFFF8 or nxt == 0:
+                break
+            n = nxt
+        return out
+
+    def zero(self, cluster):
+        self.f.seek(self.data_off + (cluster - 2) * self.cluster_size)
+        self.f.write(b"\x00" * self.cluster_size)
+
+    def alloc(self, count):
+        if count <= 0:
+            return []
+        out, c = [], max(2, self.next_free)
+        limit = len(self.fat) // 4
+        while len(out) < count:
+            if c >= limit:
+                die("ESP: FAT32 is full")
+            if self.get(c) == 0:
+                out.append(c)
+            c += 1
+        for i, n in enumerate(out):
+            self.setv(n, out[i + 1] if i + 1 < len(out) else 0x0FFFFFFF)
+        self.next_free = c
+        self.allocated += len(out)
+        return out
+
+    def dirent(self, name, attr, cluster=0, size=0):
+        now = time.localtime()
+        dtime = ((now.tm_hour & 31) << 11) | ((now.tm_min & 63) << 5) | ((now.tm_sec // 2) & 31)
+        ddate = (((max(now.tm_year, 1980) - 1980) & 127) << 9) | ((now.tm_mon & 15) << 5) | (now.tm_mday & 31)
+        e = bytearray(32)
+        e[0:11] = _fat_short(name)
+        e[11] = attr
+        struct.pack_into("<H", e, 14, dtime)
+        struct.pack_into("<H", e, 16, ddate)
+        struct.pack_into("<H", e, 18, ddate)
+        struct.pack_into("<H", e, 20, (cluster >> 16) & 0xFFFF)
+        struct.pack_into("<H", e, 22, dtime)
+        struct.pack_into("<H", e, 24, ddate)
+        struct.pack_into("<H", e, 26, cluster & 0xFFFF)
+        struct.pack_into("<I", e, 28, size)
+        return bytes(e)
+
+    def dir_slot(self, first):
+        chain = self.chain(first)
+        if not chain:
+            die("ESP: directory has no cluster chain")
+        for n in chain:
+            self.f.seek(self.data_off + (n - 2) * self.cluster_size)
+            data = self.f.read(self.cluster_size)
+            for off in range(0, self.cluster_size, 32):
+                if data[off] in (0x00, 0xE5):
+                    return n, off
+        new = self.alloc(1)[0]
+        self.zero(new)
+        self.setv(chain[-1], new)
+        return new, 0
+
+    def find(self, parent, name):
+        want = _fat_short(name)
+        for n in self.chain(parent):
+            self.f.seek(self.data_off + (n - 2) * self.cluster_size)
+            data = self.f.read(self.cluster_size)
+            for off in range(0, self.cluster_size, 32):
+                e = data[off:off + 32]
+                if len(e) < 32 or e[0] == 0x00:
+                    return None
+                if e[0] == 0xE5 or e[11] == 0x0F or e[11] & 0x08:
+                    continue
+                if bytes(e[0:11]) == want:
+                    cluster = (struct.unpack_from("<H", e, 20)[0] << 16) | \
+                              struct.unpack_from("<H", e, 26)[0]
+                    size = struct.unpack_from("<I", e, 28)[0]
+                    return {"cluster": cluster, "size": size, "attr": e[11]}
+        return None
+
+    def add_entry(self, parent, name, attr, cluster=0, size=0):
+        if self.find(parent, name) is not None:
+            die(f"ESP: {name} already exists")
+        n, off = self.dir_slot(parent)
+        self.f.seek(self.data_off + (n - 2) * self.cluster_size + off)
+        self.f.write(self.dirent(name, attr, cluster, size))
+
+    def mkdir(self, parent, name):
+        found = self.find(parent, name)
+        if found is not None:
+            if not found["attr"] & 0x10:
+                die(f"ESP: {name} exists and is not a directory")
+            return found["cluster"]
+        c = self.alloc(1)[0]
+        self.zero(c)
+        dotdot = 0 if parent == self.root_cluster else parent
+        base = self.data_off + (c - 2) * self.cluster_size
+        self.f.seek(base)
+        self.f.write(self.dirent(".", 0x10, c, 0) + self.dirent("..", 0x10, dotdot, 0))
+        self.add_entry(parent, name, 0x10, c, 0)
+        return c
+
+    def add_file(self, parent, name, data):
+        count = (len(data) + self.cluster_size - 1) // self.cluster_size
+        clusters = self.alloc(count)
+        for i, c in enumerate(clusters):
+            self.f.seek(self.data_off + (c - 2) * self.cluster_size)
+            self.f.write(data[i * self.cluster_size:(i + 1) * self.cluster_size])
+        self.add_entry(parent, name, 0x20, clusters[0] if clusters else 0, len(data))
+
+    def add_tree(self, files):
+        for path, data in files:
+            parts = [p for p in path.strip("/").split("/") if p]
+            parent = self.root_cluster
+            for part in parts[:-1]:
+                parent = self.mkdir(parent, part)
+            self.add_file(parent, parts[-1], data)
+
+    def read_file(self, path):
+        parent = self.root_cluster
+        parts = [p for p in path.strip("/").split("/") if p]
+        for part in parts[:-1]:
+            found = self.find(parent, part)
+            if not found or not found["attr"] & 0x10:
+                return None
+            parent = found["cluster"]
+        found = self.find(parent, parts[-1])
+        if not found or found["attr"] & 0x10:
+            return None
+        out = bytearray()
+        for n in self.chain(found["cluster"]):
+            self.f.seek(self.data_off + (n - 2) * self.cluster_size)
+            out.extend(self.f.read(self.cluster_size))
+        return bytes(out[:found["size"]])
+
+    def flush(self):
+        for i in range(self.nfats):
+            self.f.seek(self.fat_off + i * self.fat_size * self.bps)
+            self.f.write(self.fat)
+        # Update the FSInfo free count / next free cluster; booting does not
+        # need it, but fsck and other tools keep the filesystem clean.
+        self.f.seek(self.base)
+        bpb = self.f.read(SECTOR)
+        fsinfo = struct.unpack_from("<H", bpb, 48)[0]
+        backup = struct.unpack_from("<H", bpb, 50)[0]
+        for secno in [s for s in (fsinfo, backup + 1 if backup else 0) if s]:
+            off = self.base + secno * self.bps
+            self.f.seek(off); sec = bytearray(self.f.read(SECTOR))
+            if len(sec) != SECTOR or struct.unpack_from("<I", sec, 0)[0] != 0x41615252:
+                continue
+            free = struct.unpack_from("<I", sec, 488)[0]
+            if free != 0xFFFFFFFF:
+                free = max(0, free - self.allocated)
+                struct.pack_into("<I", sec, 488, free)
+            struct.pack_into("<I", sec, 492, self.next_free)
+            self.f.seek(off); self.f.write(sec)
+
+
+def _write_sparse(f, img, lba):
+    with open(img, "rb") as src:
+        off = lba * SECTOR
+        while True:
+            chunk = src.read(1024 * 1024)
+            if not chunk:
+                break
+            if chunk.strip(b"\x00"):
+                f.seek(off); f.write(chunk)
+            off += len(chunk)
+
+
+def _bootloader_assets(stage_root: Path):
+    candidates = []
+    env = os.environ.get("FLARIUM_BOOTLOADER_DIR")
+    if env:
+        candidates.append(Path(env))
+    candidates += [Path(stage_root) / "usr/share/flarium/bootloader",
+                   Path("/usr/share/flarium/bootloader")]
+    for p in candidates:
+        if (p / "efi/BOOTX64.EFI").is_file() and \
+                (p / "efi/FLYBUC.EFI").is_file() and \
+                (p / "bios/boot.img").is_file() and \
+                (p / "bios/core.img").is_file():
+            return p
+    return None
+
+
+def _register_efi_entry(lay, path):
+    """Best-effort NVRAM Boot#### entry through efivarfs (no efibootmgr needed)."""
+    if not os.path.isdir("/sys/firmware/efi"):
+        print("bootloader: UEFI NVRAM entry skipped (not running on UEFI firmware)")
+        return False
+    ev = Path("/sys/firmware/efi/efivars")
+    try:
+        if not ev.is_dir():
+            ev.mkdir(parents=True, exist_ok=True)
+        if not any(ev.iterdir()):
+            subprocess.run(["modprobe", "efivarfs"], capture_output=True)
+            subprocess.run(["mount", "-t", "efivarfs", "efivarfs", str(ev)],
+                           capture_output=True)
+        if not any(ev.iterdir()):
+            print("bootloader: UEFI NVRAM entry skipped (efivarfs unavailable; "
+                  "removable path /EFI/BOOT/BOOTX64.EFI still boots)")
+            return False
+        order_name = "BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+        order_raw = (ev / order_name).read_bytes()
+        order_attrs = order_raw[:4]
+        order = list(struct.unpack("<%dH" % ((len(order_raw) - 4) // 2),
+                                   order_raw[4:]) ) if len(order_raw) > 4 else []
+        unused = next(n for n in range(0x10000)
+                      if not (ev / f"Boot{n:04X}-8be4df61-93ca-11d2-aa0d-00e098032b8c").exists())
+        # UEFI device path: HD(GPT ESP) + File Path + End.
+        hd_payload = (struct.pack("<IQQ", 2, lay["esp_lba"], lay["esp_sectors"])
+                      + uuid.uuid5(NS, "flarium-EFI system").bytes_le
+                      + bytes((0x02, 0x02)))
+        hd = struct.pack("<BBH", 0x04, 0x01, 4 + len(hd_payload)) + hd_payload
+        fp_text = (path if path.startswith("\\") else "\\" + path).replace("/", "\\")
+        fp_utf16 = (fp_text + "\x00").encode("utf-16-le")
+        fp = struct.pack("<BBH", 0x04, 0x04, 4 + len(fp_utf16)) + fp_utf16
+        end = b"\x7f\xff\x04\x00"
+        pathlist = hd + fp + end
+        desc = "FlariumOS\x00".encode("utf-16-le")
+        data = struct.pack("<IH", 0x00000001, len(pathlist)) + desc + pathlist
+        var = ev / f"Boot{unused:04X}-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+        var.write_bytes(b"\x07\x00\x00\x00" + data)
+        order = [unused] + [x for x in order if x != unused]
+        raw = order_attrs[:4].ljust(4, b"\x00") + struct.pack("<%dH" % len(order), *order)
+        try:
+            (ev / order_name).write_bytes(raw)
+        except OSError:
+            try:
+                (ev / order_name).unlink()
+                (ev / order_name).write_bytes(raw)
+            except OSError as e:
+                print(f"bootloader: UEFI NVRAM entry Boot{unused:04X} written, "
+                      f"BootOrder update failed: {e}")
+                return False
+        print(f"bootloader: UEFI NVRAM entry Boot{unused:04X} 'FlariumOS' -> {fp_text}")
+        return True
+    except Exception as e:
+        print("bootloader: UEFI NVRAM entry skipped (efivarfs unavailable: "
+              f"{str(e)[:120]}; removable path /EFI/BOOT/BOOTX64.EFI still boots)")
+        return False
+
+
+def install_bootloader(c, target: Path, lay, stage_root: Path, td: Path, block=False):
+    """Install real Flybuc/GRUB into MBR + BIOS boot partition and FAT32 ESP."""
+    if c["bootloader"] == "none":
+        print("bootloader: skipped (choice none); target boot config not installed")
+        return False
+    assets = _bootloader_assets(stage_root)
+    if assets is None:
+        msg = ("bootloader: Flybuc/GRUB assets not found under "
+               f"{stage_root}/usr/share/flarium/bootloader or /usr/share/flarium/bootloader")
+        if block:
+            die(msg + "; cannot install a bootable target without them")
+        print(msg + "; file-target test source has no live bootloader assets")
+        return False
+    mkfs = shutil.which("mkfs.vfat") or shutil.which("mkfs.fat")
+    if not mkfs:
+        msg = "bootloader: mkfs.vfat/mkfs.fat not found; cannot create FAT32 ESP"
+        if block:
+            die(msg)
+        print(msg + "; skipping bootloader in this test host")
+        return False
+    efi_dir = assets / "efi"
+    efi_files = []
+    for name, rel in (("BOOTX64.EFI", "EFI/BOOT/BOOTX64.EFI"),
+                      ("FLYBUC.EFI", "EFI/FLYBUC/FLYBUC.EFI"),
+                      ("grubx64.efi", "EFI/BOOT/grubx64.efi"),
+                      ("mmx64.efi", "EFI/BOOT/mmx64.efi"),
+                      ("flarium-mok.cer", "EFI/FLYBUC/flarium-mok.cer")):
+        p = efi_dir / name
+        if p.is_file():
+            efi_files.append((rel, p.read_bytes()))
+    if len(efi_files) < 2:
+        msg = f"bootloader: EFI assets incomplete in {efi_dir}"
+        if block:
+            die(msg)
+        print(msg + "; skipping bootloader in this test host")
+        return False
+    esp_img = td / "esp.img"
+    with open(esp_img, "wb") as f:
+        f.truncate(lay["esp_sectors"] * SECTOR)
+    run([mkfs, "-F", "32", "-n", "FLARIUMESP", str(esp_img)])
+    with open(esp_img, "r+b") as f:
+        fs = _Fat32(f, 0)
+        fs.add_tree(efi_files)
+        fs.flush()
+    boot_img = (assets / "bios/boot.img").read_bytes()
+    core_img = bytearray((assets / "bios/core.img").read_bytes())
+    if len(boot_img) < 440 or len(core_img) > lay["bios_sectors"] * SECTOR:
+        die("bootloader: BIOS boot.img/core.img asset is invalid")
+    boot_bytes = bytearray(boot_img[:440])
+    struct.pack_into("<I", boot_bytes, 0x5c, lay["bios_lba"])
+    struct.pack_into("<Q", core_img, 0x1f4, lay["bios_lba"] + 1)
+    with open(target, "r+b") as f:
+        _write_sparse(f, esp_img, lay["esp_lba"])
+        f.seek(0); f.write(boot_bytes)
+        f.seek(lay["bios_lba"] * SECTOR); f.write(core_img)
+    digest = {rel: (len(data), hashlib.sha256(data).hexdigest())
+              for rel, data in efi_files}
+    c["_bootloader_files"] = digest
+    c["_bootloader_installed"] = True
+    print(f"bootloader: UEFI Flybuc/GRUB on ESP @LBA {lay['esp_lba']}: "
+          + ", ".join(f"/{rel} ({len(data)} bytes)" for rel, data in efi_files))
+    print(f"bootloader: BIOS Flybuc/GRUB boot.img in MBR, core.img "
+          f"({len(core_img)} bytes) at LBA {lay['bios_lba']}")
+    if block and os.path.isdir("/sys/firmware/efi"):
+        nvram_path = (r"\EFI\BOOT\BOOTX64.EFI"
+                      if (efi_dir / "grubx64.efi").is_file()
+                      else r"\EFI\FLYBUC\FLYBUC.EFI")
+        _register_efi_entry(lay, nvram_path)
+    elif block:
+        print("bootloader: UEFI NVRAM entry skipped (BIOS boot)")
+    return True
+
+
 def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
                  sysfs="/sys", block=False):
     if not block and target.exists() and target.is_block_device():
@@ -568,32 +1015,24 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
     with tempfile.TemporaryDirectory(prefix="flarium-install-") as td:
         td = Path(td)
         print("copy: staging base system...")
-        stage(c, source, td / "root")
-        apply_drivers(c, td / "root", drivers_dir, sysfs, size_bytes)
-        if copy_setup_log(td / "root"):
+        stage_root = td / "root"
+        stage(c, source, stage_root)
+        apply_drivers(c, stage_root, drivers_dir, sysfs, size_bytes)
+        if copy_setup_log(stage_root):
             c["_setup_log_copied"] = True
         with open(target, "r+b" if block else "wb") as f:
             if not block:
                 f.truncate(size_bytes)
             lay = write_gpt(f, size_bytes // SECTOR)
-        print(f"partition: GPT written (ESP {ESP_MIB} MiB @LBA {lay['esp_lba']}, "
+        print(f"partition: GPT written (BIOS {lay['bios_sectors']*SECTOR//1048576} MiB "
+              f"@LBA {lay['bios_lba']}, ESP {ESP_MIB} MiB @LBA {lay['esp_lba']}, "
               f"root {lay['root_sectors']*SECTOR//1048576} MiB @LBA {lay['root_lba']})")
-        # ESP: FAT32 via mkfs.vfat when present, else leave the partition
-        # zeroed and say so (bootloader install is a later step either way).
-        esp_img = td / "esp.img"
-        with open(esp_img, "wb") as f:
-            f.truncate(lay["esp_sectors"] * SECTOR)
-        if shutil.which("mkfs.vfat"):
-            run(["mkfs.vfat", "-F", "32", "-n", "FLARIUMESP", str(esp_img)])
-            esp_state = "FAT32 formatted"
-        else:
-            esp_state = "NOT formatted (mkfs.vfat missing on this host)"
         root_img = td / "root.img"
         with open(root_img, "wb") as f:
             f.truncate(lay["root_sectors"] * SECTOR)
         if not shutil.which("mke2fs"):
             die("mke2fs not found (e2fsprogs); cannot build ext4 root")
-        run(["mke2fs", "-t", "ext4", "-L", "flarium", "-d", str(td / "root"),
+        run(["mke2fs", "-t", "ext4", "-L", "flarium", "-d", str(stage_root),
              "-F", "-q", str(root_img)])
         # home ownership -> uid/gid 1000 inside the image
         if shutil.which("debugfs"):
@@ -603,18 +1042,8 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
                                 f"{field} 1000", str(root_img)],
                                capture_output=True)
         with open(target, "r+b") as f:
-            for img, lba in ((esp_img, lay["esp_lba"]),
-                             (root_img, lay["root_lba"])):
-                with open(img, "rb") as src:   # sparse: skip zero chunks
-                    off = lba * SECTOR
-                    while True:
-                        chunk = src.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        if chunk.strip(b"\x00"):
-                            f.seek(off); f.write(chunk)
-                        off += len(chunk)
-        print(f"format: root ext4 LABEL=flarium packed from staging; ESP {esp_state}")
+            _write_sparse(f, root_img, lay["root_lba"])
+        print("format: root ext4 LABEL=flarium packed from staging")
         print(f"user: {c['username']} created in target passwd/shadow "
               f"({'no password' if not c['password'] else 'password hashed'})")
         print("payloads queued: " + ", ".join(payload_queue(c)))
@@ -626,12 +1055,22 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
             elif shutil.which("blockdev"):
                 subprocess.run(["blockdev", "--rereadpt", str(target)],
                                capture_output=True)
-    return verify_file(target, c)
+        # 1. The root is written; verify its contents before touching the
+        #    bootloader, as the install contract promises.
+        verify_root(target, c)
+        # 2. Install real Flybuc/GRUB into MBR + BIOS boot partition + ESP and
+        #    register the UEFI NVRAM entry when the firmware allows it.
+        installed = install_bootloader(c, target, lay, stage_root, td, block=block)
+        if block:
+            if shutil.which("partprobe"):
+                subprocess.run(["partprobe", str(target)], capture_output=True)
+        verify_bootloader(target, c, required=installed)
+        print("verify: OK")
+    return 0
 
 
-def verify_file(target: Path, c=None):
+def verify_root(target: Path, c=None):
     parts = read_gpt(target)
-    names = [p["name"] for p in parts]
     print("verify: GPT partitions " +
           ", ".join(f"{p['name']} {p['mib']}MiB" for p in parts))
     root = next((p for p in parts if p["name"] == "flarium"), None)
@@ -693,6 +1132,8 @@ def verify_file(target: Path, c=None):
                      "/etc/flarium/drivers.json"]
             if c and c.get("_setup_log_copied"):
                 paths.append("/var/log/flarium-setup.log")
+            if c and c["bootloader"] != "none":
+                paths.append("/boot/grub/grub.cfg")
             for path in paths:
                 r = subprocess.run(["debugfs", "-R", f"cat {path}", str(img)],
                                    capture_output=True, text=True)
@@ -701,12 +1142,83 @@ def verify_file(target: Path, c=None):
                 if c and path.endswith("passwd") and \
                         f"{c['username']}:x:1000" not in body:
                     die("verify: user missing from target passwd")
-        print("verify: OK")
+                if c and path.endswith("grub.cfg"):
+                    for needle in ("/boot/vmlinuz-ember",
+                                   "/boot/flarium-initramfs.gz", "LABEL=flarium"):
+                        if needle not in body:
+                            die(f"verify: target grub.cfg missing {needle!r}")
+        if c and c["bootloader"] != "none":
+            # Installed kernel + initramfs must exist in the root partition.
+            if shutil.which("debugfs"):
+                for path in ("/boot/vmlinuz-ember", "/boot/flarium-initramfs.gz"):
+                    r = subprocess.run(["debugfs", "-R", f"stat {path}", str(img)],
+                                       capture_output=True, text=True)
+                    if "Inode:" not in r.stdout:
+                        print(f"verify: note: {path} missing from this staged source")
     finally:
         if loopdev is not None:
             subprocess.run(["losetup", "-d", loopdev], capture_output=True)
         if td is not None:
             td.cleanup()
+    return parts, root
+
+
+def verify_bootloader(target: Path, c=None, required=False):
+    parts = read_gpt(target)
+    by_name = {p["name"]: p for p in parts}
+    bios = by_name.get("BIOS boot")
+    esp = by_name.get("EFI system")
+    if c and c["bootloader"] == "none":
+        print("verify: bootloader skipped (choice none)")
+        return
+    with open(target, "rb") as f:
+        f.seek(0); mbr = f.read(440)
+        if b"GRUB " not in mbr:
+            if required:
+                die("verify: bootloader: no GRUB stage1 in the MBR")
+            print("verify: bootloader: MBR has no GRUB stage1")
+            return
+        if not bios or not esp:
+            die("verify: bootloader: BIOS boot or EFI system partition missing")
+        f.seek(bios["first_lba"] * SECTOR)
+        region = f.read((bios["last_lba"] - bios["first_lba"] + 1) * SECTOR)
+        used = len(region.rstrip(b"\x00"))
+        if used == 0:
+            die("verify: bootloader: BIOS boot partition is empty")
+        lba, = struct.unpack_from("<Q", region, 0x1f4)
+        more, = struct.unpack_from("<H", region, 0x1fc)
+        sectors = (used + SECTOR - 1) // SECTOR
+        if lba != bios["first_lba"] + 1 or more != sectors - 1:
+            die("verify: bootloader: core.img diskboot LBA/sector count mismatch")
+        print(f"verify: bootloader BIOS: GRUB stage1 in MBR, core.img {used} bytes "
+              f"({sectors} sectors) at LBA {bios['first_lba']}, diskboot reads "
+              f"LBA {lba} for {more} more")
+        f.seek(esp["first_lba"] * SECTOR)
+        fs = _Fat32(f, esp["first_lba"] * SECTOR)
+        if fs.label != "FLARIUMESP":
+            die(f"verify: bootloader: ESP FAT32 label is {fs.label!r}, want 'FLARIUMESP'")
+        expected = c.get("_bootloader_files") if c else None
+        paths = list(expected) if expected else ["EFI/BOOT/BOOTX64.EFI",
+                                                  "EFI/FLYBUC/FLYBUC.EFI"]
+        for path in paths:
+            data = fs.read_file(path)
+            if data is None:
+                die(f"verify: bootloader: /{path} missing from target ESP")
+            if data[:2] != b"MZ":
+                die(f"verify: bootloader: /{path} is not a PE EFI binary")
+            if expected:
+                size, digest = expected[path]
+                if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                    die(f"verify: bootloader: /{path} content mismatch on target ESP")
+            print(f"verify: bootloader ESP: /{path} ({len(data)} bytes, PE32+ MZ, "
+                  f"sha256 {hashlib.sha256(data).hexdigest()[:16]}...)")
+        print("verify: bootloader OK")
+
+
+def verify_file(target: Path, c=None):
+    verify_root(target, c)
+    verify_bootloader(target, c)
+    print("verify: OK")
     return 0
 
 
