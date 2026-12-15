@@ -298,6 +298,7 @@ flash() {
         echo "PASS  $devpath holds exactly $image"
         return 0
     fi
+
     echo "FAIL  $devpath does not hold $image" >&2
     echo "      the write went wrong, or the stick is bad: flash it again" >&2
     return 1
@@ -531,10 +532,11 @@ usage: ./flarium report [--tar] [--out DIR] [--serial [PATH]]
 The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
 `flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
 apk package database records them; the dmesg of this boot; the init state
-(BusyBox init, OpenRC or systemd); the Plasma session log; the graphics side of
-the machine; which desktop this machine runs and what its last update did; the
-network; how full the root filesystem is; and the tail of a
-serial log.
+(BusyBox init, OpenRC or systemd); the Plasma session log; the setup log
+(/var/log/flarium-setup.log, or /tmp/flarium-setup.log when that was the
+fallback); the graphics side of the machine; which desktop this machine runs
+and what its last update did; the network; how full the root filesystem is; and
+the tail of a serial log.
 
 Every value is read on this machine when the command runs. A value that cannot
 be read here is written into the bundle in plain words: nothing is made up.
@@ -825,6 +827,31 @@ report() {
             echo "This bundle has no session log."
         fi
     } > "$dir/session-log.txt" 2>&1
+
+    # 7b. the setup log: how this machine was set up or installed. The live
+    #     log on the release CD is /var/log/flarium-setup.log (or the fallback
+    #     /tmp/flarium-setup.log), and the installer copies it into the
+    #     installed system at /var/log/flarium-setup.log.
+    setup_found=""
+    for f in /var/log/flarium-setup.log /tmp/flarium-setup.log; do
+        if [ -r "$f" ]; then
+            setup_found=$f
+            break
+        fi
+    done
+    {
+        echo "# setup log: how this machine was set up or installed."
+        if [ -n "$setup_found" ]; then
+            echo "# read: $setup_found"
+            echo "# size: $(wc -c < "$setup_found" 2>/dev/null) bytes, $(wc -l < "$setup_found" 2>/dev/null) lines"
+            echo
+            cat "$setup_found" 2>&1
+        else
+            echo
+            echo "No setup log was found at /var/log/flarium-setup.log or /tmp/flarium-setup.log on this system."
+            echo "This bundle has no setup log."
+        fi
+    } > "$dir/setup.txt" 2>&1
 
     # 8. the tail of a serial log, when there is one.
     # The image writes one log: /var/log/flarium-session.log, appended by the
