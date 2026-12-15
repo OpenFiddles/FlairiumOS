@@ -30,7 +30,7 @@ Choices JSON (what the wizard prints on Finish):
    "runtimes": {"android": true, "windows": false, "macos": false}}
 """
 from __future__ import annotations
-import argparse, crypt, hashlib, json, os, re, secrets, shutil, struct
+import argparse, crypt, hashlib, importlib.util, json, os, re, secrets, shutil, struct
 import subprocess, sys, tempfile, uuid, zlib
 from pathlib import Path
 
@@ -42,6 +42,114 @@ RUNTIMES = {"android": "android-runtime", "windows": "windows-runtime",
             "macos": "macos-runtime"}
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 EXCLUDE = {"proc", "sys", "dev", "run", "tmp", "mnt", "media", "lost+found"}
+
+
+def _load_essentials():
+    """Load the installer essentials planner from this image or the checkout."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [os.environ.get("FLARIUM_TOOLS_DIR"), here, "/usr/local/bin",
+                  os.path.join(here, "..", "scripts")]
+    for folder in candidates:
+        if not folder:
+            continue
+        path = os.path.join(folder, "flarium-installer-essentials.py")
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location(
+                "flarium_installer_essentials", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+    die("flarium-installer-essentials.py not found "
+        "(looked beside flarium-install, /usr/local/bin and ../scripts)")
+
+
+def default_drivers_dir():
+    here = os.path.dirname(os.path.abspath(__file__))
+    for folder in (os.environ.get("FLARIUM_DRIVERS_DIR"),
+                   "/run/flarium-medium/drivers",
+                   "/usr/share/flarium/drivers",
+                   os.path.join(here, "..", "drivers")):
+        if folder and os.path.isdir(folder) and any(
+                n.endswith(".aird") for n in os.listdir(folder)):
+            return folder
+    return "/usr/share/flarium/drivers"
+
+
+def memory_mib():
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return 4096
+
+
+def drivers_plan(c, drivers_dir, sysfs, size_bytes):
+    """Call the essentials planner and its Drivers step on real hardware."""
+    ess = _load_essentials()
+    if not os.path.isdir(drivers_dir):
+        return ess, [], []
+    ess_choices = dict(c)
+    ess_choices.update({
+        "ram_mib": memory_mib(),
+        "disk_mib": max(1, int(size_bytes // (1024 * 1024))) if size_bytes else 32768,
+        "uefi": os.path.isdir("/sys/firmware/efi"),
+        "secure_boot": False,
+        "install_type": c.get("install_type", "clean"),
+        "existing_mib": int(c.get("existing_mib", 0) or 0),
+        "bitlocker": False,
+    })
+    if "drivers_selected" not in ess_choices:
+        ess_choices["drivers_selected"] = None
+    plan = ess.full_plan(ess_choices, drivers_dir, sysfs)
+    return ess, plan, plan.get("drivers", [])
+
+
+def print_drivers(rows, drivers_dir, sysfs):
+    print(f"drivers: catalogue {drivers_dir} ({len(rows)} packages), sysfs {sysfs}")
+    for row in rows:
+        state = ("MATCH " + ",".join(row.get("matched_devices", []))
+                 if row.get("matched") else "NO MATCH")
+        choice = "SELECTED" if row.get("selected") else "not selected"
+        print(f"drivers: {row['name']} {row.get('version', '')} "
+              f"[{row.get('category', 'other')}] {state} {choice}")
+
+
+def apply_drivers(c, root, drivers_dir, sysfs, size_bytes):
+    """Run the Drivers step and install selected .aird into the target root."""
+    ess, plan, rows = drivers_plan(c, drivers_dir, sysfs, size_bytes)
+    sysfs_used = sysfs
+    if not os.path.isdir(drivers_dir):
+        print(f"drivers: no catalogue at {drivers_dir}; nothing to install")
+        rows = []
+    print_drivers(rows, drivers_dir, sysfs_used)
+    selected = [row for row in rows if row.get("selected")]
+    if rows:
+        installed = ess.aird.install(
+            str(root), [row["path"] for row in selected])
+    else:
+        # Still record that the step ran, with an empty selection.
+        rec_dir = Path(root) / "etc/flarium"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        (rec_dir / "drivers.json").write_text(
+            json.dumps({"format": 1, "drivers": []}, indent=2) + "\n")
+        installed = []
+    print("drivers: installed into target root: " +
+          (", ".join(d["name"] for d in installed) or "none"))
+    for d in installed:
+        print(f"drivers: {d['name']} payload -> " + ", ".join(d["files"]))
+    conf = Path(root) / "etc/flarium/setup.conf"
+    lines = conf.read_text().splitlines() if conf.exists() else []
+    def put(key, value):
+        nonlocal lines
+        lines = [l for l in lines if not l.startswith(key + "=")]
+        lines.append(f"{key}={value}")
+    put("DRIVERS", ",".join(d["name"] for d in installed))
+    put("DRIVERS_MATCHED",
+        ",".join(row["name"] for row in rows if row.get("matched")))
+    conf.write_text("\n".join(lines) + "\n")
+    return installed
 
 
 def die(msg):
@@ -69,6 +177,13 @@ def load_choices(path):
     c.setdefault("root_password", "")
     c.setdefault("software", [])
     c.setdefault("bootloader", "grub-efi")
+    if "drivers_selected" not in c:
+        c["drivers_selected"] = None
+    if c["drivers_selected"] is not None:
+        if not isinstance(c["drivers_selected"], list) or not all(
+                isinstance(x, str) and re.match(r"^[a-z0-9][a-z0-9-]*$", x)
+                for x in c["drivers_selected"]):
+            die("drivers_selected must be a list of driver names")
     if c["desktop"] not in DESKTOPS:
         die(f"unknown desktop {c['desktop']!r} (want {'/'.join(DESKTOPS)})")
     if not USER_RE.match(c["username"]):
@@ -174,6 +289,8 @@ def plan_lines(c, target, size_bytes):
                              if not c['root_password'] else "root password set (hashed)"),
         "software      " + (", ".join(c['software']) or "base only"),
         f"bootloader    {c['bootloader']}",
+        "drivers       essentials planner + catalogue "
+        f"{c.get('_drivers_dir', default_drivers_dir())}, sysfs {c.get('_sysfs', '/sys')}",
     ]
 
 
@@ -351,17 +468,24 @@ def run(cmd, **kw):
     return r
 
 
-def install_file(c, target: Path, size_bytes, source):
-    if target.exists() and target.is_block_device():
+def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
+                 sysfs="/sys", block=False):
+    if not block and target.exists() and target.is_block_device():
         die("--target-file is a block device; use --target with --confirm")
+    if block and not target.is_block_device():
+        die(f"--target {target} is not a block device")
+    drivers_dir = drivers_dir or default_drivers_dir()
+    c["_drivers_dir"] = drivers_dir
+    c["_sysfs"] = sysfs
     print("\n".join(plan_lines(c, str(target), size_bytes)))
     with tempfile.TemporaryDirectory(prefix="flarium-install-") as td:
         td = Path(td)
         print("copy: staging base system...")
         stage(c, source, td / "root")
-        root_bytes = None
-        with open(target, "wb") as f:
-            f.truncate(size_bytes)
+        apply_drivers(c, td / "root", drivers_dir, sysfs, size_bytes)
+        with open(target, "r+b" if block else "wb") as f:
+            if not block:
+                f.truncate(size_bytes)
             lay = write_gpt(f, size_bytes // SECTOR)
         print(f"partition: GPT written (ESP {ESP_MIB} MiB @LBA {lay['esp_lba']}, "
               f"root {lay['root_sectors']*SECTOR//1048576} MiB @LBA {lay['root_lba']})")
@@ -405,6 +529,14 @@ def install_file(c, target: Path, size_bytes, source):
         print(f"user: {c['username']} created in target passwd/shadow "
               f"({'no password' if not c['password'] else 'password hashed'})")
         print("payloads queued: " + ", ".join(payload_queue(c)))
+        if block:
+            for tool in ("blockdev", "partprobe"):
+                if shutil.which(tool):
+                    subprocess.run([tool, "--rereadpt" if tool == "blockdev"
+                                    else str(target)]
+                                   + ([str(target)] if tool == "blockdev" else []),
+                                   capture_output=True)
+                    break
     return verify_file(target, c)
 
 
@@ -428,7 +560,8 @@ def verify_file(target: Path, c=None):
                 o.write(chunk); remaining -= len(chunk)
         if shutil.which("debugfs"):
             for path in ("/etc/flarium/setup.conf", "/etc/passwd",
-                         "/var/lib/flarium/payload-queue.txt"):
+                         "/var/lib/flarium/payload-queue.txt",
+                         "/etc/flarium/drivers.json"):
                 r = subprocess.run(["debugfs", "-R", f"cat {path}", str(img)],
                                    capture_output=True, text=True)
                 body = r.stdout.strip()
@@ -459,8 +592,12 @@ def main():
                     help="base system tree to copy (default: running /)")
     ap.add_argument("--confirm", help="must be ERASE:<target> for real disks")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--drivers-dir", default=None,
+                    help="folder of .aird driver packages (default: /usr/share/flarium/drivers)")
+    ap.add_argument("--sysfs", default="/sys", help="sysfs root for hardware detection")
     a = ap.parse_args()
     c = load_choices(a.choices)
+    drivers_dir = a.drivers_dir or default_drivers_dir()
 
     if a.cmd == "verify":
         if not a.target_file:
@@ -470,23 +607,29 @@ def main():
     if a.target_file:
         target, size = Path(a.target_file), parse_size(a.size)
         if a.cmd == "plan" or a.dry_run:
+            c["_drivers_dir"] = drivers_dir; c["_sysfs"] = a.sysfs
             print("\n".join(plan_lines(c, str(target), size)))
+            _ess, _plan, rows = drivers_plan(c, drivers_dir, a.sysfs, size)
+            print_drivers(rows, drivers_dir, a.sysfs)
             print("dry-run: nothing written")
             return 0
-        return install_file(c, target, size, Path(a.source))
+        return install_file(c, target, size, Path(a.source), drivers_dir,
+                            a.sysfs)
 
     if a.target:
         size = check_block_target(a.target)
+        c["_drivers_dir"] = drivers_dir; c["_sysfs"] = a.sysfs
         print("\n".join(plan_lines(c, a.target, size)))
         if a.cmd == "plan" or a.dry_run:
+            _ess, _plan, rows = drivers_plan(c, drivers_dir, a.sysfs, size)
+            print_drivers(rows, drivers_dir, a.sysfs)
             print("dry-run: nothing written. Real install needs "
                   f"--confirm ERASE:{a.target}")
             return 0
         if a.confirm != f"ERASE:{a.target}":
             die(f"refusing: pass --confirm ERASE:{a.target} to erase {a.target}")
-        die("block-device install path is wired for safety checks + plan; "
-            "the partition/format/mount execution lands with the small-base "
-            "image boot test (use --target-file to prove the engine today)")
+        return install_file(c, Path(a.target), size, Path(a.source),
+                            drivers_dir, a.sysfs, block=True)
     die("give --target /dev/sdX or --target-file disk.img")
 
 
