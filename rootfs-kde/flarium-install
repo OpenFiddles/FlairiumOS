@@ -31,7 +31,7 @@ Choices JSON (what the wizard prints on Finish):
 """
 from __future__ import annotations
 import argparse, crypt, hashlib, importlib.util, json, os, re, secrets, shutil, struct
-import subprocess, sys, tempfile, uuid, zlib
+import subprocess, sys, tempfile, time, uuid, zlib
 from pathlib import Path
 
 SECTOR = 512
@@ -352,9 +352,16 @@ def read_gpt(path):
             continue
         first, last = struct.unpack("<QQ", e[32:48])
         name = e[56:128].decode("utf-16-le", "ignore").rstrip("\x00")
-        parts.append({"name": name, "first_lba": first, "last_lba": last,
+        parts.append({"number": i + 1, "name": name,
+                      "first_lba": first, "last_lba": last,
                       "mib": (last - first + 1) * SECTOR // 1048576})
     return parts
+
+
+def partition_node(dev, number):
+    """Kernel partition node name for a whole disk (vda3, nvme0n1p3)."""
+    base = os.path.basename(dev)
+    return f"{dev}p{number}" if base and base[-1].isdigit() else f"{dev}{number}"
 
 
 # --- staging tree: copy + user + config, then mke2fs -d packs it ---------
@@ -530,13 +537,13 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
               f"({'no password' if not c['password'] else 'password hashed'})")
         print("payloads queued: " + ", ".join(payload_queue(c)))
         if block:
-            for tool in ("blockdev", "partprobe"):
-                if shutil.which(tool):
-                    subprocess.run([tool, "--rereadpt" if tool == "blockdev"
-                                    else str(target)]
-                                   + ([str(target)] if tool == "blockdev" else []),
-                                   capture_output=True)
-                    break
+            # partprobe asks the kernel to reread the GPT we just wrote, so
+            # the root partition node exists for verification.
+            if shutil.which("partprobe"):
+                subprocess.run(["partprobe", str(target)], capture_output=True)
+            elif shutil.which("blockdev"):
+                subprocess.run(["blockdev", "--rereadpt", str(target)],
+                               capture_output=True)
     return verify_file(target, c)
 
 
@@ -548,8 +555,25 @@ def verify_file(target: Path, c=None):
     root = next((p for p in parts if p["name"] == "flarium"), None)
     if not root:
         die("verify: no flarium root partition")
-    with tempfile.TemporaryDirectory() as td:
-        img = Path(td) / "root.img"
+    td = None
+    if target.is_block_device():
+        # On a real disk, verify the root partition in place. Copying the
+        # whole partition into /tmp (a small RAM tmpfs on the live medium)
+        # fails with ENOSPC as soon as the disk is larger than RAM.
+        node = partition_node(str(target), root.get("number", 3))
+        img = None
+        for _ in range(50):
+            if os.path.exists(node):
+                img = Path(node)
+                break
+            if shutil.which("partprobe"):
+                subprocess.run(["partprobe", str(target)], capture_output=True)
+            time.sleep(0.2)
+        if img is None:
+            die(f"verify: partition node {node} did not appear for {target}")
+    else:
+        td = tempfile.TemporaryDirectory()
+        img = Path(td.name) / "root.img"
         with open(target, "rb") as f, open(img, "wb") as o:
             f.seek(root["first_lba"] * SECTOR)
             remaining = (root["last_lba"] - root["first_lba"] + 1) * SECTOR
@@ -558,6 +582,7 @@ def verify_file(target: Path, c=None):
                 if not chunk:
                     break
                 o.write(chunk); remaining -= len(chunk)
+    try:
         if shutil.which("debugfs"):
             for path in ("/etc/flarium/setup.conf", "/etc/passwd",
                          "/var/lib/flarium/payload-queue.txt",
@@ -569,7 +594,10 @@ def verify_file(target: Path, c=None):
                 if c and path.endswith("passwd") and \
                         f"{c['username']}:x:1000" not in body:
                     die("verify: user missing from target passwd")
-    print("verify: OK")
+        print("verify: OK")
+    finally:
+        if td is not None:
+            td.cleanup()
     return 0
 
 
