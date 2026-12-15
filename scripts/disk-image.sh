@@ -170,6 +170,11 @@ install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-i
 install -m 0755 rootfs-kde/flarium-installer "$R/usr/local/bin/flarium-installer"
 install -m 0755 rootfs-kde/flarium-payloads "$R/usr/local/bin/flarium-payloads"
 install -m 0755 rootfs-kde/flarium-install "$R/usr/local/bin/flarium-install.py"
+# AirDrivers (.aird) installer tools + the real driver catalogue (docs/aird.md).
+install -m 0755 scripts/flarium-aird.py "$R/usr/local/bin/flarium-aird.py"
+install -m 0755 scripts/flarium-installer-essentials.py "$R/usr/local/bin/flarium-installer-essentials.py"
+mkdir -p "$R/usr/share/flarium/drivers"
+cp -a drivers/. "$R/usr/share/flarium/drivers/"
 install -m 0644 rootfs-kde/flarium-install.rs "$R/usr/share/flarium/flarium-install.rs"
 install -m 0755 rootfs-kde/flarium-installer-session "$R/usr/local/bin/flarium-installer-session"
 # Large .airp payloads on the medium (android-runtime, desktops, ...):
@@ -256,7 +261,7 @@ sed -i "s|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/$TTY1_BIN|" "$R/etc/ini
 grep -q "^tty1::respawn:/usr/local/bin/$TTY1_BIN" "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/$TTY1_BIN" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 # A serial console login on ttyS0. The boot already writes its log to the first
-# serial port, and a machine with no working display can then still be reached
+# serial port, and a machine with no working display can then be reached
 # with a null-modem cable. Alpine ships the line commented; uncomment or add it.
 if ! grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" 2>/dev/null; then
     sed -i 's|^#\?ttyS0::respawn:.*|ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100|' "$R/etc/inittab"
@@ -415,12 +420,12 @@ fi
 #
 # Boot selection: a themed GRUB menu, on both firmware types. It is the
 # visible choice, with three short entries, instead of a hidden menu that
-# needs a key at the right moment: a stick that needs a held key to reach
-# recovery is a support call, and a menu nobody sees is not a screen.
+# needs a key at the right moment: a stick that needs a held key to recover
+# is a support call, and a menu nobody sees is not a screen.
 # gfxmenu is only loaded when the theme files are on the root, so a GRUB built
 # without the theme modules, or a machine with no usable video mode, keeps the
-# plain text menu and still boots. Plymouth then covers the wait after the
-# entry is chosen.
+# plain text menu and still boots. Plymouth then covers the wait after the entry
+# is chosen.
 cat > "$S/boot/grub/grub.cfg" <<'GRUBCFG'
 # Flybuc - the FlairiumOS bootloader (based on GNU GRUB, GPLv3).
 # Read for both BIOS and UEFI, from the ext4 root partition.
@@ -604,7 +609,7 @@ PATCH
 
 if [ "$SB" -eq 1 ]; then
     # Signed chain: shim at the removable path, MOK-signed Flybuc as the
-    # grubx64.efi shim loads, MokManager for first-boot MOK enrollment,
+    # grubx64.efi that shim loads, MokManager for first-boot MOK enrollment,
     # public cert on the ESP. BIOS core.img stays unsigned (no SB there).
     bash scripts/secure-boot-sign.sh "$FLARIUM_SB_KEY" "$FLARIUM_SB_CERT" "$WORK/BOOTX64.EFI"
     mcopy -i "$OUT@@$((esp_lba * 512))" "$FLARIUM_SB_SHIM" ::/EFI/BOOT/BOOTX64.EFI
