@@ -20,6 +20,38 @@ const ESP_MIB: u64 = 512;
 
 fn die(m: &str) -> ! { eprintln!("flarium-install: {m}"); exit(1) }
 
+fn live_setup_log() -> Option<String> {
+    let mut paths: Vec<String> = Vec::new();
+    if let Ok(p) = std::env::var("FLARIUM_SETUP_LOG") {
+        if !p.is_empty() && p != "/dev/null" { paths.push(p); }
+    }
+    for p in ["/var/log/flarium-setup.log", "/tmp/flarium-setup.log"] {
+        if !paths.iter().any(|x| x.as_str() == p) { paths.push(p.to_string()); }
+    }
+    paths.into_iter().find(|p| Path::new(p).is_file())
+}
+
+fn copy_setup_log(root: &Path) -> bool {
+    let src = match live_setup_log() {
+        Some(s) => s,
+        None => {
+            println!("setup log: no live setup log found at /var/log/flarium-setup.log or /tmp/flarium-setup.log; nothing copied");
+            return false;
+        }
+    };
+    let dir = root.join("var/log");
+    if let Err(e) = fs::create_dir_all(&dir) {
+        die(&format!("cannot create target /var/log: {e}"));
+    }
+    let dst = dir.join("flarium-setup.log");
+    if let Err(e) = fs::copy(&src, &dst) {
+        die(&format!("cannot copy live setup log {src} to target /var/log/flarium-setup.log: {e}"));
+    }
+    let _ = fs::set_permissions(&dst, fs::Permissions::from_mode(0o644));
+    println!("setup log: copied live setup log {src} to target /var/log/flarium-setup.log");
+    true
+}
+
 // ---------- tiny choices-JSON reader (known keys only) ----------
 fn jstr(j: &str, key: &str) -> Option<String> {
     let pat = format!("\"{key}\"");
@@ -455,6 +487,7 @@ fn install_file(c: &Choices, target: &Path, size: u64, source: &Path) -> i32 {
     let _ = fs::remove_dir_all(&td); fs::create_dir_all(&td).unwrap();
     println!("copy: staging base system...");
     stage(c, source, &td.join("root"));
+    let _ = copy_setup_log(&td.join("root"));
     let mut f = fs::File::create(target).unwrap();
     f.set_len(size).unwrap();
     let lay = write_gpt(&mut f, size / SECTOR);
