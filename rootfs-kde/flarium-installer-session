@@ -12,6 +12,9 @@ say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
 # tools live: cage could not find flarium-installer and tty1 respawn-looped
 # (CI runs #52-#57). Same PATH flarium-session sets for itself.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+# The wizard holds this lock while flarium-install writes the target disk;
+# let the install finish before tty1 can respawn another wizard.
+while [ -e /run/flarium-install.lock ]; do sleep 1; done
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # No setup.conf yet = not installed: run the installer. Once installed,
