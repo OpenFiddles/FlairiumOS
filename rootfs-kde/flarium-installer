@@ -43,6 +43,26 @@ fi
 
 say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
 
+# The live setup log: /var/log in memory on the release CD, or /tmp when the
+# root cannot give /var/log a tmpfs. flarium-install copies this path into the
+# target root as /var/log/flarium-setup.log before the root is packed.
+setup_log_init() {
+    LOG=/var/log/flarium-setup.log
+    mkdir -p /var/log 2>/dev/null || true
+    if ! touch "$LOG" 2>/dev/null; then
+        mount -t tmpfs -o mode=755 tmpfs /var/log 2>/dev/null || true
+        touch "$LOG" 2>/dev/null || LOG=/tmp/flarium-setup.log
+    fi
+    touch "$LOG" 2>/dev/null || LOG=/dev/null
+    export FLARIUM_SETUP_LOG="$LOG"
+}
+
+log() {
+    printf '%s | %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--:--:--')" "$*" \
+        >>"$LOG" 2>/dev/null
+    return 0
+}
+
 data() {
     cat <<'JSON'
 {"steps":[
@@ -190,18 +210,27 @@ case ${1:-run} in
             echo "missing $QML"; ok=1; fi
         exit $ok ;;
     --window)
+        setup_log_init
+        log "flarium-installer started: log $LOG, console ttyS0"
+        say_serial "setup log: $LOG"
         runner=$(qml_runner) || {
-            say_serial "FATAL no QML runner (/usr/lib/qt6/bin/qml missing)"
-            echo "flarium-installer: no QML runner; TUI setup: flarium-setup" >&2
+            log "FATAL no QML runner (/usr/lib/qt6/bin/qml missing)"
+            say_serial "FATAL no QML runner (/usr/lib/qt6/bin/qml missing); setup log: $LOG"
+            echo "flarium-installer: no QML runner; TUI setup: flarium-setup; setup log: $LOG" >&2
             exit 1; }
-        work=$(mktemp -d "${TMPDIR:-/tmp}/flarium-installer.XXXXXX") || exit 1
+        work=$(mktemp -d "${TMPDIR:-/tmp}/flarium-installer.XXXXXX") || {
+            say_serial "FATAL cannot create installer work directory; setup log: $LOG"
+            exit 1; }
         : > /run/flarium-install.lock 2>/dev/null || true
         cleanup() {
             rm -f /run/flarium-install.lock 2>/dev/null || true
             rm -rf "$work"
         }
         trap cleanup EXIT INT TERM
-        build_data "$work/data.json" || { say_serial "FATAL cannot build installer data"; exit 1; }
+        build_data "$work/data.json" || {
+            log "FATAL cannot build installer data"
+            say_serial "FATAL cannot build installer data; setup log: $LOG"
+            exit 1; }
         python3 - "$QML" "$work/data.json" "$work/wizard.qml" <<'PYQML'
 import json, sys
 src, data_path, dst = sys.argv[1:4]
@@ -213,7 +242,9 @@ open(dst, "w", encoding="utf-8").write(
     text.replace("@FLARIUM_DATA@", json.dumps(data, separators=(",", ":"))))
 PYQML
         drivers_text > "$work/drivers.txt"
+        while IFS= read -r line; do log "$line"; done < "$work/drivers.txt"
         cat "$work/drivers.txt" > /dev/ttyS0 2>/dev/null || true
+        log "wizard window starting: $runner $QML"
         echo "installer: wizard window starting ($runner $QML)" > /dev/ttyS0 2>/dev/null || true
         "$runner" "$work/wizard.qml" >"$work/wizard.log" 2>&1
         rc=$?
@@ -240,22 +271,30 @@ print("yes")
 PYCHOICE
 )
         if [ "$choices" != "yes" ]; then
-            say_serial "wizard closed without install choices (qml exit $rc)"
+            log "wizard closed without install choices (qml exit $rc)"
+            say_serial "wizard closed without install choices (qml exit $rc); setup log: $LOG"
             exit 0
         fi
         target=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("disk") or "")' "$work/choices.json")
         if [ -z "$target" ]; then
-            say_serial "FATAL no target disk chosen in the wizard"
+            log "FATAL no target disk chosen in the wizard"
+            say_serial "FATAL no target disk chosen in the wizard; setup log: $LOG"
             exit 1
         fi
         rm -f /run/flarium-install.lock 2>/dev/null || true
+        log "running flarium-install.py install --target $target"
         say_serial "running flarium-install.py install --target $target"
         "$INSTALL" install --choices "$work/choices.json" --target "$target" \
             --confirm "ERASE:$target" --drivers-dir "$CAT" --sysfs "$SYSFS" \
             >"$work/install.log" 2>&1
         irc=$?
         cat "$work/install.log" > /dev/ttyS0 2>/dev/null || true
-        say_serial "install finished rc=$irc"
+        if [ "$irc" -eq 0 ]; then
+            log "install finished rc=0"
+        else
+            log "FATAL install failed rc=$irc"
+        fi
+        say_serial "install finished rc=$irc; setup log: $LOG"
         exit $irc ;;
     run)
         # Already inside a Wayland session (or cage unavailable): run the
