@@ -111,6 +111,8 @@ scripts/mkgpt.py             writes the GPT for that image (no root, no loop dev
 scripts/check-image.py       reads a built image and says whether it can boot
 scripts/smoke.py             boots a built image (UEFI or --bios) and proves Plasma starts
 scripts/boot-installed.py    installs with flarium-install, boots the installed disk twice
+scripts/boot-secureboot.py   boots a signed image with Secure Boot enforced and
+                             proves BAD SIGNATURE (wrong-key kernel) and NO BOOT
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
@@ -439,8 +441,11 @@ sudo ./flarium flash /dev/sdb
 Every push to `main` runs one GitLab CI job, `check`, from `.gitlab-ci.yml`. It
 uses a Debian 12 slim image, pinned by date, and runs `bash scripts/ci-check.sh`.
 The job is quick: it installs `shellcheck` and `python3` and then reads the files
-in the checkout. It does not build an image, does not unpack the Plasma rootfs
-and does not download the pinned kernel or BusyBox.
+in the checkout. It does not unpack the Plasma rootfs and does not download the
+pinned kernel or BusyBox. Its Secure Boot boot step builds a signed image and
+boots QEMU only when the host already has OVMF Secure Boot firmware, `sbsign`,
+shim and a prepared rootfs; on the CI image, and on any host without those, it
+prints a clear `SKIP` reason and exits 0.
 
 What it checks:
 
@@ -474,14 +479,35 @@ What it checks:
   marker after the second boot. GitLab's CI job has no image and no emulator, so
   it prints a clear `SKIP:` line there instead of faking a pass. On a host with
   both, a failure fails `ci-check.sh`.
+- the Secure Boot boot check, `scripts/boot-secureboot.py`: it makes a
+  throwaway MOK keypair in a temp dir, builds a signed image with
+  `scripts/disk-image.sh`, enrolls the MOK cert in OVMF's `db` and `MokList`
+  (`SecureBootEnable ON`) and boots it in QEMU with `OVMF_CODE_4M.secboot.fd`.
+  The signed boot passes only when the serial log shows the Flybuc GRUB menu,
+  the guest's kernel `6.12.121-flarium-ember`, `SecureBoot enabled (efivars
+  SecureBoot=1)` and `Shim: MokListRT efivar present`. Two more boots must be
+  refused: the same image with the kernel signed by a different throwaway key
+  must print `BAD SIGNATURE` (GRUB's `error: bad shim signature.`), and the
+  unsigned image with enforcement on must print `NO BOOT` with OVMF's own
+  refusal text (`Access Denied`, `No bootable option or device was found`).
+  One real serial log per case is saved as
+  `artifacts/flarium-secureboot-signed.log`,
+  `artifacts/flarium-secureboot-bad-signature.log` and
+  `artifacts/flarium-secureboot-unsigned.log`. With `--skip-if-missing`, which
+  is how `scripts/ci-check.sh` calls it, a host without OVMF Secure Boot
+  firmware, `sbsign`/`sbverify`, the distro shim, `virt-fw-vars`, `debugfs`,
+  `mcopy` or a prepared rootfs prints a `SKIP` line naming what is missing and
+  exits 0.
 
 Any finding exits non-zero, so the job fails and the push is marked red. There
-is no `allow_failure` and no `|| true` in the pipeline.
+is no `allow_failure` and no `|| true` in the pipeline. The Secure Boot boot
+step is skipped, not failed, on a host that cannot run it: the skip reason is
+printed on the job log.
 
 Run the same checks by hand:
 
 ```sh
-bash scripts/ci-check.sh          # all six checks, exactly what CI runs
+bash scripts/ci-check.sh          # all seven checks, exactly what CI runs
 
 shellcheck scripts/*.sh flarium build.sh detect-arch.sh
 bash -n scripts/*.sh flarium
@@ -490,11 +516,20 @@ python3 scripts/test-aircake.py
 python3 scripts/test-installer.py
 python3 scripts/test-aird-installer.py
 python3 scripts/test-install-plan.py
+python3 scripts/boot-secureboot.py --skip-if-missing
 ```
 
 The first group needs `shellcheck` on the host (`apt-get install shellcheck`,
 `pacman -S shellcheck`, `brew install shellcheck`). The file pin check is a few
 lines of Python inside `scripts/ci-check.sh`; run the script to use it.
+
+The Secure Boot boot check runs real QEMU boots when the host has OVMF Secure
+Boot firmware, `sbsign`/`sbverify`, the distro `shimx64.efi`/`mmx64.efi`,
+`virt-fw-vars`, `mtools`, `debugfs` and a rootfs with EmberKen installed
+(`scripts/setup-host.sh`, `scripts/setup-disk-tools.sh`, `sbsigntool`,
+`shim-signed`, `python3-virt-firmware`, `mtools` and `e2fsprogs` supply them).
+Without those it prints `SKIP` and exits 0 with `--skip-if-missing`; run it
+without that flag to make missing prerequisites an error.
 
 A built image is checked on its own, because CI has no image to read: run
 `./flarium check-image [path]` on `dist/flarium-disk.img` before writing it to a

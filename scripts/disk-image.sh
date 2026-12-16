@@ -528,7 +528,10 @@ EFI_MODULES=(efi_gop efi_uga part_gpt ext2 search search_label configfile normal
 
 grub-mkimage -O i386-pc -o "$WORK/core.img" -c "$WORK/grub-early.cfg" \
     -d "$TOOLS/usr/lib/grub/i386-pc" -p /boot/grub "${BIOS_MODULES[@]}"
+# Shim 15.7+ checks the second-stage image's SBAT metadata and refuses a
+# grubx64.efi with no .sbat section (docs/secure-boot.md).
 grub-mkimage -O x86_64-efi -o "$WORK/BOOTX64.EFI" -c "$WORK/grub-early.cfg" \
+    -s "$ROOT/rootfs-disk/grub-sbat.csv" \
     -d "$TOOLS/usr/lib/grub/x86_64-efi" -p /boot/grub "${EFI_MODULES[@]}"
 
 if [ "$SB" -eq 1 ]; then

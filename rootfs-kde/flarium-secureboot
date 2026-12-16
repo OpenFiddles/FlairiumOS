@@ -15,18 +15,48 @@ CERT_DER=/boot/flybuc/flarium-mok.cer
 cmd="${1:-status}"
 case "$cmd" in
 status)
-    if command -v mokutil >/dev/null 2>&1; then
+    if [ -d /sys/firmware/efi ]; then
+        EFIVARS=/sys/firmware/efi/efivars
+        SB_VAR="$EFIVARS/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+        MOKLIST_RT="$EFIVARS/MokListRT-605dab50-e046-4300-abb6-3dd810dd8b23"
+        if [ -d "$EFIVARS" ] && [ ! -r "$SB_VAR" ]; then
+            mount -t efivarfs efivarfs "$EFIVARS" 2>/dev/null || true
+        fi
+        if [ -r "$SB_VAR" ]; then
+            # efivarfs stores the attributes and then the value byte; the
+            # value is the last byte whatever the kernel's efivarfs layout.
+            _sb=""
+            for _byte in $(od -An -tu1 "$SB_VAR" 2>/dev/null); do
+                _sb=$_byte
+            done
+            case "$_sb" in
+                1) echo "SecureBoot enabled (efivars SecureBoot=1)" ;;
+                0) echo "SecureBoot disabled (efivars SecureBoot=0)" ;;
+                *) echo "SecureBoot state: unknown (efivars SecureBoot='$_sb')" ;;
+            esac
+        elif command -v mokutil >/dev/null 2>&1; then
+            mokutil --sb-state 2>/dev/null || echo "Secure Boot state: unknown (mokutil failed)"
+        else
+            echo "SecureBoot state: unknown (no SecureBoot efivar and no mokutil)"
+        fi
+        if [ -r "$MOKLIST_RT" ]; then
+            echo "Shim: MokListRT efivar present"
+        else
+            echo "Shim: no MokListRT efivar"
+        fi
+    elif command -v mokutil >/dev/null 2>&1; then
         mokutil --sb-state 2>/dev/null || echo "Secure Boot state: unknown (mokutil failed)"
+    else
+        echo "Legacy BIOS boot: Secure Boot does not apply."
+    fi
+    if command -v mokutil >/dev/null 2>&1; then
         if [ -s "$CERT_DER" ] && mokutil --test-key "$CERT_DER" >/dev/null 2>&1; then
             echo "FlairiumOS MOK: enrolled"
         else
             echo "FlairiumOS MOK: not enrolled (run: flarium-secureboot enroll)"
         fi
-    elif [ -d /sys/firmware/efi ]; then
-        echo "UEFI boot, but mokutil is not installed; Secure Boot state unknown."
-        echo "Install mokutil, or check firmware setup. MOK cert: $CERT_DER"
     else
-        echo "Legacy BIOS boot: Secure Boot does not apply."
+        echo "FlairiumOS MOK: not checked (mokutil not installed)"
     fi
     ;;
 enroll)

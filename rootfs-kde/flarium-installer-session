@@ -12,6 +12,11 @@ say_serial() { echo "installer: $*" >/dev/ttyS0 2>/dev/null || true; }
 # tools live: cage could not find flarium-installer and tty1 respawn-looped
 # (CI runs #52-#57). Same PATH flarium-session sets for itself.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+# The guest's own boot report: running kernel and firmware Secure Boot state.
+say_serial "kernel: $(uname -r)"
+if [ -x /usr/local/bin/flarium-secureboot ]; then
+    /usr/local/bin/flarium-secureboot status 2>&1 | while IFS= read -r line; do say_serial "$line"; done
+fi
 # The wizard holds this lock while flarium-install writes the target disk;
 # let the install finish before tty1 can respawn another wizard.
 while [ -e /run/flarium-install.lock ]; do sleep 1; done

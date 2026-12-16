@@ -3,9 +3,12 @@
 #
 #   bash scripts/ci-check.sh
 #
-# Nothing here builds an image, mounts a rootfs or downloads a source: every
-# check reads the files in this checkout. The first failing check is printed with
-# its file name, and the script exits 1, so the pipeline fails.
+# The first five checks only read the files in this checkout; nothing here
+# downloads a source. The sixth check boots a signed image with Secure Boot
+# enforced when the host has OVMF Secure Boot firmware, sbsign and a prepared
+# rootfs, and prints a clear SKIP (exit 0) when those are missing. The first
+# failing check is printed with its file name, and the script exits 1, so the
+# pipeline fails.
 #
 # The tests run here too, one suite at a time: a suite that fails prints its last
 # lines and fails the job, so a red pipeline means real behaviour is broken, not
@@ -19,7 +22,7 @@ SHELL_FILES=(flarium build build.sh detect-arch.sh scripts/*.sh)
 fail=0
 step() { printf '\n== %s ==\n' "$*"; }
 
-step "[1/6] shellcheck"
+step "[1/7] shellcheck"
 shellcheck --version | sed -n '2p'
 # One call for all files: shellcheck reports every file, and its exit code is
 # non-zero when any of them has a finding, whatever the severity.
@@ -30,7 +33,7 @@ else
     fail=1
 fi
 
-step "[2/6] syntax: bash -n, and sh -n for the POSIX one"
+step "[2/7] syntax: bash -n, and sh -n for the POSIX one"
 for f in "${SHELL_FILES[@]}"; do
     if bash -n "$f"; then
         echo "  bash -n $f: ok"
@@ -47,7 +50,7 @@ else
     fail=1
 fi
 
-step "[3/6] python3 -m py_compile: every Python file in the tree"
+step "[3/7] python3 -m py_compile: every Python file in the tree"
 # The list comes from the tree, not from this script, so a new tool or test is
 # compiled the moment it lands and cannot be forgotten here. Every scripts/*.py
 # and aircake.py is in; any other *.py is in when its first line asks for python3.
@@ -91,7 +94,7 @@ for f in "${PY_FILES[@]}"; do
 done
 echo "  ${#PY_FILES[@]} Python files compiled"
 
-step "[4/6] test suites"
+step "[4/7] test suites"
 # Every scripts/test-*.py runs, so a new suite is picked up by its name. The one
 # exception is scripts/test-motion.py: it renders a video and needs Pillow and
 # ffmpeg, which this job does not install. Run it by hand on a host that has them.
@@ -127,7 +130,7 @@ for t in "${TESTS[@]}"; do
 done
 echo "  ${#TESTS[@]} suites run"
 
-step "[5/6] sources.lock format"
+step "[5/7] sources.lock format"
 # The pins are checked as data, never fetched: a hash that is wrong here is
 # reported, not downloaded. scripts/fetch-sources.sh still checks at build time
 # that the pin matches the file it downloads.
@@ -169,7 +172,7 @@ print(f"  {entries} pinned entries, {bad} bad")
 raise SystemExit(1 if bad else 0)
 PY
 
-step "[6/6] installed disk boot (flarium-install + two real QEMU boots)"
+step "[6/7] installed disk boot (flarium-install + two real QEMU boots)"
 # This check needs a built image, QEMU and its firmware. GitLab's CI job has
 # neither an image nor an emulator, so it skips with a clear line there. On a
 # host that has them it runs the real check and fails the job if the installed
@@ -186,6 +189,32 @@ else
         fail=1
     fi
 fi
+step "[7/7] Secure Boot boot check"
+# Builds a signed image with a throwaway MOK and boots it in QEMU with OVMF
+# Secure Boot enforced, plus a wrong-key kernel (BAD SIGNATURE) and the
+# unsigned image (NO BOOT). The script skips with a clear reason and exit 0
+# when the host has no OVMF Secure Boot firmware, sbsign, shim or rootfs, which
+# is the case in the GitLab CI job.
+sb_log=$(mktemp)
+if PYTHONDONTWRITEBYTECODE=1 python3 scripts/boot-secureboot.py --skip-if-missing >"$sb_log" 2>&1; then
+    sb_code=0
+else
+    sb_code=$?
+fi
+if [ "$sb_code" -eq 0 ]; then
+    if grep -q '^SKIP:' "$sb_log"; then
+        echo "  skipped:"
+        grep -E '^(SKIP|      - )' "$sb_log" | sed 's/^/    /'
+    else
+        echo "  passed:"
+        tail -n 12 "$sb_log" | sed 's/^/    /'
+    fi
+else
+    echo "  FAILED scripts/boot-secureboot.py (exit $sb_code), last 40 lines of its output:" >&2
+    tail -n 40 "$sb_log" | sed 's/^/    /' >&2
+    fail=1
+fi
+rm -f "$sb_log"
 
 echo
 if [ "$fail" -ne 0 ]; then
