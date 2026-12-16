@@ -257,31 +257,33 @@ own report from the guest:
 ./flarium smoke --profile landscape   # Plasma, landscape layout
 ```
 
-The profile is not put into the image. For full, light, minimal and mobile the
-run types that answer to the setup wizard's `Desktop profile` question, on the
-emulated keyboard, so the boot follows the same path as a person's choice. The
-wizard has no landscape question: landscape is the `Landscape desktop` GRUB
-entry, so the run waits for the boot menu on the serial console, presses Down
-and Enter to open `Desktop profile for this boot`, picks that entry and presses
-Enter. The image and the GRUB menu are the same for every run.
+The profile is not put into the image, and no kernel command line is passed
+from QEMU. For every profile the run uses the real boot menu: it waits for the
+serial menu, opens `Desktop profile for this boot`, checks that the profile's
+entry name is shown, moves to it with the emulated keyboard and presses Enter.
+It then answers the setup wizard's `Desktop profile` question with the same
+profile, on the emulated keyboard, so the installed session matches the entry
+that booted. The image, GRUB entries and default entry are the same for every
+run.
 
-| Profile | What the guest must report |
+| Profile | What the guest must report and the check must see |
 | --- | --- |
 | full | `session: x11 on Xorg`, `profile: full -> plasma session`, `kwin + plasmashell started`; a drawn screen; a konsole window that takes the typed keys |
-| light | `session: x11 on Xorg`, `profile: light -> xfce session`, `session: light profile, Xfce body`; a drawn screen |
-| minimal | `profile: minimal -> tui session`, `session: minimal TUI desktop (flarium-tui), no X`; a command typed on the console and printed back on the serial port |
-| mobile | `profile: mobile -> mobile session`, `session: mobile profile, Plasma Mobile (Wayland)`, `Plasma Mobile session: startplasmamobile (Wayland)` |
-| landscape | `screen: 1280x720 (landscape)`, `session: x11 on Xorg`, `kwin + plasmashell started`; a drawn screen; the typed keys |
+| light | `session: x11 on Xorg`, `profile: light -> xfce session`, `session: light profile, Xfce body`, `Xfce session: DISPLAY=`; `xfwm4` and `xfce4-panel` running; a drawn Xfce desktop 1280x800 |
+| minimal | `profile: minimal -> tui session`, `session: minimal TUI desktop (flarium-tui), no X`; the log says the minimal profile was chosen and no X server started; a drawn console text screen |
+| mobile | `profile: mobile -> mobile session`, `session: mobile profile, Plasma Mobile (Wayland)`, `Plasma Mobile session: startplasmamobile (Wayland)`, `session: plasmashell running with the mobile shell (org.kde.plasma.mobileshell)`; a drawn mobile shell on a portrait 720x1280 framebuffer |
+| landscape | `screen: 1280x720 (landscape)`, `session: x11 on Xorg`, `kwin + plasmashell started`; a drawn screen on a landscape 1280x800 framebuffer (the guest reports 1280x720); the typed keys |
 
-The files are named per profile, so one run does not overwrite another. Full
-keeps the names the rest of this file and `flarium report` use:
+The files are named per profile, so one run does not overwrite another, and
+every profile saves its own console log and screenshot. Full keeps the names
+the rest of this file and `flarium report` use:
 
 | Run | Console log | Screenshot |
 | --- | --- | --- |
 | `--profile full` | `artifacts/flarium-smoke.log` | `artifacts/flarium-smoke.png` |
 | `--profile light` | `artifacts/flarium-smoke-light.log` | `artifacts/flarium-smoke-light.png` |
-| `--profile minimal` | `artifacts/flarium-smoke-minimal.log` | (none: there is no screen to take) |
-| `--profile mobile` | `artifacts/flarium-smoke-mobile.log` | (none) |
+| `--profile minimal` | `artifacts/flarium-smoke-minimal.log` | `artifacts/flarium-smoke-minimal.png` |
+| `--profile mobile` | `artifacts/flarium-smoke-mobile.log` | `artifacts/flarium-smoke-mobile.png` |
 | `--profile landscape` | `artifacts/flarium-smoke-landscape.log` | `artifacts/flarium-smoke-landscape.png` |
 
 With `--bios` the name gets `-bios` before the extension, as it does today:
