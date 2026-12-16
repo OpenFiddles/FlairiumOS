@@ -579,6 +579,8 @@ def stage(c, source: Path, stage_dir: Path):
     upsert("etc/shadow", user, f"{user}:{shadow}:20000:0:99999:7:::")
     os.chmod(stage_dir / "etc/shadow", 0o600)
     (stage_dir / "etc/hostname").write_text(c["hostname"] + "\n")
+    (stage_dir / "etc/hosts").write_text(
+        f"127.0.0.1 localhost\n127.0.1.1 {c['hostname']}\n::1 localhost\n")
     (stage_dir / "etc/locale.conf").write_text(f"LANG={c['language']}\n")
     (stage_dir / "etc/vconsole.conf").write_text(f"KEYMAP={c['keyboard']}\n")
     (stage_dir / "etc/timezone").write_text(c["timezone"] + "\n")
@@ -1032,8 +1034,20 @@ def install_file(c, target: Path, size_bytes, source, drivers_dir=None,
             f.truncate(lay["root_sectors"] * SECTOR)
         if not shutil.which("mke2fs"):
             die("mke2fs not found (e2fsprogs); cannot build ext4 root")
-        run(["mke2fs", "-t", "ext4", "-L", "flarium", "-d", str(stage_root),
-             "-F", "-q", str(root_img)])
+        # Pack the root as uid 0, as disk-image.sh does: a non-root file
+        # target would otherwise record the build user as every file's owner,
+        # so the setuid /bin/busybox would run init as that user, not root.
+        mke2fs_cmd = ["mke2fs"]
+        if os.geteuid() != 0 and shutil.which("unshare"):
+            probe = subprocess.run(["unshare", "-r", "true"],
+                                   capture_output=True)
+            if probe.returncode == 0:
+                mke2fs_cmd = ["unshare", "-r", "mke2fs"]
+            else:
+                print("warning: unshare -r unavailable; target files will be "
+                      "owned by this user, not root")
+        run(mke2fs_cmd + ["-t", "ext4", "-L", "flarium", "-d",
+             str(stage_root), "-F", "-q", str(root_img)])
         # home ownership -> uid/gid 1000 inside the image
         if shutil.which("debugfs"):
             for field in ("uid", "gid"):

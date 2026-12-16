@@ -19,7 +19,7 @@ SHELL_FILES=(flarium build build.sh detect-arch.sh scripts/*.sh)
 fail=0
 step() { printf '\n== %s ==\n' "$*"; }
 
-step "[1/5] shellcheck"
+step "[1/6] shellcheck"
 shellcheck --version | sed -n '2p'
 # One call for all files: shellcheck reports every file, and its exit code is
 # non-zero when any of them has a finding, whatever the severity.
@@ -30,7 +30,7 @@ else
     fail=1
 fi
 
-step "[2/5] syntax: bash -n, and sh -n for the POSIX one"
+step "[2/6] syntax: bash -n, and sh -n for the POSIX one"
 for f in "${SHELL_FILES[@]}"; do
     if bash -n "$f"; then
         echo "  bash -n $f: ok"
@@ -47,7 +47,7 @@ else
     fail=1
 fi
 
-step "[3/5] python3 -m py_compile: every Python file in the tree"
+step "[3/6] python3 -m py_compile: every Python file in the tree"
 # The list comes from the tree, not from this script, so a new tool or test is
 # compiled the moment it lands and cannot be forgotten here. Every scripts/*.py
 # and aircake.py is in; any other *.py is in when its first line asks for python3.
@@ -91,7 +91,7 @@ for f in "${PY_FILES[@]}"; do
 done
 echo "  ${#PY_FILES[@]} Python files compiled"
 
-step "[4/5] test suites"
+step "[4/6] test suites"
 # Every scripts/test-*.py runs, so a new suite is picked up by its name. The one
 # exception is scripts/test-motion.py: it renders a video and needs Pillow and
 # ffmpeg, which this job does not install. Run it by hand on a host that has them.
@@ -127,7 +127,7 @@ for t in "${TESTS[@]}"; do
 done
 echo "  ${#TESTS[@]} suites run"
 
-step "[5/5] sources.lock format"
+step "[5/6] sources.lock format"
 # The pins are checked as data, never fetched: a hash that is wrong here is
 # reported, not downloaded. scripts/fetch-sources.sh still checks at build time
 # that the pin matches the file it downloads.
@@ -168,6 +168,24 @@ if entries == 0:
 print(f"  {entries} pinned entries, {bad} bad")
 raise SystemExit(1 if bad else 0)
 PY
+
+step "[6/6] installed disk boot (flarium-install + two real QEMU boots)"
+# This check needs a built image, QEMU and its firmware. GitLab's CI job has
+# neither an image nor an emulator, so it skips with a clear line there. On a
+# host that has them it runs the real check and fails the job if the installed
+# disk does not boot, boots the wrong profile or loses the guest marker.
+if [ ! -f dist/flarium-disk.img ]; then
+    echo "  SKIP: dist/flarium-disk.img is not built (run ./build, then rerun)"
+elif [ ! -x toolchain/bin/qemu-system-x86_64 ] && ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
+    echo "  SKIP: qemu-system-x86_64 not found (run scripts/setup-host.sh, then rerun)"
+else
+    if python3 scripts/boot-installed.py dist/flarium-disk.img; then
+        echo "  installed disk: passed twice (logs in artifacts/flarium-boot-installed-*.log)"
+    else
+        echo "  installed disk: FAILED (see artifacts/flarium-boot-installed-*.log)" >&2
+        fail=1
+    fi
+fi
 
 echo
 if [ "$fail" -ne 0 ]; then

@@ -11,6 +11,7 @@ runtimes during install. Network required. `--full` is the secondary
 baked variant.
 
 Status: **engine installs the bootloader and boots installed disks** — real QEMU UEFI (OVMF) and BIOS/CSM (SeaBIOS) installs from the release ISO boot their target disks with the CD detached. `flarium-install` writes Flybuc/GRUB into the MBR and BIOS boot partition and writes `/EFI/BOOT/BOOTX64.EFI` + `/EFI/FLYBUC/FLYBUC.EFI` onto the FAT32 ESP, plus a UEFI NVRAM entry when efivarfs is available; the target `/boot/grub/grub.cfg` boots the installed `/boot/vmlinuz-ember` and `/boot/flarium-initramfs.gz` with `LABEL=flarium`.
+Issue #39 adds `scripts/boot-installed.py`: it installs with `flarium-install` from the built image's rootfs using a known `choices.json` (`minimal`, `emberbox`, `alyshia`), boots the installed disk twice with no ISO, proves the guest's hostname and profile from its serial log, writes a guest marker, shuts down cleanly, and proves the marker survives the second boot. Its logs are `artifacts/flarium-boot-installed-first.log`, `artifacts/flarium-boot-installed-second.log` and the combined `artifacts/flarium-boot-installed.log`; failures print `NO BOOT:`, `WRONG PROFILE:` or `LOST STATE:`. It runs from the normal `smoke` run and from `ci-check.sh` when an image and QEMU are present (CI skips it with a clear line).
 `flarium-install` (Rust `rootfs-kde/flarium-install.rs`, no crates,
 `rustc --edition=2021 -O`; Python twin kept as fallback) does real
 partition/format/copy/user/config: GPT (1 MiB BIOS + 512 MiB ESP +

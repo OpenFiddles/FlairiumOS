@@ -110,6 +110,7 @@ scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
 scripts/check-image.py       reads a built image and says whether it can boot
 scripts/smoke.py             boots a built image (UEFI or --bios) and proves Plasma starts
+scripts/boot-installed.py    installs with flarium-install, boots the installed disk twice
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
 scripts/setup-host.sh        QEMU, noVNC and websockify into ./toolchain and ./.venv
 scripts/fetch-debs.py        unpacks Ubuntu .deb files into a local prefix, no root
@@ -250,6 +251,37 @@ Both boots write to the image as they run, so the drive is opened with
 `snapshot=on`: the writes go to a temporary overlay and the image file is the
 same afterwards. `--bios` can come before or after the image path.
 `--timeout SECONDS` raises the 300 s limit.
+
+### Installed disk: two real boots
+
+The normal non-`--iso` smoke run also calls `scripts/boot-installed.py`. That
+check runs `flarium-install` against a new disk image, using the root filesystem
+from the built image and a known `choices.json`: desktop `minimal` (not the
+default `full`), hostname `emberbox` and user `alyshia`. It then boots that
+installed disk twice in QEMU with the same machine settings and no ISO attached.
+The drive is writable this time, so state can persist. The guest serial log must
+show its own session header with `hostname emberbox` and `profile minimal (tui)`.
+The check logs in on the guest's tty2 through the emulated keyboard, reads the
+hostname/profile/user back from the guest, writes
+`/home/alyshia/flarium39-marker` in the guest, syncs, asks the guest init to shut
+down with Ctrl-Alt-Del, and boots the same image a second time. The second
+boot's guest log must show the same hostname and profile and read the marker
+back from the guest. Nothing in the pass comes from the host script.
+
+Run it on its own with:
+
+```sh
+python3 scripts/boot-installed.py [IMAGE] [--source DIR] [--choices FILE] [--bios]
+```
+
+The logs are saved one per boot: `artifacts/flarium-boot-installed-first.log`,
+`artifacts/flarium-boot-installed-second.log`, and the combined
+`artifacts/flarium-boot-installed.log`; the installer output is
+`artifacts/flarium-boot-installed-install.log`. Failures print one clear line:
+`NO BOOT:` when the installed disk never reaches the session or guest login,
+`WRONG PROFILE:` when the guest starts with another hostname or desktop profile,
+and `LOST STATE:` when the marker written in the first boot is gone in the
+second. A broken target such as `bootloader: none` fails with `NO BOOT:`.
 
 The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
 `./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. The BIOS
@@ -435,7 +467,13 @@ What it checks:
   lowercase hex characters. A bad line fails the job and prints its line number,
   the key and the value it found. Nothing is fetched here, so a wrong pin is
   reported, not downloaded. That the pin matches the real file is still checked
-  by `scripts/fetch-sources.sh` when the source is fetched at build time.
+  by `scripts/fetch-sources.sh` when the source is fetched at build time;
+- the installed disk check runs when `dist/flarium-disk.img` and QEMU are
+  present: `scripts/boot-installed.py` installs with `flarium-install`, boots the
+  installed disk twice with no ISO, and checks hostname, profile and the guest
+  marker after the second boot. GitLab's CI job has no image and no emulator, so
+  it prints a clear `SKIP:` line there instead of faking a pass. On a host with
+  both, a failure fails `ci-check.sh`.
 
 Any finding exits non-zero, so the job fails and the push is marked red. There
 is no `allow_failure` and no `|| true` in the pipeline.
@@ -443,7 +481,7 @@ is no `allow_failure` and no `|| true` in the pipeline.
 Run the same checks by hand:
 
 ```sh
-bash scripts/ci-check.sh          # all five checks, exactly what CI runs
+bash scripts/ci-check.sh          # all six checks, exactly what CI runs
 
 shellcheck scripts/*.sh flarium build.sh detect-arch.sh
 bash -n scripts/*.sh flarium

@@ -184,9 +184,21 @@ case "$_boot_profile" in
 esac
 [ -n "$DESKTOP_PROFILE" ] || DESKTOP_PROFILE=full
 PROFILE_SESSION=$(profile_session "$DESKTOP_PROFILE")
+# BusyBox init has no service manager to apply /etc/hostname, so the installed
+# system's chosen name must be set here or the kernel keeps its default.
+HOST_NAME=$(head -1 /etc/hostname 2>/dev/null)
+if [ -n "$HOST_NAME" ]; then
+    if command -v hostname >/dev/null 2>&1 && [ "$(hostname 2>/dev/null)" != "$HOST_NAME" ]; then
+        hostname "$HOST_NAME" 2>/dev/null || true
+    fi
+    [ -z "$(hostname 2>/dev/null)" ] || HOST_NAME=$(hostname 2>/dev/null)
+else
+    HOST_NAME=$(hostname 2>/dev/null)
+fi
 say ""
 say "  FLARIUM  --  profile $DESKTOP_PROFILE ($PROFILE_SESSION), ${ORIENT} ${W}x${H}"
 say "  ------------------------------------------"
+say "  host:   ${HOST_NAME:-unknown}"
 say "  drm:    $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
 say "  kernel: $(uname -r)"
 say "  screen: ${SCREEN} (${ORIENT})"

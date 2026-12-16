@@ -996,6 +996,22 @@ def main() -> int:
 
     if ok:
         print(f"\n{passed} checks passed, 0 failed")
+        if not iso:
+            # The normal smoke run also proves the disk flarium-install writes:
+            # install from this image into a new disk, then boot that disk twice
+            # with no ISO and check hostname, profile and persistent state.
+            script = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "boot-installed.py")
+            command = [sys.executable, script, os.path.abspath(image),
+                       "--timeout", str(timeout)]
+            if bios:
+                command.append("--bios")
+            print("\n== installed disk: flarium-install, then two real QEMU boots ==")
+            result = subprocess.run(command)
+            if result.returncode != 0:
+                print("\nFAIL: the smoke desktop passed, but the installed-disk "
+                      "check failed (see artifacts/flarium-boot-installed-*.log)")
+                return 1
         print(f"OK: the {profile} desktop came up in the guest ({firmware}) and "
               f"answered its own check; boot log {log_path}, screenshot {png_path}")
         return 0

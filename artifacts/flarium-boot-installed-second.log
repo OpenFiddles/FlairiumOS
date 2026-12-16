@@ -1,0 +1,70 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[H[J[1;1H[H[J[1;1H[?25l[m[H[J[1;1H[2;30HGNU GRUB  version 2.12
+
+[m[4;2H+----------------------------------------------------------------------------+[5;2H|[5;79H|[6;2H|[6;79H|[7;2H|[7;79H|[8;2H|[8;79H|[9;2H|[9;79H|[10;2H|[10;79H|[11;2H|[11;79H|[12;2H|[12;79H|[13;2H|[13;79H|[14;2H|[14;79H|[15;2H|[15;79H|[16;2H+----------------------------------------------------------------------------+[m[17;2H[18;2H[m     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line. ESC to return             
+      previous menu.                                                      [5;80H [7m[5;3H*Start FlariumOS                                                            [m[5;78H[m[m[6;3H Desktop profile for this boot                                              [m[6;78H[m[m[7;3H FlariumOS (EmberKen kernel)                                                [m[7;78H[m[m[8;3H About Flybuc                                                               [m[8;78H[m[m[9;3H FlariumOS safe mode                                                        [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[22;1H   The highlighted entry will be executed automatically in 8s.                 [5;78H[22;1H                                                                               [23;1H                                                                               [5;78H[?25h[H[J[1;1H[H[J[1;1HFLARIUM-INIT: kernel modules: 6.12.121-flarium-ember
+FLARIUM-INIT: root disk: auto
+FLARIUM-INIT: drivers: 15 of 24 loaded, ext4 registered: 1
+FLARIUM-INIT: no disk yet, loading every module in the initramfs
+FLARIUM-INIT: partitions: major minor  #blocks  name     1        0       4096 ram0    1        1       4096 ram1    1        2       4096 ram2    1        3       4096 ram3    1        4       4096 ram4    1        5       4096 ram5    1        6       4096 ram6    1        7       4096 ram7    1        8       4096 ram8    1        9       4096 ram9    1       10       4096 ram10    1       11       4096 ram11    1       12       4096 ram12    1       13       4096 ram13    1       14       4096 ram14    1       15       4096 ram15    8        0    2097152 sda    8        1       1024 sda1    8        2     524288 sda2    8        3    1569792 sda3   11        0    1048575 sr0 
+FLARIUM-INIT: mount /dev/sda: mount: mounting /dev/sda on /newroot failed: Invalid argument
+FLARIUM-INIT: mount /dev/sda1: mount: mounting /dev/sda1 on /newroot failed: Invalid argument
+FLARIUM-INIT: mount /dev/sda2: mount: mounting /dev/sda2 on /newroot failed: Invalid argument
+FLARIUM-INIT: root filesystem: /dev/sda3
+FLARIUM-INIT: splash: plymouthd running, theme flarium
+FLARIUM-INIT: handing over to 6.12.121-flarium-ember userspace
+disk: / size 1.5 GB, used 741.9 MB, free 671.0 MB, 53% used
+
+  FLARIUM  --  profile minimal (tui), portrait 720x1280
+  ------------------------------------------
+  host:   emberbox
+  drm:    card0 
+  kernel: 6.12.121-flarium-ember
+  screen: 720x1280 (portrait)
+
+Welcome to Alpine Linux 3.22
+Kernel 6.12.121-flarium-ember on x86_64 (/dev/ttyS0)
+
+emberbox login:   bus:    dbus=934 elogind=938
+  input:  event0 event1 event2 
+  udev:   udevd= data=present
+  network: NetworkManager started (ethernet + wifi via wpa_supplicant)
+  clock: no network, so the clock was not set from pool.ntp.org
+  clock:  2026-12-16 06:17:06 UTC, the time the desktop starts at
+  splash: plymouth released the screen
+  user:   alyshia (uid 1000), /home/alyshia
+login[2125]: root login on 'tty2'
+root
+B1
+emberbox
+E1
+B2
+DESKTOP_PROFILE=minimal
+RUNTIMES=airpacket
+USERNAME=alyshia
+DISPLAY_NAME=Alyshia
+ACCOUNT=local
+LANGUAGE=en_US.UTF-8
+KEYBOARD=us
+HOSTNAME=emberbox
+TIMEZONE=America/Chicago
+MIRROR=https://dl-cdn.alpinelinux.org/alpine/v3.22
+PARTITION=guided-whole-disk
+BOOTLOADER=grub-efi
+DRIVERS=driver-wifi-intel
+DRIVERS_MATCHED=driver-wifi-intel
+E2
+B3
+uid=1000(alyshia) gid=1000(alyshia) groups=1000(alyshia),10(wheel)
+E3
+B4
+flarium39-marker
+E4
+The system is going down NOW!
+Sent SIGTERM to all processes
+Sent SIGKILL to all processes
+Requesting system reboot
+[   30.199337] reboot: Restarting system

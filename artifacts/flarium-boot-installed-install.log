@@ -1,0 +1,162 @@
+target        /tmp/flarium-boot-installed-es_kcig2/installed-disk.img  (2.0 GiB)
+layout        GPT: 1 MiB BIOS boot + 512 MiB EFI (FAT32) + rest ext4 LABEL=flarium
+copy          base system (EmberKen + Alpine + cage + AirCake)
+user          alyshia (Alyshia), wheel+doas, password set (hashed into target shadow)
+desktop       minimal  -> payload desktop-tui
+runtimes      airpacket (always)
+payloads      desktop-tui (from medium if bundled, else first-boot download queue)
+autek         later (local account only; never required)
+language      en_US.UTF-8  keyboard us
+network       dhcp
+hostname      emberbox  timezone America/Chicago
+mirror        https://dl-cdn.alpinelinux.org/alpine/v3.22
+partition     guided-whole-disk
+root          root password set (hashed)
+software      base only
+bootloader    grub-efi
+drivers       essentials planner + catalogue /workspace/chats/3bbd41c43e65d9d1458296f8/flairiumos/drivers, sysfs /sys
+copy: staging base system...
+drivers: catalogue /workspace/chats/3bbd41c43e65d9d1458296f8/flairiumos/drivers (4 packages), sysfs /sys
+drivers: driver-audio-sof 1.0.0 [audio] NO MATCH not selected
+drivers: driver-graphics-mesa 1.0.0 [graphics] NO MATCH not selected
+drivers: driver-wifi-intel 1.0.0 [wifi] MATCH 8086:0d57 SELECTED
+drivers: driver-wifi-realtek 1.0.0 [wifi] NO MATCH not selected
+drivers: installed into target root: driver-wifi-intel
+drivers: driver-wifi-intel payload -> etc/modprobe.d/flarium-iwlwifi.conf
+setup log: no live setup log found at /var/log/flarium-setup.log or /tmp/flarium-setup.log; nothing copied
+partition: GPT written (BIOS 1 MiB @LBA 2048, ESP 512 MiB @LBA 4096, root 1533 MiB @LBA 1052672)
+  $ unshare -r mke2fs -t ext4 -L flarium -d /tmp/flarium-install-giuruksn/root -F -q /tmp/flarium-install-giuruksn/root.img
+format: root ext4 LABEL=flarium packed from staging
+user: alyshia created in target passwd/shadow (password hashed)
+payloads queued: desktop-tui
+verify: GPT partitions BIOS boot 1MiB, EFI system 512MiB, flarium 1533MiB
+verify: /etc/flarium/setup.conf:
+  DESKTOP_PROFILE=minimal
+  RUNTIMES=airpacket
+  USERNAME=alyshia
+  DISPLAY_NAME=Alyshia
+  ACCOUNT=local
+  LANGUAGE=en_US.UTF-8
+  KEYBOARD=us
+  HOSTNAME=emberbox
+  TIMEZONE=America/Chicago
+  MIRROR=https://dl-cdn.alpinelinux.org/alpine/v3.22
+  PARTITION=guided-whole-disk
+  BOOTLOADER=grub-efi
+  DRIVERS=driver-wifi-intel
+  DRIVERS_MATCHED=driver-wifi-intel
+verify: /etc/passwd:
+  root:x:0:0:root:/root:/bin/sh
+  bin:x:1:1:bin:/bin:/sbin/nologin
+  daemon:x:2:2:daemon:/sbin:/sbin/nologin
+  lp:x:4:7:lp:/var/spool/lpd:/sbin/nologin
+  sync:x:5:0:sync:/sbin:/bin/sync
+  shutdown:x:6:0:shutdown:/sbin:/sbin/shutdown
+  halt:x:7:0:halt:/sbin:/sbin/halt
+  mail:x:8:12:mail:/var/mail:/sbin/nologin
+  news:x:9:13:news:/usr/lib/news:/sbin/nologin
+  uucp:x:10:14:uucp:/var/spool/uucppublic:/sbin/nologin
+  cron:x:16:16:cron:/var/spool/cron:/sbin/nologin
+  ftp:x:21:21::/var/lib/ftp:/sbin/nologin
+  sshd:x:22:22:sshd:/dev/null:/sbin/nologin
+  games:x:35:35:games:/usr/games:/sbin/nologin
+  ntp:x:123:123:NTP:/var/empty:/sbin/nologin
+  guest:x:405:100:guest:/dev/null:/sbin/nologin
+  nobody:x:65534:65534:nobody:/:/sbin/nologin
+  klogd:x:100:101:klogd:/dev/null:/sbin/nologin
+  messagebus:x:101:102:messagebus:/dev/null:/sbin/nologin
+  dhcpcd:x:102:103:dhcpcd:/var/lib/dhcpcd:/sbin/nologin
+  alyshia:x:1000:1000:Alyshia:/home/alyshia:/bin/sh
+verify: /var/lib/flarium/payload-queue.txt:
+  desktop-tui
+verify: /etc/flarium/drivers.json:
+  {
+    "format": 1,
+    "drivers": [
+      {
+        "name": "driver-wifi-intel",
+        "version": "1.0.0",
+        "files": [
+          "etc/modprobe.d/flarium-iwlwifi.conf"
+        ]
+      }
+    ]
+  }
+verify: /boot/grub/grub.cfg:
+  # Flybuc - the FlairiumOS bootloader (based on GNU GRUB, GPLv3).
+  # Installed by flarium-install. Boots the target's /boot/vmlinuz-ember and
+  # /boot/flarium-initramfs.gz, with root found by LABEL=flarium.
+  set flybuc_version="0.1"
+  set timeout=8
+  set default=0
+  
+  set gfxmode=auto
+  set gfxpayload=keep
+  insmod all_video
+  insmod gfxterm
+  insmod font
+  insmod png
+  if loadfont ($root)/boot/grub/unicode.pf2; then
+      terminal_output gfxterm serial
+      if [ -f ($root)/boot/grub/themes/flarium/theme.txt ]; then
+          insmod gfxmenu
+          set theme=($root)/boot/grub/themes/flarium/theme.txt
+      fi
+  fi
+  export theme
+  
+  menuentry "Start FlariumOS" --class flarium {
+      linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+      initrd /boot/flarium-initramfs.gz
+  }
+  
+  submenu "Desktop profile for this boot" --class full {
+      menuentry "Full - KDE Plasma" --class full {
+          linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+          initrd /boot/flarium-initramfs.gz
+      }
+      menuentry "Light - Xfce" --class light {
+          linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=light quiet splash console=tty0 console=ttyS0,115200 rw
+          initrd /boot/flarium-initramfs.gz
+      }
+      menuentry "Minimal - text desktop" --class minimal {
+          linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=minimal quiet splash console=tty0 console=ttyS0,115200 rw
+          initrd /boot/flarium-initramfs.gz
+      }
+      menuentry "Mobile - Plasma Mobile" --class mobile {
+          linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.profile=mobile flarium.orientation=portrait quiet splash console=tty0 console=ttyS0,115200 rw
+          initrd /boot/flarium-initramfs.gz
+      }
+      menuentry "Landscape desktop" --class full {
+          linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.orientation=landscape quiet splash console=tty0 console=ttyS0,115200 rw
+          initrd /boot/flarium-initramfs.gz
+      }
+  }
+  
+  menuentry "FlariumOS (EmberKen kernel)" --class emberken {
+      linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium quiet splash console=tty0 console=ttyS0,115200 rw
+      initrd /boot/flarium-initramfs.gz
+  }
+  
+  menuentry "About Flybuc" --class flybuc {
+      echo "Flybuc $flybuc_version - the FlairiumOS bootloader"
+      echo "Based on GNU GRUB, free software under the GNU GPLv3."
+      echo "Source and licence notices: /boot/flybuc/ on this disk,"
+      echo "docs/bootloader.md in the FlairiumOS repository."
+      sleep 8
+  }
+  
+  menuentry "FlariumOS safe mode" --class safe {
+      linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
+      initrd /boot/flarium-initramfs.gz
+  }
+  $ /workspace/chats/3bbd41c43e65d9d1458296f8/flairiumos/toolchain/disk/usr/sbin/mkfs.vfat -F 32 -n FLARIUMESP /tmp/flarium-install-giuruksn/esp.img
+bootloader: UEFI Flybuc/GRUB on ESP @LBA 4096: /EFI/BOOT/BOOTX64.EFI (856064 bytes), /EFI/FLYBUC/FLYBUC.EFI (856064 bytes)
+bootloader: BIOS Flybuc/GRUB boot.img in MBR, core.img (185675 bytes) at LBA 2048
+verify: bootloader BIOS: GRUB stage1 in MBR, core.img 185675 bytes (363 sectors) at LBA 2048, diskboot reads LBA 2049 for 362 more
+verify: bootloader ESP: /EFI/BOOT/BOOTX64.EFI (856064 bytes, PE32+ MZ, sha256 b02151b826d2c368...)
+verify: bootloader ESP: /EFI/FLYBUC/FLYBUC.EFI (856064 bytes, PE32+ MZ, sha256 b02151b826d2c368...)
+verify: bootloader OK
+verify: OK
+/workspace/chats/3bbd41c43e65d9d1458296f8/flairiumos/rootfs-kde/flarium-install:33: DeprecationWarning: 'crypt' is deprecated and slated for removal in Python 3.13
+  import argparse, crypt, hashlib, importlib.util, json, os, re, secrets, shutil, struct
