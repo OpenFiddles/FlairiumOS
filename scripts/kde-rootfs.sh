@@ -35,6 +35,11 @@ CACHE="$ROOT/cache"
 PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 kmod doas"
 PACKAGES_NETWORK="networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb dhcpcd iproute2"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
+# Sound: PipeWire is already pulled in by the Plasma packages, so adding its
+# PulseAudio server and ALSA plugin gives Plasma, ALSA clients and PulseAudio
+# clients one small stack instead of a second audio daemon. alsa-utils brings
+# speaker-test and aplay, which the guest audio check runs.
+PACKAGES_AUDIO="pipewire wireplumber pipewire-pulse pipewire-alsa alsa-utils"
 # The apps a desktop is expected to open things with: browser, editor, image
 # viewer, archive manager, PDF reader, screenshots, and the standard user
 # folders. Without these first boot is a panel with almost nothing to launch.
@@ -173,6 +178,9 @@ cmd_packages() {
     in_rootfs "$APK_ADD $PACKAGES_NETWORK"
     in_rootfs "$APK_ADD $PACKAGES_PLASMA"
 
+    echo "== audio (PipeWire)"
+    in_rootfs "$APK_ADD $PACKAGES_AUDIO"
+
     echo "== default apps =="
     in_rootfs "$APK_ADD $PACKAGES_APPS"
 
@@ -237,6 +245,8 @@ cmd_status() {
     echo "  packages:   $pkgs"
     for b in /usr/bin/cage /usr/bin/seatd /usr/lib/qt6/bin/qml /usr/bin/startplasma-wayland \
              /usr/bin/plasmashell /usr/bin/Xorg /usr/bin/dbus-daemon \
+             /usr/bin/pipewire /usr/bin/wireplumber /usr/bin/pipewire-pulse \
+             /usr/bin/speaker-test \
              /usr/sbin/plymouthd /usr/bin/plymouth; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done

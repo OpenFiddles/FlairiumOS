@@ -30,8 +30,13 @@ artifacts/flarium-smoke-bios.log for --bios, which is what the checks read.
 The pass is the guest's own report, not a guess: the initramfs must say Plymouth
 is drawing, the first-boot setup wizard must appear on the console and take the
 answers this script types, the session must say it started Xorg on the guest's
-DRM device, and kwin_x11 and plasmashell must say they launched. Then one
-screenshot of the guest framebuffer is saved as artifacts/flarium-smoke.png (or
+DRM device, and kwin_x11 and plasmashell must say they launched. The QEMU
+machine has an emulated HDA sound device with QEMU's null audio backend, and
+the guest must list that card, show PipeWire and WirePlumber running as the
+setup user, and exit 0 from both speaker-test and paplay. The real audio output
+is saved beside the profile's screenshot as artifacts/flarium-smoke-audio.log
+(or artifacts/flarium-smoke-<profile>-audio.log). Then one screenshot of the
+guest framebuffer is saved as artifacts/flarium-smoke.png (or
 artifacts/flarium-smoke-bios.png), and it must show a drawn desktop rather than
 the black screen a crashed session leaves.
 
@@ -102,6 +107,14 @@ KEY_FILE = "/tmp/flarium-keys.txt"
 # markers is what came out of the guest, not what this script sent into it.
 KEY_BEGIN = "KBBEGIN"
 KEY_END = "KBDONE"
+
+# The audio check is printed by flarium-audio in the guest. Its block goes to
+# the serial log, and flarium smoke saves the same lines beside the profile's
+# screenshot. The QEMU HDA card and the two playback clients must all report.
+AUDIO_BEGIN = "AUDIOBEGIN"
+AUDIO_END = "AUDIOEND"
+AUDIO_PROFILES = ("full", "light", "minimal", "mobile", "landscape")
+AUDIO_DAEMONS = ("pipewire", "wireplumber", "pipewire-pulse")
 
 # What the guest says when it gets further. Each one is a line the image
 # already prints to the serial port: nothing is added inside the guest for this
@@ -214,8 +227,8 @@ def usage() -> None:
           file=sys.stderr)
 
 
-def smoke_paths(profile: str, bios: bool, iso: bool = False) -> tuple[str, str]:
-    """The boot log and screenshot for one profile, on one medium.
+def smoke_paths(profile: str, bios: bool, iso: bool = False) -> tuple[str, str, str]:
+    """The boot log, screenshot and audio proof for one profile, on one medium.
 
     The Full profile keeps the names the docs and the report already use, so
     artifacts/flarium-smoke.log and .png are still this check's Full run. An
@@ -228,7 +241,47 @@ def smoke_paths(profile: str, bios: bool, iso: bool = False) -> tuple[str, str]:
         base = f"{base}-iso"
     if bios:
         base = f"{base}-bios"
-    return f"artifacts/{base}.log", f"artifacts/{base}.png"
+    return f"artifacts/{base}.log", f"artifacts/{base}.png", f"artifacts/{base}-audio.log"
+
+
+def prove_audio(log_path: str, audio_path: str) -> tuple[bool, str]:
+    """Save the guest audio block from the serial log and check its report.
+
+    The guest itself listed the HDA card, its own process table showed the three
+    PipeWire daemons owned by flarium, and its playback clients exited 0. This
+    reads those lines from the serial log; nothing is put into the log here.
+    """
+    text = read_log(log_path)
+    start = text.find(AUDIO_BEGIN)
+    end = text.find(AUDIO_END, start + len(AUDIO_BEGIN)) if start >= 0 else -1
+    if start < 0 or end < 0:
+        return False, (f"the serial log has no {AUDIO_BEGIN}..{AUDIO_END} audio "
+                       "block from the guest")
+    block = text[start:end + len(AUDIO_END)]
+    os.makedirs(os.path.dirname(os.path.abspath(audio_path)), exist_ok=True)
+    with open(audio_path, "w", encoding="utf-8") as handle:
+        handle.write(block)
+        if not block.endswith("\n"):
+            handle.write("\n")
+
+    problems = []
+    if not re.search(r"^  audio:  card: (?!NONE).+$", block, re.MULTILINE):
+        problems.append("the guest listed no sound card")
+    for daemon in AUDIO_DAEMONS:
+        pattern = (rf"^  audio:  server: {re.escape(daemon)} pid [0-9]+ "
+                   r"user flarium uid [0-9]+$")
+        if not re.search(pattern, block, re.MULTILINE):
+            problems.append(f"{daemon} is not shown running as flarium")
+    if not re.search(r"^  audio:  pulse: Server Name: .*PipeWire", block, re.MULTILINE):
+        problems.append("the PulseAudio compatibility server did not report PipeWire")
+    if "  audio:  speaker-test exit 0" not in block:
+        problems.append("speaker-test did not exit 0")
+    if "  audio:  paplay exit 0" not in block:
+        problems.append("paplay did not exit 0")
+    if problems:
+        return False, "; ".join(problems) + f" (saved {audio_path})"
+    return True, (f"the guest listed the sound card, PipeWire ran as flarium, "
+                  f"and speaker-test and paplay exited 0; saved {audio_path}")
 
 
 def find_release_iso() -> str | None:
@@ -639,7 +692,7 @@ def main() -> int:
                   file=sys.stderr)
             return 2
 
-    log_path, png_path = smoke_paths(profile, bios, iso)
+    log_path, png_path, audio_path = smoke_paths(profile, bios, iso)
     firmware = "BIOS (SeaBIOS, no OVMF)" if bios else "UEFI (OVMF)"
     medium = "CD-ROM" if iso else "disk"
     print(f"flarium smoke: boot {image} with {firmware} from a {medium} and look "
@@ -713,13 +766,22 @@ def main() -> int:
         vga = ["-vga", "none", "-device", "VGA,edid=on,xres=720,yres=1280"]
     else:
         vga = ["-vga", "std"]
+    # An emulated Intel HDA controller and duplex codec. QEMU's null audio
+    # backend makes the host need no sound device or speaker while the guest
+    # still sees a real HDA sound card and its HDA sink.
+    if bios:
+        audio = ["-audiodev", "none,id=snd0",
+                 "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd0"]
+    else:
+        audio = ["-audiodev", "none,id=snd0",
+                 "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0"]
     if bios:
         # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
         command = [
             qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
-            *media, *net,
+            *media, *net, *audio,
             *vga, "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
@@ -730,7 +792,7 @@ def main() -> int:
             "-m", "3072", "-smp", "4", "-no-reboot",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
-            *media, *net,
+            *media, *net, *audio,
             *vga, "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
@@ -838,9 +900,18 @@ def main() -> int:
 
         else:
             # Every marker was seen. What is checked next belongs to the
-            # profile: every profile gets its own screenshot, the profile's
-            # own report is checked, and Plasma also takes the keyboard.
+            # profile: every graphical/text profile saves the guest audio
+            # block and checks it, gets its own screenshot, and Plasma also
+            # takes the keyboard.
             ok = True
+            if profile in AUDIO_PROFILES:
+                stage = "audio"
+                audio_ok, detail = prove_audio(log_path, audio_path)
+                if audio_ok:
+                    report("PASS", "audio", detail)
+                else:
+                    report("FAIL", "audio", detail, f"see {log_path}")
+                    ok = False
             stage = "screen"
             if profile == "minimal":
                 screen_ok, stats = capture_screen(
