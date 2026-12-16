@@ -1,0 +1,131 @@
+#!/bin/sh
+# Flarium Mobile profile runner: seed Ember once, start Plasma Mobile under
+# one session bus, then report from the guest that the phone shell package is
+# really running and set the panel to the orientation the boot asked for.
+#
+# startplasmamobile is a wrapper that exports PLASMA_DEFAULT_SHELL=
+# org.kde.plasma.mobileshell and runs startplasma-wayland (kwin_wayland).
+# KWin Wayland starts on the panel's native mode. On a landscape panel (QEMU's
+# default scanout, or a desktop monitor) the phone shell would be sideways, so
+# kscreen-doctor rotates the output to portrait; a panel already portrait is
+# left alone. kscreen-doctor runs inside the same session bus as KWin.
+set -u
+
+ORIENT=$(tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n 's/^flarium.orientation=//p' | head -1)
+[ -n "$ORIENT" ] || ORIENT="${FLARIUM_ORIENTATION:-portrait}"
+
+export XDG_CURRENT_DESKTOP=KDE
+export XDG_SESSION_TYPE=wayland
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+mkdir -p "$XDG_RUNTIME_DIR" 2>/dev/null || true
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+export XDG_RUNTIME_DIR
+export FLARIUM_MOBILE_ORIENT="$ORIENT"
+
+if [ "${1:-}" = "--inner" ]; then
+    startplasmamobile &
+    _spid=$!
+    # What the phone shell is must come from the guest's own process table:
+    # plasmashell inherits PLASMA_DEFAULT_SHELL from startplasmamobile.
+    _shell=0
+    _n=0
+    while [ "$_n" -lt 120 ]; do
+        _pid=
+        for _d in /proc/[0-9]*; do
+            [ "$(cat "$_d/comm" 2>/dev/null)" = plasmashell ] || continue
+            _pid=${_d##*/}
+            break
+        done
+        if [ -n "$_pid" ] && tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null \
+                | grep -q '^PLASMA_DEFAULT_SHELL=org.kde.plasma.mobileshell$'; then
+            echo "  session: plasmashell running with the mobile shell (org.kde.plasma.mobileshell)"
+            _shell=1
+            break
+        fi
+        _n=$((_n + 1))
+        sleep 1
+    done
+    if [ "$_shell" -ne 1 ]; then
+        echo "  session: plasmashell did not start with the mobile shell (pid=${_pid:-none})"
+        [ -n "$_pid" ] && tr '\0' '\n' < "/proc/$_pid/environ" 2>/dev/null \
+            | grep '^PLASMA_' | sed 's/^/    /'
+    fi
+
+    # Rotate the KWin Wayland output when the panel is the other way up.
+    # Under cage there are two sockets (cage's own and KWin's nested one);
+    # KWin's is the newest, so pick that one.
+    if command -v kscreen-doctor >/dev/null 2>&1; then
+        _n=0
+        while [ "$_n" -lt 90 ]; do
+            _wd=""
+            for _s in $(ls -t "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null); do
+                [ -S "$_s" ] || continue
+                _wd=${_s##*/}
+                break
+            done
+            if [ -n "$_wd" ]; then
+                if QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY="$_wd" \
+                        kscreen-doctor -o >/tmp/flarium-kscreen.txt 2>&1; then
+                    echo "  session: kscreen-doctor current outputs:"
+                    sed 's/^/    /' /tmp/flarium-kscreen.txt
+                    _out=$(sed -n 's/^[[:space:]]*Output:[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+                        /tmp/flarium-kscreen.txt | head -1)
+                    [ -n "$_out" ] || _out=1
+                    _geo=$(sed -n 's/^[[:space:]]*Geometry:[[:space:]]*[-0-9]*,[-0-9]*[[:space:]]*\([0-9]*x[0-9]*\).*/\1/p' \
+                        /tmp/flarium-kscreen.txt | head -1)
+                    _w=${_geo%x*}
+                    _h=${_geo#*x}
+                    _rot=""
+                    if [ -n "$_geo" ] && [ "$_w" != "$_geo" ] && [ "$_h" != "$_geo" ]; then
+                        if [ "$ORIENT" = landscape ] && [ "$_h" -gt "$_w" ]; then
+                            _rot="normal"
+                        elif [ "$ORIENT" != landscape ] && [ "$_w" -gt "$_h" ]; then
+                            _rot="left"
+                        fi
+                    fi
+                    if [ -n "$_rot" ]; then
+                        echo "  session: rotating output $_out from $_geo to $ORIENT"
+                        QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY="$_wd" \
+                            kscreen-doctor "output.${_out}.rotation.${_rot}" 2>&1 || true
+                        sleep 2
+                        QT_QPA_PLATFORM=wayland WAYLAND_DISPLAY="$_wd" \
+                            kscreen-doctor -o 2>&1 | sed 's/^/    /' || true
+                    else
+                        echo "  session: output $_out is already ${ORIENT} ($_geo)"
+                    fi
+                    break
+                fi
+            fi
+            _n=$((_n + 1))
+            sleep 1
+        done
+    fi
+    wait "$_spid"
+    exit $?
+fi
+
+# Seed the Ember wallpaper, scheme and home icons before the shell reads them.
+if [ -x /usr/local/bin/flarium-mobile ]; then
+    /usr/local/bin/flarium-mobile --seed-only \
+        || echo "  Plasma Mobile session: Ember seed failed (continuing)"
+fi
+
+echo "  Plasma Mobile session: startplasmamobile (Wayland)"
+# Hand the DRM output to cage (the same seatd + cage pair the installer uses)
+# and run Plasma Mobile nested inside it. KWin's DRM backend needs a logind
+# session activation through polkit, which this image does not ship; nested,
+# KWin uses its no-session Wayland backend and nobody needs root or polkit.
+if [ -z "${WAYLAND_DISPLAY:-}" ] && command -v cage >/dev/null 2>&1 \
+        && [ -S /run/seatd.sock ]; then
+    export WLR_RENDERER="${WLR_RENDERER:-pixman}"
+    export QT_QUICK_BACKEND="${QT_QUICK_BACKEND:-software}"
+    # No GPU here: KWin's QPainter backend draws into the nested Wayland buffer.
+    export KWIN_COMPOSE=Q
+    # startplasma starts ksplashqml unless ksplashrc says otherwise. The splash
+    # has no theme here and stays as a full-screen black window over the shell.
+    mkdir -p "$HOME/.config"
+    printf '[KSplash]\nEngine=none\n' > "$HOME/.config/ksplashrc"
+    echo "  Plasma Mobile session: cage owns DRM, kwin_wayland runs nested"
+    exec dbus-run-session -- cage -- /usr/local/bin/flarium-mobile-run --inner
+fi
+exec dbus-run-session -- /usr/local/bin/flarium-mobile-run --inner

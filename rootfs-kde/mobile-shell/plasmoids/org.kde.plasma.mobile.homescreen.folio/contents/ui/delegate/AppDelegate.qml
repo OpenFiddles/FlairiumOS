@@ -20,7 +20,10 @@ import org.kde.plasma.plasmoid
 AbstractDelegate {
     id: root
 
-    shadow: true
+    // Flarium: solid tiles need no drop shadow. With the software scene graph
+    // used on emulators, a layered item renders blank, so the icons and labels
+    // would disappear while the rest of the home screen still drew.
+    shadow: false
     name: application.name
 
     property Folio.FolioApplication application

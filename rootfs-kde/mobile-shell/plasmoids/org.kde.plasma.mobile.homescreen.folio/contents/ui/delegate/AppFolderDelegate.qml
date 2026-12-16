@@ -11,7 +11,7 @@ import org.kde.private.mobile.homescreen.folio 1.0 as Folio
 AbstractDelegate {
     id: root
     name: folder.name
-    shadow: true
+    shadow: false
 
     property Folio.FolioApplicationFolder folder
 

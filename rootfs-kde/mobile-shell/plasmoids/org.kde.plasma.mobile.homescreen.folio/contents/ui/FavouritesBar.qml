@@ -90,7 +90,7 @@ MouseArea {
                     folio: root.folio
                     application: delegate.delegateModel.application
                     name: folio.FolioSettings.showFavouritesAppLabels ? delegate.delegateModel.application.name : ""
-                    shadow: true
+                    shadow: false
 
                     turnToFolder: delegate.isAppHoveredOver
                     turnToFolderAnimEnabled: folio.HomeScreenState.swipeState === Folio.HomeScreenState.DraggingDelegate
@@ -156,7 +156,7 @@ MouseArea {
                 AppFolderDelegate {
                     id: appFolderDelegate
                     folio: root.folio
-                    shadow: true
+                    shadow: false
                     folder: delegate.delegateModel.folder
                     name: folio.FolioSettings.showFavouritesAppLabels ? delegate.delegateModel.folder.name : ""
 
