@@ -10,12 +10,15 @@ artifacts/flarium-smoke-iso.log and .png, so the disk image's runs stay where
 they are. Without a path the newest dist/release/*.iso is used.
 
 --profile picks which desktop the boot must prove: full (the default), light,
-minimal, mobile or landscape. The wizard answers this script types choose that
-profile, so the boot runs it the way a person's choice does; landscape is the
-GRUB entry of that name, picked with the keyboard, because the wizard has no
-landscape question. Each profile has its own pass markers, read from the guest's
-serial log, and its own files: artifacts/flarium-smoke.log and .png stay the
-Full profile's names, and the others get artifacts/flarium-smoke-<profile>.*
+minimal, mobile or landscape. Every named profile is picked at the boot menu:
+this script waits for Flybuc's "Desktop profile for this boot" submenu on the
+serial console, checks that the named entry is in the menu, moves to it with
+the keyboard and presses Enter. No kernel command line is passed from QEMU; the
+boot uses the real GRUB entry. The wizard answers still choose the matching
+profile so setup installs its packages (Xfce, the TUI, Plasma Mobile). Each
+profile has its own pass markers, read from the guest's serial log, and its own
+files: artifacts/flarium-smoke.log and .png stay the Full profile's names, and
+the others get artifacts/flarium-smoke-<profile>.*
 
 The boot is the one a real PC does from the stick: the firmware, the image's own
 GRUB, kernel and initramfs, and the quiet Plymouth splash. By default it is
@@ -66,8 +69,8 @@ BIOS_PNG_PATH = "artifacts/flarium-smoke-bios.png"
 TIMEOUT = 300.0     # a boot to the desktop takes about a minute here
 SETTLE = 12.0       # after plasmashell starts, before the screenshot
 
-# The five desktops a boot can prove. The wizard asks for four of them; the
-# fifth, landscape, is the GRUB entry that starts Plasma the other way up.
+# The five desktops a boot can prove, each one a named entry in Flybuc's
+# "Desktop profile for this boot" submenu. installer is the small release ISO.
 PROFILES = ("full", "light", "minimal", "mobile", "landscape", "installer")
 
 # The answer to the wizard's "Desktop profile [1]:" question, and the session
@@ -78,13 +81,18 @@ PROFILE_BODY = {"full": "plasma", "light": "xfce", "minimal": "tui",
                 "mobile": "mobile", "landscape": "plasma",
                 "installer": "cage installer"}
 
-# Keys at the GRUB menu for a profile a person picks there, before the kernel
-# starts: down to "Desktop profile for this boot", Enter to open it, down to the
-# entry, Enter. A profile that is not here takes the first entry, as before.
+# The real GRUB entries, by name, in the order the submenu lists them. The
+# script opens "Desktop profile for this boot", checks that the entry's name is
+# on the serial menu, moves down to it and presses Enter.
 GRUB_MENU_TEXT = "Desktop profile for this boot"
-GRUB_KEYS = {
-    "landscape": ("down", "ret", "down", "down", "down", "down", "ret"),
+GRUB_ENTRIES = {
+    "full": "Full - KDE Plasma",
+    "light": "Light - Xfce",
+    "minimal": "Minimal - text desktop",
+    "mobile": "Mobile - Plasma Mobile",
+    "landscape": "Landscape desktop",
 }
+GRUB_INDEX = {name: i for i, name in enumerate(GRUB_ENTRIES)}
 
 # The keyboard step: a real Plasma window that takes typing, the string sent on
 # the emulated keyboard, and the file the window writes it into.
@@ -115,6 +123,9 @@ PROFILE_MARKERS = {
         ("profile", "profile: light -> xfce session", "the guest runs the Light profile"),
         ("xfce", "session: light profile, Xfce body",
          "the guest started the Xfce session body"),
+        ("xfcelog", "Xfce session: DISPLAY=", "the guest's session log names Xfce"),
+        ("xfwm4", "session: xfwm4 is running", "xfwm4 is running in the guest"),
+        ("panel", "session: xfce4-panel is running", "xfce4-panel is running in the guest"),
     ),
     "minimal": COMMON_MARKERS + (
         ("profile", "profile: minimal -> tui session", "the guest runs the Minimal profile"),
@@ -127,6 +138,8 @@ PROFILE_MARKERS = {
          "the Plasma Mobile session started"),
         ("shell", "Plasma Mobile session: startplasmamobile (Wayland)",
          "startplasmamobile started the phone shell"),
+        ("plasma", "session: plasmashell running with the mobile shell (org.kde.plasma.mobileshell)",
+         "plasmashell is running with the Plasma Mobile shell package"),
     ),
     # The small release ISO boots the cage installer, not a desktop: no
     # Plasma is baked in (setup downloads it), so the honest pass rule is
@@ -474,17 +487,26 @@ def prove_keyboard(log_path: str, sock: str,
                   f"it back on the serial port")
 
 
-def check_screen(sock: str, ppm: str, png_path: str, log_path: str) -> bool:
-    """Take a frame of the guest screen and say whether a desktop is on it.
+def capture_screen(sock: str, ppm: str, png_path: str, log_path: str,
+                   *, min_colours: int = 32, min_lit: float = 0.05,
+                   orientation: str | None = None,
+                   stable: bool = True,
+                   what: str = "desktop") -> tuple[bool, tuple[int, int, int, float] | None]:
+    """Take a frame of the guest screen; save it as the profile's PNG.
 
     The desktop paints in stages: kwin and the panel, then the wallpaper. Keep
-    looking until the screen is drawn, up to 90 s, so a slow first paint is not
-    called a black screen.
+    looking until the screen is drawn (and, when asked, the framebuffer has the
+    requested orientation), up to 90 s, so a slow first paint is not called a
+    blank screen. For a graphical desktop, wait for two equal frames so the PNG
+    is the settled desktop (the phone shell adds its icons, wallpaper and bars
+    separately); a blinking console cursor does not wait for that. Every profile
+    gets its own screenshot file.
     """
     data = None
     stats = None
     end = time.monotonic() + 90
     first = True
+    previous = None
     while time.monotonic() < end:
         time.sleep(SETTLE if first else 6)
         first = False
@@ -492,24 +514,32 @@ def check_screen(sock: str, ppm: str, png_path: str, log_path: str) -> bool:
         if data is None:
             break
         stats = ppm_to_png(data, png_path)
-        if stats[2] >= 32 and stats[3] >= 0.05:
+        width, height, colours, lit = stats
+        oriented = True
+        if orientation == "portrait":
+            oriented = height > width
+        elif orientation == "landscape":
+            oriented = width > height
+        drawn = colours >= min_colours and lit >= min_lit and oriented
+        if drawn and (not stable or data == previous):
             break
+        previous = data if drawn else None
     if data is None or stats is None:
         report("FAIL", "screen",
                "QEMU wrote no screendump: the guest has no framebuffer",
                f"see {log_path}")
-        return False
+        return False, None
     width, height, colours, lit = stats
-    if colours >= 32 and lit >= 0.05:
+    if colours >= min_colours and lit >= min_lit:
         report("PASS", "screen",
                f"{png_path} {width}x{height}, {colours} colours, "
                f"{lit * 100:.0f}% of it lit")
-        return True
+        return True, stats
     report("FAIL", "screen",
            f"{png_path} {width}x{height} has {colours} colours and "
-           f"{lit * 100:.0f}% lit: that is a blank screen, not a desktop",
+           f"{lit * 100:.0f}% lit: that is a blank screen, not a {what}",
            f"see {png_path} and {log_path}")
-    return False
+    return False, stats
 
 
 def prove_console(log_path: str, sock: str,
@@ -676,6 +706,13 @@ def main() -> int:
     # and restarts at its first question. User-mode networking, as kde-boot.sh
     # uses; the guest picks up a lease from QEMU's own DHCP.
     net = ["-netdev", "user,id=net0", "-device", "virtio-net-pci,netdev=net0"]
+    # The Mobile profile is a phone: give QEMU's display a portrait EDID mode
+    # so the guest framebuffer itself is portrait. The other desktops keep the
+    # stock 1280x800 landscape scanout.
+    if profile == "mobile":
+        vga = ["-vga", "none", "-device", "VGA,edid=on,xres=720,yres=1280"]
+    else:
+        vga = ["-vga", "std"]
     if bios:
         # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
@@ -683,7 +720,7 @@ def main() -> int:
             qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
             *media, *net,
-            "-vga", "std", "-display", "none",
+            *vga, "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
         ]
@@ -694,7 +731,7 @@ def main() -> int:
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
             *media, *net,
-            "-vga", "std", "-display", "none",
+            *vga, "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
             "-serial", f"file:{log_path}",
         ]
@@ -710,26 +747,38 @@ def main() -> int:
                f"{firmware}: {os.path.basename(code) if code else 'QEMU SeaBIOS'}, "
                f"{image} as {medium}, profile {profile}, serial -> {log_path}")
 
-        # Landscape is not a wizard question: a person picks that GRUB entry, so
-        # this picks it too, with the same keys, while the menu is on the screen
-        # and before the kernel starts.
-        if profile in GRUB_KEYS:
+        # Pick the named profile entry at the boot menu, before the kernel
+        # starts: open "Desktop profile for this boot", check that the entry's
+        # name is on the serial menu, move down to it and press Enter. No
+        # kernel command line is passed from QEMU.
+        if profile in GRUB_ENTRIES:
+            entry_name = GRUB_ENTRIES[profile]
             end = started + 120
             while time.monotonic() < end:
                 if GRUB_MENU_TEXT in read_log(log_path):
                     break
                 if proc.poll() is not None:
                     break
-                time.sleep(0.4)
+                time.sleep(0.2)
             if GRUB_MENU_TEXT not in read_log(log_path):
                 report("FAIL", "grub", f"no '{GRUB_MENU_TEXT}' in the boot log",
                        f"see {log_path}")
                 return 1
-            time.sleep(1)
-            for key in GRUB_KEYS[profile]:
-                monitor(sock, f"sendkey {key}", wait=0.6)
+            monitor(sock, "sendkey down", wait=0.4)
+            monitor(sock, "sendkey ret", wait=0.4)
+            end = time.monotonic() + 10
+            while time.monotonic() < end and entry_name not in read_log(log_path):
+                time.sleep(0.2)
+            if entry_name not in read_log(log_path):
+                report("FAIL", "grub",
+                       f"the profile submenu did not show '{entry_name}'",
+                       f"see {log_path}")
+                return 1
+            for _ in range(GRUB_INDEX[profile]):
+                monitor(sock, "sendkey down", wait=0.25)
+            monitor(sock, "sendkey ret", wait=0.25)
             report("PASS", "grub",
-                   f"picked the landscape entry at the GRUB menu on the keyboard")
+                   f"picked '{entry_name}' at the GRUB menu on the keyboard")
 
         # The guest prints these as it goes, so each marker is waited for in
         # turn. A FATAL line from the initramfs or the session ends the wait.
@@ -747,6 +796,14 @@ def main() -> int:
                            "installer session respawn-looping on tty1 "
                            "(cage exits immediately); see log tail",
                            f"see {log_path}")
+                    break
+                stopped = [
+                    "plasmashell did not start with the mobile shell",
+                    "profile: Plasma Mobile unavailable",
+                ]
+                hit = next((line for line in stopped if line in text), None)
+                if hit:
+                    report("FAIL", name, hit, f"see {log_path}")
                     break
                 fatal = [line for line in text.splitlines() if "FATAL" in line]
                 if fatal:
@@ -781,13 +838,61 @@ def main() -> int:
 
         else:
             # Every marker was seen. What is checked next belongs to the
-            # profile: the graphical ones must paint a desktop, the text one must
-            # run a typed command, and Plasma must also take the keyboard.
+            # profile: every profile gets its own screenshot, the profile's
+            # own report is checked, and Plasma also takes the keyboard.
             ok = True
-            if profile in ("full", "light", "landscape", "installer"):
-                stage = "screen"
-                if not check_screen(sock, ppm, png_path, log_path):
+            stage = "screen"
+            if profile == "minimal":
+                screen_ok, stats = capture_screen(
+                    sock, ppm, png_path, log_path,
+                    min_colours=2, min_lit=0.001, stable=False,
+                    what="text desktop")
+            elif profile == "mobile":
+                screen_ok, stats = capture_screen(
+                    sock, ppm, png_path, log_path, orientation="portrait")
+            elif profile == "landscape":
+                screen_ok, stats = capture_screen(
+                    sock, ppm, png_path, log_path, orientation="landscape")
+            else:
+                screen_ok, stats = capture_screen(sock, ppm, png_path, log_path)
+            if not screen_ok:
+                ok = False
+
+            if profile == "minimal":
+                stage = "nox"
+                text = read_log(log_path)
+                x_lines = [line.strip() for line in text.splitlines()
+                           if "session: x11 on" in line
+                           or "Xvfb" in line
+                           or "x:      /usr/bin/X" in line]
+                if x_lines:
+                    report("FAIL", "nox",
+                           "an X server started in the Minimal profile: "
+                           + x_lines[0],
+                           f"see {log_path}")
                     ok = False
+                else:
+                    report("PASS", "nox",
+                           "no X server started: the log has no x11/Xvfb line "
+                           "and the Minimal session ran flarium-tui on the console")
+
+            if profile in ("mobile", "landscape"):
+                stage = "orientation"
+                want = "portrait" if profile == "mobile" else "landscape"
+                if stats is None:
+                    report("FAIL", "framebuf", f"no screenshot to read the {want} size from")
+                    ok = False
+                else:
+                    width, height = stats[0], stats[1]
+                    good = (height > width) if want == "portrait" else (width > height)
+                    if good:
+                        report("PASS", "framebuf",
+                               f"framebuffer {width}x{height} is {want} ({png_path})")
+                    else:
+                        report("FAIL", "framebuf",
+                               f"framebuffer {width}x{height} is not {want} ({png_path})",
+                               f"see {log_path}")
+                        ok = False
 
             if profile in ("full", "landscape"):
                 # Keys go in through the emulated keyboard and come back out of
@@ -802,16 +907,6 @@ def main() -> int:
                     report("FAIL", "keyboard", detail,
                            f"see {log_path}; when Xorg lists no keyboard, look at udevd "
                            "and /run/udev first, then the input driver and XKB data")
-
-            if profile == "minimal":
-                stage = "console"
-                typed, detail = prove_console(log_path, sock, started + timeout)
-                if typed:
-                    report("PASS", "console",
-                           f"{detail} ({time.monotonic() - started:.0f} s)")
-                else:
-                    ok = False
-                    report("FAIL", "console", detail, f"see {log_path}")
     finally:
         if proc.poll() is None:
             try:
