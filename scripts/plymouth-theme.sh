@@ -24,7 +24,8 @@ fi
 [ -d "$R/etc" ] || { echo "plymouth-theme: $R is not a root filesystem" >&2; exit 1; }
 
 SRC="$ROOT/rootfs-kde/plymouth-themes/flarium"
-SVG="$ROOT/rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"
+# The wallpaper comes from the installed flarium-kde-theme AirCake package.
+SVG="$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg"
 DST="$R/usr/share/plymouth/themes/flarium"
 
 [ -r "$SRC/flarium.plymouth" ] || {
@@ -36,7 +37,7 @@ DST="$R/usr/share/plymouth/themes/flarium"
     exit 1
 }
 [ -r "$SVG" ] || {
-    echo "plymouth-theme: $SVG is missing" >&2
+    echo "plymouth-theme: $SVG is missing (install flarium-kde-desktop first)" >&2
     exit 1
 }
 

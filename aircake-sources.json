@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {
+      "name": "flairium-kde",
+      "spec": "github:OpenFiddles/Flairium-KDE@main",
+      "enabled": true
+    }
+  ]
+}

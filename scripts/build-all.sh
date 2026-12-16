@@ -111,14 +111,13 @@ if [ "$CHECK" = 1 ]; then
              rootfs-kde/plymouthd.conf rootfs-kde/flarium-installer.qml \
              rootfs-kde/flarium-installer rootfs-kde/flarium-installer-session \
              rootfs-kde/flarium-payloads rootfs-kde/flarium-install.rs \
-             rootfs-kde/flarium-setup.qml rootfs-kde/flarium-session \
+             rootfs-kde/flarium-session \
              rootfs-kde/flarium-login rootfs-kde/flarium-x11 \
              rootfs-kde/flarium-update-notify.rs rootfs-kde/flarium-update-notify \
              rootfs-kde/flarium-network rootfs-kde/flarium-runtimes \
-             rootfs-kde/motion/FlariumMotionPresets.qml \
-             rootfs-kde/xfce/themes/Flarium/index.theme \
-             rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg \
-             rootfs-kde/color-schemes/Flarium.colors aircake.py packages.conf; do
+             rootfs-kde/flarium-setup rootfs-kde/flarium-mode \
+             scripts/kde-packages.sh \
+             aircake.py aircake-sources.json packages.conf; do
         if [ -e "$f" ]; then plan "ok    $f"; else plan "MISS  $f"; fail=1; fi
     done
     if [ -n "${EMBERKEN_SHA256SUMS_SHA256:-}" ]; then
