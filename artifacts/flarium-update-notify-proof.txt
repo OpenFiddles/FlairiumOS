@@ -1,0 +1,128 @@
+FlairiumOS issue #43 proof -- update notification after login
+============================================================
+
+Date: 2026-12-16
+Landed on main: d44d1e6 ("Issue #43: notify after login when updates exist")
+This file is added by the follow-up proof-recording commit on main.
+
+What changed
+------------
+- rootfs-kde/flarium-update-notify.rs (new, std-only Rust; no C):
+  * `check` runs `/usr/local/bin/flarium-update check` as root, parses the
+    apk and AirCake counts, and writes /run/flarium/update-notify.state
+    (0644: STATUS=ok|error, APK=N, AIRCAKE=N, REASON=..., CHECKED_AT=...).
+    Permission failures (#25), offline, missing tools and unknown output
+    become STATUS=error.
+  * `daemon` (root, started by flarium-session after network and clock)
+    runs that check now and every 6 hours (21600 s), with a pidfile at
+    /run/flarium/update-notify.pid and log /var/log/flarium-update-notify.log.
+  * `watch` (desktop user, started by flarium-x11 in the Plasma D-Bus
+    session) reads that result file. Only STATUS=ok with apk>0 or
+    Aircake>0 shows one Plasma notification naming both counts; clicking
+    it (default action "Open Software Update") runs
+    `kioclient exec /usr/share/applications/flarium-update.desktop`
+    (fallback `konsole -e /usr/local/bin/flarium-update`).
+    Zero updates, error/offline, or no result file yet: nothing shown;
+    one log line only.
+- rootfs-kde/flarium-update-notify (new static-pie musl binary built with
+  rustc --edition=2021 -O -C target-feature=+crt-static -C strip=symbols)
+  sha256 41f947f98b8e19363057023f78f4c7ebf1f3e5dce37016ce0061e7d17102a0b4
+- rootfs-kde/flarium-session (start daemon as root after clock)
+  sha256 70740e7a41c88e4b68da2d5efcbe1feb7f8429f7cb00abfaecaafda073a491ef
+- rootfs-kde/flarium-x11 (start watcher in Plasma session after desktop)
+  sha256 d5cb3500884f9021e143597daea13112efef5b1d085c21e965906705561f60ac
+- scripts/disk-image.sh, scripts/kde-boot.sh: install the binary (0755).
+- scripts/check-image.py, scripts/build-all.sh: require/plan the binary.
+- scripts/test-update-notify.py: offline tests (9 checks).
+- docs/update-system.md: notification section, proof section, future phase.
+
+Images and real boots
+---------------------
+Two full images were built from the working tree on top of base commit
+5cd588b (so /etc/flarium-build names 5cd588b):
+- dist/flarium-update-notify-updates.img: stock rootfs with 8 real Alpine
+  v3.22 updates (apk=8, aircake=0).
+- dist/flarium-update-notify-uptodate.img: rootfs upgraded with
+  `apk upgrade --no-cache`, so apk=0 aircake=0.
+Installed 4 GiB disks were made with flarium-install (user flarium,
+password flarium43, profile full) and booted in QEMU UEFI (OVMF, KVM).
+
+`python3 scripts/check-image.py dist/flarium-update-notify-updates.img`
+passed all 13 checks (0 failed, 0 skipped), including the bundle check
+for /usr/local/bin/flarium-update-notify.
+
+`debugfs` extraction from the built updates image compared sha256 with
+the repository files; all matched:
+- /usr/local/bin/flarium-update-notify  41f947f98b8e1936... = repo
+- /usr/local/bin/flarium-session         70740e7a41c88e4b... = repo
+- /usr/local/bin/flarium-x11             d5cb3500884f9021... = repo
+
+1. Updates available -- real boot, click proved with a real mouse event
+   Disk: .build/installed-updates.img; network up.
+   Log: artifacts/flarium-update-notify-updates.log
+   Screenshot: artifacts/flarium-update-notify-updates.png
+   After login as flarium, Plasma started and the session log showed:
+     update: background update check started (result /run/flarium/update-notify.state)
+     update-notify: updates available: apk=8 aircake=0 (from /run/flarium/update-notify.state)
+   The bottom-right Plasma notification (screenshot above) showed:
+     FlairiumOS
+     FlairiumOS updates available
+     8 apk updates and 0 AirCake updates are available. Click to open Software Update.
+   A real mouse click at (1050, 675) on the popup body was sent through
+   QMP `input-send-event` on an emulated USB tablet (not a D-Bus call).
+   The log then showed:
+     update-notify: notification action 'default' received
+     update-notify: opened Software Update: kioclient exec /usr/share/applications/flarium-update.desktop
+   Screenshot artifacts/flarium-update-notify-software-update.png shows
+   the Konsole window titled "flarium-update -- Konsole" with the
+   Software Update (flarium-update) output running. The log has exactly
+   one `updates available` line. (The opened updater runs as the normal
+   user, like the desktop entry; applying still needs root as before.)
+
+2. Up to date -- real boot, no notification
+   Disk: .build/installed-uptodate.img; network up.
+   Log: artifacts/flarium-update-notify-uptodate.log
+   Screenshot: artifacts/flarium-update-notify-uptodate.png
+   Log line:
+     update-notify: no updates (apk=0 aircake=0); nothing shown
+   The screenshot shows the desktop with no notification and no popup.
+
+3. Offline / failed check -- real boot, quiet
+   Disk: .build/installed-updates.img; QEMU `-nic none`.
+   Log: artifacts/flarium-update-notify-offline.log
+   Screenshot: artifacts/flarium-update-notify-offline.png
+   Log line:
+     update-notify: check failed (apk: could not reach the Alpine repositories (offline?) -- skipped); staying quiet
+   The screenshot shows the desktop with no notification and no error
+   popup.
+
+Host checks
+-----------
+- `python3 scripts/test-update-notify.py`: 9 checks passed, 0 failed
+  (check parses updates/up-to-date/offline/permission/failure; watch
+  shows one notification with both counts and opens Software Update on
+  the default action; watch stays quiet for zero/error; daemon pidfile
+  and initial check).
+- `bash scripts/ci-check.sh` (with shellcheck 0.10.0; log saved at
+  artifacts/flarium-update-notify-ci-check.log): all checks passed,
+  exit 0. Steps 1-5 (shellcheck, bash -n, py_compile, all test suites
+  including test-update-notify.py, sources.lock) passed; step 6/8
+  skipped because dist/flarium-disk.img is not built; step 7 skipped
+  because sbsign/sbverify, shim and virt-fw-vars are not installed.
+- `python3 scripts/check-image.py dist/flarium-update-notify-updates.img`:
+  13 checks passed, 0 failed, 0 skipped.
+
+Not proved / remaining
+----------------------
+- A real boot with AirCake updates > 0: both boot images had 0 AirCake
+  updates; the parser and message with AirCake > 0 are covered by
+  scripts/test-update-notify.py.
+- The second periodic check 6 hours later: the daemon ran its initial
+  check in each boot and wrote the state file; the 6-hour repeat was not
+  waited through in a boot.
+- Light (Xfce) and TUI profiles: flarium-x11 is the Plasma session; no
+  desktop notification watcher is started there. The issue asks for a
+  Plasma notification, which was proved on the full profile.
+- Physical hardware (only QEMU UEFI/KVM was available).
+- The clicked Software Update window still runs as the normal user and
+  needs root to apply, as documented in docs/update-system.md.
