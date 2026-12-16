@@ -1,0 +1,178 @@
+#!/bin/sh
+# Flarium audio -- PipeWire for the desktop user.
+#
+#   flarium-audio start   start PipeWire, WirePlumber and pipewire-pulse
+#   flarium-audio check   list the card and server, then play short tones
+#
+# Run as the desktop user with XDG_RUNTIME_DIR set. flarium-session does that
+# with su -l, so the daemons and every client belong to the setup user. The
+# daemons write their own logs to the runtime directory; stdout is the report
+# that flarium-session puts on the serial console and in the session log.
+set -u
+
+RUNTIME=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export XDG_RUNTIME_DIR="$RUNTIME"
+mkdir -p "$RUNTIME" 2>/dev/null || true
+chmod 700 "$RUNTIME" 2>/dev/null || true
+ME=$(id -un)
+MYUID=$(id -u)
+
+# Print the pid of one daemon owned by this user, or nothing.
+pid_of() {
+    want=$1
+    for d in /proc/[0-9]*; do
+        [ -r "$d/cmdline" ] || continue
+        uid=$(sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "$d/status" 2>/dev/null | head -1)
+        [ "$uid" = "$MYUID" ] || continue
+        cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
+        case "$cmd" in
+            *"/$want "*|*"/$want")
+                echo "${d#/proc/}"
+                return 0
+                ;;
+        esac
+    done
+    return 1
+}
+
+card_line() {
+    [ -r /proc/asound/cards ] || return 1
+    sed -n '/^[[:space:]]*[0-9][0-9]*[[:space:]]*\[/{s/^[[:space:]]*//;p;q;}' /proc/asound/cards
+}
+
+pulse_lines() {
+    prefix=$1
+    while IFS= read -r line; do
+        [ -n "$line" ] && echo "  audio:  $prefix $line"
+    done
+}
+
+start() {
+    if [ -z "$(pid_of pipewire)" ]; then
+        nohup /usr/bin/pipewire >"$RUNTIME/pipewire.log" 2>&1 </dev/null &
+    fi
+    n=0
+    while [ ! -S "$RUNTIME/pipewire-0" ] && [ "$n" -lt 100 ]; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+
+    if [ -z "$(pid_of wireplumber)" ]; then
+        nohup /usr/bin/wireplumber >"$RUNTIME/wireplumber.log" 2>&1 </dev/null &
+    fi
+    if [ -z "$(pid_of pipewire-pulse)" ]; then
+        nohup /usr/bin/pipewire-pulse >"$RUNTIME/pipewire-pulse.log" 2>&1 </dev/null &
+    fi
+    n=0
+    while [ ! -S "$RUNTIME/pulse/native" ] && [ "$n" -lt 100 ]; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+
+    # WirePlumber builds the sink from the ALSA card after PipeWire is up.
+    n=0
+    while [ -z "$(pactl list short sinks 2>/dev/null)" ] && [ "$n" -lt 100 ]; do
+        sleep 0.1
+        n=$((n + 1))
+    done
+
+    echo "  audio:  sound card: $(card_line || echo none)"
+    echo "  audio:  pipewire running as $ME (pid $(pid_of pipewire || echo none), uid $MYUID)"
+    echo "  audio:  wireplumber running as $ME (pid $(pid_of wireplumber || echo none), uid $MYUID)"
+    echo "  audio:  pipewire-pulse running as $ME (pid $(pid_of pipewire-pulse || echo none), uid $MYUID)"
+    sink=$(pactl get-default-sink 2>/dev/null || true)
+    if [ -z "$sink" ]; then
+        sink=$(pactl list short sinks 2>/dev/null | awk 'NR == 1 { print $2 }')
+    fi
+    echo "  audio:  default sink: ${sink:-none}"
+
+    [ -S "$RUNTIME/pipewire-0" ] && [ -S "$RUNTIME/pulse/native" ]
+}
+
+make_tone() {
+    python3 - "$1" <<'PY'
+import math
+import struct
+import sys
+import wave
+
+path = sys.argv[1]
+rate = 48000
+seconds = 0.25
+with wave.open(path, "wb") as out:
+    out.setnchannels(2)
+    out.setsampwidth(2)
+    out.setframerate(rate)
+    frames = bytearray()
+    for i in range(int(rate * seconds)):
+        sample = int(12000 * math.sin(2 * math.pi * 440 * i / rate))
+        frames += struct.pack("<hh", sample, sample)
+    out.writeframes(bytes(frames))
+PY
+}
+
+check() {
+    rc=0
+    echo "AUDIOBEGIN"
+
+    card=$(card_line || true)
+    if [ -n "$card" ]; then
+        echo "  audio:  card: $card"
+        if command -v aplay >/dev/null 2>&1; then
+            aplay -l 2>&1 | pulse_lines "aplay:"
+        fi
+    else
+        echo "  audio:  card: NONE"
+        rc=1
+    fi
+
+    for name in pipewire wireplumber pipewire-pulse; do
+        pid=$(pid_of "$name" || true)
+        if [ -n "$pid" ]; then
+            echo "  audio:  server: $name pid $pid user $ME uid $MYUID"
+        else
+            echo "  audio:  server: $name NOT RUNNING"
+            rc=1
+        fi
+    done
+
+    info=$(pactl info 2>&1)
+    irc=$?
+    printf '%s\n' "$info" | grep -E '^(Server Name|Server Version|Default Sink|Default Source):' | pulse_lines "pulse:"
+    [ "$irc" -eq 0 ] || rc=1
+
+    sinks=$(pactl list short sinks 2>&1)
+    src=$?
+    printf '%s\n' "$sinks" | pulse_lines "sink:"
+    [ "$src" -eq 0 ] && [ -n "$sinks" ] || rc=1
+
+    echo "  audio:  playback: speaker-test -D default -t sine -f 440 -c 2 -l 1"
+    out=$(speaker-test -D default -t sine -f 440 -c 2 -l 1 2>&1)
+    src=$?
+    printf '%s\n' "$out" | tr '\r' '\n' | pulse_lines "speaker-test:"
+    echo "  audio:  speaker-test exit $src"
+    [ "$src" -eq 0 ] || rc=1
+
+    wav="${TMPDIR:-/tmp}/flarium-audio-tone.wav"
+    if make_tone "$wav" 2>/dev/null && command -v paplay >/dev/null 2>&1; then
+        echo "  audio:  playback: paplay $wav"
+        out=$(paplay "$wav" 2>&1)
+        src=$?
+        printf '%s\n' "$out" | pulse_lines "paplay:"
+        echo "  audio:  paplay exit $src"
+        [ "$src" -eq 0 ] || rc=1
+        rm -f "$wav"
+    else
+        echo "  audio:  paplay exit 127"
+        rc=1
+    fi
+
+    echo "AUDIOEND"
+    return "$rc"
+}
+
+case "${1:-}" in
+    start) start ;;
+    check) check ;;
+    *) echo "usage: flarium-audio {start|check}" >&2; exit 2 ;;
+esac
