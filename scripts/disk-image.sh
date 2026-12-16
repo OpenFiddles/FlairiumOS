@@ -187,6 +187,7 @@ fi
 # first boot); the desktop-mobile package carries the same script
 # for machines that switch to Mobile after install.
 install -m 0755 rootfs-kde/flarium-mobile "$R/usr/local/bin/flarium-mobile"
+install -m 0755 rootfs-kde/flarium-mobile-run "$R/usr/local/bin/flarium-mobile-run"
 # Light (Xfce) branding: Flarium GTK/xfwm4 theme, ember icon theme,
 # wallpaper, panel/menu/terminal seeds. The desktop-xfce package
 # carries the same files for machines that switch to Light later;
