@@ -56,40 +56,20 @@ install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
 install -m 0755 rootfs-kde/flarium-secureboot    "$R/usr/local/bin/flarium-secureboot"
 install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
 install -m 0755 rootfs-kde/flarium-audio      "$R/usr/local/bin/flarium-audio"
+install -m 0755 rootfs-kde/flarium-runtimes   "$R/usr/local/bin/flarium-runtimes"
 install -m 0755 rootfs-kde/flarium-waydroid   "$R/usr/local/bin/flarium-waydroid"
 mkdir -p "$R/etc/flarium"
-# The desktop is the packaged Plasma 6 one: no Flarium panel layout or KWin
-# script is installed here.
+# Package sources: the Bitbucket flarium-packages main index and the
+# github:OpenFiddles/Flairium-KDE KDE desktop package repository.
+install -m 0644 packages.conf "$R/etc/aircake.conf"
+# Install the KDE desktop layer from github:OpenFiddles/Flairium-KDE.
+bash scripts/kde-packages.sh "$R" flarium-kde-desktop
 # Plymouth reads its theme from this file, both in the initramfs and here.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
 # The Flarium splash: the theme directory and its background, rendered from the
-# wallpaper. Theme=flarium above is the name of that directory.
+# installed wallpaper. Theme=flarium above is the name of that directory.
 scripts/plymouth-theme.sh "$R"
-install -m 0755 aircake.py "$R/usr/local/bin/aircake"
-# Package sources: the private Bitbucket flarium-packages repo. The config names
-# the token variable; the token itself comes from the environment.
-install -m 0644 packages.conf "$R/etc/aircake.conf"
-
-# The same look files the disk image gets, so this boot shows what a stick
-# shows: the Flarium wallpaper, the Flarium colour scheme and the About entry
-# with this build's version block.
-WALL="$ROOT/rootfs-kde/wallpapers/Flarium"
-if [ ! -r "$WALL/contents/images/flarium-wallpaper.svg" ]; then
-    echo "kde-boot: $WALL/contents/images/flarium-wallpaper.svg is missing" >&2
-    exit 1
-fi
-mkdir -p "$R/usr/share/wallpapers" "$R/usr/share/color-schemes" \
-         "$R/usr/share/applications" "$R/usr/share/flarium"
-rm -rf "$R/usr/share/wallpapers/Flarium"
-cp -a "$WALL" "$R/usr/share/wallpapers/Flarium"
-install -m 0644 rootfs-kde/color-schemes/Flarium.colors "$R/usr/share/color-schemes/Flarium.colors"
-install -m 0644 rootfs-kde/flarium-about.qml "$R/usr/share/flarium/flarium-about.qml"
-install -m 0644 rootfs-kde/flarium-about.desktop "$R/usr/share/applications/flarium-about.desktop"
-install -m 0755 rootfs-kde/flarium-about "$R/usr/local/bin/flarium-about"
-install -m 0644 rootfs-kde/flarium-setup.qml "$R/usr/share/flarium/flarium-setup.qml"
-install -m 0755 rootfs-kde/flarium-runtimes "$R/usr/local/bin/flarium-runtimes"
-install -m 0755 rootfs-kde/flarium-setup-window "$R/usr/local/bin/flarium-setup-window"
 # Cage single-window installer wizard + large-payload mechanism
 # (docs/installer.md): wizard QML, launcher, payload verifier/installer.
 install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-installer.qml"
@@ -104,68 +84,27 @@ if [ -n "${FLARIUM_PAYLOADS_DIR:-}" ] && [ -f "$FLARIUM_PAYLOADS_DIR/payloads.js
     mkdir -p "$R/usr/share/flarium/payloads"
     cp -a "$FLARIUM_PAYLOADS_DIR"/. "$R/usr/share/flarium/payloads/"
 fi
-# Mobile session body + Ember seed (wallpaper/scheme/home icons on
-# first boot); the desktop-mobile package carries the same script
-# for machines that switch to Mobile after install.
-install -m 0755 rootfs-kde/flarium-mobile "$R/usr/local/bin/flarium-mobile"
-# Light (Xfce) branding: Flarium GTK/xfwm4 theme, ember icon theme,
-# wallpaper, panel/menu/terminal seeds. The desktop-xfce package
-# carries the same files for machines that switch to Light later;
-# flarium-xfce-seed applies them once per home.
+# doas for wheel: the setup user can become root with their own
+# password, which is how the Desktop Mode screen installs a profile
+# on a machine whose root password may be locked.
+mkdir -p "$R/etc/doas.d"
+install -m 0644 rootfs-kde/doas-flarium.conf "$R/etc/doas.d/flarium.conf"
+# Light (Xfce) branding: Flarium GTK/xfwm4 theme, ember icon theme, wallpaper,
+# panel/menu/terminal seeds. The desktop-xfce package carries the same files
+# for machines that switch to Light later.
 mkdir -p "$R/usr/share/themes" "$R/usr/share/icons" \
     "$R/usr/share/flarium/xfce" "$R/usr/share/backgrounds/flarium"
 rm -rf "$R/usr/share/themes/Flarium" "$R/usr/share/icons/Flarium"
 cp -a rootfs-kde/xfce/themes/Flarium "$R/usr/share/themes/Flarium"
 cp -a rootfs-kde/xfce/icons/Flarium "$R/usr/share/icons/Flarium"
 cp -a rootfs-kde/xfce/xfconf rootfs-kde/xfce/terminal "$R/usr/share/flarium/xfce/"
-install -m 0644 rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg \
+install -m 0644 "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" \
     "$R/usr/share/backgrounds/flarium/flarium-wallpaper.svg"
 install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png \
     "$R/usr/share/backgrounds/flarium/flarium-wallpaper.png"
-# No /usr/local/bin/flarium-xfce-seed here: the desktop-xfce
-# package owns that path (AirCake refuses to overwrite unowned
-# files), and setup installs the package before applying Light.
-# Mobile shell Ember overrides: status bar + navigation/task bar
-# containments (solid ink, ember line), Flarium Plasma theme and
-# look-and-feel. /usr/local/share is searched before /usr/share, so
-# these shadow Alpine's stock Plasma Mobile QML without forking it.
-mkdir -p "$R/usr/local/share/plasma"
-cp -a rootfs-kde/mobile-shell/plasmoids "$R/usr/local/share/plasma/"
-cp -a rootfs-kde/mobile-shell/desktoptheme "$R/usr/local/share/plasma/"
-cp -a rootfs-kde/mobile-shell/look-and-feel "$R/usr/local/share/plasma/"
-cp -a rootfs-kde/mobile-shell/shells "$R/usr/local/share/plasma/"
-mkdir -p "$R/usr/local/share/kwin/effects"
-cp -a rootfs-kde/mobile-shell/kwin-effects/mobiletaskswitcher "$R/usr/local/share/kwin/effects/"
-# Flarium Motion: spring window open/close KWin effect + QML spring
-# (docs/motion.md). Solid, blur-free; skel kwinrc enables it.
-cp -a rootfs-kde/kwin-effects/flarium-motion "$R/usr/local/share/kwin/effects/"
-mkdir -p "$R/usr/local/share/flarium/motion"
-install -m 0644 rootfs-kde/motion/FlariumSpring.qml "$R/usr/local/share/flarium/motion/FlariumSpring.qml"
-install -m 0644 rootfs-kde/motion/FlariumMotionPresets.qml "$R/usr/local/share/flarium/motion/FlariumMotionPresets.qml"
-mkdir -p "$R/usr/share/icons/hicolor/256x256/apps" "$R/usr/share/icons/hicolor/128x128/apps" "$R/usr/share/icons/hicolor/64x64/apps"
-install -m 0644 assets/logo/ember-logo-256.png "$R/usr/share/icons/hicolor/256x256/apps/flarium-ember.png"
-install -m 0644 assets/logo/ember-logo-128.png "$R/usr/share/icons/hicolor/128x128/apps/flarium-ember.png"
-install -m 0644 assets/logo/ember-logo-64.png "$R/usr/share/icons/hicolor/64x64/apps/flarium-ember.png"
-install -m 0644 rootfs-kde/flarium-mode.desktop "$R/usr/share/applications/flarium-mode.desktop"
-install -m 0644 rootfs-kde/flarium-update.desktop "$R/usr/share/applications/flarium-update.desktop"
-install -m 0644 rootfs-kde/flarium-waydroid.desktop "$R/usr/share/applications/flarium-waydroid.desktop"
-# doas for wheel: the setup user can become root with their own
-# password, which is how the Desktop Mode screen installs a profile
-# on a machine whose root password may be locked.
-mkdir -p "$R/etc/doas.d"
-install -m 0644 rootfs-kde/doas-flarium.conf "$R/etc/doas.d/flarium.conf"
-install -m 0755 rootfs-kde/flarium-desktop "$R/usr/local/bin/flarium-desktop"
-# Flarium desktop defaults: panel layout with working pins (stock pins
-# Discover, which is not installed) and /etc/skel user defaults (mimeapps,
-# night light, user dirs). /usr/local/share is searched before /usr/share,
-# so the layout template overrides Plasma's stock one.
-mkdir -p "$R/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents" "$R/etc/skel"
-install -m 0644 rootfs-kde/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js \
-    "$R/usr/local/share/plasma/layout-templates/org.kde.plasma.desktop.defaultPanel/contents/layout.js"
-cp -a rootfs-kde/skel/. "$R/etc/skel/"
 
 sh scripts/build-info.sh "$R"
-echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
+echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf, /etc/aircake/sources.json)"
 echo "  boot splash -> plymouth, theme $(sed -n 's/^Theme=//p' rootfs-kde/plymouthd.conf)"
 # tty1 runs the first-boot setup, which execs flarium-login once the machine
 # is named. On a boot whose /etc/flarium/setup.conf says DONE=1 it goes
