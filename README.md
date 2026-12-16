@@ -211,6 +211,18 @@ screen as `artifacts/flarium-smoke.png`, and asks that the picture holds a drawn
 desktop and not a black screen. Exit code 0 means Plasma came up and a window
 took the keys. On a timeout it exits 1 and prints the last 40 lines of the log.
 
+The `audio` check runs on the same boot. QEMU gives the machine an emulated
+Intel HDA sound device with a duplex codec and its null audio backend, so the
+host needs no speaker while the guest sees a real HDA card. In the guest,
+`flarium-audio` lists the card from `/proc/asound/cards` and `aplay -l`, shows
+PipeWire, WirePlumber and `pipewire-pulse` running as the setup user `flarium`,
+reports the PulseAudio compatibility server as PipeWire, and exits 0 from
+`speaker-test -D default` and `paplay` of a short 440 Hz tone. The guest prints
+the real output between `AUDIOBEGIN` and `AUDIOEND` on the serial console; the
+run reads that block, requires the card, server owner and both exit codes, and
+saves the same lines in `artifacts/flarium-smoke-audio.log`. The check is named
+`audio` in the output of `flarium smoke`.
+
 The typing step uses only the emulated PC hardware. The run moves the emulated
 mouse to Plasma's launcher in the bottom left of the panel, clicks it, types
 `konsole` in the launcher and clicks the "Run konsole" entry. In that window it
@@ -275,16 +287,23 @@ run.
 | landscape | `screen: 1280x720 (landscape)`, `session: x11 on Xorg`, `kwin + plasmashell started`; a drawn screen on a landscape 1280x800 framebuffer (the guest reports 1280x720); the typed keys |
 
 The files are named per profile, so one run does not overwrite another, and
-every profile saves its own console log and screenshot. Full keeps the names
-the rest of this file and `flarium report` use:
+every desktop profile saves its own console log, screenshot and audio proof.
+Full keeps the names the rest of this file and `flarium report` use:
 
-| Run | Console log | Screenshot |
-| --- | --- | --- |
-| `--profile full` | `artifacts/flarium-smoke.log` | `artifacts/flarium-smoke.png` |
-| `--profile light` | `artifacts/flarium-smoke-light.log` | `artifacts/flarium-smoke-light.png` |
-| `--profile minimal` | `artifacts/flarium-smoke-minimal.log` | `artifacts/flarium-smoke-minimal.png` |
-| `--profile mobile` | `artifacts/flarium-smoke-mobile.log` | `artifacts/flarium-smoke-mobile.png` |
-| `--profile landscape` | `artifacts/flarium-smoke-landscape.log` | `artifacts/flarium-smoke-landscape.png` |
+| Run | Console log | Screenshot | Audio proof |
+| --- | --- | --- | --- |
+| `--profile full` | `artifacts/flarium-smoke.log` | `artifacts/flarium-smoke.png` | `artifacts/flarium-smoke-audio.log` |
+| `--profile light` | `artifacts/flarium-smoke-light.log` | `artifacts/flarium-smoke-light.png` | `artifacts/flarium-smoke-light-audio.log` |
+| `--profile minimal` | `artifacts/flarium-smoke-minimal.log` | `artifacts/flarium-smoke-minimal.png` | `artifacts/flarium-smoke-minimal-audio.log` |
+| `--profile mobile` | `artifacts/flarium-smoke-mobile.log` | `artifacts/flarium-smoke-mobile.png` | `artifacts/flarium-smoke-mobile-audio.log` |
+| `--profile landscape` | `artifacts/flarium-smoke-landscape.log` | `artifacts/flarium-smoke-landscape.png` | `artifacts/flarium-smoke-landscape-audio.log` |
+
+The `audio` check runs for every desktop profile, including Minimal; the
+`installer` ISO profile does not have a session or an audio server and has no
+audio proof. The audio server is PipeWire, chosen because `pipewire` and
+`wireplumber` already come in with Plasma: adding `pipewire-pulse`,
+`pipewire-alsa` and `alsa-utils` gives KDE, PulseAudio clients and ALSA clients
+one stack without a second daemon or a large extra footprint.
 
 With `--bios` the name gets `-bios` before the extension, as it does today:
 `artifacts/flarium-smoke-light-bios.log`.
@@ -841,6 +860,15 @@ Verified in the KDE guest:
   desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
   --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
   is not verified (see the section above).
+- The `audio` check passes on real UEFI boots of the image for every desktop
+  profile: Full, Light, Minimal, Mobile and Landscape, plus a BIOS Full boot.
+  The guest sees `0 [Intel]: HDA-Intel - HDA Intel` with `Generic Analog`
+  playback, PipeWire, WirePlumber and `pipewire-pulse` run as `flarium` (uid
+  1000), and `speaker-test -D default` and `paplay` both exit 0. The transcripts
+  are `artifacts/flarium-smoke-audio.log`,
+  `artifacts/flarium-smoke-{light,minimal,mobile,landscape}-audio.log` and
+  `artifacts/flarium-smoke-bios-audio.log`; the matching serial logs hold the
+  same `AUDIOBEGIN`..`AUDIOEND` blocks.
 - A person can type into the desktop in that boot: `./flarium smoke` clicks
   Plasma's launcher, opens a konsole window, types `flarium keyboard ok` with
   the QEMU monitor's `sendkey` (emulated PS/2 keys, through Xorg and libinput)

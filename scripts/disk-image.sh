@@ -126,6 +126,7 @@ install -m 0755 rootfs-kde/flarium-spacecheck "$R/usr/local/bin/flarium-spaceche
 install -m 0755 rootfs-kde/flarium-network    "$R/usr/local/bin/flarium-network"
 install -m 0755 rootfs-kde/flarium-secureboot "$R/usr/local/bin/flarium-secureboot"
 install -m 0755 rootfs-kde/flarium-clock      "$R/usr/local/bin/flarium-clock"
+install -m 0755 rootfs-kde/flarium-audio      "$R/usr/local/bin/flarium-audio"
 # Android apps via Waydroid (docs/waydroid.md): the wrapper ships in
 # the image, waydroid itself installs on demand -- the Android image
 # is several hundred MB and needs a Wayland session + real boot.

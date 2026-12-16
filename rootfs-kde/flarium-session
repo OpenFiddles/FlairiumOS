@@ -219,6 +219,12 @@ for m in evdev psmouse usbhid xhci_pci ehci_pci; do
 done
 say "  input:  $(ls /dev/input 2>/dev/null | tr '\n' ' ')"
 
+# Sound hardware. The EmberKen tree carries snd-hda-intel and the HDA codec
+# modules; udev below loads the codec that matches the controller it finds.
+for m in snd-hda-intel snd-hda-codec-generic; do
+    modprobe "$m" 2>/dev/null || true
+done
+
 # The kernel makes /dev/input/event*, but Xorg finds a keyboard and a mouse
 # through libinput, and libinput reads the udev database. Nothing starts udev in
 # this image -- there is no service manager -- so until it runs the desktop
@@ -321,6 +327,44 @@ if [ "$DESKTOP_UID" != 0 ]; then
     chmod 700 "/run/user/$DESKTOP_UID"
 fi
 say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
+
+# Audio: PipeWire, WirePlumber and its PulseAudio server run as the desktop
+# user. In a QEMU boot with a sound card, the same helper runs the guest audio
+# check that flarium smoke looks for: it lists the card, shows the server
+# running as the user, and plays short tones through the ALSA and PulseAudio
+# compatibility servers. Real hardware only starts the server; flarium-audio
+# check can be run by hand there.
+AUDIO_RUNTIME="/run/user/$DESKTOP_UID"
+if [ -x /usr/local/bin/flarium-audio ]; then
+    if [ "$DESKTOP_UID" != 0 ]; then
+        su -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio start" 2>&1 \
+            | while IFS= read -r line; do say "$line"; done
+    else
+        XDG_RUNTIME_DIR="$AUDIO_RUNTIME" /usr/local/bin/flarium-audio start 2>&1 \
+            | while IFS= read -r line; do say "$line"; done
+    fi
+    _dmi="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
+    case "$_dmi" in
+        *QEMU*|*Q35*|*i440FX*)
+            if grep -q '^[[:space:]]*0[[:space:]]*\[' /proc/asound/cards 2>/dev/null; then
+                _audio_out=/tmp/flarium-audio-check.out
+                if [ "$DESKTOP_UID" != 0 ]; then
+                    su -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio check" > "$_audio_out" 2>&1
+                else
+                    XDG_RUNTIME_DIR="$AUDIO_RUNTIME" /usr/local/bin/flarium-audio check > "$_audio_out" 2>&1
+                fi
+                _audio_rc=$?
+                while IFS= read -r line; do say "$line"; done < "$_audio_out"
+                [ "$_audio_rc" -eq 0 ] || say "  audio:  check exited $_audio_rc"
+                rm -f "$_audio_out"
+            else
+                say "  audio:  no sound card present; playback check skipped"
+            fi
+            ;;
+    esac
+else
+    say "  audio:  /usr/local/bin/flarium-audio is not installed"
+fi
 
 say "  profile: $DESKTOP_PROFILE -> $PROFILE_SESSION session"
 
