@@ -328,10 +328,14 @@ if [ "$SPLASH" = 1 ]; then
     clear 2>/dev/null
 fi
 
-# Which user owns the desktop. flarium-setup writes USERNAME into the setup
-# record; an image that skipped setup has no file and keeps the old root
-# session, so the desktop still starts there.
+# Which user owns the desktop. flarium-setup/flarium-install write USERNAME
+# into the setup record. When the record has no valid user (an image that
+# skipped setup, or a bad record), the first local non-root account owns the
+# desktop; root is the session user only when no user account exists.
 DESKTOP_USER=$(conf USERNAME)
+if [ -z "$DESKTOP_USER" ] || [ "$DESKTOP_USER" = root ] || ! id "$DESKTOP_USER" >/dev/null 2>&1; then
+    DESKTOP_USER=$(awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' /etc/passwd)
+fi
 [ -n "$DESKTOP_USER" ] || DESKTOP_USER=root
 DESKTOP_UID=$(id -u "$DESKTOP_USER" 2>/dev/null || echo 0)
 DESKTOP_HOME=$(awk -F: -v u="$DESKTOP_USER" '$1 == u { print $6 }' /etc/passwd)
@@ -342,6 +346,12 @@ if [ "$DESKTOP_UID" != 0 ]; then
     chmod 700 "/run/user/$DESKTOP_UID"
 fi
 say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
+if [ "$DESKTOP_UID" != 0 ]; then
+    LOGIN_ID=$(su -l "$DESKTOP_USER" -c 'id -un' 2>/dev/null || true)
+else
+    LOGIN_ID=$(id -un 2>/dev/null || true)
+fi
+say "  login:  id -un: ${LOGIN_ID:-unknown}"
 
 # Audio: PipeWire, WirePlumber and its PulseAudio server run as the desktop
 # user. In a QEMU boot with a sound card, the same helper runs the guest audio

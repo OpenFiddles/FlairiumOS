@@ -111,6 +111,7 @@ scripts/mkgpt.py             writes the GPT for that image (no root, no loop dev
 scripts/check-image.py       reads a built image and says whether it can boot
 scripts/smoke.py             boots a built image (UEFI or --bios) and proves Plasma starts
 scripts/boot-installed.py    installs with flarium-install, boots the installed disk twice
+scripts/boot-login.py        installs with flarium-install, proves the console login before Plasma
 scripts/boot-secureboot.py   boots a signed image with Secure Boot enforced and
                              proves BAD SIGNATURE (wrong-key kernel) and NO BOOT
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
@@ -442,10 +443,10 @@ Every push to `main` runs one GitLab CI job, `check`, from `.gitlab-ci.yml`. It
 uses a Debian 12 slim image, pinned by date, and runs `bash scripts/ci-check.sh`.
 The job is quick: it installs `shellcheck` and `python3` and then reads the files
 in the checkout. It does not unpack the Plasma rootfs and does not download the
-pinned kernel or BusyBox. Its Secure Boot boot step builds a signed image and
-boots QEMU only when the host already has OVMF Secure Boot firmware, `sbsign`,
-shim and a prepared rootfs; on the CI image, and on any host without those, it
-prints a clear `SKIP` reason and exits 0.
+pinned kernel or BusyBox. Its installed-disk, login and Secure Boot boot steps
+run real QEMU only when the host has the image, QEMU and the other tools they
+need; on the CI image, and on any host without those, they print a clear `SKIP`
+reason and exit 0.
 
 What it checks:
 
@@ -479,6 +480,19 @@ What it checks:
   marker after the second boot. GitLab's CI job has no image and no emulator, so
   it prints a clear `SKIP:` line there instead of faking a pass. On a host with
   both, a failure fails `ci-check.sh`.
+- the login boot check, `scripts/boot-login.py`: it installs a Full (Plasma)
+  disk with `flarium-install` using a known user password, boots the installed
+  disk in QEMU, sends three wrong passwords and proves `LOGIN REFUSED` with the
+  login line in the log and Plasma not started, then sends the right password
+  and proves the session starts as that user (`id -un` in the guest log) and
+  Plasma comes up. A second installed disk has the user password locked: the
+  guest must print `no password set, starting the desktop` and still bring up
+  the desktop. One real serial log per case is saved as
+  `artifacts/flarium-boot-login-password.log` and
+  `artifacts/flarium-boot-login-locked.log`, with screenshots
+  `artifacts/flarium-boot-login-prompt.png` and
+  `artifacts/flarium-boot-login-desktop.png`. Like the installed-disk check, it
+  prints a clear `SKIP:` line on a host with no image or no QEMU.
 - the Secure Boot boot check, `scripts/boot-secureboot.py`: it makes a
   throwaway MOK keypair in a temp dir, builds a signed image with
   `scripts/disk-image.sh`, enrolls the MOK cert in OVMF's `db` and `MokList`
@@ -507,7 +521,7 @@ printed on the job log.
 Run the same checks by hand:
 
 ```sh
-bash scripts/ci-check.sh          # all seven checks, exactly what CI runs
+bash scripts/ci-check.sh          # all eight checks, exactly what CI runs
 
 shellcheck scripts/*.sh flarium build.sh detect-arch.sh
 bash -n scripts/*.sh flarium
@@ -516,6 +530,7 @@ python3 scripts/test-aircake.py
 python3 scripts/test-installer.py
 python3 scripts/test-aird-installer.py
 python3 scripts/test-install-plan.py
+python3 scripts/boot-login.py
 python3 scripts/boot-secureboot.py --skip-if-missing
 ```
 
@@ -586,8 +601,9 @@ FLARIUM_ORIENTATION=landscape bash scripts/kde-boot.sh vnc
 FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 ```
 
-`kde-boot.sh` copies `rootfs-kde/flarium-session` and `rootfs-kde/flarium-x11`
-into the rootfs, installs `aircake.py` as `/usr/local/bin/aircake`, installs
+`kde-boot.sh` copies `rootfs-kde/flarium-login`, `rootfs-kde/flarium-session`
+and `rootfs-kde/flarium-x11` into the rootfs, installs `aircake.py` as
+`/usr/local/bin/aircake`, installs
 `packages.conf` as `/etc/aircake.conf`, installs the Flarium Plymouth theme with
 `scripts/plymouth-theme.sh`, installs `rootfs-kde/plymouthd.conf` as
 `/etc/plymouth/plymouthd.conf`, and starts the session on tty1. It does not add
@@ -673,14 +689,21 @@ What you see on first boot:
 3. The first-boot setup on the console: language, keyboard layout, time zone,
    host name, user name and password, root password. See
    [First boot: setup](#first-boot-setup).
-4. The Plasma desktop exactly as its packages ship it: the Flarium wallpaper,
+4. The console login (`flarium-login`): type the user password you set in setup.
+   Three wrong passwords print `LOGIN REFUSED` and return to the prompt without
+   starting the desktop; the right password starts the session as that user. If
+   you left the password empty, the console prints
+   `no password set, starting the desktop` once and goes on to the desktop.
+5. The Plasma desktop exactly as its packages ship it: the Flarium wallpaper,
    the default panel at the bottom, apps with normal window borders. There is no
    Flarium panel layout and no KWin script. The session asks for portrait; a
    panel that cannot rotate stays landscape. The second boot menu entry asks
    for landscape explicitly.
-5. Nothing asks for a network. Booting needs no network at all.
+6. Nothing asks for a network. Booting needs no network at all.
 
-On every later boot the setup is skipped and the desktop starts straight away.
+On every later boot the setup is skipped and `flarium-login` asks for that user's
+password before `flarium-session` starts the desktop (or prints `no password set,
+starting the desktop` once when the password is locked).
 
 The desktop runs on Xorg with the machine's own DRM device (`/dev/dri/card0`),
 not on Xvfb, so it uses the real graphics driver.
@@ -813,13 +836,23 @@ package file format, built with `airp init`/`airp make` — see
 with the shell wizard as fallback.
 
 The record is `/etc/flarium/setup.conf`; no password is written into it. When it
-says `DONE=1`, later boots go straight to the desktop. To see the questions
-again, run `flarium-setup --force`; `flarium.setup=skip` on the kernel command
-line skips them for one boot.
+says `DONE=1`, later boots go straight to `flarium-login` on tty1: it asks for
+the setup user's password before `flarium-session` starts the desktop. Three
+wrong passwords print `LOGIN REFUSED` and return to the prompt without starting
+the desktop; the right password starts the session as the setup user, never as
+root when a user account exists. When the setup answer left the password
+locked, the console prints `no password set, starting the desktop` once and the
+session starts as the user, so nobody is locked out of their machine. An image
+whose setup was skipped and has no user account still starts the session as
+root. `flarium-login --decide` prints its decision (`prompt`, `no-password` or
+`root`) offline, and `flarium-login --verify USER` checks a password read on
+stdin. To see the questions again, run `flarium-setup --force`;
+`flarium.setup=skip` on the kernel command line skips them for one boot.
 
 The desktop then runs as the user that was created. X stays root because it
 opens the DRM device and the virtual terminal; `kwin_x11` and `plasmashell` run
-as the setup user, and `/var/log/flarium-session.log` names that user.
+as the setup user, and `/var/log/flarium-session.log` names that user and
+records `id -un` from the user's own shell.
 
 It is a console wizard, not a Plasma app, on purpose: a Plasma setup app needs a
 compositor, a session bus and a working DRM device before a user exists, which
@@ -868,9 +901,10 @@ module draws it from files in this repository.
   write their progress lines to the serial port and to
   `/var/log/flarium-session.log` only: no Flarium text is painted over the
   splash.
-- `flarium-session` sends `plymouth update --status=Starting Plasma`, then
+- `flarium-login` releases Plymouth before it draws the console login, and
+  `flarium-session` sends `plymouth update --status=Starting Plasma`, then
   `plymouth quit`, right before Xorg starts. Xorg needs the DRM device back, and
-  the screen then goes straight from the splash to the Plasma desktop.
+  the screen then goes from the login to the Plasma desktop.
 - A machine with no DRM or framebuffer device, such as an old BIOS PC with no
   KMS driver, gets no splash: `plymouthd` fails to start, the initramfs says so
   on the serial port, and the boot continues quietly.

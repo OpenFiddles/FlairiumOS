@@ -23,8 +23,12 @@ while [ -e /run/flarium-install.lock ]; do sleep 1; done
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
 # No setup.conf yet = not installed: run the installer. Once installed,
-# hand over to the normal session.
+# hand over to the console login, which asks for the user's password before
+# the normal session starts.
 if [ -r /etc/flarium/setup.conf ] && [ "${1:-}" != "--force" ]; then
+    if command -v flarium-login >/dev/null 2>&1; then
+        exec flarium-login
+    fi
     exec flarium-session
 fi
 # No service manager in this image, so nothing starts udev: wlroots finds

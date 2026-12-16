@@ -467,6 +467,7 @@ def boot_failure(guest: Guest) -> str | None:
 
 
 def boot_to_session(guest: Guest, profile: str, hostname: str,
+                    username: str, password: str,
                     timeout: float) -> tuple[str, str] | None:
     """Wait for the guest's session header; return (category, message)."""
     expected_body = SESSIONS[profile]
@@ -474,6 +475,9 @@ def boot_to_session(guest: Guest, profile: str, hostname: str,
     deadline = started + timeout
     pressed_enter = False
     saw_boot = False
+    typed_login = False
+    login_sent = 0.0
+    login_prompt = f"Password for {username}:"
     while time.monotonic() < deadline:
         text = guest.text()
         if ("GNU GRUB" in text or "Start FlariumOS" in text) and not pressed_enter:
@@ -481,6 +485,15 @@ def boot_to_session(guest: Guest, profile: str, hostname: str,
             pressed_enter = True
         if "FLARIUM-INIT:" in text or "Linux version" in text or "GNU GRUB" in text:
             saw_boot = True
+        # The installed disk reaches flarium-login before flarium-session. A
+        # locked password starts the session without a prompt, so only type
+        # when there is a password to send.
+        if (login_prompt in text and password
+                and f"LOGIN ACCEPTED: {username}" not in text):
+            if not typed_login or time.monotonic() - login_sent > 8.0:
+                guest.type_line(password)
+                typed_login = True
+                login_sent = time.monotonic()
 
         header = HEADER_RE.search(text)
         if header:
@@ -579,14 +592,15 @@ def shutdown_cleanly(guest: Guest, timeout: float = 25.0) -> tuple[bool, str]:
 
 def boot_once(qemu: str, image: str, work: Path, name: str, bios: bool,
               ovmf: tuple[str, str] | None, log_path: str,
-              profile: str, hostname: str, root_password: str,
-              timeout: float, first_boot: bool) -> tuple[str | None, str,
-                                                           Guest | None]:
+              profile: str, hostname: str, username: str, password: str,
+              root_password: str, timeout: float,
+              first_boot: bool) -> tuple[str | None, str, Guest | None]:
     """Boot once, prove host+profile, write/read marker, shut down cleanly."""
     guest = Guest(qemu, image, work, name, bios, ovmf, log_path)
     try:
         guest.start()
-        problem = boot_to_session(guest, profile, hostname, timeout)
+        problem = boot_to_session(guest, profile, hostname, username, password,
+                                  timeout)
         if problem:
             category, message = problem
             return category, message, guest
@@ -695,6 +709,7 @@ def main() -> int:
         profile = choices.get("desktop", DEFAULT_PROFILE)
         hostname = choices.get("hostname", DEFAULT_HOSTNAME)
         username = choices.get("username", DEFAULT_USERNAME)
+        password = choices.get("password", DEFAULT_PASSWORD)
         root_password = (choices.get("root_password")
                          or choices.get("password") or DEFAULT_ROOT_PASSWORD)
         if profile not in SESSIONS:
@@ -704,6 +719,7 @@ def main() -> int:
     else:
         profile, hostname, username = (DEFAULT_PROFILE, DEFAULT_HOSTNAME,
                                        DEFAULT_USERNAME)
+        password = DEFAULT_PASSWORD
         root_password = DEFAULT_ROOT_PASSWORD
         choices = installed_choices(profile, hostname, username,
                                     DEFAULT_PASSWORD, DEFAULT_ROOT_PASSWORD)
@@ -768,7 +784,8 @@ def main() -> int:
         # First boot.
         category, message, guest = boot_once(
             qemu, str(disk), work, "first", args.bios, ovmf, log_first,
-            profile, hostname, root_password, args.timeout, first_boot=True)
+            profile, hostname, username, password, root_password,
+            args.timeout, first_boot=True)
         if category:
             if guest is not None:
                 guest.stop()
@@ -786,7 +803,8 @@ def main() -> int:
         # Second boot of the same image.
         category, message, guest = boot_once(
             qemu, str(disk), work, "second", args.bios, ovmf, log_second,
-            profile, hostname, root_password, args.timeout, first_boot=False)
+            profile, hostname, username, password, root_password,
+            args.timeout, first_boot=False)
         if category:
             if guest is not None:
                 guest.stop()

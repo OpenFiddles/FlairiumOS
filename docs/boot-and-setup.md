@@ -59,7 +59,8 @@ the host name `flarium`, no user account, no root password, and UTC. There was
 no setup screen of any kind.
 
 **What it is now.** `flarium-setup` runs on tty1 before the session. It asks
-seven things and writes them, then starts Plasma:
+seven things and writes them, then hands over to `flarium-login`, which starts
+Plasma after the password check:
 
 | Question | Default | Where it goes |
 | --- | --- | --- |
@@ -72,13 +73,18 @@ seven things and writes them, then starts Plasma:
 | Root password | empty = locked | `chpasswd`; never written to a file |
 
 The record is `/etc/flarium/setup.conf` (no passwords in it). When it says
-`DONE=1`, later boots go straight to the desktop. `flarium-setup --force`
-shows the questions again, and `flarium.setup=skip` on the kernel command line
-skips them for one boot.
+`DONE=1`, later boots go straight to `flarium-login`, which asks for the setup
+user's password before the desktop starts. Three wrong passwords print
+`LOGIN REFUSED` and return to the prompt without starting the desktop; a locked
+password prints `no password set, starting the desktop` once and still starts
+the session, so nobody is locked out. `flarium-setup --force` shows the
+questions again, and `flarium.setup=skip` on the kernel command line skips them
+for one boot.
 
 The desktop then runs as the user that was created: X stays root, because it
 opens the DRM device and the virtual terminal, and `kwin_x11` and `plasmashell`
-run as the setup user. The session log says which user it started.
+run as the setup user. The session log says which user it started and records
+`id -un` from the user's shell.
 
 **Why a console wizard and not a Plasma app.** A Plasma setup app needs a
 compositor, a session bus and a working DRM device *before* a user exists. On a

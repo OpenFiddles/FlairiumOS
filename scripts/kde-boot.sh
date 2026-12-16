@@ -45,6 +45,7 @@ PORT="${FLARIUM_PREVIEW_PORT:-3000}"
 
 echo "== [0/3] session launcher + inittab =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
+install -m 0755 rootfs-kde/flarium-login   "$R/usr/local/bin/flarium-login"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-mode    "$R/usr/local/bin/flarium-mode"
 install -m 0755 rootfs-kde/flarium-update  "$R/usr/local/bin/flarium-update"
@@ -165,8 +166,9 @@ cp -a rootfs-kde/skel/. "$R/etc/skel/"
 sh scripts/build-info.sh "$R"
 echo "  aircake -> /usr/local/bin/aircake (sources: /etc/aircake.conf)"
 echo "  boot splash -> plymouth, theme $(sed -n 's/^Theme=//p' rootfs-kde/plymouthd.conf)"
-# tty1 runs the first-boot setup, which execs the session once the machine is
-# named. On a boot whose /etc/flarium/setup.conf says DONE=1 it goes straight on.
+# tty1 runs the first-boot setup, which execs flarium-login once the machine
+# is named. On a boot whose /etc/flarium/setup.conf says DONE=1 it goes
+# straight to the login prompt, and the session starts after the password check.
 if ! grep -q 'flarium-setup' "$R/etc/inittab"; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
 fi

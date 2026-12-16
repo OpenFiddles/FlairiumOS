@@ -118,6 +118,7 @@ mkdir -p "$R/usr/local/bin" "$R/usr/local/share" "$R/etc" "$R/boot"
 # is the packaged Plasma 6 one: no panel layout and no KWin script are
 # installed. The boot splash is Flarium's own theme, installed below.
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
+install -m 0755 rootfs-kde/flarium-login   "$R/usr/local/bin/flarium-login"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
 install -m 0755 rootfs-kde/flarium-mode    "$R/usr/local/bin/flarium-mode"
 install -m 0755 rootfs-kde/flarium-update  "$R/usr/local/bin/flarium-update"
@@ -253,8 +254,9 @@ if [ ! -x "$R/usr/sbin/plymouthd" ]; then
     echo "  run: scripts/kde-rootfs.sh base packages" >&2
     exit 1
 fi
-# tty1 runs the first-boot setup, which execs the session once the machine is
-# named. A boot whose /etc/flarium/setup.conf says DONE=1 goes straight on.
+# tty1 runs the first-boot setup, which execs flarium-login once the machine
+# is named. A boot whose /etc/flarium/setup.conf says DONE=1 goes straight to
+# the login prompt, and the session starts after the password check.
 # Small image boots straight into the cage installer (setup downloads
 # the desktop); full image keeps the tty setup wizard.
 TTY1_BIN=flarium-setup

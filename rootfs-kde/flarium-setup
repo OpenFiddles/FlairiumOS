@@ -3,8 +3,9 @@
 # a desktop profile (Full=Plasma, Light=Xfce, Minimal=TUI, Mobile=Plasma Mobile), then start it.
 #
 # Runs from inittab on tty1, before the session. /etc/flarium/setup.conf marks
-# the work as done; when it is there this script does nothing but exec the
-# session, so every later boot goes straight to the desktop.
+# the work as done; when it is there this script does nothing but exec
+# flarium-login, which asks for the user's password before flarium-session
+# starts the desktop.
 #
 # It is a console wizard on purpose. A Plasma-based setup app would need a
 # compositor, a session bus and a working DRM device *before* a user exists --
@@ -20,8 +21,19 @@ CONF_DIR=/etc/flarium
 TTY=/dev/tty1
 SERIAL=/dev/ttyS0
 SESSION=/usr/local/bin/flarium-session
+LOGIN=/usr/local/bin/flarium-login
 
 cmdline() { tr ' ' '\n' < /proc/cmdline 2>/dev/null | sed -n "s/^$1=//p" | head -1; }
+
+# Hand over to the console login. It asks for the user's password before
+# flarium-session starts the desktop; an image without flarium-login keeps the
+# old direct handoff.
+start_desktop() {
+    if [ -x "$LOGIN" ]; then
+        exec "$LOGIN"
+    fi
+    exec "$SESSION"
+}
 
 # Desktop profiles -- three different desktops, not trims of one:
 #   full     KDE Plasma (already huge by itself) + full default apps
@@ -228,13 +240,13 @@ prompt() {
 force=0
 [ "${1:-}" = "--force" ] && force=1
 
-# Already set up, or asked to skip: straight to the desktop.
+# Already set up, or asked to skip: straight to the console login.
 if [ "$force" -eq 0 ]; then
     if [ "$(cmdline flarium.setup)" = "skip" ]; then
-        exec "$SESSION"
+        start_desktop
     fi
     if [ -f "$CONF" ] && grep -q '^DONE=1$' "$CONF" 2>/dev/null; then
-        exec "$SESSION"
+        start_desktop
     fi
 fi
 
@@ -492,7 +504,8 @@ while :; do
         ''|y|Y|yes|YES) break ;;
         n|N|no|NO)
             out "  setup cancelled, nothing was written"
-            exec "$SESSION"
+            exec 3<&- 2>/dev/null || true
+            start_desktop
             ;;
         *) out "  answer y or n" ;;
     esac
@@ -690,4 +703,4 @@ out ""
 echo "FLARIUM SETUP: complete, user $USER_NAME, host $HOST" >>"$SERIAL" 2>/dev/null
 
 exec 3<&-
-exec "$SESSION"
+start_desktop

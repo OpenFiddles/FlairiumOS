@@ -446,7 +446,7 @@ fn stage(c: &Choices, source: &Path, dir: &Path) {
     w("etc/flarium/setup.conf", format!(
         "DESKTOP_PROFILE={}\nRUNTIMES={}\nUSERNAME={}\nDISPLAY_NAME={disp}\n\
          ACCOUNT=local\nLANGUAGE={}\nKEYBOARD={}\nHOSTNAME={}\nTIMEZONE={}\n\
-         MIRROR={}\nPARTITION={}\nBOOTLOADER={}\n",
+         MIRROR={}\nPARTITION={}\nBOOTLOADER={}\nDONE=1\n",
         c.desktop, rts.join(","), c.username, c.language, c.keyboard,
         c.hostname, c.timezone, c.mirror, c.partition, c.bootloader));
     w("var/lib/flarium/payload-queue.txt", c.payloads().join("\n") + "\n");

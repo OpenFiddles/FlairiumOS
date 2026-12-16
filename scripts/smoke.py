@@ -442,10 +442,54 @@ def answer_setup(sock: str, log_path: str, deadline: float,
 
     while time.monotonic() < deadline:
         if "setup: complete" in read_log(log_path):
-            return True, (f"answered {len(prompts)} prompts on the console, "
-                          f"record written, session started")
+            break
         time.sleep(0.3)
-    return False, "the setup wizard did not finish after the last answer"
+    else:
+        return False, "the setup wizard did not finish after the last answer"
+
+    # The wizard hands over to flarium-login. The password typed in setup is
+    # checked there before flarium-session starts the desktop.
+    text = read_log(log_path)
+    if "no password set, starting the desktop" in text:
+        return True, (f"answered {len(prompts)} prompts on the console, "
+                      f"record written; the user password is locked, so the "
+                      f"session started without a login prompt")
+    login_prompt = "Password for flarium:"
+    offset = 0
+    while time.monotonic() < deadline:
+        text = read_log(log_path)
+        found = text.find(login_prompt, offset)
+        if found >= 0:
+            offset = found + len(login_prompt)
+            break
+        time.sleep(0.3)
+    else:
+        return False, "flarium-login never asked for the setup user's password"
+
+    for attempt in range(4):
+        before = len(read_log(log_path))
+        send_keys(sock, "flarium")
+        waited = time.monotonic() + 5
+        while time.monotonic() < waited:
+            if len(read_log(log_path)) > before:
+                break
+            time.sleep(0.3)
+        else:
+            if attempt == 3:
+                return False, "flarium-login did not take the password after 4 tries"
+            continue
+        break
+
+    while time.monotonic() < deadline:
+        text = read_log(log_path)
+        if "LOGIN ACCEPTED: flarium" in text:
+            return True, (f"answered {len(prompts)} prompts on the console, "
+                          f"record written, login accepted, session started")
+        if "LOGIN REFUSED" in text:
+            line = [ln for ln in text.splitlines() if "LOGIN REFUSED" in ln][-1]
+            return False, f"flarium-login refused the setup password: {line.strip()}"
+        time.sleep(0.3)
+    return False, "flarium-login did not accept the setup password"
 
 
 def read_log(path: str) -> str:

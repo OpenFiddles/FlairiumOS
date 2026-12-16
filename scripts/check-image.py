@@ -858,6 +858,7 @@ def check_bundle(image: Image) -> None:
         "/usr/local/bin/flarium-installer", "/usr/local/bin/flarium-installer-session",
         "/usr/local/bin/flarium-payloads", "/usr/share/flarium/flarium-installer.qml",
         "/usr/local/bin/flarium-setup", "/usr/share/flarium/flarium-setup.qml",
+        "/usr/local/bin/flarium-login",
         "/usr/local/bin/flarium-session", "/usr/local/bin/flarium-audio",
         "/usr/local/bin/flarium-network",
         "/usr/local/bin/flarium-update", "/usr/local/bin/flarium-runtimes",

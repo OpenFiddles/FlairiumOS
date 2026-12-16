@@ -623,7 +623,7 @@ def stage(c, source: Path, stage_dir: Path):
         f"LANGUAGE={c['language']}\nKEYBOARD={c['keyboard']}\n"
         f"HOSTNAME={c['hostname']}\nTIMEZONE={c['timezone']}\n"
         f"MIRROR={c['mirror']}\nPARTITION={c['partition']}\n"
-        f"BOOTLOADER={c['bootloader']}\n")
+        f"BOOTLOADER={c['bootloader']}\nDONE=1\n")
     (stage_dir / "var/lib/flarium/payload-queue.txt").write_text(
         "\n".join(payload_queue(c)) + "\n")
     return stage_dir

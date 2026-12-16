@@ -12,6 +12,7 @@ baked variant.
 
 Status: **engine installs the bootloader and boots installed disks** — real QEMU UEFI (OVMF) and BIOS/CSM (SeaBIOS) installs from the release ISO boot their target disks with the CD detached. `flarium-install` writes Flybuc/GRUB into the MBR and BIOS boot partition and writes `/EFI/BOOT/BOOTX64.EFI` + `/EFI/FLYBUC/FLYBUC.EFI` onto the FAT32 ESP, plus a UEFI NVRAM entry when efivarfs is available; the target `/boot/grub/grub.cfg` boots the installed `/boot/vmlinuz-ember` and `/boot/flarium-initramfs.gz` with `LABEL=flarium`.
 Issue #39 adds `scripts/boot-installed.py`: it installs with `flarium-install` from the built image's rootfs using a known `choices.json` (`minimal`, `emberbox`, `alyshia`), boots the installed disk twice with no ISO, proves the guest's hostname and profile from its serial log, writes a guest marker, shuts down cleanly, and proves the marker survives the second boot. Its logs are `artifacts/flarium-boot-installed-first.log`, `artifacts/flarium-boot-installed-second.log` and the combined `artifacts/flarium-boot-installed.log`; failures print `NO BOOT:`, `WRONG PROFILE:` or `LOST STATE:`. It runs from the normal `smoke` run and from `ci-check.sh` when an image and QEMU are present (CI skips it with a clear line).
+Issue #41 adds the console login the installer password is for: `flarium-login` runs before `flarium-session` and asks for the setup user's password before Plasma starts. `scripts/boot-login.py` boots installed disks with a known password and with a locked password, proves `LOGIN REFUSED` for wrong passwords and `NO PASSWORD` still starts the desktop, and saves logs and screenshots in `artifacts/`.
 `flarium-install` (Rust `rootfs-kde/flarium-install.rs`, no crates,
 `rustc --edition=2021 -O`; Python twin kept as fallback) does real
 partition/format/copy/user/config: GPT (1 MiB BIOS + 512 MiB ESP +
@@ -67,6 +68,15 @@ cage/seatd/QML/payloads presence).
    no password**, with the plain warning that anyone with the machine
    can then sign in. Passwords are never written to a file
    (`chpasswd` on the target, same rule as `docs/boot-and-setup.md`).
+   The password set here is what `flarium-login` asks for on the console
+   before the installed desktop starts: the right password starts the
+   session as that user (never as root when a user account exists), and
+   three wrong passwords print `LOGIN REFUSED` and return to the prompt
+   without starting the desktop. With the password left empty (locked),
+   the console prints `no password set, starting the desktop` once and
+   still starts the desktop as that user, so nobody is locked out.
+   `flarium-install` writes only the password hash to the target's
+   `/etc/shadow`; no password goes into `setup.conf` or a choices file.
 4. **Choose your desktop** — Mobile (Plasma Mobile, ~1.0–1.6 GB
    closure), Light (Xfce, ~300–600 MB), Full (Plasma, ~1.2–1.8 GB),
    Minimal (TUI, ~0). Sizes are estimates until apk-closure

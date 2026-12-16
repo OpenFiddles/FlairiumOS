@@ -1,0 +1,222 @@
+#!/bin/sh
+# flarium-login -- console login before the desktop.
+#
+# flarium-setup (and flarium-installer-session on an installed image) hands
+# over to this script before flarium-session starts the desktop. It reads the
+# setup user from /etc/flarium/setup.conf (or the first local non-root account
+# when the record has no valid user) and decides:
+#
+#   * password set: the console asks for it before the session starts. Three
+#     wrong passwords print LOGIN REFUSED and return to the prompt; the desk-
+#     top does not start. The right password starts the session as that user,
+#     never as root when a user account exists.
+#   * password locked (empty field, or ! / *): prints
+#     "no password set, starting the desktop" once and starts the session, so
+#     the empty answer in setup never locks anyone out of their machine.
+#   * no local user account at all: starts the session as root, as an image
+#     whose setup was skipped always did.
+#
+# Offline-testable entries (no tty, no prompt):
+#   flarium-login --decide [user]   print root | no-password | prompt
+#   flarium-login --verify USER     read a password on stdin, print accept or
+#                                   refuse, exit 0 for accept and 1 for refuse
+# The files and devices can be pointed elsewhere for checks:
+#   FLARIUM_LOGIN_CONF, FLARIUM_LOGIN_PASSWD, FLARIUM_LOGIN_SHADOW,
+#   FLARIUM_LOGIN_TTY, FLARIUM_LOGIN_SERIAL, FLARIUM_LOGIN_SESSION,
+#   FLARIUM_LOGIN_LOG.
+set -u
+
+CONF=${FLARIUM_LOGIN_CONF:-/etc/flarium/setup.conf}
+PASSWD=${FLARIUM_LOGIN_PASSWD:-/etc/passwd}
+SHADOW=${FLARIUM_LOGIN_SHADOW:-/etc/shadow}
+TTY=${FLARIUM_LOGIN_TTY:-/dev/tty1}
+SERIAL=${FLARIUM_LOGIN_SERIAL:-/dev/ttyS0}
+SESSION=${FLARIUM_LOGIN_SESSION:-/usr/local/bin/flarium-session}
+LOG=${FLARIUM_LOGIN_LOG:-/var/log/flarium-login.log}
+MAX_TRIES=3
+
+conf() {
+    [ -r "$CONF" ] && sed -n "s/^$1=//p" "$CONF" | head -1
+}
+
+user_exists() {
+    [ -n "$1" ] && awk -F: -v u="$1" '$1 == u { found = 1 } END { exit !found }' "$PASSWD"
+}
+
+shadow_hash() {
+    [ -r "$SHADOW" ] || return 0
+    awk -F: -v u="$1" '$1 == u { print $2; exit }' "$SHADOW"
+}
+
+# The user whose desktop runs: setup.conf USERNAME first, then any local
+# non-root account (uid 1000..65533), and root only when no user exists.
+resolve_user() {
+    _u=$(conf USERNAME)
+    if [ -n "$_u" ] && [ "$_u" != root ] && user_exists "$_u"; then
+        printf '%s\n' "$_u"
+        return 0
+    fi
+    if [ -r "$PASSWD" ]; then
+        awk -F: '$3 >= 1000 && $3 < 65534 { print $1; exit }' "$PASSWD"
+    fi
+}
+
+# prompt | no-password | root
+decide_for() {
+    _user=$1
+    if [ -z "$_user" ] || [ "$_user" = root ] || ! user_exists "$_user"; then
+        printf 'root\n'
+        return 0
+    fi
+    _hash=$(shadow_hash "$_user")
+    case "$_hash" in
+        ''|'!'*|'*'*) printf 'no-password\n' ;;
+        *)            printf 'prompt\n' ;;
+    esac
+}
+
+verify_password() {
+    _user=$1
+    _pass=$2
+    _hash=$(shadow_hash "$_user")
+    [ -n "$_hash" ] || return 1
+    case "$_hash" in
+        '!'*|'*'*) return 1 ;;
+    esac
+    printf '%s\n%s\n' "$_hash" "$_pass" | python3 -W ignore -c '
+import sys
+try:
+    import crypt
+except Exception:
+    raise SystemExit(2)
+stored = sys.stdin.readline().rstrip("\n")
+password = sys.stdin.readline().rstrip("\n")
+try:
+    ok = crypt.crypt(password, stored) == stored
+except Exception:
+    ok = False
+raise SystemExit(0 if ok else 1)
+'
+}
+
+case "${1:-}" in
+    --decide)
+        _want=${2:-}
+        if [ -z "$_want" ]; then
+            _want=$(resolve_user)
+        fi
+        decide_for "$_want"
+        exit 0
+        ;;
+    --verify)
+        _want=${2:-}
+        if [ -z "$_want" ] || [ $# -gt 2 ]; then
+            echo "usage: flarium-login --verify USER < password" >&2
+            exit 2
+        fi
+        IFS= read -r _password || _password=""
+        if verify_password "$_want" "$_password"; then
+            echo accept
+            exit 0
+        fi
+        echo refuse
+        exit 1
+        ;;
+    -h|--help)
+        sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+        exit 0
+        ;;
+    '')
+        ;;
+    *)
+        echo "flarium-login: unknown argument '$1'" >&2
+        exit 2
+        ;;
+esac
+
+mkdir -p /var/log 2>/dev/null || true
+touch "$LOG" 2>/dev/null || LOG=/dev/null
+if [ "$LOG" != /dev/null ]; then
+    : >>"$LOG" 2>/dev/null || LOG=/dev/null
+fi
+
+out() {
+    printf '%s\n' "$*" >>"$TTY" 2>/dev/null
+    if [ -e "$SERIAL" ]; then
+        printf '%s\n' "$*" >>"$SERIAL" 2>/dev/null
+    fi
+    printf '%s\n' "$*" >>"$LOG" 2>/dev/null
+    return 0
+}
+
+prompt() {
+    printf '%s' "$1" >>"$TTY" 2>/dev/null
+    if [ -e "$SERIAL" ]; then
+        printf '%s' "$1" >>"$SERIAL" 2>/dev/null
+    fi
+    return 0
+}
+
+# tty1 stays open for the whole login: the console has no controlling
+# terminal here, so it is opened once and read and written through fd 3.
+if ! exec 3<>"$TTY" 2>/dev/null; then
+    echo "flarium-login: cannot open $TTY" >&2
+    exit 1
+fi
+
+# Plymouth still holds the screen from the initramfs. Let it go so the login
+# prompt is what the person at the machine sees.
+if command -v plymouth >/dev/null 2>&1 && plymouth --ping >/dev/null 2>&1; then
+    plymouth quit >/dev/null 2>&1 || pkill -x plymouthd 2>/dev/null || true
+    sleep 1
+fi
+printf '\033[2J\033[H' >>"$TTY" 2>/dev/null
+
+USER_NAME=$(resolve_user)
+[ -n "$USER_NAME" ] || USER_NAME=root
+STATE=$(decide_for "$USER_NAME")
+
+if [ "$STATE" = root ]; then
+    out "flarium-login: no user account set up, starting the desktop as root"
+    exec 3<&- 2>/dev/null || true
+    exec "$SESSION"
+fi
+
+if [ "$STATE" = no-password ]; then
+    out "no password set, starting the desktop"
+    exec 3<&- 2>/dev/null || true
+    exec "$SESSION"
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+    out "LOGIN REFUSED: python3 is not installed, so the password cannot be checked"
+    out "flarium-login: the desktop did not start"
+    sleep 5
+    exit 1
+fi
+
+tries=0
+out "flarium-login: console login for $USER_NAME"
+while :; do
+    stty -echo <&3 2>/dev/null || true
+    prompt "Password for $USER_NAME: "
+    IFS= read -r password <&3 || password=""
+    stty echo <&3 2>/dev/null || true
+    out ""
+    if verify_password "$USER_NAME" "$password"; then
+        out "LOGIN ACCEPTED: $USER_NAME"
+        out "flarium-login: starting the desktop as $USER_NAME"
+        exec 3<&- 2>/dev/null || true
+        exec "$SESSION"
+    fi
+    tries=$((tries + 1))
+    if [ "$tries" -ge "$MAX_TRIES" ]; then
+        out "LOGIN REFUSED: $MAX_TRIES wrong passwords for $USER_NAME, the desktop did not start"
+        out "flarium-login: returning to the login prompt"
+        sleep 2
+        tries=0
+        out "flarium-login: console login for $USER_NAME"
+    else
+        out "LOGIN REFUSED: wrong password for $USER_NAME (attempt $tries of $MAX_TRIES)"
+    fi
+done
