@@ -1,0 +1,32 @@
+AUDIOBEGIN
+  audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  aplay: **** List of PLAYBACK Hardware Devices ****
+  audio:  aplay: card 0: Intel [HDA Intel], device 0: Generic Analog [Generic Analog]
+  audio:  aplay:   Subdevices: 1/1
+  audio:  aplay:   Subdevice #0: subdevice #0
+  audio:  server: pipewire pid 2389 user flarium uid 1000
+  audio:  server: wireplumber pid 2778 user flarium uid 1000
+  audio:  server: pipewire-pulse pid 3172 user flarium uid 1000
+  audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
+  audio:  pulse: Server Version: 15.0.0
+  audio:  pulse: Default Sink: alsa_output.pci-0000_00_03.0.analog-stereo
+  audio:  pulse: Default Source: alsa_input.pci-0000_00_03.0.analog-stereo
+  audio:  sink: 43	alsa_output.pci-0000_00_03.0.analog-stereo	PipeWire	s16le 2ch 48000Hz	SUSPENDED
+  audio:  playback: speaker-test -D default -t sine -f 440 -c 2 -l 1
+  audio:  speaker-test: speaker-test 1.2.14
+  audio:  speaker-test: Playback device is default
+  audio:  speaker-test: Stream parameters are 48000Hz, S16_LE, 2 channels
+  audio:  speaker-test: Sine wave rate is 440.0000Hz
+  audio:  speaker-test: Rate set to 48000Hz (requested 48000Hz)
+  audio:  speaker-test: Buffer size range from 64 to 1048576
+  audio:  speaker-test: Period size range from 32 to 524288
+  audio:  speaker-test: Periods = 4
+  audio:  speaker-test: was set period_size = 12000
+  audio:  speaker-test: was set buffer_size = 48000
+  audio:  speaker-test:  0 - Front Left
+  audio:  speaker-test:  1 - Front Right
+  audio:  speaker-test: Time per period = 4.962720
+  audio:  speaker-test exit 0
+  audio:  playback: paplay /tmp/flarium-audio-tone.wav
+  audio:  paplay exit 0
+AUDIOEND
