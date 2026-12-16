@@ -193,14 +193,23 @@ say "  screen: ${SCREEN} (${ORIENT})"
 
 pgrep -x dbus-daemon >/dev/null || dbus-daemon --system --fork 2>&1
 
+# elogind manages seats and logind sessions; it needs the unified cgroup
+# hierarchy mounted.
+if [ ! -e /sys/fs/cgroup/cgroup.controllers ]; then
+    mkdir -p /sys/fs/cgroup
+    mount -t cgroup2 none /sys/fs/cgroup >/dev/null 2>&1 || true
+fi
 if ! pgrep -x elogind >/dev/null; then
     # /usr/libexec/elogind is a directory on Alpine; the binary lives inside it.
     for p in /usr/libexec/elogind/elogind /usr/lib/elogind/elogind /lib/elogind/elogind; do
-        [ -x "$p" ] && { "$p" & break; }
+        if [ -x "$p" ]; then
+            "$p" >/var/log/elogind.log 2>&1 &
+            break
+        fi
     done
-    sleep 1
+    sleep 2
 fi
-say "  bus:    dbus=$(pgrep -x dbus-daemon | head -1) elogind=$(pgrep -x elogind | head -1)"
+say "  bus:    dbus=$(pgrep -x dbus-daemon | head -1) elogind=$(cat /run/elogind.pid 2>/dev/null)"
 
 # Xorg reaches input devices through /dev/input/event*, which only exist once
 # evdev is loaded. The initramfs does not load it, so without this the desktop
@@ -312,6 +321,7 @@ if [ "$DESKTOP_UID" != 0 ]; then
     chmod 700 "/run/user/$DESKTOP_UID"
 fi
 say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
+
 say "  profile: $DESKTOP_PROFILE -> $PROFILE_SESSION session"
 
 # Minimal is text only: no X server, no compositor. Plymouth must release
@@ -347,11 +357,33 @@ if [ "$PROFILE_SESSION" = mobile ]; then
             SPLASH=0
         fi
         say "  session: mobile profile, Plasma Mobile (Wayland)"
+        MOBILE_BODY=/usr/local/bin/flarium-mobile
+        [ -x /usr/local/bin/flarium-mobile-run ] && MOBILE_BODY=/usr/local/bin/flarium-mobile-run
+
+        # cage takes the DRM output through seatd; KWin then runs nested as a
+        # Wayland client of cage instead of opening the DRM device itself.
+        if command -v seatd >/dev/null 2>&1 && [ ! -S /run/seatd.sock ]; then
+            seatd -g wheel >/var/log/seatd.log 2>&1 &
+            _n=0
+            while [ ! -S /run/seatd.sock ] && [ "$_n" -lt 50 ]; do
+                sleep 0.2
+                _n=$((_n + 1))
+            done
+        fi
+        if [ -S /run/seatd.sock ]; then
+            _libseat=seatd
+        else
+            _libseat=builtin
+        fi
         if [ "$DESKTOP_UID" != 0 ]; then
-            ( su -l "$DESKTOP_USER" -c 'exec /usr/local/bin/flarium-mobile' ) 2>&1 \
+            mkdir -p "/run/user/$DESKTOP_UID"
+            chown "$DESKTOP_UID:$DESKTOP_UID" "/run/user/$DESKTOP_UID" 2>/dev/null || true
+            chmod 700 "/run/user/$DESKTOP_UID"
+            ( su -l "$DESKTOP_USER" -c "export LIBSEAT_BACKEND=$_libseat WLR_RENDERER=pixman; exec $MOBILE_BODY" ) 2>&1 \
                 | tee -a "$LOG" /dev/ttyS0
         else
-            ( /usr/local/bin/flarium-mobile ) 2>&1 | tee -a "$LOG" /dev/ttyS0
+            ( LIBSEAT_BACKEND=$_libseat WLR_RENDERER=pixman "$MOBILE_BODY" ) 2>&1 \
+                | tee -a "$LOG" /dev/ttyS0
         fi
         CONSOLE=1
         say ""
@@ -429,6 +461,23 @@ if [ -n "$SERVER_CMD" ]; then
             if [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1; then
                 SESSION_BODY=/usr/local/bin/flarium-xfce
                 say "  session: light profile, Xfce body"
+                # Report the two Xfce pieces that make a desktop: the window
+                # manager and the panel, from the guest's process table.
+                (
+                    _wm=0; _panel=0; _n=0
+                    while [ "$_n" -lt 90 ] && { [ "$_wm" -eq 0 ] || [ "$_panel" -eq 0 ]; }; do
+                        sleep 1
+                        if [ "$_wm" -eq 0 ] && pgrep -x xfwm4 >/dev/null 2>&1; then
+                            say "  session: xfwm4 is running"
+                            _wm=1
+                        fi
+                        if [ "$_panel" -eq 0 ] && pgrep -x xfce4-panel >/dev/null 2>&1; then
+                            say "  session: xfce4-panel is running"
+                            _panel=1
+                        fi
+                        _n=$((_n + 1))
+                    done
+                ) &
             else
                 say "  profile: Xfce is not installed; falling back to Plasma"
             fi
