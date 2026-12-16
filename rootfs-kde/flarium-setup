@@ -44,13 +44,14 @@ start_desktop() {
 # The choice is recorded as DESKTOP_PROFILE in setup.conf and flarium-session
 # starts the matching session at every boot.
 #
-# The base image is Plasma-only (Full is the default and Plasma is already
-# huge by itself). Light and Minimal live in the public aircake package repo
-# (Bitbucket openfiddles/flairium-packages, packages/desktop-xfce and
-# packages/desktop-tui): choosing one apk-adds its Alpine system packages
-# and aircake-installs its session payload here at setup. No network, or any
-# failure, falls back to Full/Plasma with a clear message -- a profile must
-# never leave a machine without a desktop.
+# Desktop profiles are public aircake packages: the GitHub repo
+# OpenFiddles/Flairium-KDE carries flarium-kde-desktop (Full) and
+# flarium-kde-mobile (Mobile), and the Bitbucket flarium-packages repo
+# carries desktop-xfce (Light) and desktop-tui (Minimal). Choosing a profile
+# apk-adds its Alpine system packages and aircake-installs its desktop
+# package here at setup. No network, or any failure, falls back to
+# Full/Plasma with a clear message -- a profile must never leave a machine
+# without a desktop.
 # Plasma keys verified against the shipped Plasma 6 (kwin.kcfg, libKF6Baloo).
 ini_set() {  # ini_set <file> <group> <key> <value>
     _f=$1 _g=$2 _k=$3 _v=$4
@@ -126,10 +127,10 @@ install_profile() {
         # Setup downloads everything (Alyshia): even Full/Plasma + apps
         # are apk/AirCake downloads, not baked into the small image.
         # Already-baked full images just see apk no-op.
-        full)    _apk="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=flarium-theme ;;
+        full)    _apk="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=flarium-kde-desktop ;;
         light)   _apk="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=desktop-xfce ;;
         minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
-        mobile)  _apk="plasma-mobile firefox" _pkg=desktop-mobile ;;
+        mobile)  _apk="plasma-mobile firefox" _pkg=flarium-kde-mobile ;;
         *) return 0 ;;
     esac
     out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
@@ -143,10 +144,10 @@ install_profile() {
         return 1
     fi
     if command -v aircake >/dev/null 2>&1; then
-        # aircake update --refresh used to go to /dev/null, and its error is the
+        # aircake --refresh update used to go to /dev/null, and its error is the
         # reason the install below fails: keep it in the log.
-        if ! step aircake update --refresh; then
-            log "aircake update --refresh failed; the index may be stale, install will say why"
+        if ! step aircake --refresh update; then
+            log "aircake --refresh update failed; the index may be stale, install will say why"
         fi
         if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
             out "  profile: $_pkg already installed"
@@ -617,19 +618,22 @@ LayoutList=$KB
 Use=true
 KXKB
     # Standard user folders, and the Flarium skel defaults (mimeapps, night
-    # light, user-dirs) for homes adduser did not seed from /etc/skel.
+    # light, user-dirs) for homes adduser did not seed from /etc/skel. The
+    # flarium-kde-theme package also ships them under /usr/local/share for
+    # images whose /etc/skel copy was not seeded at build time.
     for d in Desktop Documents Downloads Music Pictures Public Templates Videos; do
         mkdir -p "$USER_HOME/$d"
     done
-    if [ -d /etc/skel/.config ]; then
-        for f in /etc/skel/.config/*; do
+    for _skel in /etc/skel/.config /usr/local/share/flarium/skel/config; do
+        [ -d "$_skel" ] || continue
+        for f in "$_skel"/*; do
+            [ -e "$f" ] || continue
             [ -e "$USER_HOME/.config/$(basename "$f")" ] || cp "$f" "$USER_HOME/.config/" 2>/dev/null || true
         done
-    fi
-    # Light/Minimal are aircake packages, not base-image weight: install
-    # the chosen one now (apk deps + aircake payload). Failure rewrites the
-    # recorded profile to full, so setup.conf never promises a desktop
-    # that is not there.
+    done
+    # Each desktop profile is an aircake package: install the chosen one now
+    # (apk deps + aircake payload). Failure rewrites the recorded profile to
+    # full, so setup.conf never promises a desktop that is not there.
     # The profile download needs an address, and nothing before this
     # step brings the wired network up: flarium-session does it, but only after
     # setup hands over. Ask for the lease here, once, and say nothing when the

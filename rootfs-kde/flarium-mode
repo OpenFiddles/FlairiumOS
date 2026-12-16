@@ -11,7 +11,7 @@
 #
 # Modes are the setup profiles: Full is KDE Plasma from the image, Light is
 # Xfce and Minimal is the text TUI, both aircake packages from the public
-# Bitbucket repo (packages/desktop-xfce, packages/desktop-tui). Switching
+# repo (desktop-xfce, desktop-tui, flarium-kde-desktop, flarium-kde-mobile). Switching
 # installs the target profile first (apk system packages + aircake payload,
 # the same steps flarium-setup takes), and only then records
 # DESKTOP_PROFILE in /etc/flarium/setup.conf, preserving its other keys.
@@ -69,10 +69,10 @@ usage: flarium-mode [full|light|minimal|mobile] [--yes] [--restart]
 
   (no mode)     switcher screen: GUI dialog with a display + kdialog,
                 otherwise a terminal menu
-  full          KDE Plasma (in the image)
+  full          KDE Plasma, the full desktop (aircake package flarium-kde-desktop)
   light         Xfce, same apps (aircake package desktop-xfce)
   minimal       text-only TUI desktop (aircake package desktop-tui)
-  mobile        Plasma Mobile phone shell (aircake package desktop-mobile)
+  mobile        Plasma Mobile phone shell (aircake package flarium-kde-mobile)
   --yes         do not ask for confirmation
   --restart     log the session out after switching, so the new mode
                 starts at once (asks first, unless --yes)
@@ -122,24 +122,26 @@ mode_label() {
 
 mode_desc() {
     case $1 in
-        full)    echo "KDE Plasma, the full desktop (in the image)" ;;
+        full)    echo "KDE Plasma, the full desktop (flarium-kde-desktop)" ;;
         light)   echo "Xfce, same apps, lighter desktop (desktop-xfce)" ;;
         minimal) echo "text-only TUI desktop, no X (desktop-tui)" ;;
-        mobile)  echo "Plasma Mobile phone shell, Wayland (desktop-mobile)" ;;
+        mobile)  echo "Plasma Mobile phone shell, Wayland (flarium-kde-mobile)" ;;
     esac
 }
 
 mode_pkg() {
     case $1 in
+        full)    echo flarium-kde-desktop ;;
         light)   echo desktop-xfce ;;
         minimal) echo desktop-tui ;;
-        mobile)  echo desktop-mobile ;;
+        mobile)  echo flarium-kde-mobile ;;
         *)       echo "" ;;
     esac
 }
 
 mode_apk() {
     case $1 in
+        full)    echo "plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" ;;
         light)   echo "xfce4 xfce4-terminal" ;;
         minimal) echo "tmux micro htop mc curl git" ;;
         mobile)  echo "plasma-mobile" ;;
@@ -158,13 +160,14 @@ session_present() {
         light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
         mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
+        full)    command -v plasmashell >/dev/null 2>&1 ;;
         *)       return 0 ;;
     esac
 }
 
 installed_profiles() {
     _out=""
-    for _m in light minimal mobile; do
+    for _m in full light minimal mobile; do
         _p=$(mode_pkg "$_m")
         if pkg_installed "$_p"; then
             _out="${_out:+$_out, }$_p"
@@ -301,7 +304,7 @@ install_mode() {  # install_mode <light|minimal> -> 0 when usable
         return 0
     fi
     say "  installing $(mode_label "$1"): apk add $_apk, then aircake install $_pkg"
-    say "  this needs the network, once; Full/Plasma needs neither"
+    say "  this needs the network, once"
     # shellcheck disable=SC2086  # package list, split on purpose
     if ! apk add --no-cache $_apk; then
         notify_error "apk failed (offline?). Mode unchanged: still $(mode_label "$(current_mode)")."
@@ -311,7 +314,7 @@ install_mode() {  # install_mode <light|minimal> -> 0 when usable
         notify_error "aircake is not installed, so $_pkg cannot be fetched. Mode unchanged."
         return 1
     fi
-    "$AIRCAKE" update --refresh >/dev/null 2>&1 || true
+    "$AIRCAKE" --refresh update >/dev/null 2>&1 || true
     if ! pkg_installed "$_pkg"; then
         if ! "$AIRCAKE" -y install "$_pkg"; then
             notify_error "aircake install $_pkg failed. Mode unchanged: still $(mode_label "$(current_mode)")."
@@ -400,13 +403,11 @@ switch_mode() {  # switch_mode <mode>
     fi
     if [ "$DRY_RUN" = 1 ]; then
         say "  dry run: would switch $(mode_label "$_cur") -> $(mode_label "$_target")"
-        if [ "$_target" != full ]; then
-            if pkg_installed "$(mode_pkg "$_target")" && session_present "$_target"; then
-                say "  dry run: $(mode_pkg "$_target") already installed, no download needed"
-            else
-                say "  dry run: would apk add $(mode_apk "$_target")"
-                say "  dry run: would aircake -y install $(mode_pkg "$_target")"
-            fi
+        if pkg_installed "$(mode_pkg "$_target")" && session_present "$_target"; then
+            say "  dry run: $(mode_pkg "$_target") already installed, no download needed"
+        else
+            say "  dry run: would apk add $(mode_apk "$_target")"
+            say "  dry run: would aircake -y install $(mode_pkg "$_target")"
         fi
         say "  dry run: would set DESKTOP_PROFILE=$_target in $CONF (other keys kept)"
         say "  dry run: would offer to restart the session now, or apply at next boot"
@@ -418,9 +419,7 @@ switch_mode() {  # switch_mode <mode>
         return 0
     }
     elevate "$_target" || return 1
-    if [ "$_target" != full ]; then
-        install_mode "$_target" || return 1
-    fi
+    install_mode "$_target" || return 1
     seed_mode "$_target"
     if ! record_mode "$_target"; then
         notify_error "could not write $CONF. Mode unchanged: still $(mode_label "$_cur")."
