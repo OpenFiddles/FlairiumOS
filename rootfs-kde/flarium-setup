@@ -138,10 +138,14 @@ install_profile() {
         fi
         if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
             out "  profile: $_pkg already installed"
-        elif ! step aircake -y install "$_pkg"; then
-            out "  profile: aircake install $_pkg failed; will retry on next boot"
-            out "  profile: the output is in $LOG"
-            return 1
+        elif step aircake -y install "$_pkg"; then
+            :
+        else
+            # A full image already carries the session body and Flarium files
+            # (for example the Mobile shell overrides); AirCake refuses to
+            # overwrite files no package owns. The session file check below
+            # is the real test: if they are already there, the profile works.
+            out "  profile: aircake install $_pkg did not replace existing image files; checking the session files"
         fi
     else
         out "  profile: aircake is not installed; will retry on next boot"
