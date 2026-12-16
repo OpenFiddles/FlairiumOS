@@ -34,6 +34,42 @@ packages can be upgraded, and which AirCake packages are outdated
 (including profile/setup packages). Offline is a clear report, not a
 crash: each layer is skipped with a note.
 
+## Update notifications (issue #43)
+
+FlairiumOS has no cron, OpenRC or systemd, so the logged-in session starts
+the update check itself. `flarium-update-notify` is a small std-only Rust
+program (`rootfs-kde/flarium-update-notify.rs`, built the same way as
+`flarium-install.rs`) installed at `/usr/local/bin/flarium-update-notify`.
+
+- **Root check.** After login, `flarium-session` starts
+  `flarium-update-notify daemon` as root, after the network and clock are
+  up. It runs `flarium-update check` immediately (and again every 6 hours)
+  and writes `/run/flarium/update-notify.state`, mode 0644:
+  `STATUS=ok|error`, `APK=<n>`, `AIRCAKE=<n>`, `REASON=...`,
+  `CHECKED_AT=...`. Running the check as root is what lets it refresh the
+  apk and AirCake indexes; a normal user still cannot (issue #25). A second
+  daemon exits at once through the pidfile `/run/flarium/update-notify.pid`.
+- **Desktop watcher.** Inside the Plasma session (`flarium-x11`, in the
+  desktop user's D-Bus session), `flarium-update-notify watch` reads that
+  result file. Only `STATUS=ok` with at least one apk or AirCake update
+  shows a Plasma notification, naming both counts: "`N` apk update(s) and
+  `M` AirCake update(s) are available. Click to open Software Update." It
+  is shown once per login session. Clicking the notification invokes the
+  default action (`Open Software Update`) and opens the **Software Update**
+  desktop entry (`kioclient exec
+  /usr/share/applications/flarium-update.desktop`, with a `konsole -e
+  /usr/local/bin/flarium-update` fallback).
+- **Quiet cases.** Zero updates, an offline/failed check, or a result file
+  that does not exist yet shows nothing at all. Failures are written to the
+  session log, never popped up. The watcher logs one line saying what it
+  decided (`updates available`, `no updates ... nothing shown`, or
+  `check failed (...) ... staying quiet`).
+
+The daemon's log is `/var/log/flarium-update-notify.log`; the watcher logs
+into the normal session log. The daemon can be run by hand with
+`flarium-update-notify check`. Offline tests are in
+`scripts/test-update-notify.py`.
+
 ## What apply does, in order
 
 1. Refuses to run without root (`doas flarium-update apply`), and
@@ -153,12 +189,68 @@ apply failure path with an unreachable repository (both answered in the boot
 that ran apply), and a boot on a physical PC and a USB stick. There is none
 here.
 
+### Notification proof (issue #43)
+
+On 2026-12-16 three real QEMU UEFI boots ran installed full-profile disks
+made from two images built from the working tree on top of commit
+`5cd588b` (so `/etc/flarium-build` names `5cd588b`; the notification binary
+and session scripts inside the built image are byte-for-byte the committed
+`rootfs-kde/flarium-update-notify`, `flarium-session` and `flarium-x11`).
+Each boot logged in as `flarium` and waited for Plasma.
+
+1. **Updates available** (`artifacts/flarium-update-notify-updates.log`).
+   The rootfs had the stock Alpine packages, while the real Alpine v3.22
+   repositories had 8 newer ones. The session log shows
+   `update: background update check started (result
+   /run/flarium/update-notify.state)` and
+   `update-notify: updates available: apk=8 aircake=0 (from
+   /run/flarium/update-notify.state)`. A Plasma popup appeared in the
+   bottom-right (screenshot `artifacts/flarium-update-notify-updates.png`)
+   titled "FlairiumOS updates available" with the body "8 apk updates and 0
+   AirCake updates are available. Click to open Software Update." A real
+   mouse click at the popup body (QMP absolute pointer on an emulated USB
+   tablet, not a DBus call) produced
+   `update-notify: notification action 'default' received` and
+   `update-notify: opened Software Update: kioclient exec
+   /usr/share/applications/flarium-update.desktop`. The next screenshot,
+   `artifacts/flarium-update-notify-software-update.png`, shows the Konsole
+   window titled `flarium-update — Konsole` with the updater running.
+   `updates.log` has exactly one `updates available` line.
+2. **Up to date** (`artifacts/flarium-update-notify-uptodate.log`). This
+   image was built after upgrading the rootfs, and the boot's real check
+   found `apk=0 aircake=0`. The watcher logged `update-notify: no updates
+   (apk=0 aircake=0); nothing shown`; there is no notification in
+   `artifacts/flarium-update-notify-uptodate.png`.
+3. **Offline / failed check** (`artifacts/flarium-update-notify-offline.log`).
+   The same disk booted with no NIC (`-nic none`). The root check reported the
+   Alpine repositories unreachable; the watcher logged `update-notify: check
+   failed (apk: could not reach the Alpine repositories (offline?) --
+   skipped); staying quiet`. No notification appeared (screenshot
+   `artifacts/flarium-update-notify-offline.png`) and no error popup was
+   shown.
+
+Offline host tests (`scripts/test-update-notify.py`, 9 checks passing) cover
+both counts including AirCake > 0, the permission failure (issue #25), a
+nonzero updater exit, zero updates staying quiet, error staying quiet, the
+default action opening Software Update, and the daemon pidfile.
+`scripts/ci-check.sh` passed on this tree (log saved at
+`artifacts/flarium-update-notify-ci-check.log`).
+
+Not proven in a real boot: a notification with a nonzero AirCake count
+(both boot images had 0 AirCake updates; the parser and message are covered
+by the offline test), the second periodic check 6 hours later (the daemon
+started and wrote its result file; the repeat loop was not waited through),
+the Light profile (it has no Plasma notification watcher; the desktop
+profile uses `flarium-x11` and the TUI profile has no desktop
+notifications), and physical hardware.
+
 ## Future phases
 
 - **Signed index** for AirCake packages (minisign), verified before
   upgrade — the trust step that makes unattended updates safe.
-- **Update notifications**: periodic `check` (cron/OpenRC service) with
-  a Plasma notification when updates exist; setup-screen hook.
+- **Setup-screen update hook**: the setup screen can later show available
+  updates by reading the same `/run/flarium/update-notify.state` that the
+  periodic check and Plasma notification use.
 - **Atomic / image-based updates** (OSTree-style or A/B rootfs) once
   the installer and bare-metal boot are proven — that is what makes
   real rollback possible, replacing the config-only restore above.

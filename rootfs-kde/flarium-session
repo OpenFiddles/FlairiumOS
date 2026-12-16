@@ -299,6 +299,20 @@ else
     say "  clock:  /usr/local/bin/flarium-clock is not installed, so the time was not set from the network"
 fi
 
+# Updates: there is no cron, OpenRC or systemd, so the session starts the
+# root-side check itself. It runs now and then periodically and leaves
+# /run/flarium/update-notify.state for the desktop user's watcher to read.
+# The network is up and the clock is set by now; a failed or offline check
+# writes STATUS=error and the desktop stays quiet.
+if [ -x /usr/local/bin/flarium-update-notify ]; then
+    mkdir -p /run/flarium
+    chmod 0755 /run/flarium
+    /usr/local/bin/flarium-update-notify daemon >>/var/log/flarium-update-notify.log 2>&1 &
+    say "  update: background update check started (result /run/flarium/update-notify.state)"
+else
+    say "  update: /usr/local/bin/flarium-update-notify is not installed, so updates are not checked"
+fi
+
 # The serial port belongs to root alone at boot. The first-boot user is in the
 # dialout group, which is the group a serial port is for, as on other desktops:
 # with it a person at the desk can use a null-modem cable or a BMC, and the

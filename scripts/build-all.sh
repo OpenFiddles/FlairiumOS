@@ -112,7 +112,8 @@ if [ "$CHECK" = 1 ]; then
              rootfs-kde/flarium-installer rootfs-kde/flarium-installer-session \
              rootfs-kde/flarium-payloads rootfs-kde/flarium-install.rs \
              rootfs-kde/flarium-setup.qml rootfs-kde/flarium-session \
-             rootfs-kde/flarium-login \
+             rootfs-kde/flarium-login rootfs-kde/flarium-x11 \
+             rootfs-kde/flarium-update-notify.rs rootfs-kde/flarium-update-notify \
              rootfs-kde/flarium-network rootfs-kde/flarium-runtimes \
              rootfs-kde/motion/FlariumMotionPresets.qml \
              rootfs-kde/xfce/themes/Flarium/index.theme \

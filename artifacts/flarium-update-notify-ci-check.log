@@ -1,0 +1,162 @@
+
+== [1/8] shellcheck ==
+version: 0.10.0
+  clean: 22 files
+
+== [2/8] syntax: bash -n, and sh -n for the POSIX one ==
+  bash -n flarium: ok
+  bash -n build: ok
+  bash -n build.sh: ok
+  bash -n detect-arch.sh: ok
+  bash -n scripts/boot.sh: ok
+  bash -n scripts/build-all.sh: ok
+  bash -n scripts/build-info.sh: ok
+  bash -n scripts/ci-check.sh: ok
+  bash -n scripts/disk-image.sh: ok
+  bash -n scripts/fetch-emberken.sh: ok
+  bash -n scripts/fetch-sources.sh: ok
+  bash -n scripts/install-flarium-kernel.sh: ok
+  bash -n scripts/kde-boot.sh: ok
+  bash -n scripts/kde-rootfs.sh: ok
+  bash -n scripts/make-iso.sh: ok
+  bash -n scripts/plymouth-theme.sh: ok
+  bash -n scripts/preview.sh: ok
+  bash -n scripts/secure-boot-ci.sh: ok
+  bash -n scripts/secure-boot-make-key.sh: ok
+  bash -n scripts/secure-boot-sign.sh: ok
+  bash -n scripts/setup-disk-tools.sh: ok
+  bash -n scripts/setup-host.sh: ok
+  sh -n flarium: ok
+
+== [3/8] python3 -m py_compile: every Python file in the tree ==
+  py_compile aircake.py: ok
+  py_compile assets/logo/generate.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/base64.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/cProfile.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/config-3.12-x86_64-linux-musl/python-config.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/lib2to3/pgen2/token.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/pdb.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/platform.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/profile.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/pydoc.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/quopri.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/smtplib.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/tabnanny.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/tarfile.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/timeit.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/trace.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/__main__.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/bytedesign.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/clock.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/forest.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/fractalcurves.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/lindenmayer.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/minimal_hanoi.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/paint.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/peace.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/penrose.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/planet_and_moon.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/sorting_animate.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/tree.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/turtledemo/yinyang.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/uu.py: ok
+  py_compile base/kde-rootfs/usr/lib/python3.12/webbrowser.py: ok
+  py_compile base/kde-rootfs/usr/lib/qt6/libexec/qt-android-runner.py: ok
+  py_compile base/kde-rootfs/usr/lib/qt6/libexec/qt-testrunner.py: ok
+  py_compile base/kde-rootfs/usr/lib/qt6/libexec/sanitizer-testrunner.py: ok
+  py_compile base/kde-rootfs/usr/local/bin/flarium-aird.py: ok
+  py_compile base/kde-rootfs/usr/local/bin/flarium-install.py: ok
+  py_compile base/kde-rootfs/usr/local/bin/flarium-installer-essentials.py: ok
+  py_compile base/kde-rootfs/usr/share/kconf_update/migrate-calendar-to-plugin-id.py: ok
+  py_compile scripts/boot-installed.py: ok
+  py_compile scripts/boot-login.py: ok
+  py_compile scripts/boot-secureboot.py: ok
+  py_compile scripts/boot-theme.py: ok
+  py_compile scripts/check-image.py: ok
+  py_compile scripts/fetch-debs.py: ok
+  py_compile scripts/flarium-aird.py: ok
+  py_compile scripts/flarium-install-plan.py: ok
+  py_compile scripts/flarium-installer-essentials.py: ok
+  py_compile scripts/grub-theme-assets.py: ok
+  py_compile scripts/make-payloads.py: ok
+  py_compile scripts/mkcpio.py: ok
+  py_compile scripts/mkgpt.py: ok
+  py_compile scripts/plymouth-preview.py: ok
+  py_compile scripts/render-motion-presets.py: ok
+  py_compile scripts/shot.py: ok
+  py_compile scripts/smoke.py: ok
+  py_compile scripts/test-aircake.py: ok
+  py_compile scripts/test-aird-installer.py: ok
+  py_compile scripts/test-install-plan.py: ok
+  py_compile scripts/test-installer.py: ok
+  py_compile scripts/test-motion.py: ok
+  py_compile scripts/test-update-notify.py: ok
+  py_compile scripts/xfce-theme-assets.py: ok
+  py_compile scripts/xwd2png.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/base64.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/cProfile.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/cgi.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/encodings/rot_13.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/pdb.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/platform.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/profile.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/pydoc.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/quopri.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/smtplib.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/tabnanny.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/tarfile.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/test/regrtest.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/test/support/smtpd.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/timeit.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/trace.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/uu.py: ok
+  py_compile toolchain/disk/usr/lib/python3.12/webbrowser.py: ok
+  py_compile toolchain/disk/usr/lib/python3/dist-packages/apt/auth.py: ok
+  py_compile toolchain/disk/usr/lib/python3/dist-packages/aptsources/_deb822.py: ok
+  py_compile toolchain/disk/usr/share/python3/py3versions.py: ok
+  85 Python files compiled
+
+== [4/8] test suites ==
+  skip scripts/test-motion.py (renders a video: needs Pillow and ffmpeg)
+  exit 0: scripts/test-aircake.py
+    ok   index builder format 2
+    ok   index builder url entry
+    
+    all aircake tests passed
+  exit 0: scripts/test-aird-installer.py
+    ----------------------------------------------------------------------
+    Ran 14 tests in 0.022s
+    
+    OK
+  exit 0: scripts/test-install-plan.py
+    ----------------------------------------------------------------------
+    Ran 22 tests in 0.217s
+    
+    OK
+  exit 0: scripts/test-installer.py
+    test-installer: 6 checks passed (python)
+  exit 0: scripts/test-update-notify.py
+    PASS  daemon         state=ok second=update-notify: daemon: already running as pid 8441; not starting anoth
+    
+    9 checks passed, 0 failed
+    OK: update notification check, quiet states and click action
+  5 suites run
+
+== [5/8] sources.lock format ==
+  2 pinned entries, 0 bad
+
+== [6/8] installed disk boot (flarium-install + two real QEMU boots) ==
+  SKIP: dist/flarium-disk.img is not built (run ./build, then rerun)
+
+== [7/8] Secure Boot boot check ==
+  skipped:
+    SKIP  secureboot  prerequisites for the Secure Boot boot check are missing:
+          - sbsign/sbverify not found (install sbsigntool or unpack it into ./toolchain/sb)
+          - shimx64.efi.signed and mmx64.efi not found (install shim-signed or unpack it into ./toolchain/sb; FLARIUM_SB_SHIM/FLARIUM_SB_MM also work)
+          - virt-fw-vars not found (install python3-virt-firmware or unpack it into ./toolchain/sb)
+    SKIP: Secure Boot boot check skipped: no complete Secure Boot tool set / build input
+
+== [8/8] login boot check (console password before Plasma) ==
+  SKIP: dist/flarium-disk.img is not built (run ./build, then rerun)
+
+== all checks passed ==

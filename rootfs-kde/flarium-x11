@@ -127,5 +127,12 @@ dbus-run-session -- /bin/sh -c '
     # Nothing in this block may contain an apostrophe: it is one quoted string.
     sleep 2
     /usr/local/bin/flarium-desktop
+    # The root-side check wrote the result file already (flarium-session).
+    # This watcher runs in the user session bus, shows one Plasma
+    # notification only when updates exist, and opens Software Update when
+    # the notification is clicked. A failed or offline check stays quiet.
+    if [ -x /usr/local/bin/flarium-update-notify ]; then
+        /usr/local/bin/flarium-update-notify watch &
+    fi
     wait
 '
