@@ -4,9 +4,9 @@ AUDIOBEGIN
   audio:  aplay: card 0: Intel [HDA Intel], device 0: Generic Analog [Generic Analog]
   audio:  aplay:   Subdevices: 1/1
   audio:  aplay:   Subdevice #0: subdevice #0
-  audio:  server: pipewire pid 2388 user flarium uid 1000
-  audio:  server: wireplumber pid 2771 user flarium uid 1000
-  audio:  server: pipewire-pulse pid 3159 user flarium uid 1000
+  audio:  server: pipewire pid 2445 user flarium uid 1000
+  audio:  server: wireplumber pid 2840 user flarium uid 1000
+  audio:  server: pipewire-pulse pid 3241 user flarium uid 1000
   audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
   audio:  pulse: Server Version: 15.0.0
   audio:  pulse: Default Sink: alsa_output.pci-0000_00_03.0.analog-stereo
@@ -25,7 +25,7 @@ AUDIOBEGIN
   audio:  speaker-test: was set buffer_size = 48000
   audio:  speaker-test:  0 - Front Left
   audio:  speaker-test:  1 - Front Right
-  audio:  speaker-test: Time per period = 4.963231
+  audio:  speaker-test: Time per period = 4.963416
   audio:  speaker-test exit 0
   audio:  playback: paplay /tmp/flarium-audio-tone.wav
   audio:  paplay exit 0

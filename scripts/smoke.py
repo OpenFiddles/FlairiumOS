@@ -30,7 +30,9 @@ artifacts/flarium-smoke-bios.log for --bios, which is what the checks read.
 The pass is the guest's own report, not a guess: the initramfs must say Plymouth
 is drawing, the first-boot setup wizard must appear on the console and take the
 answers this script types, the session must say it started Xorg on the guest's
-DRM device, and kwin_x11 and plasmashell must say they launched. The QEMU
+DRM device, kwin_x11 and plasmashell must say they launched, and the Full
+profile must show flarium-desktop applying the Flarium wallpaper, colour scheme
+and Plasma theme from the Flairium-KDE theme package under /usr/local. The QEMU
 machine has an emulated HDA sound device with QEMU's null audio backend, and
 the guest must list that card, show PipeWire and WirePlumber running as the
 setup user, and exit 0 from both speaker-test and paplay. The real audio output
@@ -128,6 +130,12 @@ MARKERS = COMMON_MARKERS + (
     ("session", "session: x11 on Xorg", "the session started Xorg on the guest DRM device"),
     ("profile", "profile: full -> plasma session", "the guest runs the Full profile"),
     ("plasma", "kwin + plasmashell started", "kwin_x11 and plasmashell launched"),
+    ("look", "look:   wallpaper /usr/local/share/wallpapers/Flarium/",
+     "flarium-desktop applied the Flarium wallpaper from the theme package"),
+    ("scheme", "look:   colour scheme Flarium",
+     "flarium-desktop applied the Flarium colour scheme"),
+    ("theme", "look:   Plasma theme Flarium",
+     "flarium-desktop applied the Flarium Plasma theme"),
 )
 PROFILE_MARKERS = {
     "full": MARKERS,

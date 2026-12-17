@@ -14,7 +14,7 @@ BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 FLARIUM-INIT: root disk: auto
 FLARIUM-INIT: drivers: 15 of 24 loaded, ext4 registered: 1
 FLARIUM-INIT: no disk yet, loading every module in the initramfs
-FLARIUM-INIT: partitions: major minor  #blocks  name     1        0       4096 ram0    1        1       4096 ram1    1        2       4096 ram2    1        3       4096 ram3    1        4       4096 ram4    1        5       4096 ram5    1        6       4096 ram6    1        7       4096 ram7    1        8       4096 ram8    1        9       4096 ram9    1       10       4096 ram10    1       11       4096 ram11    1       12       4096 ram12    1       13       4096 ram13    1       14       4096 ram14    1       15       4096 ram15    8        0    3349504 sda    8        1       1024 sda1    8        2      65536 sda2    8        3    3280896 sda3   11        0    1048575 sr0 
+FLARIUM-INIT: partitions: major minor  #blocks  name     1        0       4096 ram0    1        1       4096 ram1    1        2       4096 ram2    1        3       4096 ram3    1        4       4096 ram4    1        5       4096 ram5    1        6       4096 ram6    1        7       4096 ram7    1        8       4096 ram8    1        9       4096 ram9    1       10       4096 ram10    1       11       4096 ram11    1       12       4096 ram12    1       13       4096 ram13    1       14       4096 ram14    1       15       4096 ram15    8        0    3350528 sda    8        1       1024 sda1    8        2      65536 sda2    8        3    3281920 sda3   11        0    1048575 sr0 
 FLARIUM-INIT: mount /dev/sda: mount: mounting /dev/sda on /newroot failed: Invalid argument
 FLARIUM-INIT: mount /dev/sda1: mount: mounting /dev/sda1 on /newroot failed: Invalid argument
 FLARIUM-INIT: mount /dev/sda2: mount: mounting /dev/sda2 on /newroot failed: Invalid argument
@@ -73,9 +73,9 @@ Welcome to Alpine Linux 3.22
 
   Write this and start the desktop? [Y/n]: FLARIUM SETUP: applying
   network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
-  profile: installing full (apk: plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs; aircake: flarium-theme)
+  profile: installing full (apk: plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs; aircake: flarium-kde-desktop)
   profile: setup downloads everything; this needs the network
-  profile: aircake install flarium-theme did not replace existing image files; checking the session files
+  profile: flarium-kde-desktop already installed
   profile: full desktop installed
 
   setup: complete
@@ -84,25 +84,35 @@ Welcome to Alpine Linux 3.22
   starting the full desktop
 
 FLARIUM SETUP: complete, user flarium, host flarium
-disk: / size 3.2 GB, used 2.7 GB, free 439.8 MB, 86% used
-disk: WARNING: the filesystem at / is nearly full: 439.8 MB free of 3.2 GB, 86% used
+flarium-login: console login for flarium
+Password for flarium: 
+LOGIN ACCEPTED: flarium
+flarium-login: starting the desktop as flarium
+disk: / size 3.2 GB, used 2.7 GB, free 442.0 MB, 86% used
+disk: WARNING: the filesystem at / is nearly full: 442.0 MB free of 3.2 GB, 86% used
 
   FLARIUM  --  profile full (plasma), portrait 720x1280
   ------------------------------------------
+  host:   flarium
   drm:    card0 
   kernel: 6.12.121-flarium-ember
+SecureBoot state: unknown (no SecureBoot efivar and no mokutil)
+Shim: no MokListRT efivar
+FlairiumOS MOK: not checked (mokutil not installed)
   screen: 720x1280 (portrait)
-  bus:    dbus=1086 elogind=1090
+  bus:    dbus=1113 elogind=1117
   input:  event0 event1 event2 
   udev:   udevd= data=present
   network: NetworkManager started (ethernet + wifi via wpa_supplicant)
   clock: pool.ntp.org did not answer within 8 s, so the clock was not set
-  clock:  2026-12-16 02:13:36 UTC, the time the desktop starts at
+  clock:  2026-12-17 02:26:41 UTC, the time the desktop starts at
+  update: background update check started (result /run/flarium/update-notify.state)
   user:   flarium (uid 1000), /home/flarium
+  login:  id -un: flarium
   audio:  sound card: 0 [Intel          ]: HDA-Intel - HDA Intel
-  audio:  pipewire running as flarium (pid 2388, uid 1000)
-  audio:  wireplumber running as flarium (pid 2771, uid 1000)
-  audio:  pipewire-pulse running as flarium (pid 3159, uid 1000)
+  audio:  pipewire running as flarium (pid 2445, uid 1000)
+  audio:  wireplumber running as flarium (pid 2840, uid 1000)
+  audio:  pipewire-pulse running as flarium (pid 3241, uid 1000)
   audio:  default sink: alsa_output.pci-0000_00_03.0.analog-stereo
 AUDIOBEGIN
   audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
@@ -110,9 +120,9 @@ AUDIOBEGIN
   audio:  aplay: card 0: Intel [HDA Intel], device 0: Generic Analog [Generic Analog]
   audio:  aplay:   Subdevices: 1/1
   audio:  aplay:   Subdevice #0: subdevice #0
-  audio:  server: pipewire pid 2388 user flarium uid 1000
-  audio:  server: wireplumber pid 2771 user flarium uid 1000
-  audio:  server: pipewire-pulse pid 3159 user flarium uid 1000
+  audio:  server: pipewire pid 2445 user flarium uid 1000
+  audio:  server: wireplumber pid 2840 user flarium uid 1000
+  audio:  server: pipewire-pulse pid 3241 user flarium uid 1000
   audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
   audio:  pulse: Server Version: 15.0.0
   audio:  pulse: Default Sink: alsa_output.pci-0000_00_03.0.analog-stereo
@@ -131,14 +141,14 @@ AUDIOBEGIN
   audio:  speaker-test: was set buffer_size = 48000
   audio:  speaker-test:  0 - Front Left
   audio:  speaker-test:  1 - Front Right
-  audio:  speaker-test: Time per period = 4.963231
+  audio:  speaker-test: Time per period = 4.963416
   audio:  speaker-test exit 0
   audio:  playback: paplay /tmp/flarium-audio-tone.wav
   audio:  paplay exit 0
 AUDIOEND
   profile: full -> plasma session
   session: x11 on Xorg (real DRM device), vt7
-  x:      /usr/bin/X :0 vt7 -nolisten tcp -keeptty -ac (pid 3816)
+  x:      /usr/bin/X :0 vt7 -nolisten tcp -keeptty -ac (pid 4060)
 
 X.Org X Server 1.21.1.19
 X Protocol Version 11, Revision 0
@@ -151,7 +161,7 @@ Current version of pixman: 0.46.4
 Markers: (--) probed, (**) from config file, (==) default setting,
 	(++) from command line, (!!) notice, (II) informational,
 	(WW) warning, (EE) error, (NI) not implemented, (??) unknown.
-(==) Log file: "/var/log/Xorg.0.log", Time: Wed Dec 16 02:13:44 2026
+(==) Log file: "/var/log/Xorg.0.log", Time: Thu Dec 17 02:26:48 2026
 (==) Using config directory: "/etc/X11/xorg.conf.d"
 (==) Using system config directory "/usr/share/X11/xorg.conf.d"
 pci id for fd 11: 1234:1111, driver (null)
@@ -163,73 +173,78 @@ kmsro: driver missing
 error opening logfile: /var/log/x11vnc.log
 open: Permission denied
   x11vnc failed, see /var/log/x11vnc.log
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=1000 pid=3862 comm="plasma-apply-colorscheme Flarium")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=1000 pid=3867 comm="/usr/libexec/xdg-desktop-portal")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1000 pid=3867 comm="/usr/libexec/xdg-desktop-portal")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=1000 pid=4105 comm="plasma-apply-colorscheme Flarium")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=1000 pid=4110 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1000 pid=4110 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device not found, try 'modprobe fuse' first
+error: fuse init failed: Can't mount path /run/user/1000/doc
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1000 pid=4110 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
 fuse: device not found, try 'modprobe fuse' first
 error: fuse init failed: Can't mount path /run/user/1000/doc
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:47.553: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.3 was not provided by any .service files
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:50.941: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.NoReply: Message recipient disconnected from message bus without replying
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:47.553: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=3867 comm="/usr/libexec/xdg-desktop-portal")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.4' (uid=1000 pid=3887 comm="/usr/libexec/xdg-desktop-portal-gtk")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.a11y.Bus'
-dbus-daemon[3896]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=3887 comm="/usr/libexec/xdg-desktop-portal-gtk")
-dbus-daemon[3896]: Successfully activated service 'org.a11y.atspi.Registry'
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:50.941: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=4110 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.5' (uid=1000 pid=4137 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[4146]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=4137 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[4146]: Successfully activated service 'org.a11y.atspi.Registry'
 SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.527: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.529: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.537: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.532: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.548: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
-
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.563: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
-
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.565: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
-
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.566: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
-
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.568: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
-
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.569: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.532: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
   look:   colour scheme Flarium is the session default
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.597: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.550: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.612: Choosing gtk.portal for org.freedesktop.impl.portal.Wallpaper as a last-resort fallback
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.555: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.617: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.561: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.626: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.566: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
 
-(/usr/libexec/xdg-desktop-portal:3867): xdg-desktop-portal-WARNING **: 02:13:48.637: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.572: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.573: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.582: Choosing gtk.portal for org.freedesktop.impl.portal.Wallpaper as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.587: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.592: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4110): xdg-desktop-portal-WARNING **: 02:26:51.598: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
 Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
 kwin_decorations: Could not locate decoration plugin "org.kde.breeze"
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.9' (uid=1000 pid=3917 comm="kwin_x11 --replace")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.10' (uid=1000 pid=4167 comm="kwin_x11 --replace")
 kwin_platform_x11_standalone: glSwapInterval is unsupported
   kwin + plasmashell started
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.11' (uid=1000 pid=3939 comm="plasmashell --no-respawn")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.12' (uid=1000 pid=4187 comm="plasmashell --no-respawn")
 Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
 Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
 kf.plasma.quick: Applet preload policy set to 1
 file:///usr/share/plasma/plasmoids/org.kde.desktopcontainment/contents/ui/main.qml:178:25: QML FolderViewDropArea (parent or ancestor of QQuickLayoutAttached): Binding loop detected for property "minimumWidth":
 file:///usr/share/plasma/plasmoids/org.kde.desktopcontainment/contents/ui/main.qml:201:9
 Toolbox not loading, toolbox package is either invalid or disabled.
 QFSFileEngine::open: No file name specified
+TGAHandler::canRead() error while reading the header
 "applications.menu"  not found in  QList("/etc/xdg/menus")
 file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/main.qml:310:13: QML Image: Cannot open: file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/start-here-kde-symbolic
-org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fcb69bd4a90
-org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fcb69bd4aa0
-org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fcb69bd4a90
-org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fcb69bd4aa0
-org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fcb69bd4ce0
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7f1b97a0baa0
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7f1b97a0ba90
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7f1b97a0b9e0
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7f1b97a0b920
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7f1b97a0b7a0
 file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/main.qml:310:13: QML Image: Cannot open: file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/flarium-ember
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
@@ -251,7 +266,7 @@ kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
-kde.plasmashell: Activity added twice "63ea06b0-bf0c-4ccd-b085-e783b63b52cf"
+kde.plasmashell: Activity added twice "3647a54e-4f1e-43a8-bee6-ae8a66cb059a"
 qml: The backend got an unknown wallpaper provider type. The wallpaper will now fall back to the default. Please check your wallpaper configuration!
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
@@ -301,38 +316,41 @@ kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
-org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fcb6b7adc20
-org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fcb6b7741a0
-org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fcb6b7adc10
-org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fcb6b7744a0
-org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fcb6b7adc20
-org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fcb6b774490
-org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fcb6b7adc10
-org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fcb6b7744a0
-org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fcb6b7adc20
-org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fcb6b774490
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.15' (uid=1000 pid=4049 comm="/usr/lib/libexec/kf6/kioworker /usr/lib/qt6/plugin")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.kde.kded6'
-System timezone has been changed, new timezone is "UTC"
-org.kde.colorcorrectlocationupdater: Geolocator stopped
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7f1b993b47a0
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7f1b993b4790
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7f1b993b47a0
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7f1b993b4790
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7f1b993b47a0
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7f1b993b4790
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7f1b993b47a0
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7f1b993b4790
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7f1b993b47a0
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7f1b993b4790
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.16' (uid=1000 pid=4297 comm="/usr/lib/libexec/kf6/kioworker /usr/lib/qt6/plugin")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.kde.kded6'
 Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
+kcm_touchpad: Using X11 backend
+QDBusObjectPath: invalid path "/modules/wpad-detector"
+kf.dbusaddons: The kded module name "wpad-detector" is invalid!
+org.kde.colorcorrectlocationupdater: Geolocator stopped
 QDBusObjectPath: invalid path "/modules/plasma-session-shortcuts"
 kf.dbusaddons: The kded module name "plasma-session-shortcuts" is invalid!
 QDBusObjectPath: invalid path "/modules/oom-notifier"
 kf.dbusaddons: The kded module name "oom-notifier" is invalid!
-kcm_touchpad: Using X11 backend
-QDBusObjectPath: invalid path "/modules/wpad-detector"
-kf.dbusaddons: The kded module name "wpad-detector" is invalid!
+System timezone has been changed, new timezone is "UTC"
 kf.config.kconf_update: /usr/share/kconf_update/ark.upd defined Version=5 but Version=6 was expected
 kf.config.kconf_update: /usr/share/kconf_update/dolphin_directorysizemode.upd defined Version=5 but Version=6 was expected
 org.kde.colorcorrectlocationupdater: Geolocator stopped
 kf.modemmanagerqt: Failed enumerating MM objects: "org.freedesktop.DBus.Error.ServiceUnknown" 
  "The name org.freedesktop.ModemManager1 was not provided by any .service files"
-  look:   wallpaper /usr/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg, after 1 call(s)
+  look:   wallpaper /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg, after 1 call(s)
   look:   colour scheme Flarium
   look:   Plasma theme Flarium
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.kde.krunner' requested by ':1.11' (uid=1000 pid=3939 comm="plasmashell --no-respawn")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.kde.krunner'
+update-notify: updates available: apk=8 aircake=0 (from /run/flarium/update-notify.state)
+file:///usr/share/plasma/plasmoids/org.kde.plasma.notifications/contents/ui/delegates/DelegatePopup.qml:147:17: QML Body: Binding loop detected for property "width"
+update-notify: notification closed
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.kde.krunner' requested by ':1.12' (uid=1000 pid=4187 comm="plasmashell --no-respawn")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.kde.krunner'
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
@@ -349,17 +367,17 @@ kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
 kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
  "Failed to execute program org.freedesktop.UDisks2: Permission denied"
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activating service name='org.kde.runners.baloo' requested by ':1.23' (uid=1000 pid=4147 comm="/usr/bin/krunner --daemon")
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Successfully activated service 'org.kde.runners.baloo'
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activating service name='org.kde.runners.baloo' requested by ':1.25' (uid=1000 pid=4402 comm="/usr/bin/krunner --daemon")
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Successfully activated service 'org.kde.runners.baloo'
 qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
 qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
 qt.dbus.integration: Could not find slot Krunner1Adaptor::Teardown
 qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
 qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
 qt.dbus.integration: Could not find slot Krunner1Adaptor::Teardown
+org.kde.plasma.waitforname: WaitForName: Service was not registered within timeout
+dbus-daemon[4103]: [session uid=1000 pid=4103 pidfd=5] Activated service 'org.kde.KSplash' failed: Process org.kde.KSplash exited with status 1
 kf.kio.gui: Failed to determine systemd version, falling back to extremely legacy forking mode.
 KBBEGIN
-org.kde.plasma.waitforname: WaitForName: Service was not registered within timeout
-dbus-daemon[3860]: [session uid=1000 pid=3860 pidfd=5] Activated service 'org.kde.KSplash' failed: Process org.kde.KSplash exited with status 1
 flarium keyboard ok
 KBDONE

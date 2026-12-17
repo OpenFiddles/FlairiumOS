@@ -220,7 +220,8 @@ It boots `dist/flarium-disk.img` in QEMU with the OVMF UEFI firmware, with no
 window, and writes the guest console to `artifacts/flarium-smoke.log`. The check
 passes only when the guest itself reports each step: Plymouth draws the splash,
 the session starts Xorg on the guest's DRM device, `kwin_x11` and `plasmashell`
-launch, and the desktop takes typing. It also saves one screenshot of the guest
+launch, the Full profile applies the Flarium wallpaper, colour scheme and Plasma
+theme (`look: ...` lines from `flarium-desktop`), and the desktop takes typing. It also saves one screenshot of the guest
 screen as `artifacts/flarium-smoke.png`, and asks that the picture holds a drawn
 desktop and not a black screen. Exit code 0 means Plasma came up and a window
 took the keys. On a timeout it exits 1 and prints the last 40 lines of the log.
@@ -962,7 +963,21 @@ and records file ownership in `/var/lib/aircake/db.json`. AirCake currently
 installs only the default scope under `/usr/local` and refuses
 `"scope": "system"` packages. That is why `flarium-kde-apps` is not installed
 yet: it requires converted system-scope app packages, while the full image
-gets Plasma and the apps from Alpine apk.
+gets Plasma and the apps from Alpine apk. The full-image build tries
+`flarium-kde-apps` and currently stops even before the scope check, because the
+Bitbucket converted-app index has no `hwdata`:
+
+```
+Error: Package 'hwdata' not found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp, hwdata-pci?
+```
+
+A direct install of a converted app package shows the missing AirCake piece:
+
+```
+$ aircake -y install xdg-user-dirs
+[AirCake] Fetching xdg-user-dirs 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/xdg-user-dirs-0.18.airp
+Error: xdg-user-dirs: package scope is 'system' (its files/ payload mirrors /), but AirCake only installs the default scope under /usr/local. System-scope install is not supported yet (docs/replacing-apk.md); refusing to install.
+```
 
 In the guest:
 
@@ -1010,11 +1025,27 @@ Verified in the KDE guest:
   source) with no token; v2 (metadata, ownership DB, sources) is covered by
   `scripts/test-aircake.py`. The full image installs the Flairium-KDE desktop,
   theme, motion, about and mobile packages at build time; `flarium-kde-apps` is
-  reported as not installed because AirCake has no system-scope install yet.
+  reported as not installed because AirCake has no system-scope install yet
+  (and the converted-app index lacks `hwdata`).
+- A full image built from `main` with the Flairium-KDE packages boots to the
+  Plasma desktop with the Flarium theme. The build installed
+  `flarium-kde-desktop 2.0.0`, `flarium-kde-mobile 2.0.0`,
+  `flarium-kde-theme 2.0.0`, `flarium-kde-motion 1.1.0` and
+  `flarium-kde-about 1.0.0` from `github:OpenFiddles/Flairium-KDE`; reading
+  `/var/lib/aircake/db.json` from the image lists all five. `./flarium smoke`
+  booted that image with UEFI and passed 13 checks, 0 failed, including the
+  three new Flairium look markers; the guest log shows
+  `look:   wallpaper /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg`,
+  `look:   colour scheme Flarium` and `look:   Plasma theme Flarium`. The
+  build and boot proof is `artifacts/flarium-kde-packages.log`, the boot
+  transcript is `artifacts/flarium-smoke.log` and the screenshot is
+  `artifacts/flarium-kde-desktop.png`.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
-  desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
-  --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
-  is not verified (see the section above).
+  desktop, and the `./flarium smoke` desktop checks pass. `./flarium smoke
+  --bios` boots the same file with SeaBIOS and passes too. The separate
+  installed-disk follow-up currently fails on its minimal-profile `setup.conf`
+  check, unrelated to the Flairium-KDE packages. A boot on bare metal is not
+  verified (see the section above).
 - The `audio` check passes on real UEFI boots of the image for every desktop
   profile: Full, Light, Minimal, Mobile and Landscape, plus a BIOS Full boot.
   The guest sees `0 [Intel]: HDA-Intel - HDA Intel` with `Generic Analog`
@@ -1061,11 +1092,13 @@ Verified in the KDE guest:
   and gets a root shell (`uid=0(root)`). The transcript is
   `artifacts/su-console.log`.
 
-Not verified yet: a boot that shows the Flarium splash. The theme files and the
-background render pass `bash scripts/ci-check.sh`, and
-`scripts/plymouth-theme.sh` was run on a staging directory, but no image was
-built and booted with the new theme, so its look and its script are not proven
-on a screen. `flarium-kde-apps` is also not installed: AirCake has no
-system-scope install (`scope: system`, payloads mirroring `/`); it installs only
-under `/usr/local`. The full image uses Alpine apk for Plasma and the KDE apps
-and installs the other five Flairium-KDE packages from the public GitHub repo.
+Not verified yet: a boot on bare metal, and the `flarium-kde-apps` package.
+The full image was built and booted with Plymouth `theme flarium` and the Plasma
+desktop with the Flarium theme (see the proof above), but no screenshot of the
+splash frame itself was kept. `flarium-kde-apps` is not installed: AirCake has
+no system-scope install (`scope: system`, payloads mirroring `/`), so it refuses
+converted app packages with the error shown under
+[Packages](#packages-aircake-and-the-package-repositories); the full-image
+attempt also stops first at the missing `hwdata` in the Bitbucket converted-app
+index. The full image uses Alpine apk for Plasma and the KDE apps and installs
+the other five Flairium-KDE packages from the public GitHub repo.

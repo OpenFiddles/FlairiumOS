@@ -77,7 +77,11 @@ mirrors `/` (`usr/bin/...`, `etc/...`, `usr/lib/...`). AirCake records `scope`
 and refuses `scope: system` with a clear error: it only installs the default
 scope under `/usr/local`. That is the missing piece that keeps
 `flarium-kde-apps` uninstalled, because it is a meta package for the converted
-system-scope app packages; see `docs/replacing-apk.md`.
+system-scope app packages; see `docs/replacing-apk.md`. The current Bitbucket
+converted-app index also lacks `hwdata`, so resolving `flarium-kde-apps` stops
+there first (`Error: Package 'hwdata' not found in any enabled source. Did you
+mean: hwdata-usb, hwdata-pnp, hwdata-pci?`); a direct
+`aircake -y install xdg-user-dirs` reaches the scope refusal above.
 
 aircake places the files itself and records ownership of every one of them in
 `/var/lib/aircake/db.json` (path, SHA-256, mode, owning package, whether it

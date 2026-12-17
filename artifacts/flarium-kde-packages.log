@@ -1,0 +1,100 @@
+FlairiumOS issue #45 proof: full image on main with Flairium-KDE packages
+local commit: 210b8edcf7969c94881a1aae586d4925998b3988 (main)
+image: dist/flarium-disk.img
+image sha256: 8ec0c2f7199f6c7992301abc0691d7ca882b5aae53309dd2c61812dd2463fd26
+
+== 1. full image build: Flairium-KDE package install (excerpt of .build/full-image-build.log) ==
+== KDE packages: flarium-kde-desktop flarium-kde-mobile ==
+Initialized AirCake (x86_64-musl / Plasma 6) at /var/lib/aircake
+[AirCake] Index updated: 629 package(s) from 2 source(s).
+[AirCake] Fetching flarium-kde-motion 1.1.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-motion-1.1.0.airp
+[AirCake] Installed flarium-kde-motion 1.1.0 (4 files, eb93d5b)
+[AirCake] Fetching flarium-kde-theme 2.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-theme-2.0.0.airp
+[AirCake] Fetching flarium-kde-motion 1.1.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-motion-1.1.0.airp
+[AirCake] Installed flarium-kde-motion 1.1.0 (4 files, eb93d5b)
+[AirCake] Installed flarium-kde-theme 2.0.0 (20 files, 8239a32)
+[AirCake] Fetching flarium-kde-about 1.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-about-1.0.0.airp
+[AirCake] Installed flarium-kde-about 1.0.0 (3 files, b35b4e9)
+[AirCake] Fetching flarium-kde-desktop 2.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-desktop-2.0.0.airp
+[AirCake] Fetching flarium-kde-theme 2.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-theme-2.0.0.airp
+[AirCake] Installed flarium-kde-theme 2.0.0 (20 files, 8239a32)
+[AirCake] Fetching flarium-kde-motion 1.1.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-motion-1.1.0.airp
+[AirCake] Installed flarium-kde-motion 1.1.0 (4 files, eb93d5b)
+[AirCake] Fetching flarium-kde-about 1.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-about-1.0.0.airp
+[AirCake] Installed flarium-kde-about 1.0.0 (3 files, b35b4e9)
+[AirCake] Installed flarium-kde-desktop 2.0.0 (5 files, fc21270)
+[AirCake] Fetching flarium-kde-mobile 2.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-mobile-2.0.0.airp
+[AirCake] Fetching flarium-kde-theme 2.0.0 from https://raw.githubusercontent.com/OpenFiddles/Flairium-KDE/main/releases/flarium-kde-theme-2.0.0.airp
+[AirCake] Installed flarium-kde-theme 2.0.0 (20 files, 8239a32)
+[AirCake] Installed flarium-kde-mobile 2.0.0 (81 files, f6d9640)
+== KDE apps meta package (flarium-kde-apps) ==
+  flarium-kde-apps: NOT installed; AirCake said:
+    Error: Package 'hwdata' not found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp, hwdata-pci?
+  boot splash: theme flarium, 11180 byte background from the Flarium wallpaper
+  build:  Ember 0.1.0, 210b8ed on main, built 2026-12-17 02:13:04 UTC
+  look:   Flairium KDE packages (github:OpenFiddles/Flairium-KDE)
+
+== 2. check-image on the built image (excerpt of .build/full-image-build.log) ==
+flarium check-image: can dist/flarium-disk.img boot?
+
+PASS  file     dist/flarium-disk.img, 3.2 GiB (3430940672 bytes)
+PASS  gpt      header CRC 0xd78df0f7, entry array CRC 0x13965bea, 3 partitions, protective MBR ok
+PASS  parts    BIOS boot 1 MiB at LBA 2048, EFI system 64 MiB FAT32 at LBA 4096, flarium ext4 (3.1 GiB) at LBA 135168
+PASS  bios     GRUB i386-pc: boot.img marker in the MBR, core.img 185675 bytes (363 sectors) at LBA 2048, diskboot reads LBA 2049 for 362 more sectors (matches GRUB's i386-pc diskboot.img)
+PASS  efi      FAT32 ESP holds Flybuc /EFI/FLYBUC/FLYBUC.EFI + /EFI/BOOT/BOOTX64.EFI fallback, 860160 bytes, PE32+ 'MZ' header
+PASS  root     /boot/vmlinuz-ember 15496704 bytes, /boot/flarium-initramfs.gz 2270078 bytes, grub.cfg 2911 bytes with 9 menuentries
+PASS  label    ext4 volume name 'flarium' matches (flarium.root=auto, the initramfs searches for it; /etc/fstab mounts LABEL=flarium)
+PASS  splash   grub.cfg boots with quiet splash and gfxpayload=keep; /usr/sbin/plymouthd 125088 bytes, theme 'flarium' (/usr/share/plymouth/themes/flarium/flarium.plymouth and /usr/share/plymouth/themes/flarium/flarium.script present)
+PASS  menu     themed GRUB menu: /boot/grub/themes/flarium/theme.txt 2711 bytes, background 11180 bytes PNG, 9 entries (Start FlariumOS, Full - KDE Plasma, Light - Xfce, Minimal - text desktop, Mobile - Plasma Mobile, Landscape desktop, FlariumOS (EmberKen kernel), About Flybuc, FlariumOS safe mode), one with flarium.safe=1
+PASS  setup    /usr/local/bin/flarium-setup 27982 bytes, mode 755, and inittab tty1 is '/usr/local/bin/flarium-setup'
+PASS  marker   /etc/flarium-disk present, 67 bytes - the file rootfs-disk/init looks for to recognise the Flarium partition
+PASS  command  /usr/local/bin/flarium present, 47853 bytes, carries the report subcommand
+PASS  bundle   kernel+Flybuc+installer+AirCake+setup+branding (full) present (21 paths); no payloads (small image)
+
+13 checks passed, 0 failed, 0 skipped
+OK: dist/flarium-disk.img looks bootable; see the notes above for anything skipped
+
+== 3. package database inside the built image ==
+debugfs -R 'cat /var/lib/aircake/db.json' 'dist/flarium-disk.img?offset=69206016'
+flarium-kde-about 1.0.0 release 1 files 3 source main
+flarium-kde-desktop 2.0.0 release 1 files 5 source main
+flarium-kde-mobile 2.0.0 release 1 files 81 source main
+flarium-kde-motion 1.1.0 release 1 files 4 source main
+flarium-kde-theme 2.0.0 release 1 files 20 source main
+
+== 4. system-scope refusal inside the image rootfs ==
+unshare -rm chroot base/kde-rootfs aircake -y install xdg-user-dirs
+[AirCake] Fetching xdg-user-dirs 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/xdg-user-dirs-0.18.airp
+Error: xdg-user-dirs: package scope is 'system' (its files/ payload mirrors /), but AirCake only installs the default scope under /usr/local. System-scope install is not supported yet (docs/replacing-apk.md); refusing to install.
+
+== 5. real UEFI boot of the built image: flarium smoke desktop checks ==
+flarium smoke: boot dist/flarium-disk.img with UEFI (OVMF) from a disk and look for the full desktop (plasma session)
+
+PASS  boot     UEFI (OVMF): OVMF_CODE_4M.fd, dist/flarium-disk.img as disk, profile full, serial -> artifacts/flarium-smoke.log
+PASS  grub     picked 'Full - KDE Plasma' at the GRUB menu on the keyboard
+PASS  splash   Plymouth is drawing the splash (10 s)
+PASS  setup    answered 14 prompts on the console, record written, login accepted, session started (35 s)
+PASS  session  the session started Xorg on the guest DRM device (52 s)
+PASS  profile  the guest runs the Full profile (52 s)
+PASS  plasma   kwin_x11 and plasmashell launched (59 s)
+PASS  look     flarium-desktop applied the Flarium wallpaper from the theme package (64 s)
+PASS  scheme   flarium-desktop applied the Flarium colour scheme (64 s)
+PASS  theme    flarium-desktop applied the Flarium Plasma theme (64 s)
+PASS  audio    the guest listed the sound card, PipeWire ran as flarium, and speaker-test and paplay exited 0; saved artifacts/flarium-smoke-audio.log
+PASS  screen   artifacts/flarium-smoke.png 1280x800, 84 colours, 100% of it lit
+PASS  keyboard the guest typed 'flarium keyboard ok' in a konsole window and read it back on the serial port (183 s)
+
+13 checks passed, 0 failed
+
+== 6. guest serial log lines from that boot (artifacts/flarium-smoke.log) ==
+FLARIUM-INIT: splash: plymouthd running, theme flarium
+  profile: flarium-kde-desktop already installed
+  profile: full -> plasma session
+  look:   colour scheme Flarium is the session default
+  kwin + plasmashell started
+  look:   wallpaper /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg, after 1 call(s)
+  look:   colour scheme Flarium
+  look:   Plasma theme Flarium
+KBBEGIN
+flarium keyboard ok
+KBDONE
