@@ -29,13 +29,15 @@ FlairiumOS is an Alpine 3.22 system with a Flarium layer on top:
   `aircake install desktop-<profile>` for the Flarium payload.
   `flarium-update` runs `apk upgrade` for the base and AirCake for Flarium
   packages (see [update-system.md](update-system.md)).
-- **AirCake owns the Flarium layer.** Format-2 metadata, `files/` payload
-  mirroring `/usr/local`, versioned `requires`, `conflicts`, `provides`,
-  arch checks, dependency resolution with cycle detection, staged
-  hash-verified unpack, an ownership DB (`/var/lib/aircake/db.json`) that
-  refuses to clobber unowned files, journal rollback, `upgrade`/`verify`/
-  `outdated`/`autoremove`, main-mirror `change`, extra sources disabled by
-  default, and local `.airp` installs. AirP creates packages
+- **AirCake owns the Flarium layer.** Format-2 metadata, `files/` payloads
+  mirroring `/usr/local` for `scope: local` and `/` for `scope: system`
+  (system scope requires a pinned SHA-256 and refuses unsigned packages),
+  versioned `requires`, `conflicts`, `provides`, arch checks, dependency
+  resolution with cycle detection, staged hash-verified unpack, an ownership
+  DB (`/var/lib/aircake/db.json`) that refuses to clobber unowned files,
+  journal rollback, `upgrade`/`verify`/`outdated`/`autoremove`, main-mirror
+  `change`, extra sources disabled by default, and local `.airp` installs.
+  AirP creates packages
   (`init`/`create`/`make`/`push`/…); AirCake manages them. See
   [aircake.md](aircake.md) and [airp.md](airp.md).
 - **AirCake never runs package code.** That is a deliberate trust decision,
@@ -58,15 +60,13 @@ byte-compatible behaviour first: same format-2 metadata, same DB, same
 commands, the existing Python test suite ported as the acceptance test.
 Then close the gaps that block system packages, in this order:
 
-1. **System paths.** Today payloads mirror `/usr/local` only. System
-   packages need `/usr`, `/etc`, `/lib`, `/var`, `/boot` — with a payload
-   layout that says so explicitly (e.g. `files/` mirrors `/` for
-   `scope: system` packages, `/usr/local` for the default scope), ownership
-   records per absolute path, and the same refusal to clobber unowned
-   files. Symlinks must become first-class (Alpine relies on them heavily:
-   busybox applets, library sonames); today unpack rejects them outright.
-   Ownership, modes (including setuid/setgid/sticky), and uid/gid must be
-   recorded and restored, not just mode.
+1. **System paths.** Regular-file system scope now works: `files/` mirrors `/`
+   for `scope: system` packages and `/usr/local` for the default scope, with
+   ownership records per absolute path and the same refusal to clobber
+   unowned files. Still needed: symlinks must become first-class (Alpine
+   relies on them heavily: busybox applets, library sonames); today unpack
+   rejects them outright. Ownership, modes (including setuid/setgid/sticky),
+   and uid/gid must be recorded and restored, not just mode.
 2. **Maintainer scripts policy.** apk packages run pre/post install/upgrade/
    deinstall scripts as root. AirCake's answer cannot be "run arbitrary
    code" (that throws away the trust model) and cannot be "never" (system
@@ -96,6 +96,9 @@ Then close the gaps that block system packages, in this order:
 7. **Signatures.** Signed index (minisign is the already-planned step) and
    per-package hashes in the index for *every* package, not just when the
    index builder remembered. No system package installs unsigned, ever.
+   Today's Python AirCake enforces the pinned-hash half: it refuses a
+   system-scope package that has no `sha256` in the index or `.airp`
+   `package.json`. It does not verify a signed index yet.
 8. **Users/groups.** Declarative creation with fixed uid/gid ranges,
    recorded in the DB, never reused after removal.
 
@@ -299,11 +302,11 @@ Proven on real Alpine v3.22 packages: `tzdata` (603 files, hardlinks),
 `ca-certificates` hooks), KF6 core `kcoreaddons`/`kconfig`/`karchive`/
 `solid` (soname symlinks materialized), and `busybox` correctly
 **refused** (its `--install -s` script is not declarative yet).
-Converted packages install with today's aircake into a scratch root
-(landing under `/usr/local/usr/...` until system scope lands). AirCake now
-reads `scope` and refuses `scope: system` packages with a clear error instead
-of placing their files under `/usr/local/usr/...`; `flarium-kde-apps` stays
-uninstalled until system-scope install lands.
+Converted packages install with today's aircake into a scratch root: system
+scope lands under `/` (with `/usr/local` kept for the default scope). AirCake
+reads `scope` and refuses `scope: system` packages that lack a pinned
+`sha256` as unsigned. `flarium-kde-apps` stays uninstalled while the Bitbucket
+converted-app index lacks `hwdata`.
 
 **Starter set published** to Bitbucket `flairium-packages` (index now
 14 packages): `apk2airp`, `tzdata`, `ca-certificates`, `kcoreaddons`,
@@ -317,6 +320,20 @@ an upload credential (GitHub repo + release token, or GitLab PAT) —
 the starter set is small enough to live in-repo meanwhile.
 
 What the spike sized: metadata mapping is the easy 90%. The real
-Phase 1/3 work is system-scope install, versioned provides resolving
-`system_requires`, hooks actually executing, and the script long tail
-(busybox-class packages).
+Phase 1/3 work is system-scope symlinks/modes and signed index, versioned
+provides resolving `system_requires`, hooks actually executing, and the
+script long tail (busybox-class packages).
+
+## Update 2026-12-17: system-scope install lands (issue #46)
+
+AirCake now installs and removes `scope: system` packages under `/` (or
+`$AIRCAKE_ROOT` in a scratch root), with the same ownership DB, hashes,
+modes, no-clobber refusal and directory pruning as the default scope. The
+`sha256` pin is required for system scope: folder and URL index entries use
+the index hash, local `.airp` files use the payload hash in `package.json`,
+and a system package with no pinned hash is refused as unsigned. The signed
+index (minisign) is still Phase 1 item 7. A real test in
+`scripts/test-aircake.py` installs a hand-made system-scope `.airp` into a
+scratch root, checks its files under `/usr/bin` and `/usr/share`, verifies
+ownership, removes it leaving the root clean, and checks that an unsigned
+system package is still refused.

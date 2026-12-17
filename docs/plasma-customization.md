@@ -286,12 +286,12 @@ Custom Plasma pieces are packages like everything else
   `sha256`, file hosted on GitHub Releases (2 GiB/file, no total
   cap) — the mechanism already built and tested for exactly this.
   Bitbucket's 1 GB workspace cap is never spent on compiled Plasma.
-- **System scope is a prerequisite.** Plasma components install to
+- **System scope is supported.** Plasma components install to
   `/usr/share/plasma/...`, `/usr/lib/qt6/plugins/...` etc., not
-  `/usr/local`. AirCake system-scope install (already identified as
-  the blocker in `docs/replacing-apk.md` for converted Alpine
-  packages) must land before Phase 2 delivery; Phase 1 packages can
-  start in the current scope and move.
+  `/usr/local`. AirCake system-scope install now lands `scope: system`
+  packages under `/` (issue #46; pinned SHA-256 required, unsigned
+  packages refused). Phase 1 packages can start in the current scope
+  and move.
 - **Replace, don't coexist.** A patched `plasma-desktop` replaces
   Alpine's package of the same name (versioned provides/conflicts in
   AirCake metadata), so there is exactly one plasmashell on the
@@ -325,7 +325,7 @@ Custom Plasma pieces are packages like everything else
 2. **Phase 2 (when Phase 1 hits a wall):** `plasma-patches/` with
    aports-based builds in Actions for the first component that needs
    it (likely `plasma-workspace` session/splash/lock defaults).
-   Requires AirCake system-scope install first.
+   Uses AirCake system-scope install (now supported).
 3. **Phase 3 (only with evidence):** fork `plasma-mobile` first if
    Mobile needs structural work; other components only as their
    patch stacks prove too big. GitLab home, GitHub mirror + Actions,

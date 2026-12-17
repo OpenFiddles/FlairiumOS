@@ -956,28 +956,35 @@ enabled `flairium-packages` source (`/etc/aircake/sources.json` in the image),
 so AirCake sees both indexes. Both repos are open and free; no token is needed.
 
 A package ships `package.json` metadata (format 2: version, arch, license,
-versioned `requires`, conflicts, provides) and a `files/` payload tree
+versioned `requires`, conflicts, provides, scope) and a `files/` payload tree
 mirroring its install root; aircake never runs package code, verifies the
 package tree hash from the index before placing files, resolves dependencies,
-and records file ownership in `/var/lib/aircake/db.json`. AirCake currently
-installs only the default scope under `/usr/local` and refuses
-`"scope": "system"` packages. That is why `flarium-kde-apps` is not installed
-yet: it requires converted system-scope app packages, while the full image
-gets Plasma and the apps from Alpine apk. The full-image build tries
-`flarium-kde-apps` and currently stops even before the scope check, because the
-Bitbucket converted-app index has no `hwdata`:
+and records file ownership in `/var/lib/aircake/db.json`. AirCake installs
+the default `"scope": "local"` under `/usr/local` and `"scope": "system"`
+under `/` (or `$AIRCAKE_ROOT` in a scratch root), with the same ownership
+tracking and cleanup. System-scope packages must have a pinned SHA-256 hash
+(from the index or the `.airp` `package.json`); an unsigned system package is
+refused.
+
+`flarium-kde-apps` is not installed yet: it requires converted system-scope app
+packages, while the full image gets Plasma and the apps from Alpine apk. The
+full-image build tries `flarium-kde-apps` and stops at the missing `hwdata` in
+the Bitbucket converted-app index:
 
 ```
 Error: Package 'hwdata' not found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp, hwdata-pci?
 ```
 
-A direct install of a converted app package shows the missing AirCake piece:
+A direct install of a converted app package now goes through system scope:
 
 ```
 $ aircake -y install xdg-user-dirs
 [AirCake] Fetching xdg-user-dirs 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/xdg-user-dirs-0.18.airp
-Error: xdg-user-dirs: package scope is 'system' (its files/ payload mirrors /), but AirCake only installs the default scope under /usr/local. System-scope install is not supported yet (docs/replacing-apk.md); refusing to install.
+[AirCake] Installed xdg-user-dirs 0.18 (...)
 ```
+
+Its files land under `/usr/bin` and `/usr/share`; unsigned system packages are
+refused.
 
 In the guest:
 
@@ -1025,8 +1032,9 @@ Verified in the KDE guest:
   source) with no token; v2 (metadata, ownership DB, sources) is covered by
   `scripts/test-aircake.py`. The full image installs the Flairium-KDE desktop,
   theme, motion, about and mobile packages at build time; `flarium-kde-apps` is
-  reported as not installed because AirCake has no system-scope install yet
-  (and the converted-app index lacks `hwdata`).
+  reported as not installed because the converted-app index lacks `hwdata`
+  (AirCake system-scope install is implemented, with the pinned-hash refusal
+  of unsigned system packages).
 - A full image built from `main` with the Flairium-KDE packages boots to the
   Plasma desktop with the Flarium theme. The build installed
   `flarium-kde-desktop 2.0.0`, `flarium-kde-mobile 2.0.0`,
@@ -1095,10 +1103,9 @@ Verified in the KDE guest:
 Not verified yet: a boot on bare metal, and the `flarium-kde-apps` package.
 The full image was built and booted with Plymouth `theme flarium` and the Plasma
 desktop with the Flarium theme (see the proof above), but no screenshot of the
-splash frame itself was kept. `flarium-kde-apps` is not installed: AirCake has
-no system-scope install (`scope: system`, payloads mirroring `/`), so it refuses
-converted app packages with the error shown under
-[Packages](#packages-aircake-and-the-package-repositories); the full-image
-attempt also stops first at the missing `hwdata` in the Bitbucket converted-app
-index. The full image uses Alpine apk for Plasma and the KDE apps and installs
-the other five Flairium-KDE packages from the public GitHub repo.
+splash frame itself was kept. `flarium-kde-apps` is not installed: the
+full-image attempt stops at the missing `hwdata` in the Bitbucket converted-app
+index. AirCake now supports system-scope install and removal (`scope: system`,
+payloads mirroring `/`, pinned hash required, unsigned system packages
+refused), but the full image still uses Alpine apk for Plasma and the KDE apps
+and installs the other five Flairium-KDE packages from the public GitHub repo.

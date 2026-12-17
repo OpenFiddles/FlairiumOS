@@ -51,6 +51,7 @@ def paths() -> dict:
         "lock": base / "aircake-lock.json",
         "staging": base / "staging",
         "packages": root / "opt/aircake",
+        "system": root,
         "install": install,
         "bin": install / "bin",
         "apps": install / "share/applications",
@@ -579,21 +580,24 @@ def extract_zip(data: bytes, dest: Path, prefix: str = "", strip_root: bool = Tr
 
 # ------------------------------------------------------------------ payload
 
-def _rewrite_exec(value: str, bin_names: set) -> str:
+def _rewrite_exec(value: str, bin_names: set, bin_dir: Path = None) -> str:
     """Point the first token of Exec=/TryExec= at the installed binary."""
     parts = value.split()
     if parts and Path(parts[0]).name in bin_names:
-        parts[0] = str(paths()["bin"] / Path(parts[0]).name)
+        parts[0] = str((bin_dir or paths()["bin"]) / Path(parts[0]).name)
     return " ".join(parts)
 
 def payload_files(tree: Path, meta: dict) -> list:
     """[(staged file, install-root-relative path, mode)] for one package.
 
-    Preferred layout: files/ mirrors the install root. Legacy layout (the
-    original hello): a binary named like the package, *.desktop launchers and
-    an icon at the package root. aircake.sh is never run.
+    Preferred layout: files/ mirrors the install root (meaning / for scope
+    system, /usr/local otherwise). Legacy layout (the original hello): a
+    binary named like the package, *.desktop launchers and an icon at the
+    package root. aircake.sh is never run.
     """
     p = paths()
+    scope = str(meta.get("scope") or "local").lower()
+    install_root = p["system"] if scope == "system" else p["install"]
     files_dir = tree / "files"
     payload = []
     if files_dir.is_dir():
@@ -603,9 +607,14 @@ def payload_files(tree: Path, meta: dict) -> list:
             if staged.is_file():
                 rel = staged.relative_to(files_dir)
                 mode = staged.stat().st_mode & 0o777
-                if rel.parts[0] == "bin":
+                if rel.parts[0] == "bin" or (scope == "system" and
+                        ("bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1])):
                     mode |= 0o111
                 payload.append((staged, rel, mode or 0o644))
+    if not payload and scope == "system":
+        raise ValueError(
+            f"{meta['name']}: system-scope package must ship a files/ payload "
+            "tree that mirrors /")
     if not payload:
         name = meta["name"]
         binary = tree / name
@@ -629,12 +638,14 @@ def payload_files(tree: Path, meta: dict) -> list:
                 "(see docs/aircake.md).")
         raise ValueError(f"{meta['name']} has no installable payload (no files/ tree)")
     # Launcher Exec= lines point at the binary this package installs.
-    bin_names = {rel.name for _, rel, _ in payload if rel.parts[0] == "bin"}
+    bin_names = {rel.name for _, rel, _ in payload
+                 if "bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1]}
+    bin_dir = install_root / "bin"
     rewritten = []
     for staged, rel, mode in payload:
         if rel.suffix == ".desktop" and bin_names:
             text = "\n".join(
-                f"{k}={_rewrite_exec(v.strip(), bin_names)}" if sep and k in ("Exec", "TryExec") else line
+                f"{k}={_rewrite_exec(v.strip(), bin_names, bin_dir)}" if sep and k in ("Exec", "TryExec") else line
                 for line in staged.read_text(errors="replace").splitlines()
                 for k, sep, v in [line.partition("=")]) + "\n"
             fixed = staged.with_name(staged.name + ".aircake-fixed")
@@ -642,6 +653,15 @@ def payload_files(tree: Path, meta: dict) -> list:
             staged = fixed
         rewritten.append((staged, rel, mode))
     return rewritten
+
+def _prune_empty_parents(parent: Path, stop: Path):
+    """Remove empty directories left by a package, stopping at its root."""
+    while parent != stop and stop in parent.parents:
+        try:
+            parent.rmdir()
+        except OSError:
+            break
+        parent = parent.parent
 
 def refresh_sycoca():
     # A build chroot without /dev/null (unprivileged mknod is refused) cannot
@@ -770,30 +790,41 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                     f"{entry['sha256'][:12]}…, downloaded {actual[:12]}…). "
                     "Refusing to install.")
         meta_file = stage / "package.json"
+        inner_meta = None
         if meta_file.exists():
-            meta = normalize_meta(json.loads(meta_file.read_text()),
-                                  where=f"{name} package.json")
-            if meta["name"] != name:
-                raise ValueError(f"Package folder says {meta['name']}, index says {name}")
-            meta = {**entry, **meta, "_source": entry.get("_source"),
+            inner_meta = normalize_meta(json.loads(meta_file.read_text()),
+                                        where=f"{name} package.json")
+            if inner_meta["name"] != name:
+                raise ValueError(f"Package folder says {inner_meta['name']}, index says {name}")
+            meta = {**entry, **inner_meta, "_source": entry.get("_source"),
                     "_source_name": entry.get("_source_name")}
         else:
             meta = entry
-        scope = str(meta.get("scope") or "local").lower()
-        if scope != "local":
-            raise ValueError(
-                f"{name}: package scope is {scope!r} (its files/ payload mirrors /), "
-                "but AirCake only installs the default scope under /usr/local. "
-                "System-scope install is not supported yet (docs/replacing-apk.md); "
-                "refusing to install.")
+        scope = str(meta.get("scope") or "local").strip().lower()
+        if scope not in ("local", "system"):
+            raise ValueError(f"{name}: unknown package scope {scope!r}")
+        if scope == "system":
+            # Trust rule (docs/replacing-apk.md): system-scope packages never
+            # install without a pinned hash. For folder and URL index entries
+            # that hash is in the index; a local .airp must carry its payload
+            # hash in package.json. No pinned hash means unsigned: refuse.
+            if airp_path:
+                if not (inner_meta and inner_meta.get("sha256")):
+                    raise ValueError(
+                        f"{name}: system-scope .airp is unsigned (package.json "
+                        "has no sha256 payload hash); refusing to install.")
+            elif not entry.get("sha256"):
+                raise ValueError(
+                    f"{name}: system-scope package is unsigned (index entry has "
+                    "no sha256 hash); refusing to install.")
         check_arch(meta)
-        if (airp_path or url_airp) and meta.get("sha256"):
+        if (airp_path or url_airp) and inner_meta and inner_meta.get("sha256"):
             payload_dir = stage / "files"
             actual = tree_hash_dir(payload_dir) if payload_dir.is_dir() else ""
-            if actual != meta["sha256"]:
+            if actual != inner_meta["sha256"]:
                 raise ValueError(
                     f"{name}: .airp payload hash mismatch (package.json says "
-                    f"{str(meta['sha256'])[:12]}…, archive holds {actual[:12]}…). "
+                    f"{str(inner_meta['sha256'])[:12]}…, archive holds {actual[:12]}…). "
                     "Refusing to install.")
         if depth == 0 and meta["requires"]:
             # Direct-spec installs learn their dependencies from the tree.
@@ -803,7 +834,8 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         payload = payload_files(stage, meta)
         packages = load_db()
         owners = {f["path"]: pkg for pkg, rec in packages.items() for f in rec["files"]}
-        dests = [(staged, p["install"] / rel, mode) for staged, rel, mode in payload]
+        install_root = p["system"] if scope == "system" else p["install"]
+        dests = [(staged, install_root / rel, mode) for staged, rel, mode in payload]
         for _, dest, _ in dests:
             owner = owners.get(str(dest))
             if owner and owner != name:
@@ -835,11 +867,16 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             raise
         old = packages.get(name, {})
         new_paths = {str(dest) for _, dest, _ in dests}
+        old_scope = old.get("scope", "local")
+        old_root = p["system"] if old_scope == "system" else p["install"]
         for old_file in old.get("files", []):  # upgrade: drop stale owned files
             if old_file["path"] not in new_paths:
-                Path(old_file["path"]).unlink(missing_ok=True)
+                old_dest = Path(old_file["path"])
+                old_dest.unlink(missing_ok=True)
+                _prune_empty_parents(old_dest.parent, old_root)
         record = {
             "name": name, "version": meta["version"], "release": meta["release"],
+            "scope": scope,
             "source": entry.get("source") or entry.get("url", ""), "url": entry.get("url", ""),
             "source_name": entry.get("_source_name", "main"),
             "commit": commit, "archive_sha256": archive_digest,
@@ -894,17 +931,12 @@ def remove_package(name: str):
     if dependents:
         raise ValueError(f"Cannot remove {name}: {', '.join(sorted(dependents))} "
                          f"{'requires' if len(dependents) == 1 else 'require'} it")
-    install_root = paths()["install"]
+    scope = record.get("scope", "local")
+    install_root = paths()["system"] if scope == "system" else paths()["install"]
     for f in record["files"]:
         dest = Path(f["path"])
         dest.unlink(missing_ok=True)
-        parent = dest.parent
-        while parent != install_root and install_root in parent.parents:
-            try:
-                parent.rmdir()
-            except OSError:
-                break
-            parent = parent.parent
+        _prune_empty_parents(dest.parent, install_root)
     del packages[name]
     save_db(packages)
     sync_compat_files(packages)
@@ -931,7 +963,7 @@ def build_index(root: Path) -> dict:
         entry = {k: meta[k] for k in ("format", "name", "version", "release", "arch",
                                       "license", "maintainer", "homepage", "description",
                                       "icon", "requires", "conflicts", "provides",
-                                      "kind", "hardware")}
+                                      "kind", "scope", "hardware")}
         entry["format"] = 2
         if meta.get("url"):
             # External artifact stub: packages/<name>/package.json carries
@@ -1119,7 +1151,7 @@ def main(argv=None, client: ForgeClient = None):
                 raise not_found(args.pkg.lower(), index)
             shown = entry or installed
             for key in ("name", "version", "release", "arch", "license", "maintainer",
-                        "homepage", "description", "requires", "conflicts", "provides",
+                        "homepage", "description", "scope", "requires", "conflicts", "provides",
                         "source", "url", "sha256", "size"):
                 if shown.get(key) not in (None, "", [], {}):
                     print(f"{key:<12} {shown[key]}")

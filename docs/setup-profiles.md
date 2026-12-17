@@ -27,8 +27,9 @@ Plasma and the Flairium-KDE layers. The desktop packages are:
   the same GitHub repo.
 - `flarium-kde-apps` — meta package for the converted KDE app packages in
   Bitbucket `openfiddles/flairium-packages`. It is not installed yet because
-  AirCake has no system-scope install (`scope: system`, files under `/`); the
-  full image still gets Plasma and the apps from Alpine apk.
+  the full-image attempt stops at the missing `hwdata` in the Bitbucket
+  converted-app index; the full image still gets Plasma and the apps from
+  Alpine apk. (AirCake now supports system-scope install under `/`.)
 - `desktop-xfce` — `files/bin/flarium-xfce`, the Xfce session body, in the
   Bitbucket `openfiddles/flairium-packages` source.
 - `desktop-tui` — `files/bin/flarium-tui`, the TUI dashboard/menu, in the same

@@ -144,7 +144,7 @@ install -m 0644 packages.conf "$R/etc/aircake.conf"
 # Install the KDE layers from github:OpenFiddles/Flairium-KDE. This seeds
 # /etc/aircake/sources.json, installs flarium-kde-desktop (pulling theme,
 # motion and about) and flarium-kde-mobile, tries flarium-kde-apps and reports
-# its system-scope refusal, and copies the packaged skel config and legacy
+# its real result, and copies the packaged skel config and legacy
 # /usr/share look paths.
 bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
 

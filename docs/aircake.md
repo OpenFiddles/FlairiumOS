@@ -57,11 +57,14 @@ arguments prints a summary instead of an error.
   clauses). A legacy list of names is still accepted and means "any version".
 - `conflicts` / `provides`: names this package cannot coexist with, and
   virtual names it satisfies for other packages' `requires`.
+- `scope`: `local` (default) installs under `/usr/local`; `system` installs
+  a `files/` tree mirroring `/` (`usr/bin/...`, `usr/share/...`, `etc/...`,
+  `usr/lib/...`).
 
 ## Payload layout
 
-A package ships a `files/` tree that mirrors its install root
-(`/usr/local` for the default `"scope": "local"`):
+A package ships a `files/` tree that mirrors its install root. The default
+`"scope": "local"` installs under `/usr/local`:
 
 ```
 packages/hello/
@@ -73,15 +76,32 @@ packages/hello/
 ```
 
 Converted Alpine packages carry `"scope": "system"` and a `files/` tree that
-mirrors `/` (`usr/bin/...`, `etc/...`, `usr/lib/...`). AirCake records `scope`
-and refuses `scope: system` with a clear error: it only installs the default
-scope under `/usr/local`. That is the missing piece that keeps
-`flarium-kde-apps` uninstalled, because it is a meta package for the converted
-system-scope app packages; see `docs/replacing-apk.md`. The current Bitbucket
-converted-app index also lacks `hwdata`, so resolving `flarium-kde-apps` stops
-there first (`Error: Package 'hwdata' not found in any enabled source. Did you
-mean: hwdata-usb, hwdata-pnp, hwdata-pci?`); a direct
-`aircake -y install xdg-user-dirs` reaches the scope refusal above.
+mirrors `/` instead:
+
+```
+packages/xdg-user-dirs/
+  package.json
+  files/
+    usr/bin/xdg-user-dir                       -> /usr/bin/xdg-user-dir
+    usr/share/applications/xdg-user-dirs.desktop -> /usr/share/applications/
+```
+
+AirCake installs and removes `scope: system` packages under `/` (or under
+`$AIRCAKE_ROOT` in a scratch root) with the same ownership database, hashes,
+modes, no-clobber rules and directory pruning as the default scope. A
+system-scope package must carry a pinned SHA-256 hash: the index entry's
+`sha256` for folder and URL packages, or `sha256` in `package.json` for a local
+`.airp`. A system-scope package without a pinned hash is refused as unsigned.
+The signed index (minisign) is still the open trust gap described in
+`docs/replacing-apk.md`. System-scope packages must ship a `files/` tree; the
+legacy flat layout is for the default scope only.
+
+`flarium-kde-apps` is a meta package for the converted system-scope app
+packages. The current Bitbucket converted-app index lacks `hwdata`, so
+resolving `flarium-kde-apps` stops there first (`Error: Package 'hwdata' not
+found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp,
+hwdata-pci?`). A direct `aircake -y install xdg-user-dirs` now installs its
+files under `/usr/bin` and `/usr/share`.
 
 aircake places the files itself and records ownership of every one of them in
 `/var/lib/aircake/db.json` (path, SHA-256, mode, owning package, whether it
@@ -116,15 +136,21 @@ Install is staged and verified before anything touches the system:
    package is capped at 512 MiB / 10000 files.
 3. If the index entry carries `sha256` — a tree hash over the package folder
    (sorted relative path + NUL + file bytes), computed by `aircake index` —
-   the extracted tree must match it before any file is placed.
+   the extracted tree must match it before any file is placed. System-scope
+   folder packages must carry that hash and are refused without it. A local
+   or URL `.airp` verifies its payload against the hash in `package.json`
+   when present (URL entries also verify the file hash pinned in the index);
+   a system-scope `.airp` without a pinned hash is refused as unsigned.
 4. Dependencies are resolved in order (cycles, conflicts, version ranges and
    architecture are checked), file ownership is checked against the database,
-   then files are placed with a journal so a failure rolls back cleanly.
+   then files are placed under `/` (`scope: system`) or `/usr/local` (default)
+   with a journal so a failure rolls back cleanly.
 
 The trust model today: a public repository anyone can audit, a pinned commit,
-and a hash in the index. A signed index (minisign) is the planned next step;
-until then, whoever can push to a source repository controls its packages —
-which is exactly why extra sources are off by default (below).
+and a hash in the index. System-scope packages never install without that
+pinned hash. A signed index (minisign) is the planned next step; until then,
+whoever can push to a source repository controls its packages — which is
+exactly why extra sources are off by default (below).
 
 ## External .airp artifacts (`url` entries)
 
@@ -216,9 +242,10 @@ way.
 
 ## Testing
 
-`AIRCAKE_ROOT` prefixes every system path (`/var/lib/aircake`, `/usr/local`,
-`/etc/aircake…`), so the test suite runs unprivileged with fixture packages
-and no network:
+`AIRCAKE_ROOT` prefixes every absolute system path (`/var/lib/aircake`,
+`/usr/local`, `/usr/bin`, `/etc/aircake…`), so the test suite runs
+unprivileged with fixture packages and no network (and one real hand-made
+system-scope `.airp` install/remove test in its own scratch root):
 
 ```sh
 python3 scripts/test-aircake.py

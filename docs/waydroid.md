@@ -167,9 +167,9 @@ Verified against the live v3.22 community APKINDEX (x86_64):
 Not baked into the base image (Android image alone is several
 hundred MB, and most installs may never want it): installed on
 demand, same pattern as the Light/Minimal/Mobile profile packages.
-Long-term this becomes an AirCake package once system-scope install
-lands (see `docs/replacing-apk.md`); until then apk is the vehicle,
-like every other system component.
+Long-term this becomes an AirCake package; system-scope install now
+exists (see `docs/replacing-apk.md`), and until the package is built
+apk is the vehicle, like every other system component.
 
 ### Session ⚠️ the real constraint
 

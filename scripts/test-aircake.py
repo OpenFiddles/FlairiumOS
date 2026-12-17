@@ -143,16 +143,17 @@ def main():
         check("ownership conflict refused", code != 0 and "owned by app" in out
               and (usr / "bin/app").read_text().startswith("#!"))
 
-        # ---- system-scope packages are refused (docs/replacing-apk.md)
+        # ---- unsigned system-scope packages are refused (docs/replacing-apk.md)
         syspkg, syspkg_zip = make_package(
             "syspkg", payload={"usr/bin/syspkg": "x\n"},
             meta_extra={"scope": "system"})
+        syspkg.pop("sha256", None)  # no pinned hash from the index
         client.indexes[aircake.DEFAULT_INDEX]["syspkg"] = syspkg
         client.archives[syspkg["source"]] = syspkg_zip
         run(client, "update")
         code, out = run(client, "install", "syspkg")
-        check("system-scope package refused", code != 0
-              and "scope is 'system'" in out
+        check("unsigned system-scope package refused", code != 0
+              and "unsigned" in out
               and not (root / "usr/local/usr/bin/syspkg").exists()
               and not (root / "usr/bin/syspkg").exists())
 
@@ -448,12 +449,85 @@ def main():
               and built["packages"]["bigpkg"]["size"] == len(big_bytes)
               and "source" not in built["packages"]["bigpkg"])
 
+    test_real_system_scope()
+
     print()
     if FAILURES:
         print(f"{len(FAILURES)} FAILURE(S): {', '.join(FAILURES)}")
         return 1
     print("all aircake tests passed")
     return 0
+
+def test_real_system_scope():
+    """Real system-scope install/remove: hand-made .airp, scratch root, no mocks."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX")}
+    os.environ.pop("AIRCAKE_INDEX", None)
+    os.environ.pop("AIRCAKE_CONF", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            root = Path(tmp)
+            payload = {
+                "usr/bin/sysdemo": b"#!/bin/sh\necho system demo\n",
+                "usr/share/sysdemo/data.txt": b"system data\n",
+            }
+            meta = {
+                "format": 2, "name": "sysdemo", "version": "1.0.0", "release": 1,
+                "arch": ["any"], "license": "MIT",
+                "description": "system scope test package",
+                "requires": {}, "conflicts": [], "provides": [],
+                "scope": "system", "sha256": tree_hash(payload),
+            }
+            airp = root / "sysdemo-1.0.0.airp"
+            with zipfile.ZipFile(airp, "w") as zf:
+                zf.writestr("package.json", json.dumps(meta, indent=2) + "\n")
+                for rel, content in payload.items():
+                    info = zipfile.ZipInfo(f"files/{rel}")
+                    info.external_attr = (0o755 if rel.startswith("usr/bin/") else 0o644) << 16
+                    zf.writestr(info, content)
+            code, out = run(None, "init")
+            check("system-scope scratch root init", code == 0)
+            code, out = run(None, "install", str(airp))
+            bin_path = root / "usr/bin/sysdemo"
+            data_path = root / "usr/share/sysdemo/data.txt"
+            check("system-scope installs under /usr", code == 0
+                  and bin_path.is_file() and data_path.is_file()
+                  and bin_path.read_bytes() == payload["usr/bin/sysdemo"]
+                  and data_path.read_bytes() == payload["usr/share/sysdemo/data.txt"]
+                  and not (root / "usr/local/usr").exists())
+            check("system-scope binary is executable", os.access(bin_path, os.X_OK))
+            rec = aircake.load_db().get("sysdemo", {})
+            owned = {f["path"]: f for f in rec.get("files", [])}
+            check("system-scope ownership recorded", rec.get("scope") == "system"
+                  and set(owned) == {str(bin_path), str(data_path)}
+                  and all(f["sha256"] == hashlib.sha256(Path(p).read_bytes()).hexdigest()
+                          for p, f in owned.items()))
+            code, out = run(None, "verify", "sysdemo")
+            check("system-scope verify ok", code == 0 and "sysdemo: ok" in out)
+            code, out = run(None, "remove", "sysdemo")
+            check("system-scope remove cleans root", code == 0
+                  and not bin_path.exists() and not data_path.exists()
+                  and not (root / "usr").exists()
+                  and "sysdemo" not in aircake.load_db())
+            unsigned_meta = dict(meta, version="1.0.1")
+            unsigned_meta.pop("sha256", None)
+            unsigned_airp = root / "sysdemo-1.0.1.airp"
+            with zipfile.ZipFile(unsigned_airp, "w") as zf:
+                zf.writestr("package.json", json.dumps(unsigned_meta, indent=2) + "\n")
+                for rel, content in payload.items():
+                    info = zipfile.ZipInfo(f"files/{rel}")
+                    info.external_attr = (0o755 if rel.startswith("usr/bin/") else 0o644) << 16
+                    zf.writestr(info, content)
+            code, out = run(None, "install", str(unsigned_airp))
+            check("unsigned system-scope package refused", code != 0
+                  and "unsigned" in out and not bin_path.exists()
+                  and not data_path.exists())
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 if __name__ == "__main__":
     sys.exit(main())

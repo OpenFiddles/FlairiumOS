@@ -128,9 +128,9 @@ not baked into the base image, not Waydroid:
 
 - **Package**: `android-runtime` `.airp` (external artifact —
   hundreds of MB, GitHub Releases URL + sha256 stub in the
-  Bitbucket index, per `docs/aircake.md`). System-scope install
-  (needs the system-scope AirCake work in `docs/replacing-apk.md`)
-  or a dedicated `/var/lib/flarium/android/` tree until then.
+  Bitbucket index, per `docs/aircake.md`). System-scope install now
+  exists (`docs/aircake.md`) or a dedicated `/var/lib/flarium/android/`
+  tree can be used.
 - **Contents**: our AOSP-based system+vendor images (built by
   us, Actions, trimmed: no GMS, F-Droid included), Rust host
   daemon `flarium-android` (container lifecycle via namespaces

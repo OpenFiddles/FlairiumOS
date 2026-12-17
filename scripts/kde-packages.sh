@@ -13,9 +13,9 @@
 # flarium-kde-theme, flarium-kde-motion and flarium-kde-about) and
 # flarium-kde-mobile (the Plasma Mobile layer). The sixth package,
 # flarium-kde-apps, is a meta package for converted system-scope Alpine app
-# packages; today's AirCake installs only under /usr/local and refuses
-# scope=system, so its real refusal is reported instead of installing broken
-# files. See docs/aircake.md and docs/replacing-apk.md.
+# packages; AirCake now installs scope=system under / with a pinned hash, and
+# its real result (for example the missing hwdata in the Bitbucket index) is
+# reported. See docs/aircake.md and docs/replacing-apk.md.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -57,9 +57,9 @@ in_rootfs "--refresh update"
 in_rootfs "-y install $*"
 
 # flarium-kde-apps: try it and report the real result. Its requirements are
-# converted Alpine packages with "scope": "system" (files/ mirrors /); current
-# AirCake only installs under /usr/local and refuses them. The image still
-# boots with the Plasma/app packages that Alpine apk installed.
+# converted Alpine packages with "scope": "system" (files/ mirrors /); AirCake
+# now installs those under / when their hash is pinned. The image still boots
+# with the Plasma/app packages that Alpine apk installed.
 if [ "${FLARIUM_KDE_APPS:-1}" = 1 ]; then
     echo "== KDE apps meta package (flarium-kde-apps) =="
     apps_log="$ROOT/.build/kde-apps-install.log"
