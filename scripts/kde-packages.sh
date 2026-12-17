@@ -34,6 +34,7 @@ mkdir -p "$R/usr/local/bin" "$R/etc/aircake" "$R/etc/aircake/trusted-keys" "$R/v
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 install -m 0644 aircake-sources.json "$R/etc/aircake/sources.json"
+install -m 0644 trusted-keys/openfiddles.pub "$R/etc/aircake/trusted-keys/openfiddles.pub"
 
 in_rootfs() {
     unshare -rm /bin/sh -c "
