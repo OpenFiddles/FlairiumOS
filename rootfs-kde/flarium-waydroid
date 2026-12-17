@@ -41,12 +41,60 @@ binder_ok() {
     [ -e /dev/binderfs/binder-control ]
 }
 
+binderfs_supported() {
+    grep -qw binder /proc/filesystems 2>/dev/null
+}
+
+container_up() {
+    waydroid status 2>/dev/null | grep -qi 'container.*running' && return 0
+    if command -v gdbus >/dev/null 2>&1; then
+        gdbus call --system --dest org.freedesktop.DBus \
+            --object-path /org/freedesktop/DBus \
+            --method org.freedesktop.DBus.NameHasOwner id.waydro.Container \
+            2>/dev/null | grep -q true && return 0
+    fi
+    return 1
+}
+
+android_img_ok() {
+    [ -f /var/lib/waydroid/waydroid.cfg ] && \
+    [ -s /var/lib/waydroid/images/system.img ] && \
+    [ -s /var/lib/waydroid/images/vendor.img ]
+}
+
+# A fresh boot has no binder device: /dev is a fresh tmpfs/devtmpfs and
+# only Waydroid's init (or this) mounts binderfs. Serve the kernel's
+# binder devices as /dev/binder, /dev/hwbinder and /dev/vndbinder.
+mount_binder() {
+    as_root sh -c '
+        if [ ! -e /dev/binder ]; then
+            mkdir -p /dev/binderfs
+            if ! grep -q " /dev/binderfs " /proc/mounts 2>/dev/null; then
+                mount -t binder binder /dev/binderfs || exit 1
+            fi
+            for d in binder hwbinder vndbinder; do
+                if [ -e "/dev/binderfs/$d" ] && [ ! -e "/dev/$d" ]; then
+                    ln -s "binderfs/$d" "/dev/$d"
+                fi
+            done
+        fi
+    '
+}
+
 kernel_cfg() { # kernel_cfg CONFIG_X -> y|m|n|?
     if [ -r /proc/config.gz ] && command -v zgrep >/dev/null 2>&1; then
         v=$(zgrep -E "^$1=" /proc/config.gz 2>/dev/null | head -1 | cut -d= -f2)
         [ -n "$v" ] && { printf '%s' "$v"; return; }
         zgrep -q "^# $1 is not set" /proc/config.gz 2>/dev/null && { printf n; return; }
     fi
+    # EmberKen installs the built config under /boot; /proc/config.gz is
+    # not enabled. Read that so the readiness report is not all '?'.
+    for f in "/boot/config-$(uname -r 2>/dev/null)" /boot/config-ember; do
+        [ -r "$f" ] || continue
+        v=$(grep -E "^$1=" "$f" 2>/dev/null | head -1 | cut -d= -f2)
+        [ -n "$v" ] && { printf '%s' "$v"; return; }
+        grep -qE "^# $1 is not set$" "$f" 2>/dev/null && { printf n; return; }
+    done
     printf '?'
 }
 
@@ -66,13 +114,17 @@ cmd_check() {
     done
     # ashmem was removed upstream; memfd replaces it. Never require it.
     if binder_ok; then say "  binder dev:  present"
-    else say "  binder dev:  MISSING (/dev/binder, /dev/binderfs) -- real EmberKen boot required"; rc=1; fi
+    elif binderfs_supported; then
+        say "  binder dev:  available via binderfs (start/init mounts it)"
+    else say "  binder dev:  MISSING (/dev/binder, /dev/binderfs; kernel has no binderfs) -- real EmberKen boot required"; rc=1; fi
     if wayland_ok; then say "  session:     Wayland (${WAYLAND_DISPLAY:-$XDG_SESSION_TYPE})"
     else say "  session:     NOT Wayland -- Mobile profile, or Full with FLARIUM_SESSION=wayland"; rc=1; fi
     if command -v waydroid >/dev/null 2>&1; then
         say "  waydroid:    $(waydroid --version 2>/dev/null || echo installed)"
     else say "  waydroid:    not installed -- run: flarium-waydroid install"; rc=1; fi
-    if [ -f /var/lib/waydroid/waydroid.cfg ]; then say "  android img: initialized"
+    if android_img_ok; then say "  android img: initialized (system.img + vendor.img)"
+    elif [ -f /var/lib/waydroid/waydroid.cfg ]; then
+        say "  android img: INCOMPLETE (waydroid.cfg exists, system.img/vendor.img missing) -- run: flarium-waydroid init"; rc=1
     else say "  android img: not initialized -- run: flarium-waydroid init"; rc=1; fi
     avail=$(df -Pk /var/lib 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
     say "  free space:  ${avail:-?} GiB on /var/lib (want >= 6 for image + apps)"
@@ -101,33 +153,78 @@ cmd_init() {
     type=VANILLA
     [ "${1:-}" = "--gapps" ] && type=GAPPS
     command -v waydroid >/dev/null 2>&1 || { warn "run: flarium-waydroid install"; return 1; }
-    if [ -f /var/lib/waydroid/waydroid.cfg ]; then
+    if android_img_ok; then
         say "Already initialized. (Delete /var/lib/waydroid to start over.)"
         return 0
     fi
+    if [ -f /var/lib/waydroid/waydroid.cfg ]; then
+        warn "incomplete earlier init (waydroid.cfg without system.img/vendor.img); retrying"
+        as_root rm -f /var/lib/waydroid/waydroid.cfg || return 1
+    fi
+    if ! binder_ok; then
+        binderfs_supported && mount_binder || true
+        binder_ok || { warn "no binder device (binderfs unavailable) -- EmberKen real boot required"; return 1; }
+    fi
     say "Downloading the Android system image ($type, several hundred MB)..."
     [ "$type" = GAPPS ] && say "GAPPS includes Google services (proprietary); VANILLA is the open default."
-    as_root waydroid init -s "$type" -f || return 1
+    if [ -n "${FLARIUM_WAYDROID_SYSTEM_URL:-}" ] || [ -n "${FLARIUM_WAYDROID_VENDOR_URL:-}" ]; then
+        set -- init -s "$type" -f
+        [ -n "${FLARIUM_WAYDROID_SYSTEM_URL:-}" ] && set -- "$@" -c "$FLARIUM_WAYDROID_SYSTEM_URL"
+        [ -n "${FLARIUM_WAYDROID_VENDOR_URL:-}" ] && set -- "$@" -v "$FLARIUM_WAYDROID_VENDOR_URL"
+        as_root waydroid "$@" || return 1
+    else
+        as_root waydroid init -s "$type" -f || return 1
+    fi
+    if ! android_img_ok; then
+        warn "waydroid init finished but system.img/vendor.img is missing"
+        return 1
+    fi
     say "Initialized. Next: flarium-waydroid start"
 }
 
 cmd_start() {
     command -v waydroid >/dev/null 2>&1 || { warn "run: flarium-waydroid install"; return 1; }
     wayland_ok || { warn "Waydroid needs a Wayland session (Mobile, or Full + FLARIUM_SESSION=wayland)"; return 1; }
-    binder_ok || { warn "no binder device -- EmberKen real boot required (chroot/QEMU-Xvfb cannot)"; return 1; }
-    [ -f /var/lib/waydroid/waydroid.cfg ] || { warn "run: flarium-waydroid init"; return 1; }
+    if ! binder_ok; then
+        binderfs_supported && mount_binder || true
+        binder_ok || { warn "no binder device -- EmberKen real boot required (chroot/QEMU-Xvfb cannot)"; return 1; }
+    fi
+    if ! android_img_ok; then
+        if [ -f /var/lib/waydroid/waydroid.cfg ]; then
+            warn "Android image incomplete (system.img/vendor.img missing) -- run: flarium-waydroid init"
+        else warn "run: flarium-waydroid init"; fi
+        return 1
+    fi
+    if waydroid status 2>/dev/null | grep -qi 'session.*running'; then
+        say "Android session is already running. Open it with: flarium-waydroid ui"
+        return 0
+    fi
     # No systemd/OpenRC service here: start the container daemon
-    # ourselves if it is not already up, then the user session.
-    if ! waydroid status 2>/dev/null | grep -qi 'container.*running'; then
-        as_root waydroid container start &
-        i=0; while [ "$i" -lt 30 ]; do
-            waydroid status 2>/dev/null | grep -qi 'container.*running' && break
-            i=$((i+1)); sleep 1
+    # ourselves if it is not already up.
+    if ! container_up; then
+        as_root sh -c 'nohup waydroid container start >/var/log/waydroid-container.log 2>&1 &'
+        i=0
+        while [ "$i" -lt 20 ]; do
+            container_up && break
+            i=$((i+1)); sleep 0.5
         done
     fi
-    waydroid session start || return 1
-    say "Android session starting. Apps get desktop entries automatically;"
-    say "open everything with: flarium-waydroid ui"
+    # The session is a long-lived foreground process; detach it so start
+    # returns and `ui` / `app` can run in this terminal.
+    session_log="${XDG_RUNTIME_DIR:-/tmp}/waydroid-session.log"
+    nohup waydroid session start >"$session_log" 2>&1 &
+    i=0
+    while [ "$i" -lt 60 ]; do
+        if waydroid status 2>/dev/null | grep -qi 'session.*running'; then
+            say "Android session is running. Apps get desktop entries automatically;"
+            say "open everything with: flarium-waydroid ui"
+            return 0
+        fi
+        i=$((i+1)); sleep 0.5
+    done
+    warn "Waydroid session did not reach RUNNING; log: $session_log"
+    tail -n 5 "$session_log" 2>/dev/null | while IFS= read -r line; do warn "  $line"; done
+    return 1
 }
 
 cmd_stop() {

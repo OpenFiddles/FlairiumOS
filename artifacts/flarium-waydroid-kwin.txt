@@ -1,0 +1,6 @@
+FLARIUM_KWIN_WINDOWS 4
+KWINWIN caption= class=plasmashell geometry=0,0 720x1280 minimized=false hidden=false type=1
+KWINWIN caption= class=plasmashell geometry=0,1244 720x36 minimized=false hidden=false type=2
+KWINWIN caption= class=plasmashell geometry=0,0 720x32 minimized=false hidden=false type=2
+KWINWIN caption=Settings class=waydroid.com.android.settings geometry=0,32 720x1212 minimized=false hidden=false type=0
+KWINACTIVE Settings class=waydroid.com.android.settings

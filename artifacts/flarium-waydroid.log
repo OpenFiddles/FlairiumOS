@@ -1,0 +1,447 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[H[J[1;1H[H[J[1;1Herror: file `/boot/grub/unicode.pf2' not found.
+error: file `/boot/grub/unicode.pf2' not found.
+[?25l[m[H[J[1;1H[2;30HGNU GRUB  version 2.12
+
+[m[4;2H+----------------------------------------------------------------------------+[5;2H|[5;79H|[6;2H|[6;79H|[7;2H|[7;79H|[8;2H|[8;79H|[9;2H|[9;79H|[10;2H|[10;79H|[11;2H|[11;79H|[12;2H|[12;79H|[13;2H|[13;79H|[14;2H|[14;79H|[15;2H|[15;79H|[16;2H+----------------------------------------------------------------------------+[m[17;2H[18;2H[m     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line. ESC to return             
+      previous menu.                                                      [5;80H [7m[5;3H*Start FlariumOS                                                            [m[5;78H[m[m[6;3H Desktop profile for this boot                                              [m[6;78H[m[m[7;3H FlariumOS (EmberKen kernel)                                                [m[7;78H[m[m[8;3H About Flybuc                                                               [m[8;78H[m[m[9;3H FlariumOS safe mode                                                        [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[0m[30m[40m[2J[01;01H[0m[37m[40m[02;30HGNU GRUB  version 2.12
+
+[04;02H┌────────────────────────────────────────────────────────────────────────────┐[05;02H│[05;79H│[06;02H│[06;79H│[07;02H│[07;79H│[08;02H│[08;79H│[09;02H│[09;79H│[10;02H│[10;79H│[11;02H│[11;79H│[12;02H│[12;79H│[13;02H│[13;79H│[14;02H│[14;79H│[15;02H│[15;79H│[16;02H│[16;79H│[17;02H│[17;79H│[18;02H│[18;79H│[19;02H│[19;79H│[20;02H│[20;79H│[21;02H│[21;79H│[22;02H│[22;79H│[23;02H│[23;79H│[24;02H│[24;79H│[25;02H│[25;79H│[26;02H│[26;79H│[27;02H│[27;79H│[28;02H│[28;79H│[29;02H│[29;79H│[30;02H│[30;79H│[31;02H│[31;79H│[32;02H│[32;79H│[33;02H│[33;79H│[34;02H│[34;79H│[35;02H│[35;79H│[36;02H│[36;79H│[37;02H│[37;79H│[38;02H│[38;79H│[39;02H│[39;79H│[40;02H│[40;79H│[41;02H│[41;79H│[42;02H└────────────────────────────────────────────────────────────────────────────┘[43;02H[44;02H     Use the ▲ and ▼ keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line. ESC to return previous    
+      menu.                                                               [05;80H [0m[30m[47m[05;03H*Start FlariumOS                                                            [0m[37m[40m[05;78H[06;03H Desktop profile for this boot                                              [06;78H[07;03H FlariumOS (EmberKen kernel)                                                [07;78H[08;03H About Flybuc                                                               [08;78H[09;03H FlariumOS safe mode                                                        [09;78H[10;03H                                                                            [10;78H[11;03H                                                                            [11;78H[12;03H                                                                            [12;78H[13;03H                                                                            [13;78H[14;03H                                                                            [14;78H[15;03H                                                                            [15;78H[16;03H                                                                            [16;78H[17;03H                                                                            [17;78H[18;03H                                                                            [18;78H[19;03H                                                                            [19;78H[20;03H                                                                            [20;78H[21;03H                                                                            [21;78H[22;03H                                                                            [22;78H[23;03H                                                                            [23;78H[24;03H                                                                            [24;78H[25;03H                                                                            [25;78H[26;03H                                                                            [26;78H[27;03H                                                                            [27;78H[28;03H                                                                            [28;78H[29;03H                                                                            [29;78H[30;03H                                                                            [30;78H[31;03H                                                                            [31;78H[32;03H                                                                            [32;78H[33;03H                                                                            [33;78H[34;03H                                                                            [34;78H[35;03H                                                                            [35;78H[36;03H                                                                            [36;78H[37;03H                                                                            [37;78H[38;03H                                                                            [38;78H[39;03H                                                                            [39;78H[40;03H                                                                            [40;78H[41;03H                                                                            [41;78H[41;80H [05;78H[48;01H   The highlighted entry will be executed automatically in 8s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 8s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 7s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 7s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 6s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 6s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 5s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 5s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 4s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 4s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 3s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 3s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 2s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 2s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 1s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 1s.                 [5;78H[48;01H   The highlighted entry will be executed automatically in 0s.                 [05;78H[22;1H   The highlighted entry will be executed automatically in 0s.                 [5;78H[0m[30m[40m[2J[01;01H[0m[37m[40m[?25h[H[J[1;1H[H[J[1;1H[0m[30m[40m[2J[01;01H[0m[37m[40mFLARIUM-INIT: kernel modules: 6.12.121-flarium-ember
+FLARIUM-INIT: root disk: auto
+FLARIUM-INIT: drivers: 15 of 24 loaded, ext4 registered: 1
+FLARIUM-INIT: no disk yet, loading every module in the initramfs
+FLARIUM-INIT: partitions: major minor  #blocks  name     1        0       4096 ram0    1        1       4096 ram1    1        2       4096 ram2    1        3       4096 ram3    1        4       4096 ram4    1        5       4096 ram5    1        6       4096 ram6    1        7       4096 ram7    1        8       4096 ram8    1        9       4096 ram9    1       10       4096 ram10    1       11       4096 ram11    1       12       4096 ram12    1       13       4096 ram13    1       14       4096 ram14    1       15       4096 ram15    8        0   12582912 sda    8        1       1024 sda1    8        2     524288 sda2    8        3   12055552 sda3   11        0    1048575 sr0 
+FLARIUM-INIT: mount /dev/sda: mount: mounting /dev/sda on /newroot failed: Invalid argument
+FLARIUM-INIT: mount /dev/sda1: mount: mounting /dev/sda1 on /newroot failed: Invalid argument
+FLARIUM-INIT: mount /dev/sda2: mount: mounting /dev/sda2 on /newroot failed: Invalid argument
+FLARIUM-INIT: root filesystem: /dev/sda3
+FLARIUM-INIT: splash: plymouthd running, theme flarium
+FLARIUM-INIT: handing over to 6.12.121-flarium-ember userspace
+
+Welcome to Alpine Linux 3.22
+Kernel 6.12.121-flarium-ember on x86_64 (/dev/ttyS0)
+
+flarium login: root
+root
+Password: 
+Welcome to Alpine!
+
+The Alpine Wiki contains a large amount of how-to guides and general
+information about administrating Alpine systems.
+See <https://wiki.alpinelinux.org/>.
+
+You can setup the system with the command: setup-alpine
+
+You may change this message by editing /etc/motd.
+
+login[883]: root login on 'ttyS0'
+flarium:~# [6nstty -echo
+flarium:~# 
+WAYBEGIN1
+__RC=0
+WAYEND1
+flarium:~# flarium-login: console login for flarium
+Password for flarium: 
+LOGIN ACCEPTED: flarium
+flarium-login: starting the desktop as flarium
+disk: / size 11.8 GB, used 5.4 GB, free 5.7 GB, 49% used
+
+  FLARIUM  --  profile mobile (mobile), portrait 720x1280
+  ------------------------------------------
+  host:   flarium
+  drm:    card0 
+  kernel: 6.12.121-flarium-ember
+SecureBoot state: unknown (no SecureBoot efivar and no mokutil)
+Shim: no MokListRT efivar
+FlairiumOS MOK: not checked (mokutil not installed)
+  screen: 720x1280 (portrait)
+  bus:    dbus=969 elogind=973
+  input:  event0 event1 event2 
+  udev:   udevd= data=present
+  network: NetworkManager started (ethernet + wifi via wpa_supplicant)
+  clock: no network, so the clock was not set from pool.ntp.org
+  clock:  2026-12-16 23:56:48 UTC, the time the desktop starts at
+  update: background update check started (result /run/flarium/update-notify.state)
+  user:   flarium (uid 1000), /home/flarium
+  login:  id -un: flarium
+  audio:  sound card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  pipewire running as flarium (pid 2356, uid 1000)
+  audio:  wireplumber running as flarium (pid 2802, uid 1000)
+  audio:  pipewire-pulse running as flarium (pid 3252, uid 1000)
+  audio:  default sink: auto_null
+AUDIOBEGIN
+  audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  aplay: aplay: device_list:279: no soundcards found...
+  audio:  server: pipewire pid 2356 user flarium uid 1000
+  audio:  server: wireplumber pid 2802 user flarium uid 1000
+  audio:  server: pipewire-pulse pid 3252 user flarium uid 1000
+  audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
+  audio:  pulse: Server Version: 15.0.0
+  audio:  pulse: Default Sink: auto_null
+  audio:  pulse: Default Source: auto_null.monitor
+  audio:  sink: 43	auto_null	PipeWire	float32le 2ch 48000Hz	SUSPENDED
+  audio:  playback: speaker-test -D default -t sine -f 440 -c 2 -l 1
+  audio:  speaker-test: speaker-test 1.2.14
+  audio:  speaker-test: Playback device is default
+  audio:  speaker-test: Stream parameters are 48000Hz, S16_LE, 2 channels
+  audio:  speaker-test: Sine wave rate is 440.0000Hz
+  audio:  speaker-test: Rate set to 48000Hz (requested 48000Hz)
+  audio:  speaker-test: Buffer size range from 64 to 1048576
+  audio:  speaker-test: Period size range from 32 to 524288
+  audio:  speaker-test: Periods = 4
+  audio:  speaker-test: was set period_size = 12000
+  audio:  speaker-test: was set buffer_size = 48000
+  audio:  speaker-test:  0 - Front Left
+  audio:  speaker-test:  1 - Front Right
+  audio:  speaker-test: Time per period = 4.993714
+  audio:  speaker-test exit 0
+  audio:  playback: paplay /tmp/flarium-audio-tone.wav
+  audio:  paplay exit 0
+AUDIOEND
+  profile: mobile -> mobile session
+  session: mobile profile, Plasma Mobile (Wayland)
+  Plasma Mobile session: startplasmamobile (Wayland)
+  Plasma Mobile session: cage owns DRM, kwin_wayland runs nested
+plasma-mobile-envmanager: Checking and applying mobile configuration...
+org.kde.startup: not a reply org.freedesktop.locale1 QDBusMessage(type=Error, service="", error name="org.freedesktop.DBus.Error.ServiceUnknown", error message="The name org.freedesktop.locale1 was not provided by any .service files", signature="s", contents=("The name org.freedesktop.locale1 was not provided by any .service files") )
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.1' (uid=1000 pid=4423 comm="startplasma-wayland --xwayland --inputmethod malii")
+unable to lock lockfile /run/user/1000/wayland-0.lock, maybe another compositor is running
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.5' (uid=1000 pid=4435 comm="/usr/bin/kcminit_startup")
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.6' (uid=1000 pid=4438 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.6' (uid=1000 pid=4438 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device not found, try 'modprobe fuse' first
+error: fuse init failed: Can't mount path /run/user/1000/doc
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:57.983: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name :1.8 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:57.983: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.6' (uid=1000 pid=4438 comm="/usr/libexec/xdg-desktop-portal")
+No backend specified, automatically choosing Wayland because WAYLAND_DISPLAY is set
+kwin_decorations: Could not locate decoration plugin "org.kde.breeze"
+kwin_core: Failed to load cursor theme "breeze_cursors"
+kwin_core: Failed to load cursor theme "default"
+kwin_core: Unable to load any cursor theme
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:52:5: QML Connections: Detected function "onFullScreenChanged" in Connections element. This is probably intended to be a signal handler but no signal of the target matches the name.
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:52:5: QML Connections: Detected function "onMaximizedChanged" in Connections element. This is probably intended to be a signal handler but no signal of the target matches the name.
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:53:9: Unable to assign [undefined] to QObject*
+kwin_core: Failed to load cursor theme "breeze_cursors"
+kwin_core: Failed to load cursor theme "default"
+kwin_core: Unable to load any cursor theme
+kwin_core: Failed to load cursor theme "breeze_cursors"
+kwin_core: Failed to load cursor theme "default"
+kwin_core: Unable to load any cursor theme
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.a11y.Bus' requested by ':1.13' (uid=1000 pid=4457 comm="/usr/libexec/xdg-desktop-portal-gtk")
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.a11y.Bus'
+wordengine.cpp plugin "/usr/lib/maliit/keyboard2/languages/en/libenplugin.so" loaded
+dbus-daemon[4628]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=4457 comm="/usr/libexec/xdg-desktop-portal-gtk")
+inputmethod_p.h registerActiveLanguage(): activeLanguage is: "en"
+in inputMethod.cpp setActiveLanguage() activeLanguage is: "en"
+DB path: /usr/lib/maliit/keyboard2/languages/en/database_en.db
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+inputMethod::reset()
+in clear preedit.. clearing word engine
+spellechecker.cpp in setLanguage() lang= "en" dictPath= "/usr/share/hunspell"
+Did not find a dictionary for "en"  - checking for  "en"
+No dictionary found for "en" turning off spellchecking
+no dictionary to turn on spellchecking
+dbus-daemon[4628]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.138: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.138: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.139: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.140: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.141: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.142: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.144: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.145: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.146: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.160: Choosing gtk.portal for org.freedesktop.impl.portal.Wallpaper as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.163: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.166: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:56:59.168: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_mouse.so"
+kcm_mouse: Error on receiving device list from KWin.
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_style.so"
+QSoundEffect(qaudio): Error decoding source file:///usr/share/maliit/keyboard2/sounds/key_tick2_quiet.wav
+maliit.connection.wayland: Maliit::Wayland::InputMethod::InputMethod(MInputContextConnection*, wl_registry*, int)
+Xwayland glamor: GBM Wayland interfaces not available
+Failed to initialize glamor, falling back to sw
+The XKEYBOARD keymap compiler (xkbcomp) reports:
+> Warning:          Unsupported maximum keycode 708, clipping.
+>                   X11 cannot support keycodes above 255.
+Errors from xkbcomp are not fatal to the X server
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_fonts.so"
+org.kde.plasma.session: process job  "kcminit_startup" finished with exit code  0
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_fonts.so"
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_style.so"
+QDBusObjectPath: invalid path "/modules/wpad-detector"
+kf.dbusaddons: The kded module name "wpad-detector" is invalid!
+kf.kio.gui: Failed to determine systemd version, falling back to extremely legacy forking mode.
+plasma-mobile-envmanager: Checking and applying mobile configuration...
+QDBusObjectPath: invalid path "/modules/plasma-session-shortcuts"
+kf.dbusaddons: The kded module name "plasma-session-shortcuts" is invalid!
+plasma-mobile-autodetectapn: Running APN autodetection...
+kf.modemmanagerqt: Failed enumerating MM objects: "org.freedesktop.DBus.Error.ServiceUnknown" 
+ "The name org.freedesktop.ModemManager1 was not provided by any .service files"
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+QDBusObjectPath: invalid path "/modules/oom-notifier"
+kf.dbusaddons: The kded module name "oom-notifier" is invalid!
+kf.config.kconf_update: /usr/share/kconf_update/ark.upd defined Version=5 but Version=6 was expected
+kf.config.kconf_update: /usr/share/kconf_update/dolphin_directorysizemode.upd defined Version=5 but Version=6 was expected
+org.kde.pulseaudio: No object for name "auto_null.monitor"
+kwin_decorations: Could not locate decoration plugin "org.kde.breeze"
+_IceTransmkdir: ERROR: euid != 0,directory /tmp/.ICE-unix will not be created.
+kf.kio.gui: Failed to determine systemd version, falling back to extremely legacy forking mode.
+Initializing  "/usr/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_touchpad.so"
+Wizard will not be started since either it has already been run, or the current session is not Plasma Mobile.
+Xlib XKB extension major= 1  minor= 0
+*
+* This script will be removed in the future to replace it with OpenRC user-services.
+*
+org.kde.pulseaudio: context kaput
+org.kde.pulseaudio: No object for name "auto_null"
+org.kde.pulseaudio: No object for name "auto_null.monitor"
+
+(/usr/libexec/xdg-desktop-portal:4438): xdg-desktop-portal-WARNING **: 23:57:00.470: Caught PipeWire error: connection error
+kwin_screencast: PipeWire remote error:  connection error
+org.kde.pulseaudio: No object for name "auto_null.monitor"
+org.kde.pulseaudio: No object for name "@DEFAULT_SINK@"
+org.kde.pulseaudio: No object for name "@DEFAULT_SOURCE@"
+org.kde.pulseaudio: No object for name "auto_null.monitor"
+N 23:57:00.586781 wp-internal-comp-l ../lib/wp/private/internal-comp-loader.c:588:on_component_loaded: <WpCore:0x7f43c7026520> optional component 'support.logind [module: libwireplumber-module-logind]' failed to load: Failed to locate module libwireplumber-module-logind
+N 23:57:00.587680 wp-internal-comp-l ../lib/wp/private/internal-comp-loader.c:640:wp_component_array_load_task_execute_step: <WpCore:0x7f43c7026520> skipping component 'monitor.bluez.seat-monitoring [virtual]' because some of its dependencies were not loaded
+N 23:57:00.610655          wp-device ../lib/wp/device.c:710:wp_spa_device_new_from_spa_factory: SPA handle 'api.bluez5.enum.dbus' could not be loaded; is it installed?
+N 23:57:00.610672         s-monitors bluez.lua:411:createMonitor: PipeWire's BlueZ SPA plugin is missing or broken. Bluetooth devices will not be supported.
+N 23:57:00.611137          wp-device ../lib/wp/device.c:710:wp_spa_device_new_from_spa_factory: SPA handle 'api.bluez5.midi.enum' could not be loaded; is it installed?
+N 23:57:00.611145         s-monitors bluez-midi.lua:95:createMonitor: PipeWire's BlueZ MIDI SPA missing or broken. Bluetooth not supported.
+E 23:57:00.611187        pw.resource ../src/pipewire/resource.c:255:pw_resource_errorf_id: can't create node: No such file or directory
+W 23:57:00.611191            wp-node ../lib/wp/node.c:913:wp_impl_node_new_from_pw_factory: failed to create node from factory 'spa-node-factory'
+N 23:57:00.611197         s-monitors bluez-midi.lua:130:createServers: Failed to create BLE MIDI server.
+[0:00:23.928389127] [4927] [1;32m INFO [1;37mCamera [1;34mcamera_manager.cpp:326 [0mlibcamera v0.5.1
+X server XKB extension major= 1  minor= 0
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='ca.desrt.dconf' requested by ':1.39' (uid=1000 pid=5058 comm="/usr/bin/gsettings set org.gnome.desktop.a11y.appl")
+  session: plasmashell running with the mobile shell (org.kde.plasma.mobileshell)
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'ca.desrt.dconf'
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.29' (uid=1000 pid=4883 comm="/usr/bin/plasmashell")
+  session: kscreen-doctor current outputs:
+    [01;32mOutput: [0;0m1 WL-0
+    	[01;32menabled[0;0m
+    	[01;32mconnected[0;0m
+    	[01;32mpriority 1[0;0m
+    	[01;33mUnknown[0;0m
+    	[01;34mModes: [0;0m 1:[01;32m720x1280@75*[0;0m! 
+    [01;33m	Geometry: [0;0m0,0 720x1280
+    [01;33m	Scale: [0;0m1
+    [01;33m	Rotation: [0;0m1
+    [01;33m	Overscan: [0;0m0
+    [01;33m	Vrr: [0;0mincapable
+    [01;33m	RgbRange: [0;0munknown
+    [01;33m	HDR: [0;0mincapable
+    [01;33m	Wide Color Gamut: [0;0mincapable
+    [01;33m	ICC profile: [0;0mincapable
+    [01;33m	Color profile source: [0;0mincapable
+    [01;33m	Brightness control: [0;0munsupported
+  session: output 1 is already portrait ()
+
+WAYBEGIN2
+WAYOUT:XDG_SESSION_TYPE=wayland
+WAYOUT:DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/dbus-oB7F5aRkFi,guid=16dafc97ccd873cc8c3e09776b232548
+WAYOUT:WAYLAND_DISPLAY=wayland-1
+WAYOUT:XDG_RUNTIME_DIR=/run/user/1000
+__RC=0
+WAYEND2
+flarium:~# 
+WAYBEGIN3
+kf.windowsystem: virtual void KX11Extras::connectNotify(const QMetaMethod&) may only be used on X11
+kf.windowsystem: virtual void KX11Extras::connectNotify(const QMetaMethod&) may only be used on X11
+dbus-daemon[4275]: [session uid=1000 pid=4275 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+On Wayland, Spectacle requires KDE Plasma's KWin compositor, which does not seem to be available. Use Spectacle on KDE Plasma, or use a different screenshot tool.
+[23:57:01] WayDroid container is not listening
+WAYOUT:Waydroid readiness on FlairiumOS
+WAYOUT:  kernel:      6.12.121-flarium-ember
+WAYOUT:               EmberKen -- binder is built in
+WAYOUT:  CONFIG_ANDROID_BINDER_IPC=y
+WAYOUT:  CONFIG_ANDROID_BINDERFS=y
+WAYOUT:  CONFIG_MEMFD_CREATE=y
+WAYOUT:  CONFIG_PSI=y
+WAYOUT:  CONFIG_USER_NS=y
+WAYOUT:  CONFIG_NET_NS=y
+WAYOUT:  binder dev:  available via binderfs (start/init mounts it)
+WAYOUT:  session:     Wayland (wayland-1)
+WAYOUT:  waydroid:    1.5.2
+WAYOUT:  android img: initialized (system.img + vendor.img)
+WAYOUT:  free space:  5 GiB on /var/lib (want >= 6 for image + apps)
+WAYOUT:  arch:        x86_64 -- x86 Android apps native; ARM-only apps need a translation layer (not shipped)
+WAYOUT:Ready: flarium-waydroid start
+__RC=0
+WAYEND3
+flarium:~# 
+WAYBEGIN4
+WAYOUT:lrwxrwxrwx    1 root     root            15 Dec 16 23:57 /dev/binder -> binderfs/binder
+WAYOUT:lrwxrwxrwx    1 root     root            17 Dec 16 23:57 /dev/hwbinder -> binderfs/hwbinder
+WAYOUT:lrwxrwxrwx    1 root     root            18 Dec 16 23:57 /dev/vndbinder -> binderfs/vndbinder
+__RC=0
+WAYEND4
+flarium:~# 
+WAYBEGIN5
+kf.plasma.quick: Applet preload policy set to 1
+WAYOUT:(true,)
+__RC=0
+WAYEND5
+flarium:~# "" from "org.kde.plasma.keyboardlayout" is not a known category that can be translated 
+"" from "org.kde.plasma.cameraindicator" is not a known category that can be translated 
+
+WAYBEGIN6
+Toolbox not loading, toolbox package is either invalid or disabled.
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:135: TypeError: Cannot read property 'Success' of undefined
+qrc:/qt/qml/org/kde/kirigami/dialogs/PromptDialog.qml:97: TypeError: Cannot read property 'None' of undefined
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: Permission denied"
+qt.svg.draw: The requested buffer size is too big, ignoring
+Toolbox not loading, toolbox package is either invalid or disabled.
+file:///usr/local/share/plasma/shells/org.kde.plasma.mobileshell/contents/views/Panel.qml:34: ReferenceError: tabBar is not defined
+kf.bluezqt: Cannot open /dev/rfkill for reading!
+No flashlight device found
+qrc:/org/kde/plasma/private/mobileshell/AudioInfo.qml:121:44: QML Connections: Detected function "onPreferredSinkChanged" in Connections element. This is probably intended to be a signal handler but no signal of the target matches the name.
+kf.modemmanagerqt: Failed enumerating MM objects: "org.freedesktop.DBus.Error.ServiceUnknown" 
+ "The name org.freedesktop.ModemManager1 was not provided by any .service files"
+No modems available
+Toolbox not loading, toolbox package is either invalid or disabled.
+qrc:/org/kde/plasma/private/mobileshell/VolumeOSD.qml:201:37: QML Label: Detected anchors on an item that is managed by a layout. This is undefined behavior; use Layout.alignment instead.
+qrc:/org/kde/plasma/private/mobileshell/VolumeChangedPopup.qml:162: TypeError: Cannot read property 'volume' of null
+qrc:/org/kde/plasma/private/mobileshell/VolumeChangedPopup.qml:186: TypeError: Cannot read property 'muted' of null
+qrc:/org/kde/plasma/private/mobileshell/VolumeChangedPopup.qml:185: TypeError: Cannot read property 'volume' of null
+Getting brightness failed: "org.freedesktop.DBus.Error.ServiceUnknown" "The name org.kde.Solid.PowerManagement was not provided by any .service files"
+Getting max brightness failed: "org.freedesktop.DBus.Error.ServiceUnknown" "The name org.kde.Solid.PowerManagement was not provided by any .service files"
+qrc:/org/kde/plasma/private/mobileshell/ListItemBase.qml:188:33: Unable to assign PulseAudioQt::StreamRestore to PulseAudioQt::VolumeObject
+org.kde.pulseaudio: No object for name "auto_null.monitor"
+WAYOUT:Android session is running. Apps get desktop entries automatically;
+WAYOUT:open everything with: flarium-waydroid ui
+__RC=0
+WAYEND6
+flarium:~# 
+WAYBEGIN7
+WAYOUT:Session:	RUNNING
+WAYOUT:Container:	RUNNING
+WAYOUT:Vendor type:	MAINLINE
+WAYOUT:IP address:	192.168.240.112
+WAYOUT:Session user:	flarium(1000)
+WAYOUT:Wayland display:	wayland-1
+__RC=0
+WAYEND7
+flarium:~# 
+WAYBEGIN8
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:100: TypeError: Cannot read property 'normalWindow' of null
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:100: TypeError: Cannot read property 'normalWindow' of null
+[W][23:57:25.514530] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.NoReply
+[W][23:57:25.524914] mod.rt       | [     module-rt.c:  995 do_rtkit_setup()] RTKit does not give us MaxRealtimePriority, using 1
+[W][23:57:25.530437] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.NoReply
+[W][23:57:25.530521] mod.rt       | [     module-rt.c:  995 do_rtkit_setup()] RTKit does not give us MaxRealtimePriority, using 1
+W 23:57:25.537109             mod.rt ../src/modules/module-rt.c:330:translate_error: RTKit error: org.freedesktop.DBus.Error.NoReply
+W 23:57:25.537151             mod.rt ../src/modules/module-rt.c:995:do_rtkit_setup: RTKit does not give us MaxRealtimePriority, using 1
+WAYOUT:[gbinder] Service manager /dev/binder has appeared
+WAYOUT:[23:57:31] Android with user 0 is ready
+__RC=0
+WAYEND8
+flarium:~# 
+WAYBEGIN9
+WAYOUT:1
+__RC=0
+WAYEND9
+flarium:~# 
+WAYBEGIN10
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:100: TypeError: Cannot read property 'normalWindow' of null
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+__RC=0
+WAYEND10
+flarium:~# 
+WAYBEGIN11
+file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:100: TypeError: Cannot read property 'normalWindow' of null
+__RC=0
+WAYEND11
+flarium:~# 
+WAYBEGIN12
+WAYOUT:com.android.settings
+__RC=0
+WAYEND12
+flarium:~# file:///usr/share/kwin/scripts/convergentwindows/contents/ui/main.qml:100: TypeError: Cannot read property 'normalWindow' of null
+
+WAYBEGIN13
+WAYOUT:  mCurrentFocus=Window{bd1da49 u0 com.android.settings/com.android.settings.Settings}
+WAYOUT:  mFocusedApp=ActivityRecord{24ddd25 u0 com.android.settings/.Settings} t21}
+__RC=0
+WAYEND13
+flarium:~# 
+WAYBEGIN14
+WAYOUT:580
+__RC=0
+WAYEND14
+flarium:~# 
+WAYBEGIN15
+js: FLARIUM_KWIN_WINDOWS 4
+js: KWINWIN caption= class=plasmashell geometry=0,0 720x1280 minimized=false hidden=false type=1
+js: KWINWIN caption= class=plasmashell geometry=0,1244 720x36 minimized=false hidden=false type=2
+js: KWINWIN caption= class=plasmashell geometry=0,0 720x32 minimized=false hidden=false type=2
+js: KWINWIN caption=Settings class=waydroid.com.android.settings geometry=0,32 720x1212 minimized=false hidden=false type=0
+js: KWINACTIVE Settings class=waydroid.com.android.settings
+WAYOUT:(1,)
+WAYOUT:()
+__RC=0
+WAYEND15
+flarium:~# 
+WAYBEGIN16
+WAYOUT:js: FLARIUM_KWIN_WINDOWS 4
+WAYOUT:js: KWINWIN caption= class=plasmashell geometry=0,0 720x1280 minimized=false hidden=false type=1
+WAYOUT:js: KWINWIN caption= class=plasmashell geometry=0,1244 720x36 minimized=false hidden=false type=2
+WAYOUT:js: KWINWIN caption= class=plasmashell geometry=0,0 720x32 minimized=false hidden=false type=2
+WAYOUT:js: KWINWIN caption=Settings class=waydroid.com.android.settings geometry=0,32 720x1212 minimized=false hidden=false type=0
+WAYOUT:js: KWINACTIVE Settings class=waydroid.com.android.settings
+__RC=0
+WAYEND16
+flarium:~# 

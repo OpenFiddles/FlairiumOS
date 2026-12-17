@@ -112,6 +112,7 @@ scripts/check-image.py       reads a built image and says whether it can boot
 scripts/smoke.py             boots a built image (UEFI or --bios) and proves Plasma starts
 scripts/boot-installed.py    installs with flarium-install, boots the installed disk twice
 scripts/boot-login.py        installs with flarium-install, proves the console login before Plasma
+scripts/boot-waydroid.py     boots an installed Mobile disk and proves Waydroid runs Android
 scripts/boot-secureboot.py   boots a signed image with Secure Boot enforced and
                              proves BAD SIGNATURE (wrong-key kernel) and NO BOOT
 scripts/setup-disk-tools.sh  GRUB, FAT tools and OVMF into ./toolchain/disk
@@ -493,6 +494,16 @@ What it checks:
   `artifacts/flarium-boot-login-prompt.png` and
   `artifacts/flarium-boot-login-desktop.png`. Like the installed-disk check, it
   prints a clear `SKIP:` line on a host with no image or no QEMU.
+- the Waydroid boot check, `scripts/boot-waydroid.py`: it boots an installed
+  Mobile disk (or installs one with `flarium-install`), runs
+  `flarium-waydroid check`/`install`/`init`/`start`, waits for Android's own
+  `Android with user 0 is ready`, launches Android Settings, and proves the
+  window through Android's `dumpsys window` and KWin's window list (class
+  `waydroid.com.android.settings`, active). Logs are saved as
+  `artifacts/flarium-waydroid.log`, `artifacts/flarium-waydroid-android.txt`
+  and `artifacts/flarium-waydroid-kwin.txt`; `--cache DIR` serves cached
+  official zips over a local HTTP mirror for offline init. Details and the
+  known KWin-under-cage framebuffer limit are in `docs/waydroid.md`.
 - the Secure Boot boot check, `scripts/boot-secureboot.py`: it makes a
   throwaway MOK keypair in a temp dir, builds a signed image with
   `scripts/disk-image.sh`, enrolls the MOK cert in OVMF's `db` and `MokList`
