@@ -1038,6 +1038,33 @@ def _refuse_archive_symlink_parents(base: Path, out: Path):
         if cur.is_symlink():
             raise ValueError(f"Refusing to write through symlink in archive: {out.relative_to(base).as_posix()}")
 
+def _zip_owner(item) -> tuple:
+    """(uid, gid) from ZIP Unix extra fields, or None when not recorded."""
+    extra = item.extra or b""
+    pos = 0
+    while pos + 4 <= len(extra):
+        header = int.from_bytes(extra[pos:pos + 2], "little")
+        size = int.from_bytes(extra[pos + 2:pos + 4], "little")
+        data = extra[pos + 4:pos + 4 + size]
+        if len(data) != size:
+            return None
+        if header == 0x7875 and len(data) >= 3 and data[0] == 1:
+            p = 1
+            ulen = data[p]; p += 1
+            if p + ulen >= len(data):
+                return None
+            uid = int.from_bytes(data[p:p + ulen], "little"); p += ulen
+            glen = data[p]; p += 1
+            if p + glen > len(data):
+                return None
+            gid = int.from_bytes(data[p:p + glen], "little")
+            return uid, gid
+        if header == 0x000d and len(data) >= 12:
+            return (int.from_bytes(data[8:10], "little"),
+                    int.from_bytes(data[10:12], "little"))
+        pos += 4 + size
+    return None
+
 def extract_zip(data: bytes, dest: Path, prefix: str = "", strip_root: bool = True) -> str:
     """Extract a package archive into staging, refusing anything unsafe.
 
@@ -1101,7 +1128,10 @@ def extract_zip(data: bytes, dest: Path, prefix: str = "", strip_root: bool = Tr
                 os.symlink(target, out)
             else:
                 out.write_bytes(zf.read(item))
-                out.chmod((mode & 0o777) or 0o644)
+                owner = _zip_owner(item)
+                if owner is not None:
+                    os.chown(out, owner[0], owner[1])
+                out.chmod((mode & 0o7777) or 0o644)
     return hashlib.sha256(data).hexdigest()
 
 # ------------------------------------------------------------------ payload
@@ -1114,14 +1144,15 @@ def _rewrite_exec(value: str, bin_names: set, bin_dir: Path = None) -> str:
     return " ".join(parts)
 
 def payload_files(tree: Path, meta: dict) -> list:
-    """[(staged item, install-root-relative path, mode, link target)] per package.
+    """[(staged item, install-root-relative path, mode, link target, uid, gid)].
 
     Preferred layout: files/ mirrors the install root (meaning / for scope
     system, /usr/local otherwise) and may contain symlinks. Regular files have
     target None; symlink items carry their recorded target and are validated
-    against the scope root. Legacy layout (the original hello): a binary named
-    like the package, *.desktop launchers and an icon at the package root.
-    aircake.sh is never run.
+    against the scope root. Mode keeps setuid/setgid/sticky bits and owner
+    comes from the staged file. Legacy layout (the original hello): a binary
+    named like the package, *.desktop launchers and an icon at the package
+    root. aircake.sh is never run.
     """
     p = paths()
     scope = str(meta.get("scope") or "local").lower()
@@ -1138,15 +1169,17 @@ def payload_files(tree: Path, meta: dict) -> list:
         for staged in sorted(entries):
             rel = staged.relative_to(files_dir)
             if staged.is_symlink():
+                st = staged.lstat()
                 target = os.readlink(staged)
                 validate_symlink_target(rel, target, scope)
-                payload.append((staged, rel, 0o777, target))
+                payload.append((staged, rel, 0o777, target, st.st_uid, st.st_gid))
             elif staged.is_file():
-                mode = staged.stat().st_mode & 0o777
+                st = staged.stat()
+                mode = st.st_mode & 0o7777
                 if rel.parts[0] == "bin" or (scope == "system" and
                         ("bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1])):
                     mode |= 0o111
-                payload.append((staged, rel, mode or 0o644, None))
+                payload.append((staged, rel, mode or 0o644, None, st.st_uid, st.st_gid))
     if not payload and scope == "system":
         raise ValueError(
             f"{meta['name']}: system-scope package must ship a files/ payload "
@@ -1155,12 +1188,15 @@ def payload_files(tree: Path, meta: dict) -> list:
         name = meta["name"]
         binary = tree / name
         if binary.is_file() and not binary.is_symlink():
-            payload.append((binary, Path("bin") / name, 0o755, None))
+            st = binary.stat()
+            payload.append((binary, Path("bin") / name, 0o755, None, st.st_uid, st.st_gid))
         wanted_icons = {name, Path(meta["icon"]).stem if meta["icon"] else ""}
         for desktop in sorted(tree.glob("*.desktop")):
             if desktop.is_symlink():
                 continue
-            payload.append((desktop, Path("share/applications") / f"aircake-{desktop.name}", 0o644, None))
+            st = desktop.stat()
+            payload.append((desktop, Path("share/applications") / f"aircake-{desktop.name}",
+                            0o644, None, st.st_uid, st.st_gid))
             for line in desktop.read_text(errors="replace").splitlines():
                 key, sep, value = line.partition("=")
                 if sep and key == "Icon":
@@ -1169,7 +1205,9 @@ def payload_files(tree: Path, meta: dict) -> list:
             if icon.is_symlink():
                 continue
             if icon.stem in wanted_icons:
-                payload.append((icon, Path("share/icons/hicolor/scalable/apps") / icon.name, 0o644, None))
+                st = icon.stat()
+                payload.append((icon, Path("share/icons/hicolor/scalable/apps") / icon.name,
+                                0o644, None, st.st_uid, st.st_gid))
     if not payload:
         if (tree / "aircake.sh").exists():
             raise ValueError(
@@ -1178,13 +1216,13 @@ def payload_files(tree: Path, meta: dict) -> list:
                 "(see docs/aircake.md).")
         raise ValueError(f"{meta['name']} has no installable payload (no files/ tree)")
     # Launcher Exec= lines point at the binary this package installs.
-    bin_names = {rel.name for _, rel, _, target in payload
+    bin_names = {rel.name for _, rel, _, target, _, _ in payload
                  if target is None and ("bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1])}
     bin_dir = install_root / "bin"
     rewritten = []
-    for staged, rel, mode, target in payload:
+    for staged, rel, mode, target, uid, gid in payload:
         if target is not None:
-            rewritten.append((staged, rel, mode, target))
+            rewritten.append((staged, rel, mode, target, uid, gid))
             continue
         if rel.suffix == ".desktop" and bin_names:
             text = "\n".join(
@@ -1193,8 +1231,9 @@ def payload_files(tree: Path, meta: dict) -> list:
                 for k, sep, v in [line.partition("=")]) + "\n"
             fixed = staged.with_name(staged.name + ".aircake-fixed")
             fixed.write_text(text)
+            fixed.chmod(mode)
             staged = fixed
-        rewritten.append((staged, rel, mode, None))
+        rewritten.append((staged, rel, mode, None, uid, gid))
     return rewritten
 
 def _prune_empty_parents(parent: Path, stop: Path):
@@ -1271,11 +1310,17 @@ def _migrate_v1_lock() -> dict:
                 continue
             on_disk = root_prefix() / str(dest).lstrip("/")
             digest, mode = "", "0644"
+            uid = gid = None
             if on_disk.is_file():
+                st = on_disk.stat()
                 digest = hashlib.sha256(on_disk.read_bytes()).hexdigest()
-                mode = oct(on_disk.stat().st_mode & 0o777)
+                mode = oct(st.st_mode & 0o7777)
+                uid, gid = st.st_uid, st.st_gid
             # v2 records carry the AIRCAKE_ROOT prefix; match that shape.
-            files.append({"path": str(on_disk), "sha256": digest, "mode": mode})
+            entry = {"path": str(on_disk), "sha256": digest, "mode": mode}
+            if uid is not None:
+                entry["uid"], entry["gid"] = uid, gid
+            files.append(entry)
         ref = record.get("ref") or "main"
         packages[name] = {
             "name": name, "version": version, "release": 1,
@@ -1402,11 +1447,11 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                   for path in package_paths(rec)}
         install_root = p["system"] if scope == "system" else p["install"]
         actions = []
-        for staged, rel, mode, target in payload:
+        for staged, rel, mode, target, uid, gid in payload:
             dest = install_root / rel
             kind = "symlink" if target is not None else "file"
-            actions.append((staged, dest, mode, kind, target))
-        for _, dest, _, _, _ in actions:
+            actions.append((staged, dest, mode, kind, target, uid, gid))
+        for _, dest, *_ in actions:
             owner = owners.get(str(dest))
             if owner and owner != name:
                 raise ValueError(f"{dest} is already owned by {owner}; refusing to overwrite")
@@ -1415,7 +1460,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             _refuse_symlink_parents(dest)
         journal, created_dirs = [], []
         try:
-            for staged, dest, mode, kind, target in actions:
+            for staged, dest, mode, kind, target, uid, gid in actions:
                 parent = dest.parent
                 missing = []
                 while not parent.exists():
@@ -1437,6 +1482,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                 journal.append((dest, backup))
                 if kind == "file":
                     shutil.copy2(staged, dest, follow_symlinks=False)
+                    os.chown(dest, uid, gid)
                     dest.chmod(mode)
                 else:
                     os.symlink(target, dest)
@@ -1456,7 +1502,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                     pass
             raise
         old = packages.get(name, {})
-        new_paths = {str(dest) for _, dest, _, _, _ in actions}
+        new_paths = {str(action[1]) for action in actions}
         old_scope = old.get("scope", "local")
         old_root = p["system"] if old_scope == "system" else p["install"]
         for old_path in list(package_paths(old)):  # upgrade: drop stale owned files/links
@@ -1472,11 +1518,11 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             "commit": commit, "archive_sha256": archive_digest,
             "requires": meta["requires"], "provides": meta["provides"],
             "reason": old.get("reason", reason) if reason == "dependency" else reason,
-            "files": [{"path": str(dest), "mode": mode,
+            "files": [{"path": str(dest), "mode": mode, "uid": uid, "gid": gid,
                        "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()}
-                      for _, dest, mode, kind, _ in actions if kind == "file"],
+                      for _, dest, mode, kind, _, uid, gid in actions if kind == "file"],
             "links": [{"path": str(dest), "kind": "symlink", "target": target}
-                      for _, dest, _, kind, target in actions if kind == "symlink"],
+                      for _, dest, _, kind, target, _, _ in actions if kind == "symlink"],
         }
         packages[name] = record
         save_db(packages)
@@ -1797,8 +1843,21 @@ def main(argv=None, client: ForgeClient = None):
                         problems.append(f"changed {f['path']}")
                     elif not dest.exists():
                         problems.append(f"missing {f['path']}")
-                    elif hashlib.sha256(dest.read_bytes()).hexdigest() != f["sha256"]:
-                        problems.append(f"changed {f['path']}")
+                    else:
+                        st = dest.stat()
+                        if hashlib.sha256(dest.read_bytes()).hexdigest() != f["sha256"]:
+                            problems.append(f"changed {f['path']}")
+                        if ("uid" in f and "gid" in f
+                                and (st.st_uid, st.st_gid) != (f["uid"], f["gid"])):
+                            problems.append(f"changed {f['path']} (owner)")
+                        want_mode = f.get("mode")
+                        if isinstance(want_mode, str):
+                            try:
+                                want_mode = int(want_mode, 8)
+                            except ValueError:
+                                want_mode = int(want_mode)
+                        if want_mode is not None and stat.S_IMODE(st.st_mode) != (int(want_mode) & 0o7777):
+                            problems.append(f"changed {f['path']} (mode)")
                 for link in packages[name].get("links", []):
                     dest = Path(link["path"])
                     if not dest.is_symlink():

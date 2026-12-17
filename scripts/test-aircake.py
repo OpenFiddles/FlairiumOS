@@ -3,7 +3,7 @@
 
     python3 scripts/test-aircake.py
 """
-import hashlib, io, json, os, sys, tempfile, zipfile
+import hashlib, io, json, os, stat, sys, tempfile, zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -23,7 +23,13 @@ def tree_hash(files: dict) -> str:
         h.update(rel.encode()); h.update(b"\0"); h.update(files[rel])
     return h.hexdigest()
 
-def make_package(name, version="1.0.0", payload=None, meta_extra=None, legacy=False):
+def zip_owner_extra(uid, gid):
+    """Info-ZIP Unix extra field (0x7875) carrying uid and gid."""
+    data = b"\x01\x04" + uid.to_bytes(4, "little") + b"\x04" + gid.to_bytes(4, "little")
+    return (0x7875).to_bytes(2, "little") + len(data).to_bytes(2, "little") + data
+
+def make_package(name, version="1.0.0", payload=None, meta_extra=None, legacy=False,
+                 file_meta=None):
     """Return (index entry, zip bytes) for a fixture package."""
     meta = {"format": 2, "name": name, "version": version, "release": 1,
             "arch": ["any"], "license": "MIT", "description": f"{name} test package",
@@ -47,7 +53,11 @@ def make_package(name, version="1.0.0", payload=None, meta_extra=None, legacy=Fa
     with zipfile.ZipFile(buf, "w") as zf:
         for rel, content in files.items():
             info = zipfile.ZipInfo(f"repo/packages/{name}/{rel}")
-            info.external_attr = 0o755 << 16 if rel.endswith(name) or "/bin/" in rel else 0o644 << 16
+            extra = (file_meta or {}).get(rel[len("files/"):] if rel.startswith("files/") else rel, {})
+            mode = extra.get("mode", 0o755 if rel.endswith(name) or "/bin/" in rel else 0o644)
+            info.external_attr = mode << 16
+            if extra.get("uid") is not None:
+                info.extra = zip_owner_extra(extra["uid"], extra["gid"])
             zf.writestr(info, content)
     return entry, buf.getvalue()
 
@@ -300,6 +310,100 @@ def main():
         code, out = run(up_client, "upgrade")
         check("upgrade up-to-date", code == 0 and "up to date" in out)
         run(up_client, "remove", "tool")
+
+        # ---- owner and setuid/setgid/sticky round trip (issue #49)
+        test_uid = os.getuid() if os.getuid() != 0 else 1000
+        test_gid = os.getgid() if os.getgid() != 0 else 1000
+        owner_modes = {
+            "bin/suidtool": {"mode": 0o4755, "uid": test_uid, "gid": test_gid},
+            "bin/sgidtool": {"mode": 0o2755, "uid": test_uid, "gid": test_gid},
+            "share/sticky/keep": {"mode": 0o1777, "uid": test_uid, "gid": test_gid},
+        }
+        own1, own1_zip = make_package("bitpkg", "1.0.0", {
+            "bin/suidtool": "v1 suid\n", "bin/sgidtool": "v1 sgid\n",
+            "share/sticky/keep": "v1 sticky\n"}, file_meta=owner_modes)
+        own2, own2_zip = make_package("bitpkg", "1.1.0", {
+            "bin/suidtool": "v2 suid\n", "bin/sgidtool": "v2 sgid\n",
+            "share/sticky/new": "v2 sticky\n"}, file_meta={
+            "bin/suidtool": {"mode": 0o4755, "uid": test_uid, "gid": test_gid},
+            "bin/sgidtool": {"mode": 0o2755, "uid": test_uid, "gid": test_gid},
+            "share/sticky/new": {"mode": 0o1755, "uid": test_uid, "gid": test_gid}})
+        own_client = FakeClient({aircake.DEFAULT_INDEX: {"bitpkg": own1}},
+                                {own1["source"]: own1_zip})
+        run(own_client, "update")
+        code, out = run(own_client, "install", "bitpkg")
+        suid = usr / "bin/suidtool"
+        sgid = usr / "bin/sgidtool"
+        sticky = usr / "share/sticky/keep"
+        check("install keeps setuid/setgid/sticky modes", code == 0
+              and stat.S_IMODE(suid.stat().st_mode) == 0o4755
+              and stat.S_IMODE(sgid.stat().st_mode) == 0o2755
+              and stat.S_IMODE(sticky.stat().st_mode) == 0o1777)
+        check("install sets owner uid/gid", all(
+            (p.stat().st_uid, p.stat().st_gid) == (test_uid, test_gid)
+            for p in (suid, sgid, sticky)))
+        rec = aircake.load_db().get("bitpkg", {})
+        by_path = {f["path"]: f for f in rec.get("files", [])}
+        check("db records uid/gid/full mode", all(
+            by_path[str(p)]["uid"] == test_uid and by_path[str(p)]["gid"] == test_gid
+            and by_path[str(p)]["mode"] == mode
+            for p, mode in ((suid, 0o4755), (sgid, 0o2755), (sticky, 0o1777))))
+        code, out = run(own_client, "verify", "bitpkg")
+        check("verify owner and special bits ok", code == 0 and "bitpkg: ok" in out)
+        suid.chmod(0o755)
+        code, out = run(own_client, "verify", "bitpkg")
+        check("verify fails dropped special bit", code != 0 and "mode" in out)
+        suid.chmod(0o4755)
+        db = aircake.load_db()
+        saved_uid = None
+        for f in db["bitpkg"]["files"]:
+            if f["path"] == str(suid):
+                saved_uid, f["uid"] = f["uid"], f["uid"] + 1
+        aircake.save_db(db)
+        code, out = run(own_client, "verify", "bitpkg")
+        check("verify fails wrong owner", code != 0 and "owner" in out)
+        db = aircake.load_db()
+        for f in db["bitpkg"]["files"]:
+            if f["path"] == str(suid):
+                f["uid"] = saved_uid
+        aircake.save_db(db)
+        own_client.indexes[aircake.DEFAULT_INDEX] = {"bitpkg": own2}
+        own_client.archives[own2["source"]] = own2_zip
+        run(own_client, "update")
+        code, out = run(own_client, "upgrade", "bitpkg")
+        new_sticky = usr / "share/sticky/new"
+        check("upgrade keeps owner and special bits", code == 0
+              and suid.read_text() == "v2 suid\n"
+              and stat.S_IMODE(suid.stat().st_mode) == 0o4755
+              and stat.S_IMODE(sgid.stat().st_mode) == 0o2755
+              and stat.S_IMODE(new_sticky.stat().st_mode) == 0o1755
+              and not sticky.exists()
+              and all((p.stat().st_uid, p.stat().st_gid) == (test_uid, test_gid)
+                      for p in (suid, sgid, new_sticky)))
+        code, out = run(own_client, "verify", "bitpkg")
+        check("verify after upgrade", code == 0 and "bitpkg: ok" in out)
+        unowned = usr / "share/sticky/unowned.txt"
+        unowned.write_text("keep\n")
+        code, out = run(own_client, "remove", "bitpkg")
+        check("remove deletes only owned files", code == 0
+              and not suid.exists() and not sgid.exists() and not new_sticky.exists()
+              and unowned.exists() and unowned.read_text() == "keep\n"
+              and "bitpkg" not in aircake.load_db())
+        unowned.unlink()
+
+        # ---- non-regular archive entries remain refused
+        for label, mode in (("device node", stat.S_IFCHR | 0o644),
+                            ("fifo", stat.S_IFIFO | 0o644)):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                info = zipfile.ZipInfo("repo/packages/x/files/dev")
+                info.external_attr = mode << 16
+                zf.writestr(info, "")
+            try:
+                aircake.extract_zip(buf.getvalue(), root / "stage-refuse", "packages/x")
+                check(f"extract rejects {label}", False)
+            except ValueError:
+                check(f"extract rejects {label}", True)
 
         # ---- sources: disabled by default, enable, main wins clashes
         extra_pkg, extra_zip = make_package("extra", payload={"bin/extra": "x\n"})
