@@ -1,0 +1,231 @@
+# FlairiumOS live browser demo: build a small demo image and publish the
+# QEMU-on-the-web page to GitHub Pages.
+#
+# Source of truth is GitLab (openfiddles/FlairiumOS); GitHub
+# (OpenFiddles/FlairiumOS) is a push mirror, so this workflow runs on the mirror
+# after a push to main, or by hand: Actions -> "Browser demo (QEMU on the web)
+# and GitHub Pages" -> Run workflow.
+#
+# What it builds and publishes:
+#   - The real EmberKen kernel pinned in EMBERKEN_VERSION, fetched from its
+#     GitHub Release and checksum-verified by scripts/fetch-emberken.sh (the
+#     release includes vmlinuz, modules, config and SHA256SUMS).
+#   - The FlairiumOS console initramfs from rootfs/ + the pinned static BusyBox
+#     (./build.sh): about 0.7 MB.
+#   - Together the browser demo image is about 16 MB, not the 730 MB release
+#     ISO. It is a real bootable FlairiumOS console (no Plasma desktop).
+#   - The page runs a real x86_64 QEMU 8.2 compiled to WebAssembly
+#     (ktock/qemu-wasm, prebuilt x86_64 assets from
+#     ktock/qemu-wasm-demo-images), pinned by commit and SHA-256. The emulator
+#     files and the demo image are hosted on the Pages site.
+#
+# The full release workflow (.github/workflows/build-image.yml) is unchanged.
+
+name: Browser demo (QEMU on the web) and GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/browser-demo-pages.yml"
+      - "browser-demo/**"
+      - "rootfs/**"
+      - "build.sh"
+      - "detect-arch.sh"
+      - "EMBERKEN_VERSION"
+      - "sources.lock"
+      - "VERSION"
+      - "scripts/fetch-sources.sh"
+      - "scripts/fetch-emberken.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-demo-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build demo image and stage Pages site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build and boot-check tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            curl ca-certificates file xz-utils qemu-system-x86 python3
+          qemu-system-x86_64 --version | head -1
+
+      - name: Cache pinned downloads
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: browser-demo-cache-${{ hashFiles('sources.lock', 'EMBERKEN_VERSION', 'scripts/fetch-sources.sh', 'scripts/fetch-emberken.sh') }}
+
+      - name: Fetch pinned BusyBox and EmberKen kernel release
+        # fetch-emberken.sh verifies every EmberKen asset against the release
+        # SHA256SUMS and the pinned SHA256SUMS hash. No Alpine kernel fallback.
+        run: |
+          ./detect-arch.sh
+          ./scripts/fetch-sources.sh
+
+      - name: Build FlairiumOS browser demo image (EmberKen + initramfs)
+        run: |
+          ./build.sh
+          version=$(sed -n 's/^ID=//p' VERSION)
+          test -s dist/vmlinuz-ember
+          test -s "dist/flarium-${version}-amd64-initrd.gz"
+          ls -lh dist/vmlinuz-ember "dist/flarium-${version}-amd64-initrd.gz"
+          echo "image_bytes=$(( $(stat -c%s dist/vmlinuz-ember) + $(stat -c%s "dist/flarium-${version}-amd64-initrd.gz") ))" >> "$GITHUB_ENV"
+
+      - name: Boot-check the demo image in real x86_64 QEMU (TCG)
+        # Proves the exact kernel + initramfs the page serves boots the
+        # FlairiumOS console and takes keyboard input before anything deploys.
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ID=//p' VERSION)
+          initrd="dist/flarium-${version}-amd64-initrd.gz"
+          set -o pipefail
+          (sleep 25; printf 'flarium info\n'; sleep 3; printf 'echo BROWSER-DEMO-BOOT-OK\n'; sleep 2; printf 'poweroff -f\n'; sleep 3) \
+            | timeout 70 qemu-system-x86_64 -M pc -m 512M -accel tcg -nographic \
+                -kernel dist/vmlinuz-ember -initrd "$initrd" -append "console=ttyS0" \
+                > browser-demo-boot.log 2>&1
+          cat browser-demo-boot.log
+          grep -q 'F L A R I U M' browser-demo-boot.log
+          grep -q 'kernel ..... 6.12.121-flarium-ember (x86_64)' browser-demo-boot.log
+          grep -q 'Flarium 0.1 (Ember)' browser-demo-boot.log
+          grep -q 'BROWSER-DEMO-BOOT-OK' browser-demo-boot.log
+          echo "boot check passed: FlairiumOS console booted in QEMU and answered input"
+
+      - name: Upload boot-check log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-demo-boot-log-${{ github.sha }}
+          path: browser-demo-boot.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stage Pages site (page, pinned QEMU Wasm, demo image)
+        run: |
+          set -euo pipefail
+          SITE=_site
+          rm -rf "$SITE"
+          mkdir -p "$SITE/demo" "$SITE/qemu" "$SITE/vendor"
+          cp -a browser-demo/. "$SITE/"
+
+          fetch_pinned() {
+            url="$1"; out="$2"; sha="$3"
+            echo "fetch $out"
+            curl -fsSL --retry 3 -o "$out" "$url"
+            printf '%s  %s\n' "$sha" "$out" | sha256sum -c -
+          }
+
+          # Page libraries, pinned by version and SHA-256 and hosted on the
+          # Pages site (no CDN at runtime).
+          fetch_pinned "https://unpkg.com/xterm@5.3.0/lib/xterm.js" \
+            "$SITE/vendor/xterm.js" \
+            "f0aea0f75f48559013ae6643c2479dd737d26da42d5524e6d2b70915ae6523c7"
+          fetch_pinned "https://unpkg.com/xterm@5.3.0/css/xterm.css" \
+            "$SITE/vendor/xterm.css" \
+            "832f3f2c603b43ad4351ff04970150cc7a873014276db126a6065c6dd81e4872"
+          fetch_pinned "https://unpkg.com/xterm-pty@0.12.0/index.js" \
+            "$SITE/vendor/xterm-pty.js" \
+            "2e7cbffea02dad1f72637c564534d104a13f9eec306deb9cc34fffe1faa58947"
+          # coi-serviceworker adds COOP/COEP headers through a service worker,
+          # because GitHub Pages cannot send them. Same pinned qemu-wasm-demo
+          # commit as the emulator assets below.
+          fetch_pinned "https://raw.githubusercontent.com/ktock/qemu-wasm-demo/0208c86ea45253c26c0ea6907f6db2dec89eb7b2/docs/coi-serviceworker.js" \
+            "$SITE/coi-serviceworker.js" \
+            "0ddfdc89547da3e9aaba7f39494f8c5358340d457d32c268fb9d7c793a3ca808"
+
+          # QEMU Wasm x86_64 (qemu-wasm-demo-images commit b7c549b5..., built by
+          # qemu-wasm-demo commit 0208c86e...). Raw upstream files, hash-pinned.
+          QEMU_BASE="https://raw.githubusercontent.com/ktock/qemu-wasm-demo-images/b7c549b5e6f4c376f76483a03e983214421434ad/alpine-x86_64"
+          fetch_pinned "$QEMU_BASE/out.js" \
+            "$SITE/qemu/out.js" \
+            "dab94140dc2ea847181ba47ae4cbd759728e551d8fd9ba9de409711ed25eddcc"
+          fetch_pinned "$QEMU_BASE/qemu-system-x86_64.wasm" \
+            "$SITE/qemu/qemu-system-x86_64.wasm" \
+            "f53107a35029d676aa551cd00d042f4f65af39a89bf72464494321fafdf54191"
+          fetch_pinned "$QEMU_BASE/qemu-system-x86_64.worker.js" \
+            "$SITE/qemu/qemu-system-x86_64.worker.js" \
+            "8efab02a9cb5ee63ced22e9853bce74cbb895d15a5fb3d5139fef855c50f62ea"
+          fetch_pinned "$QEMU_BASE/load-rom.js" \
+            "$SITE/qemu/load-rom.js" \
+            "617e4dc685cb2cedada4844f097eb18a56cf0f8bbd4c4e2e9231b4f07d0d8a88"
+          fetch_pinned "$QEMU_BASE/load-rom.data" \
+            "$SITE/qemu/load-rom.data" \
+            "15de099e1363ceb13a31b9d11836337bab974f9460836449330b20c0534d06c9"
+
+          version=$(sed -n 's/^ID=//p' VERSION)
+          cp dist/vmlinuz-ember "$SITE/demo/vmlinuz-ember"
+          cp "dist/flarium-${version}-amd64-initrd.gz" "$SITE/demo/flarium-initrd.gz"
+
+          # Metadata the page reads: sizes and SHA-256 hashes let the browser
+          # verify what it loads and keep it in Cache Storage keyed by version.
+          export DEMO_VERSION="${GITHUB_SHA}"
+          export DEMO_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export DEMO_EMBERKEN_RELEASE="$(sed -n 's/^EMBERKEN_RELEASE_TAG=//p' EMBERKEN_VERSION)"
+          export DEMO_KERNEL_RELEASE="$(sed -n 's/^EMBERKEN_VERSION=//p' EMBERKEN_VERSION)$(sed -n 's/^EMBERKEN_LOCALVERSION=//p' EMBERKEN_VERSION)"
+          python3 - "$SITE" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          site = pathlib.Path(sys.argv[1])
+          kernel = site / "demo" / "vmlinuz-ember"
+          initrd = site / "demo" / "flarium-initrd.gz"
+          def digest(p):
+              h = hashlib.sha256()
+              with p.open("rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+          meta = {
+              "name": "FlairiumOS browser demo",
+              "version": os.environ["DEMO_VERSION"],
+              "kernel_path": "vmlinuz-ember",
+              "initrd_path": "flarium-initrd.gz",
+              "kernel_bytes": kernel.stat().st_size,
+              "initrd_bytes": initrd.stat().st_size,
+              "total_bytes": kernel.stat().st_size + initrd.stat().st_size,
+              "kernel_sha256": digest(kernel),
+              "initrd_sha256": digest(initrd),
+              "emberken_release": os.environ["DEMO_EMBERKEN_RELEASE"],
+              "kernel_release": os.environ["DEMO_KERNEL_RELEASE"],
+              "built_at": os.environ["DEMO_BUILT_AT"],
+          }
+          (site / "demo" / "demo.json").write_text(json.dumps(meta, indent=2) + "\n")
+          print(json.dumps(meta, indent=2))
+          PY
+          du -sh "$SITE" "$SITE/demo" "$SITE/qemu"
+          ls -lh "$SITE/demo"
+          test "$(stat -c%s "$SITE/demo/vmlinuz-ember")" -lt 100000000
+          test "$(stat -c%s "$SITE/demo/flarium-initrd.gz")" -lt 100000000
+          test "$(stat -c%s "$SITE/qemu/qemu-system-x86_64.wasm")" -lt 100000000
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

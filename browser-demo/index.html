@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlairiumOS live demo - QEMU on the web</title>
+<link rel="stylesheet" href="vendor/xterm.css">
+<style>
+  :root {
+    --ink: #f4ede4;
+    --muted: #b9aa98;
+    --bg: #120e0b;
+    --panel: #1c1611;
+    --line: #3a2c20;
+    --ember: #f2762e;
+    --ember-soft: #ffb27a;
+    --ok: #8fd18a;
+    --err: #ff6b5e;
+    --err-bg: #2a1410;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1060px; margin: 0 auto; padding: 24px 18px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; }
+  h1 { font-size: 1.65rem; margin: 0; letter-spacing: 0.02em; }
+  h1 span { color: var(--ember); }
+  .tag { color: var(--muted); font-size: 0.92rem; }
+  p { margin: 0.7em 0; }
+  a { color: var(--ember-soft); }
+  code, kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.92em;
+    background: #241b14;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px;
+    margin-top: 16px;
+  }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+  #status { color: var(--ember-soft); font-weight: 600; }
+  .btn {
+    border: 1px solid var(--ember);
+    background: var(--ember);
+    color: #1a0f08;
+    font: inherit;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--ember-soft); }
+  .btn.secondary { background: transparent; color: var(--ember-soft); }
+  .btn.secondary:hover { background: #2a1e15; }
+  #screen-wrap {
+    margin-top: 12px;
+    background: #080604;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px;
+    min-height: 440px;
+    overflow-x: auto;
+    cursor: text;
+  }
+  #screen { width: 100%; height: 440px; }
+  #screen:focus-within { outline: 2px solid #6b4327; outline-offset: 2px; }
+  #error {
+    margin-top: 16px;
+    background: var(--err-bg);
+    border: 1px solid var(--err);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  #error[hidden] { display: none; }
+  #error h2 { margin: 0 0 6px; color: var(--err); font-size: 1.15rem; }
+  #error p { margin: 0.4em 0 0.9em; }
+  .meta { color: var(--muted); font-size: 0.9rem; }
+  .meta strong { color: var(--ink); font-weight: 600; }
+  .hint { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+  .hint .btn { padding: 5px 10px; font-weight: 600; }
+  ul { margin: 0.4em 0; padding-left: 1.2em; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) {
+    .cols { grid-template-columns: 1fr; }
+    #screen, #screen-wrap { min-height: 360px; height: 360px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Flairium<span>OS</span> live demo</h1>
+      <div class="tag">Real x86_64 QEMU in your browser (WebAssembly) &middot; small console demo image</div>
+    </div>
+    <button class="btn secondary" type="button" data-reboot>Reboot QEMU</button>
+  </header>
+
+  <div class="panel">
+    <div class="bar">
+      <div id="status" role="status" aria-live="polite">Starting&hellip;</div>
+      <div class="hint">
+        <button class="btn" type="button" id="send-help">Send <code>flarium help</code></button>
+        <button class="btn secondary" type="button" id="focus-screen">Focus screen</button>
+      </div>
+    </div>
+    <div id="screen-wrap" title="Click the screen, then type on your keyboard.">
+      <div id="screen" aria-label="FlairiumOS console"></div>
+    </div>
+    <p class="meta">
+      <strong id="image-info">Demo image: loading details&hellip;</strong><br>
+      <span id="cache-info">Image cache: checking&hellip;</span>
+    </p>
+  </div>
+
+  <div id="error" role="alert" hidden>
+    <h2 id="error-title">QEMU stopped</h2>
+    <p id="error-message"></p>
+    <button class="btn" type="button" data-reboot>Reboot QEMU</button>
+  </div>
+
+  <section class="panel">
+    <div class="cols">
+      <div>
+        <h2 style="font-size:1.05rem;margin:0 0 4px">What is running</h2>
+        <p>This page boots the real FlairiumOS console image on an x86_64 QEMU built to WebAssembly
+        (<a href="https://github.com/ktock/qemu-wasm">QEMU Wasm</a> 8.2.0). The guest kernel is the
+        EmberKen release pinned in <code>EMBERKEN_VERSION</code>; the root filesystem is the
+        FlairiumOS BusyBox userspace packed by <code>./build.sh</code>. Nothing is emulated by
+        the page itself.</p>
+        <p>The full release ISO is about 730 MB, which is too big for a browser demo. This demo
+        uses only the kernel and the console initramfs (about 16 MB together). There is no Plasma
+        desktop in this image.</p>
+      </div>
+      <div>
+        <h2 style="font-size:1.05rem;margin:0 0 4px">Try it</h2>
+        <p>Click the screen, then type. Keyboard input goes to the VM serial console. Mouse clicks
+        focus the screen and select text; the guest is a text console.</p>
+        <ul>
+          <li><code>flarium help</code> &mdash; available commands</li>
+          <li><code>flarium info</code> &mdash; kernel, hostname, memory</li>
+          <li><code>uname -a</code> &mdash; Linux x86_64, EmberKen kernel</li>
+          <li><code>flarium poweroff</code> &mdash; stop the VM (the error panel appears; use Reboot QEMU)</li>
+        </ul>
+        <p>If the VM stops, crashes or the browser suspends the page, an error message appears
+        with a <strong>Reboot QEMU</strong> button. The demo image is kept in the browser's Cache
+        Storage, so a reboot does not download it again. This QEMU build has no live save-state
+        snapshot; the cached image is what makes reboot fast.</p>
+      </div>
+    </div>
+    <p class="meta">Emulator: <a href="https://github.com/ktock/qemu-wasm">ktock/qemu-wasm</a> and
+    <a href="https://github.com/ktock/qemu-wasm-demo">ktock/qemu-wasm-demo</a> (pinned build).
+    Licences and source links: <a href="THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a>.</p>
+  </section>
+</main>
+
+<script src="coi-serviceworker.js"></script>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/xterm-pty.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
