@@ -35,6 +35,8 @@ TOKEN_VARS = {"bitbucket": "AIRCAKE_BITBUCKET_TOKEN", "github": "AIRCAKE_TOKEN",
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
 MAX_PACKAGE_FILES = 10000
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._+-]*$")
+# A writer lock older than this is stale even if its PID is still alive.
+LOCK_STALE_SECONDS = 6 * 60 * 60
 
 def root_prefix() -> Path:
     """AIRCAKE_ROOT prefixes every system path (tests run unprivileged)."""
@@ -49,6 +51,9 @@ def paths() -> dict:
         "db": base / "db.json",
         "manifest": base / "aircake.json",
         "lock": base / "aircake-lock.json",
+        "writer_lock": base / "writer.lock",
+        "journal": base / "transaction.json",
+        "transaction_dir": base / "transaction",
         "staging": base / "staging",
         "packages": root / "opt/aircake",
         "system": root,
@@ -91,6 +96,140 @@ def save_json(path: Path, data: dict):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2) + "\n")
     tmp.replace(path)
+
+def _fsync_dir(path: Path):
+    try:
+        fd = os.open(str(path), os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+def _fsync_path(path: Path):
+    if path.is_symlink():
+        return
+    try:
+        if path.is_dir():
+            _fsync_dir(path)
+        elif path.exists():
+            fd = os.open(str(path), os.O_RDONLY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    except OSError:
+        pass
+
+def _write_json_durable(path: Path, data: dict):
+    """Write JSON atomically and flush it to disk before replacing the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w") as f:
+        f.write(json.dumps(data, indent=2) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    _fsync_dir(path.parent)
+
+# ------------------------------------------------------------- writer lock
+
+class WriterLockError(RuntimeError):
+    """Another live AirCake process holds the writer lock."""
+
+def _pid_alive(pid) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+def _read_lock_file(path: Path) -> tuple:
+    try:
+        raw = path.read_text()
+        info = json.loads(raw)
+        if not isinstance(info, dict):
+            info = {}
+    except (OSError, ValueError, TypeError):
+        raw = ""
+        info = {}
+    return raw, info
+
+def _lock_is_stale(path: Path, info: dict) -> bool:
+    started = info.get("started_at")
+    if not isinstance(started, (int, float)):
+        try:
+            started = path.stat().st_mtime
+        except OSError:
+            return True
+    if time.time() - float(started) > LOCK_STALE_SECONDS:
+        return True
+    pid = info.get("pid")
+    if isinstance(pid, int) and pid > 0 and not _pid_alive(pid):
+        return True
+    return False
+
+def acquire_writer_lock() -> dict:
+    """Take the single-writer lock, recovering a stale lock safely."""
+    p = paths()
+    lock_path = p["writer_lock"]
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    token = os.urandom(16).hex()
+    info = {"pid": os.getpid(), "started_at": time.time(), "token": token}
+    payload = json.dumps(info) + "\n"
+    for _ in range(10):
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            raw, existing = _read_lock_file(lock_path)
+            if not os.path.lexists(lock_path):
+                continue
+            if not _lock_is_stale(lock_path, existing):
+                pid = existing.get("pid")
+                who = f"PID {pid}" if isinstance(pid, int) else "an unknown process"
+                raise WriterLockError(
+                    f"AirCake is busy: {who} holds the writer lock {lock_path}. "
+                    "Wait for that process to finish. If no AirCake process is "
+                    f"running, remove {lock_path} and try again.")
+            # Remove the stale lock only if its content did not change while checked.
+            raw_again, _ = _read_lock_file(lock_path)
+            if raw_again != raw:
+                continue
+            try:
+                lock_path.unlink()
+            except FileNotFoundError:
+                pass
+            old_pid = existing.get("pid")
+            print(f"[AirCake] Recovered stale writer lock "
+                  f"(PID {old_pid if isinstance(old_pid, int) else 'unknown'}).")
+            continue
+        else:
+            with os.fdopen(fd, "w") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            _fsync_dir(lock_path.parent)
+            return info
+    raise WriterLockError(f"Could not acquire writer lock {lock_path} after several attempts")
+
+def release_writer_lock(info: dict):
+    if not info:
+        return
+    lock_path = paths()["writer_lock"]
+    _, current = _read_lock_file(lock_path)
+    if current.get("token") == info.get("token"):
+        try:
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
+        _fsync_dir(lock_path.parent)
 
 # ---------------------------------------------------------------- versions
 
@@ -1364,6 +1503,139 @@ def sync_compat_files(packages: dict):
     save_json(p["manifest"], manifest)
     save_json(p["lock"], lock)
 
+def _backup_for_transaction(target: Path, backup_path: Path) -> dict:
+    if os.path.lexists(target):
+        if target.is_symlink():
+            return {"kind": "symlink", "target": os.readlink(target)}
+        st = target.stat()
+        shutil.copy2(target, backup_path, follow_symlinks=False)
+        _fsync_path(backup_path)
+        return {"kind": "file", "path": str(backup_path),
+                "uid": st.st_uid, "gid": st.st_gid,
+                "mode": stat.S_IMODE(st.st_mode)}
+    return {"kind": "none"}
+
+def _cleanup_transaction(journal_path: Path = None, txn_dir: Path = None):
+    journal_path = Path(journal_path or paths()["journal"])
+    txn_dir = Path(txn_dir or paths()["transaction_dir"])
+    # Remove the journal first: leftovers without a journal are safe to sweep.
+    try:
+        journal_path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    shutil.rmtree(txn_dir, ignore_errors=True)
+    _fsync_dir(journal_path.parent)
+
+def _restore_db_file(entry: dict):
+    path = Path(entry["path"])
+    backup = entry.get("backup")
+    if backup:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".aircake-restore")
+        shutil.copy2(Path(backup), tmp, follow_symlinks=False)
+        os.replace(tmp, path)
+        _fsync_path(path)
+    else:
+        try:
+            path.unlink()
+        except FileNotFoundError:
+            pass
+
+def _rollback_transaction(journal: dict, journal_path: Path = None):
+    """Restore every target and database file from a journal's backups."""
+    journal_path = Path(journal_path or paths()["journal"])
+    errors = []
+    for action in reversed(journal.get("actions", [])):
+        target = Path(action["target"])
+        backup = action.get("backup") or {"kind": "none"}
+        try:
+            kind = backup.get("kind")
+            if kind == "symlink":
+                if os.path.lexists(target):
+                    target.unlink()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.symlink(backup["target"], target)
+            elif kind == "file":
+                if os.path.lexists(target):
+                    target.unlink()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                tmp = target.with_name(target.name + ".aircake-restore")
+                shutil.copy2(backup["path"], tmp, follow_symlinks=False)
+                if backup.get("uid") is not None and backup.get("gid") is not None:
+                    try:
+                        os.chown(tmp, backup["uid"], backup["gid"])
+                    except PermissionError:
+                        pass
+                if backup.get("mode") is not None:
+                    os.chmod(tmp, backup["mode"])
+                os.replace(tmp, target)
+                _fsync_path(target)
+            else:
+                if action.get("kind") != "remove" and os.path.lexists(target):
+                    target.unlink()
+        except Exception as exc:
+            errors.append(f"{target}: {exc}")
+    for entry in reversed(journal.get("db_backups", [])):
+        try:
+            _restore_db_file(entry)
+        except Exception as exc:
+            errors.append(f"{entry.get('path')}: {exc}")
+    package_dir = journal.get("package_dir")
+    if package_dir and package_dir.get("created"):
+        try:
+            Path(package_dir["path"]).rmdir()
+        except OSError:
+            pass
+    for d in sorted(journal.get("created_dirs", []),
+                    key=lambda s: len(Path(s).parts), reverse=True):
+        try:
+            Path(d).rmdir()
+        except OSError:
+            pass
+    if errors:
+        raise RuntimeError("Could not roll back interrupted transaction: " + errors[0])
+    _cleanup_transaction(journal_path)
+
+def recover_pending_transaction() -> bool:
+    """Roll back or finish an interrupted transaction left on disk."""
+    p = paths()
+    journal_path = p["journal"]
+    if not journal_path.exists():
+        if p["transaction_dir"].exists():
+            shutil.rmtree(p["transaction_dir"], ignore_errors=True)
+        return False
+    try:
+        journal = json.loads(journal_path.read_text())
+        if not isinstance(journal, dict):
+            raise ValueError("journal is not a JSON object")
+    except Exception as exc:
+        raise ValueError(
+            f"Transaction journal {journal_path} is unreadable ({exc}); "
+            "refusing to continue until it is fixed or removed") from exc
+    name = journal.get("package") or "unknown package"
+    if journal.get("phase") == "committed":
+        _cleanup_transaction(journal_path, p["transaction_dir"])
+        print(f"[AirCake] Recovered interrupted transaction: kept committed install of {name}.")
+    else:
+        _rollback_transaction(journal, journal_path)
+        print(f"[AirCake] Recovered interrupted transaction: rolled back incomplete install of {name}.")
+    return True
+
+def _recover_if_needed():
+    """Recover a leftover journal for a read-only command when no writer is live."""
+    if not paths()["journal"].exists():
+        return
+    try:
+        lock = acquire_writer_lock()
+    except WriterLockError:
+        return
+    try:
+        recover_pending_transaction()
+    finally:
+        release_writer_lock(lock)
+
 def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                   depth: int = 0) -> dict:
     """Stage, verify, then place one package; roll back on any failure."""
@@ -1458,58 +1730,12 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             if os.path.lexists(dest) and not owner:
                 raise ValueError(f"{dest} exists and no package owns it; refusing to overwrite")
             _refuse_symlink_parents(dest)
-        journal, created_dirs = [], []
-        try:
-            for staged, dest, mode, kind, target, uid, gid in actions:
-                parent = dest.parent
-                missing = []
-                while not parent.exists():
-                    missing.append(parent)
-                    parent = parent.parent
-                for d in reversed(missing):
-                    d.mkdir()
-                    created_dirs.append(d)
-                backup = None
-                if os.path.lexists(dest):
-                    if dest.is_symlink():
-                        backup = ("symlink", os.readlink(dest))
-                    else:
-                        backup_path = stage / ".backup" / str(len(journal))
-                        backup_path.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.copy2(dest, backup_path, follow_symlinks=False)
-                        backup = ("file", backup_path)
-                    dest.unlink()
-                journal.append((dest, backup))
-                if kind == "file":
-                    shutil.copy2(staged, dest, follow_symlinks=False)
-                    os.chown(dest, uid, gid)
-                    dest.chmod(mode)
-                else:
-                    os.symlink(target, dest)
-        except BaseException:
-            for dest, backup in reversed(journal):
-                if os.path.lexists(dest):
-                    dest.unlink()
-                if backup:
-                    if backup[0] == "symlink":
-                        os.symlink(backup[1], dest)
-                    else:
-                        shutil.copy2(backup[1], dest, follow_symlinks=False)
-            for d in reversed(created_dirs):
-                try:
-                    d.rmdir()
-                except OSError:
-                    pass
-            raise
         old = packages.get(name, {})
         new_paths = {str(action[1]) for action in actions}
         old_scope = old.get("scope", "local")
         old_root = p["system"] if old_scope == "system" else p["install"]
-        for old_path in list(package_paths(old)):  # upgrade: drop stale owned files/links
-            if old_path not in new_paths:
-                old_dest = Path(old_path)
-                old_dest.unlink(missing_ok=True)
-                _prune_empty_parents(old_dest.parent, old_root)
+        stale_paths = [old_path for old_path in package_paths(old)
+                       if old_path not in new_paths]
         record = {
             "name": name, "version": meta["version"], "release": meta["release"],
             "scope": scope,
@@ -1519,18 +1745,134 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             "requires": meta["requires"], "provides": meta["provides"],
             "reason": old.get("reason", reason) if reason == "dependency" else reason,
             "files": [{"path": str(dest), "mode": mode, "uid": uid, "gid": gid,
-                       "sha256": hashlib.sha256(dest.read_bytes()).hexdigest()}
-                      for _, dest, mode, kind, _, uid, gid in actions if kind == "file"],
+                       "sha256": hashlib.sha256(Path(staged).read_bytes()).hexdigest()}
+                      for staged, dest, mode, kind, _, uid, gid in actions if kind == "file"],
             "links": [{"path": str(dest), "kind": "symlink", "target": target}
                       for _, dest, _, kind, target, _, _ in actions if kind == "symlink"],
         }
-        packages[name] = record
-        save_db(packages)
-        sync_compat_files(packages)
+        txn_actions = []
+        for staged, dest, mode, kind, target, uid, gid in actions:
+            txn_actions.append({
+                "target": str(dest), "kind": kind,
+                "staged": str(staged) if kind == "file" else None,
+                "mode": mode if kind == "file" else None,
+                "uid": uid if kind == "file" else None,
+                "gid": gid if kind == "file" else None,
+                "link": target if kind == "symlink" else None,
+                "prune_stop": None,
+            })
+        for old_path in stale_paths:  # upgrade: drop stale owned files/links
+            txn_actions.append({
+                "target": old_path, "kind": "remove",
+                "staged": None, "mode": None, "uid": None, "gid": None,
+                "link": None, "prune_stop": str(old_root),
+            })
+        created_dirs, seen_dirs = [], set()
+        for action in actions:
+            dest = action[1]
+            parent = dest.parent
+            missing = []
+            while not parent.exists() and parent != parent.parent:
+                missing.append(parent)
+                parent = parent.parent
+            for d in reversed(missing):
+                text = str(d)
+                if text not in seen_dirs:
+                    seen_dirs.add(text)
+                    created_dirs.append(text)
+        created_dirs.sort(key=lambda s: len(Path(s).parts))
         keep = p["packages"] / name
-        keep.mkdir(parents=True, exist_ok=True)
-        if meta_file.exists():
-            shutil.copy2(meta_file, keep / "package.json")
+        journal_path = p["journal"]
+        txn_dir = p["transaction_dir"]
+        if journal_path.exists():
+            raise ValueError(f"An unrecovered transaction journal exists at {journal_path}")
+        shutil.rmtree(txn_dir, ignore_errors=True)
+        txn_dir.mkdir(parents=True, exist_ok=True)
+        journal = None
+        try:
+            for i, item in enumerate(txn_actions):
+                item["backup"] = _backup_for_transaction(
+                    Path(item["target"]), txn_dir / f"backup-{i}")
+            db_backups = []
+            for i, (label, db_path) in enumerate((
+                    ("db", p["db"]), ("manifest", p["manifest"]),
+                    ("compat_lock", p["lock"]),
+                    ("package_meta", keep / "package.json"))):
+                if os.path.lexists(db_path):
+                    backup_path = txn_dir / f"db-backup-{i}-{label}"
+                    shutil.copy2(db_path, backup_path, follow_symlinks=False)
+                    _fsync_path(backup_path)
+                    db_backups.append({"path": str(db_path), "backup": str(backup_path)})
+                else:
+                    db_backups.append({"path": str(db_path), "backup": None})
+            journal = {
+                "format": 1, "id": os.urandom(8).hex(), "pid": os.getpid(),
+                "started_at": time.time(), "phase": "prepared",
+                "package": name,
+                "actions": txn_actions,
+                "created_dirs": created_dirs,
+                "db_change": {
+                    "file": str(p["db"]), "package": name,
+                    "old_version": old.get("version"),
+                    "new_version": meta["version"], "record": record,
+                },
+                "db_backups": db_backups,
+                "package_dir": {"path": str(keep), "created": not keep.exists()},
+            }
+            # The journal is durable before any destination file is touched.
+            _write_json_durable(journal_path, journal)
+        except BaseException:
+            if journal is not None and journal_path.exists():
+                try:
+                    _rollback_transaction(journal, journal_path)
+                except Exception:
+                    pass
+            else:
+                shutil.rmtree(txn_dir, ignore_errors=True)
+            raise
+        try:
+            for d in created_dirs:
+                Path(d).mkdir(exist_ok=True)
+            for item in txn_actions:
+                target = Path(item["target"])
+                backup = item["backup"]
+                if backup.get("kind") != "none" and os.path.lexists(target):
+                    target.unlink()
+                if item["kind"] == "remove":
+                    if os.path.lexists(target):
+                        target.unlink()
+                    stop = Path(item["prune_stop"]) if item.get("prune_stop") else old_root
+                    _prune_empty_parents(target.parent, stop)
+                elif item["kind"] == "file":
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item["staged"], target, follow_symlinks=False)
+                    os.chown(target, item["uid"], item["gid"])
+                    target.chmod(item["mode"])
+                    _fsync_path(target)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.symlink(item["link"], target)
+                _fsync_dir(target.parent)
+            packages[name] = record
+            save_db(packages)
+            sync_compat_files(packages)
+            keep.mkdir(parents=True, exist_ok=True)
+            if meta_file.exists():
+                shutil.copy2(meta_file, keep / "package.json")
+            for key in ("db", "manifest", "lock"):
+                _fsync_path(p[key])
+            journal["phase"] = "committed"
+            _write_json_durable(journal_path, journal)
+        except BaseException as exc:
+            try:
+                _rollback_transaction(journal, journal_path)
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    f"Install of {name} failed ({exc}) and rollback failed: "
+                    f"{rollback_error}") from exc
+            raise
+        else:
+            _cleanup_transaction(journal_path, txn_dir)
         refresh_sycoca()
         print(f"[AirCake] Installed {name} {meta['version']} "
               f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
@@ -1659,6 +2001,12 @@ COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
             "autoremove", "info", "installed", "verify", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
+def _needs_writer_lock(args) -> bool:
+    """Commands that change the package database or installed files."""
+    if args.cmd in ("init", "install", "remove", "upgrade"):
+        return True
+    return args.cmd == "autoremove" and not getattr(args, "dry_run", False)
+
 def completion_script(shell: str) -> str:
     cmds = " ".join(COMMANDS)
     if shell == "bash":
@@ -1720,18 +2068,24 @@ def main(argv=None, client: ForgeClient = None):
 
     args = p.parse_args(argv)
     client = client or ForgeClient()
-    if not args.cmd:
-        installed = load_db()
-        sources = load_sources()
-        enabled = sum(1 for s in sources if s.get("enabled"))
-        print("aircake — the FlairiumOS package manager")
-        print(f"  {len(installed)} package(s) installed; main mirror "
-              f"{client.index_spec()}; {enabled}/{len(sources)} extra source(s) enabled")
-        print("  commands: " + " ".join(COMMANDS))
-        print("  try: aircake update && aircake list")
-        return
     paths_ = paths()
+    lock = None
     try:
+        if _needs_writer_lock(args):
+            lock = acquire_writer_lock()
+            recover_pending_transaction()
+        elif paths_["journal"].exists():
+            _recover_if_needed()
+        if not args.cmd:
+            installed = load_db()
+            sources = load_sources()
+            enabled = sum(1 for s in sources if s.get("enabled"))
+            print("aircake — the FlairiumOS package manager")
+            print(f"  {len(installed)} package(s) installed; main mirror "
+                  f"{client.index_spec()}; {enabled}/{len(sources)} extra source(s) enabled")
+            print("  commands: " + " ".join(COMMANDS))
+            print("  try: aircake update && aircake list")
+            return
         if args.cmd == "init":
             paths_["base"].mkdir(parents=True, exist_ok=True)
             if not paths_["db"].exists():
@@ -1935,6 +2289,9 @@ def main(argv=None, client: ForgeClient = None):
         sys.exit("Error: Run as root (or doas/sudo) to modify FlairiumOS system directories.")
     except Exception as e:
         sys.exit(f"Error: {e}")
+    finally:
+        if lock is not None:
+            release_writer_lock(lock)
 
 if __name__ == "__main__":
     main()

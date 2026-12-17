@@ -3,7 +3,7 @@
 
     python3 scripts/test-aircake.py
 """
-import hashlib, io, json, os, stat, sys, tempfile, zipfile
+import hashlib, io, json, os, stat, subprocess, sys, tempfile, time, zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -693,6 +693,7 @@ def main():
 
     test_real_system_scope()
     test_signed_index()
+    test_lock_and_journal()
 
     print()
     if FAILURES:
@@ -931,6 +932,170 @@ def test_signed_index():
             check("signed: wrong per-source pin refused (no cache fallback)", code != 0
                   and "source 'extras'" in out and "not trusted" in out
                   and "second" not in out)
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+def test_lock_and_journal():
+    """Writer lock (live/stale) and crash-safe journal recovery, no mocks."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX")}
+    os.environ.pop("AIRCAKE_INDEX", None)
+    os.environ.pop("AIRCAKE_CONF", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            os.environ["AIRCAKE_ROOT"] = tmp
+
+            def make_airp(name, version, files):
+                path = root / f"{name}-{version}.airp"
+                meta = {"format": 2, "name": name, "version": version,
+                        "release": 1, "arch": ["any"], "license": "MIT",
+                        "description": f"{name} test", "requires": {}}
+                with zipfile.ZipFile(path, "w") as zf:
+                    zf.writestr("package.json", json.dumps(meta, indent=2) + "\n")
+                    for rel, content in files.items():
+                        info = zipfile.ZipInfo(f"files/{rel}")
+                        info.external_attr = 0o755 << 16
+                        zf.writestr(info, content if isinstance(content, bytes)
+                                    else content.encode())
+                return path
+
+            code, out = run(None, "init")
+            lock_path = aircake.paths()["writer_lock"]
+            journal_path = aircake.paths()["journal"]
+            txn_dir = aircake.paths()["transaction_dir"]
+            check("lock: init releases writer lock", code == 0
+                  and not lock_path.exists())
+
+            lockdemo = make_airp("lockdemo", "1.0.0",
+                                 {"bin/lockdemo": "#!/bin/sh\necho lock\n"})
+            lock_target = root / "usr/local/bin/lockdemo"
+
+            live = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+            try:
+                lock_path.write_text(json.dumps(
+                    {"pid": live.pid, "started_at": time.time()}) + "\n")
+                code, out = run(None, "install", str(lockdemo))
+                check("lock: live PID refuses second writer", code != 0
+                      and "holds the writer lock" in out
+                      and f"PID {live.pid}" in out
+                      and lock_path.exists() and not lock_target.exists())
+            finally:
+                live.terminate()
+                live.wait(timeout=5)
+
+            dead = subprocess.Popen([sys.executable, "-c", "pass"])
+            dead.wait(timeout=5)
+            lock_path.write_text(json.dumps(
+                {"pid": dead.pid, "started_at": time.time()}) + "\n")
+            code, out = run(None, "install", str(lockdemo))
+            check("lock: dead PID stale lock recovered", code == 0
+                  and "Recovered stale writer lock" in out
+                  and lock_target.exists() and not lock_path.exists())
+
+            lock_path.write_text(json.dumps(
+                {"pid": os.getpid(),
+                 "started_at": time.time() - aircake.LOCK_STALE_SECONDS - 10}) + "\n")
+            code, out = run(None, "remove", "lockdemo")
+            check("lock: old stale lock recovered", code == 0
+                  and "Recovered stale writer lock" in out
+                  and not lock_target.exists() and not lock_path.exists())
+
+            # ---- interrupted transaction journal is rolled back on next run
+            jrn = make_airp("jrn", "1.0.0", {"bin/jrn": "old content\n"})
+            code, out = run(None, "install", str(jrn))
+            target = root / "usr/local/bin/jrn"
+            db_path = aircake.paths()["db"]
+            check("journal: baseline install", code == 0
+                  and target.read_text() == "old content\n")
+            txn_dir.mkdir(parents=True, exist_ok=True)
+            backup_target = txn_dir / "backup-0"
+            backup_target.write_text("old content\n")
+            db_backups = []
+            for i, (label, path) in enumerate((
+                    ("db", db_path), ("manifest", aircake.paths()["manifest"]),
+                    ("compat_lock", aircake.paths()["lock"]),
+                    ("package_meta", aircake.paths()["packages"] / "jrn/package.json"))):
+                if path.exists():
+                    backup = txn_dir / f"db-backup-{i}-{label}"
+                    backup.write_bytes(path.read_bytes())
+                    db_backups.append({"path": str(path), "backup": str(backup)})
+                else:
+                    db_backups.append({"path": str(path), "backup": None})
+            # Simulate a power cut after the destination file changed but
+            # before the database committed.
+            target.write_text("half new\n")
+            db_data = json.loads(db_path.read_text())
+            db_data["packages"]["jrn"]["version"] = "9.9.9"
+            db_path.write_text(json.dumps(db_data, indent=2) + "\n")
+            journal = {
+                "format": 1, "id": "test-rollback", "pid": os.getpid(),
+                "started_at": time.time(), "phase": "prepared", "package": "jrn",
+                "actions": [{
+                    "target": str(target), "kind": "file",
+                    "staged": str(root / "missing-staged"), "mode": 0o755,
+                    "link": None, "prune_stop": None,
+                    "backup": {"kind": "file", "path": str(backup_target)},
+                }],
+                "created_dirs": [],
+                "db_change": {"file": str(db_path), "package": "jrn",
+                              "old_version": "1.0.0", "new_version": "9.9.9",
+                              "record": {}},
+                "db_backups": db_backups,
+                "package_dir": {"path": str(aircake.paths()["packages"] / "jrn"),
+                                "created": False},
+            }
+            journal_path.write_text(json.dumps(journal, indent=2) + "\n")
+            code, out = run(None, "installed")
+            check("journal: interrupted transaction rolled back on next run",
+                  code == 0 and "rolled back incomplete install of jrn" in out
+                  and target.read_text() == "old content\n"
+                  and aircake.load_db()["jrn"]["version"] == "1.0.0"
+                  and not journal_path.exists() and not txn_dir.exists()
+                  and not lock_path.exists())
+
+            # ---- committed journal is kept and cleaned up
+            txn_dir.mkdir(parents=True, exist_ok=True)
+            backup_target = txn_dir / "backup-0"
+            backup_target.write_text("old content\n")
+            target.write_text("committed new\n")
+            committed = dict(journal, id="test-commit", phase="committed",
+                             db_backups=[],
+                             actions=[dict(journal["actions"][0],
+                                           backup={"kind": "file",
+                                                   "path": str(backup_target)})])
+            journal_path.write_text(json.dumps(committed, indent=2) + "\n")
+            code, out = run(None, "installed")
+            check("journal: committed journal kept and cleaned up",
+                  code == 0 and "kept committed install of jrn" in out
+                  and target.read_text() == "committed new\n"
+                  and not journal_path.exists() and not txn_dir.exists())
+
+            # ---- same-process failure still rolls back files and database
+            failpkg_v1 = make_airp("failpkg", "1.0.0", {"bin/failpkg": "v1\n"})
+            failpkg_v2 = make_airp("failpkg", "2.0.0", {"bin/failpkg": "v2\n"})
+            code, out = run(None, "install", str(failpkg_v1))
+            check("rollback: baseline v1 install", code == 0)
+            original_save_db = aircake.save_db
+
+            def boom(packages):
+                raise RuntimeError("simulated database write failure")
+
+            aircake.save_db = boom
+            try:
+                code, out = run(None, "install", str(failpkg_v2))
+            finally:
+                aircake.save_db = original_save_db
+            fail_target = root / "usr/local/bin/failpkg"
+            check("rollback: same-process failure restores old files and db",
+                  code != 0 and "simulated database write failure" in out
+                  and fail_target.read_text() == "v1\n"
+                  and aircake.load_db()["failpkg"]["version"] == "1.0.0"
+                  and not journal_path.exists() and not txn_dir.exists()
+                  and not lock_path.exists())
     finally:
         for key, value in old.items():
             if value is None:
