@@ -18,24 +18,32 @@ The four profiles are four different desktops, not trims of one:
 | Night light, indexing | on | Plasma defaults seeded, unused by Xfce | n/a | Plasma Mobile defaults |
 | X server | yes | yes | **no** | **no** — Wayland (`kwin_wayland`, needs a DRM device) |
 
-Full holds Plasma, which is already huge by itself, so the base image
-ships Plasma only. Light, Minimal and Mobile live in the public aircake package
-repo — Bitbucket `openfiddles/flairium-packages`, under `packages/`:
+Full holds Plasma, which is already huge by itself, so the full image ships
+Plasma and the Flairium-KDE layers. The desktop packages are:
 
-- `packages/desktop-xfce` — `files/bin/flarium-xfce`, the Xfce session body
-- `packages/desktop-tui` — `files/bin/flarium-tui`, the TUI dashboard/menu
-- `packages/desktop-mobile` — `files/bin/flarium-mobile`, the Plasma Mobile launcher (`startplasmamobile`)
+- `flarium-kde-desktop` — Full/Plasma layer in GitHub `OpenFiddles/Flairium-KDE`;
+  pulls `flarium-kde-theme`, `flarium-kde-motion` and `flarium-kde-about`.
+- `flarium-kde-mobile` — Plasma Mobile layer, launcher and shell overrides, in
+  the same GitHub repo.
+- `flarium-kde-apps` — meta package for the converted KDE app packages in
+  Bitbucket `openfiddles/flairium-packages`. It is not installed yet because
+  AirCake has no system-scope install (`scope: system`, files under `/`); the
+  full image still gets Plasma and the apps from Alpine apk.
+- `desktop-xfce` — `files/bin/flarium-xfce`, the Xfce session body, in the
+  Bitbucket `openfiddles/flairium-packages` source.
+- `desktop-tui` — `files/bin/flarium-tui`, the TUI dashboard/menu, in the same
+  Bitbucket source.
 
 Choosing Light, Minimal or Mobile at setup therefore needs the network once:
 setup `apk add`s that profile's Alpine system packages (`xfce4
-xfce4-terminal`, `tmux micro htop mc curl git`, or `plasma-mobile` — aircake packages are
-files, so system dependencies are apk's job, stated in each package's
-description), then `aircake install desktop-xfce` / `desktop-tui` / `desktop-mobile` for the
-session payload. If anything fails — offline first boot included — setup
-says so plainly and falls back to Full/Plasma, recording `full` in
-`setup.conf`. A profile must never leave a machine without a desktop.
-The same fallback exists at boot: if the recorded profile's session
-files are missing, `flarium-session` logs it and starts Plasma.
+xfce4-terminal`, `tmux micro htop mc curl git`, or `plasma-mobile` — aircake
+packages are files, so system dependencies are apk's job, stated in each
+package's description), then `aircake install desktop-xfce` / `desktop-tui` /
+`flarium-kde-mobile` for the session payload. If anything fails — offline first
+boot included — setup says so plainly and falls back to Full/Plasma, recording
+`full` in `setup.conf`. A profile must never leave a machine without a desktop.
+The same fallback exists at boot: if the recorded profile's session files are
+missing, `flarium-session` logs it and starts Plasma.
 
 Minimal's TUI is a dashboard (host, kernel, memory, disk, network,
 aircake package count) and a menu: files (`mc`), editor (`micro`),
@@ -113,13 +121,12 @@ default apps that are actually installed, and no second Plasma
 Mobile wizard over Flairium setup. Marker:
 `~/.config/flarium-mobile-seeded-v4`; later user changes stick.
 Check with `flarium-mobile --check`, seed by hand with
-`flarium-mobile --seed-only`. The image ships `flarium-mobile` +
-ember icons; the `desktop-mobile` package carries the same script
-plus wallpaper/colour-scheme/icons under `files/share/` for machines
-that switch after install.
+`flarium-mobile --seed-only`. The `flarium-kde-mobile` package from
+`OpenFiddles/Flairium-KDE` carries `flarium-mobile`, the ember icons and
+the QML overrides; the full image installs it at build time.
 
 Mobile shell is Ember, not stock-transparent (2026-12-12, "I need a
-status bar and etc."): `rootfs-kde/mobile-shell/` ships QML overrides
+status bar and etc."): the `flarium-kde-mobile` package ships QML overrides
 installed to `/usr/local/share/plasma/` (searched before `/usr/share`,
 so they shadow Alpine's stock Plasma Mobile without forking it) —
 status bar containment (solid ink bar, ember underline, stock

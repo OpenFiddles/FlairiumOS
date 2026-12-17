@@ -64,7 +64,7 @@ file target). Install is path-safe and records the selection in
 ## Installer Drivers step
 
 Detected hardware is matched against available .aird packages
-(on-medium payloads + flairium-packages index). Matched drivers are
+(on-medium payloads + the enabled package sources). Matched drivers are
 pre-selected as recommended; the user can select/deselect each one.
 Unmatched drivers stay listed but unselected. Selected drivers
 install into the target during the drivers/firmware step, before

@@ -53,7 +53,7 @@ months, plus monthly point releases) rebasing instead of shipping.
 ## Phase 0 — what we already have (done)
 
 - Flarium wallpaper + colour scheme applied at session start
-  (`rootfs-kde/flarium-desktop`, `docs/flarium-look.md`).
+  (`flarium-kde-theme` package's `flarium-desktop`, `docs/flarium-look.md`).
 - Panel pins (Dolphin/Konsole/Settings/Firefox), skel defaults,
   night-light, mimeapps.
 - Cursive FlairiumOS wordmark + EmberKen gem-E flame in GRUB/Plymouth.
@@ -279,8 +279,8 @@ the chroot is for testing built packages, not compiling Qt.
 Custom Plasma pieces are packages like everything else
 (`docs/aircake.md`, `docs/replacing-apk.md`):
 
-- Phase 1 theme/look/applet packages are small QML/SVG — they can
-  live in the Bitbucket index directly, like `desktop-mobile`.
+- Phase 1 theme/look/applet packages are small QML/SVG — they live in
+  GitHub `OpenFiddles/Flairium-KDE` as `.airp` packages (`flarium-kde-*`).
 - Compiled components (Phase 2+) are big. They ship as external
   `.airp` artifacts: index stub on Bitbucket with `url` + required
   `sha256`, file hosted on GitHub Releases (2 GiB/file, no total

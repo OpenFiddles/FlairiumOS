@@ -1,17 +1,23 @@
 # Flarium desktop look
 
-The KDE edition and the disk image both carry one wallpaper, one colour scheme
-and an "About Flarium" entry, and a fresh boot shows all three. Everything else
-on the desktop is the stock Plasma 6 one: no Flarium panel layout, no desktop
-script, and the default panel with only the wallpaper and the colours changed.
+The KDE edition and the disk image both get the Flarium look from the
+`OpenFiddles/Flairium-KDE` packages and apply it at session start: the Ember
+wallpaper, the `Flarium` colour scheme, the `Flarium` Plasma theme, the ember
+look-and-feel and panel layout, the `flarium-motion` KWin effect and the
+"About Flarium" entry. The desktop is still Plasma 6; the look files are AirCake
+packages, not files built into this repository.
 
-| Part | File in this repository | Where the image has it |
+| Part | Package in OpenFiddles/Flairium-KDE | Where the image has it |
 | --- | --- | --- |
-| Wallpaper | `rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg` | `/usr/share/wallpapers/Flarium/...` |
-| Colour scheme | `rootfs-kde/color-schemes/Flarium.colors` | `/usr/share/color-schemes/Flarium.colors` |
-| Menu entry | `rootfs-kde/flarium-about.desktop` | `/usr/share/applications/flarium-about.desktop` |
-| About window | `rootfs-kde/flarium-about`, `rootfs-kde/flarium-about.qml` | `/usr/local/bin/flarium-about`, `/usr/share/flarium/flarium-about.qml` |
-| Applies the look | `rootfs-kde/flarium-desktop` | `/usr/local/bin/flarium-desktop` |
+| Wallpaper | `flarium-kde-theme`, `files/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg` | `/usr/local/share/wallpapers/Flarium/...` and `/usr/share/wallpapers/Flarium/...` |
+| Colour scheme | `flarium-kde-theme`, `files/share/color-schemes/Flarium.colors` | `/usr/local/share/color-schemes/Flarium.colors` and `/usr/share/color-schemes/Flarium.colors` |
+| Plasma theme | `flarium-kde-theme`, `files/share/plasma/desktoptheme/Flarium/` | `/usr/local/share/plasma/desktoptheme/Flarium/` |
+| Look-and-feel, panel | `flarium-kde-theme`, `files/share/plasma/look-and-feel/org.flarium.ember.desktop/` and `layout-templates/` | `/usr/local/share/plasma/...` |
+| Menu entry | `flarium-kde-about`, `files/share/applications/flarium-about.desktop` | `/usr/local/share/applications/flarium-about.desktop` and `/usr/share/applications/flarium-about.desktop` |
+| About window | `flarium-kde-about`, `files/bin/flarium-about` and `flarium-about.qml` | `/usr/local/bin/flarium-about`, `/usr/local/share/flarium/flarium-about.qml` |
+| Applies the look | `flarium-kde-theme`, `files/bin/flarium-desktop` | `/usr/local/bin/flarium-desktop` |
+| Motion effect | `flarium-kde-motion`, `files/share/kwin/effects/flarium-motion/` | `/usr/local/share/kwin/effects/flarium-motion/` |
+| Mobile shell | `flarium-kde-mobile`, `files/share/plasma/` | `/usr/local/share/plasma/` |
 | Build block | `scripts/build-info.sh` | `/etc/flarium-build` |
 
 The wallpaper is a flat vector drawing in the OpenFiddles colours
@@ -21,8 +27,8 @@ for the sky, baby sky blue `#a9ddf5` as the balancing colour, fiery orange
 for the horizon line, cream `#fff7ed` for text. Contrast: baby sky on ink
 10.0:1, cream on ink 13.8:1, fiery orange on ink 5.2:1, and text never
 sits on the orange. It is sharp on 720x1280 and on 2560x1600, and it is a
-real file in this repository, not a rendered copy. The colour scheme uses
-the same palette.
+real file in the Flairium-KDE repository, not a rendered copy. The colour
+scheme uses the same palette.
 
 ## How the session applies it
 
@@ -31,10 +37,12 @@ the same palette.
    `kdeglobals` while it starts, and a scheme applied to a running shell leaves
    the panel light.
 2. After plasmashell is up, `/usr/local/bin/flarium-desktop` applies the
-   wallpaper with `plasma-apply-wallpaperimage`, then checks both settings in the
-   config that owns them (`plasma-org.kde.plasma.desktop-appletsrc` and
-   `kdeglobals`) and applies them again until they stick: plasmashell writes its
-   containment config while it starts, so one early call can be lost.
+   wallpaper with `plasma-apply-wallpaperimage`, the colour scheme with
+   `plasma-apply-colorscheme` and the Plasma theme with
+   `plasma-apply-desktoptheme`, then checks each setting in the config that owns
+   it (`plasma-org.kde.plasma.desktop-appletsrc`, `kdeglobals`, `plasmarc`) and
+   applies it again until it sticks: plasmashell writes its containment config
+   while it starts, so one early call can be lost.
 3. The wallpaper call talks to plasmashell, so it can lose that race. If it does
    not apply, the log says why and the wallpaper is tried once more after ten
    seconds, when the session has settled.
@@ -88,8 +96,8 @@ carried the old harsh orange — it now matches `Flarium.colors`
 (baby sky `#a9ddf5` selection, fiery `#f2762e` accent, ink `#0f2b3d`).
 Full gets a real look-and-feel `org.flarium.ember.desktop` (scheme,
 Flarium Plasma theme, Ember wallpaper, breeze-dark icons) beside the
-Mobile `org.flarium.ember.mobile`; both install wholesale from
-`rootfs-kde/mobile-shell/{desktoptheme,look-and-feel}`. The panel
+Mobile `org.flarium.ember.mobile`; both ship in the `flarium-kde-theme` and
+`flarium-kde-mobile` packages. The panel
 layout's Kickoff button uses the `flarium-ember` icon, skel
 `kdeglobals`/`plasmarc` seed the scheme+theme before first session,
 and `flarium-desktop` now also applies the Plasma theme

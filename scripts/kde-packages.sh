@@ -3,12 +3,19 @@
 #
 #   scripts/kde-packages.sh <rootfs> [package...]
 #
-# The KDE desktop, apps and look live in the public GitHub package repository
-# github:OpenFiddles/Flairium-KDE, not in this repo. This script seeds AirCake
-# and its package source into the rootfs, then runs AirCake inside a user
-# namespace chroot so the ownership database records the guest paths
-# (/usr/local/...) and not the build host paths. Default packages:
-# flarium-kde-desktop (the Full/Plasma profile layer).
+# The KDE desktop, apps, theme, motion, about and Mobile shell live in the
+# public GitHub package repository github:OpenFiddles/Flairium-KDE, not in this
+# repo. This script seeds AirCake and its package sources into the rootfs, then
+# runs AirCake inside a user namespace chroot so the ownership database records
+# the guest paths (/usr/local/...) and not the build host paths.
+#
+# Default packages: flarium-kde-desktop (the Full/Plasma layer, pulling
+# flarium-kde-theme, flarium-kde-motion and flarium-kde-about) and
+# flarium-kde-mobile (the Plasma Mobile layer). The sixth package,
+# flarium-kde-apps, is a meta package for converted system-scope Alpine app
+# packages; today's AirCake installs only under /usr/local and refuses
+# scope=system, so its real refusal is reported instead of installing broken
+# files. See docs/aircake.md and docs/replacing-apk.md.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,7 +27,7 @@ if [ -z "$R" ]; then
     exit 2
 fi
 shift
-[ $# -gt 0 ] || set -- flarium-kde-desktop
+[ $# -gt 0 ] || set -- flarium-kde-desktop flarium-kde-mobile
 [ -d "$R/etc" ] || { echo "kde-packages: $R is not a root filesystem" >&2; exit 1; }
 
 mkdir -p "$R/usr/local/bin" "$R/etc/aircake" "$R/var/lib/aircake"
@@ -48,6 +55,22 @@ in_rootfs "init"
 in_rootfs "--refresh update"
 # shellcheck disable=SC2086  # package names are a word list on purpose
 in_rootfs "-y install $*"
+
+# flarium-kde-apps: try it and report the real result. Its requirements are
+# converted Alpine packages with "scope": "system" (files/ mirrors /); current
+# AirCake only installs under /usr/local and refuses them. The image still
+# boots with the Plasma/app packages that Alpine apk installed.
+if [ "${FLARIUM_KDE_APPS:-1}" = 1 ]; then
+    echo "== KDE apps meta package (flarium-kde-apps) =="
+    apps_log="$ROOT/.build/kde-apps-install.log"
+    mkdir -p "$(dirname "$apps_log")"
+    if in_rootfs "-y install flarium-kde-apps" >"$apps_log" 2>&1; then
+        echo "  flarium-kde-apps: installed"
+    else
+        echo "  flarium-kde-apps: NOT installed; AirCake said:"
+        tail -n 6 "$apps_log" | sed 's/^/    /'
+    fi
+fi
 
 # skel defaults shipped in the theme package seed new users'
 # /etc/skel/.config, the same path the old built-in image copied them to.

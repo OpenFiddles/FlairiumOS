@@ -1,10 +1,13 @@
 # aircake: packages, metadata, sources
 
-`aircake` is FlairiumOS's package manager. Packages come from a public
-repository — by default the Bitbucket repo `openfiddles/flairium-packages` —
-with one folder per package under `packages/` and an `index.json` at the root
-listing them all. OpenFiddles' promise is open and free: the code, including
-every package, stays public, so no token is needed to install.
+`aircake` is FlairiumOS's package manager. Packages come from public
+repositories: the main mirror is the GitHub repo `OpenFiddles/Flairium-KDE`
+(Flairium's KDE desktop, apps, theme, motion, about and mobile packages), with
+the Bitbucket repo `openfiddles/flairium-packages` enabled as a source for
+converted Alpine app packages and the Light/Minimal desktop packages. Each
+repository has one folder per package under `packages/` and an `index.json` at
+the root listing them all. OpenFiddles' promise is open and free: the code,
+including every package, stays public, so no token is needed to install.
 
 ```sh
 aircake update                 # refresh the index cache (24h TTL)
@@ -58,7 +61,7 @@ arguments prints a summary instead of an error.
 ## Payload layout
 
 A package ships a `files/` tree that mirrors its install root
-(`/usr/local`):
+(`/usr/local` for the default `"scope": "local"`):
 
 ```
 packages/hello/
@@ -68,6 +71,13 @@ packages/hello/
     share/applications/hello.desktop           -> /usr/local/share/applications/
     share/icons/hicolor/scalable/apps/hello.svg
 ```
+
+Converted Alpine packages carry `"scope": "system"` and a `files/` tree that
+mirrors `/` (`usr/bin/...`, `etc/...`, `usr/lib/...`). AirCake records `scope`
+and refuses `scope: system` with a clear error: it only installs the default
+scope under `/usr/local`. That is the missing piece that keeps
+`flarium-kde-apps` uninstalled, because it is a meta package for the converted
+system-scope app packages; see `docs/replacing-apk.md`.
 
 aircake places the files itself and records ownership of every one of them in
 `/var/lib/aircake/db.json` (path, SHA-256, mode, owning package, whether it
@@ -138,24 +148,26 @@ Rules:
   hash **before unpacking**, then runs the exact same safe-unpack,
   payload-hash and ownership path as a local `.airp`. A mismatch is
   refused and nothing is placed.
-- The index is the trust anchor, the host is just a bucket. That is the
-  hosting split: **Bitbucket holds only the small index** (free tier is
-  1 GB total — big converted packages like Plasma would cap it), while
-  big `.airp` files live on **GitHub Releases** (2 GiB/file, no total
-  cap) or any https mirror. Converted packages (apk2airp) follow this:
-  publish the `.airp` to a Release, add a stub
-  `packages/<name>/package.json` with `url`/`sha256`/`size` to the
-  index repo, rebuild the index — the package bytes never enter
-  Bitbucket.
+- The index is the trust anchor, the host is just a bucket. Flairium-KDE keeps
+  each built `.airp` in its repository under `releases/` and points the index
+  entry at it with `url` + `sha256` + `size`. Converted packages (apk2airp)
+  publish the `.airp` to a **GitHub Releases** asset (2 GiB/file, no total cap)
+  or any https mirror, add a stub `packages/<name>/package.json` with
+  `url`/`sha256`/`size` to the Bitbucket index repo `openfiddles/flairium-packages`
+  (free tier 1 GB), and rebuild the index — the package bytes never bloat the
+  Bitbucket index repo.
 
 ## Sources and mirrors
 
 The **main mirror** is `index=` in `/etc/aircake.conf` (shipped from
-`packages.conf`), defaulting to `bitbucket:openfiddles/flairium-packages@main`.
-Change it with:
+`packages.conf`), defaulting to `github:OpenFiddles/Flairium-KDE@main`. The
+image also ships `/etc/aircake/sources.json` (from `aircake-sources.json`) with
+`bitbucket:openfiddles/flairium-packages@main` enabled as the
+`flairium-packages` source for converted Alpine app packages. Change the main
+mirror with:
 
 ```sh
-aircake change github:openfiddles/flairium-packages@main
+aircake change github:OpenFiddles/Flairium-KDE@main
 aircake change https://example.org/flairium/index.json
 ```
 
@@ -186,9 +198,10 @@ written to disk, the repository, or a log.
 
 ## Building the index
 
-In a checkout of the packages repository:
+In a checkout of either packages repository (Flairium-KDE in the main mirror):
 
 ```sh
+AIRCAKE_INDEX=github:OpenFiddles/Flairium-KDE@main aircake index --root .
 aircake index --root .    # writes index.json (format 2, with tree hashes)
 ```
 

@@ -6,7 +6,8 @@ transitions. No liquid glass, ever.
 
 ## Where it lives
 
-- **KWin effect** `rootfs-kde/kwin-effects/flarium-motion/` — window
+- **KWin effect** `flarium-kde-motion` package
+  (`files/share/kwin/effects/flarium-motion/`) — window
   open/close on Wayland (and X11). KWin scripted effects take a
   `QEasingCurve`, so the spring is `OutBack` (overshoot = underdamped spring
   settle) opening, `InCubic` closing, 320/220 ms via `animationTime()`
@@ -14,13 +15,14 @@ transitions. No liquid glass, ever.
   cancels an in-flight open instantly. **No blur/contrast roles are forced**
   — stock Scale forces `WindowForceBlurRole`; Flarium Motion deliberately
   doesn't. Solid surfaces only.
-- **QML spring** `rootfs-kde/motion/FlariumSpring.qml` — true
+- **QML spring** `flarium-kde-motion` package
+  (`files/share/flarium/motion/FlariumSpring.qml`) — true
   `SpringAnimation` (spring 3.2, damping 0.32) for shell/setup/mobile:
   retarget mid-flight and it continues from current position + velocity.
   Gesture-linked surfaces (drawer, shade, home pill) bind the spring target
   to finger position, then release to the nearest resting state with the
   gesture's velocity.
-- **Defaults** `rootfs-kde/skel/.config/kwinrc`: `flarium-motionEnabled=true`,
+- **Defaults** `flarium-kde-theme` skel `config/kwinrc`: `flarium-motionEnabled=true`,
   stock `scaleEnabled=false`, `blurEnabled=false`, `contrastEnabled=false`,
   compositing on, `AnimationDurationFactor=1`.
 
@@ -47,7 +49,7 @@ Wayland/DRM hardware; the chroot is Xvfb software rendering.
 
 ## Presets (named moves)
 
-Defined in `rootfs-kde/motion/FlariumMotionPresets.qml`; proof video
+Defined in `flarium-kde-motion` (`files/share/flarium/motion/FlariumMotionPresets.qml`); proof video
 `scripts/render-motion-presets.py` renders all eight at 60 fps
 (`flarium-motion-presets.mp4` + contact sheet, frame-checked).
 
@@ -85,8 +87,8 @@ All eight presets are wired, not just rendered:
 - **Notifications config**: skel `plasmanotifyrc` pins popups
   bottom-right so the slide-from-right preset reads correctly.
 - Presets file ships in the image beside the spring
-  (`/usr/local/share/flarium/motion/`) and in the `flarium-motion`
-  AirCake package (flairium-packages).
+  (`/usr/local/share/flarium/motion/`) and in the `flarium-kde-motion`
+  AirCake package (OpenFiddles/Flairium-KDE).
 
 Honest gaps: KWin scripted effects cannot animate blur radius, so
 window-focus unblur is scale/opacity in the compositor and true blur

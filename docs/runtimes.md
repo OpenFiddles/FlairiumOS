@@ -41,4 +41,4 @@ Windows' stub launches Wine; Android's checks `/dev/binder` and
 reports the ART work remaining; macOS' reports the Darling study
 state. Big payloads (Wine prefixes, ART image, Darling build) will
 ship as external `.airp` artifacts with hash-verified index stubs,
-per `docs/aircake.md`, not inside the Bitbucket index repo.
+per `docs/aircake.md`, not inside an index-only repository.

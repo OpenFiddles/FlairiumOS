@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """aircake: the FlairiumOS package manager (Python 3, stdlib only).
 
-Packages live in a public repository (by default the Bitbucket repo
-openfiddles/flairium-packages): one folder per package under packages/, an
-index.json at the root, and a package.json in each folder. A package ships a
-files/ payload tree that mirrors its install root; aircake never runs package
-code. See docs/aircake.md for the format, the sources/mirrors model and the
-trust model.
+Packages live in public repositories: the main mirror is the GitHub repo
+OpenFiddles/Flairium-KDE (Flairium's KDE desktop, apps and theme packages),
+with the Bitbucket repo openfiddles/flairium-packages supplying converted
+Alpine app packages as an enabled source. One folder per package under
+packages/, an index.json at the root, and a package.json in each folder. A
+package ships a files/ payload tree that mirrors its install root; aircake
+never runs package code. See docs/aircake.md for the format, the
+sources/mirrors model and the trust model.
 """
 import argparse, base64, difflib, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
 import subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
@@ -17,11 +19,13 @@ from pathlib import Path
 # .airp packages; AirCake installs/manages them. Separate tools.
 VERSION = "0.1.0"
 
-# The official package repository: one public Bitbucket repo, one folder per
-# package under packages/. index.json at its root lists every package. This is
-# the main mirror; `aircake change <url-or-spec>` points it elsewhere, and
-# extra sources (disabled by default) are managed with `aircake source ...`.
-DEFAULT_INDEX = "bitbucket:openfiddles/flairium-packages@main"
+# The main package repository: the public GitHub repo OpenFiddles/Flairium-KDE,
+# one folder per package under packages/, .airp releases under releases/ and
+# index.json at its root. Converted Alpine app packages come from the enabled
+# source in /etc/aircake/sources.json. `aircake change <url-or-spec>` points the
+# main mirror elsewhere, and extra sources (disabled by default) are managed
+# with `aircake source ...`.
+DEFAULT_INDEX = "github:OpenFiddles/Flairium-KDE@main"
 PACKAGE_PREFIX = "packages"
 # Tokens are optional now that the repository is public; they only matter for
 # a private mirror. Tokens are read from the environment only: never written
@@ -142,6 +146,10 @@ def normalize_meta(raw: dict, where: str = "package") -> dict:
     meta["kind"] = str(meta.get("kind") or "app")
     if meta["kind"] not in ("app", "driver", "desktop", "runtime"):
         raise ValueError(f"{where}: unknown package kind {meta['kind']!r}")
+    scope = str(meta.get("scope") or "local").strip().lower()
+    if scope not in ("local", "system"):
+        raise ValueError(f"{where}: unknown package scope {meta.get('scope')!r}")
+    meta["scope"] = scope
     hw = meta.get("hardware") or {}
     if not isinstance(hw, dict):
         raise ValueError(f"{where}: hardware must be an object")
@@ -249,7 +257,7 @@ class ForgeClient:
                         "Bitbucket rejected the token (HTTP %d). Check %s: it must be an Atlassian "
                         "API token with the read:repository:bitbucket scope." % (e.code, self.token_var("bitbucket")))
                 raise ValueError(
-                    "Bitbucket said no (HTTP %d). The official flairium-packages repository is "
+                    "Bitbucket said no (HTTP %d). The openfiddles/flairium-packages repository is "
                     "public, so this mirror may be private or wrong: check the index in "
                     "/etc/aircake.conf, or set %s to an Atlassian API token with the "
                     "read:repository:bitbucket scope." % (e.code, self.token_var("bitbucket")))
@@ -636,9 +644,15 @@ def payload_files(tree: Path, meta: dict) -> list:
     return rewritten
 
 def refresh_sycoca():
-    if shutil.which("kbuildsycoca6") and not os.getenv("AIRCAKE_ROOT"):
-        subprocess.run(["kbuildsycoca6", "--noincremental"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # A build chroot without /dev/null (unprivileged mknod is refused) cannot
+    # open DEVNULL; the desktop rebuilds the cache when the session starts.
+    if (shutil.which("kbuildsycoca6") and not os.getenv("AIRCAKE_ROOT")
+            and os.path.exists("/dev/null")):
+        try:
+            subprocess.run(["kbuildsycoca6", "--noincremental"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
 
 # ------------------------------------------------------------- ownership DB
 
@@ -765,6 +779,13 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                     "_source_name": entry.get("_source_name")}
         else:
             meta = entry
+        scope = str(meta.get("scope") or "local").lower()
+        if scope != "local":
+            raise ValueError(
+                f"{name}: package scope is {scope!r} (its files/ payload mirrors /), "
+                "but AirCake only installs the default scope under /usr/local. "
+                "System-scope install is not supported yet (docs/replacing-apk.md); "
+                "refusing to install.")
         check_arch(meta)
         if (airp_path or url_airp) and meta.get("sha256"):
             payload_dir = stage / "files"

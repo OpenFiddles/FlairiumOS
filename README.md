@@ -4,13 +4,20 @@
 # FlairiumOS
 
 Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
-installs its applications with `aircake` from a package repository on Bitbucket.
+installs its packages with `aircake`. Flarium's own KDE desktop, apps and theme
+live in the public GitHub repository
+[OpenFiddles/Flairium-KDE](https://github.com/OpenFiddles/Flairium-KDE) as six
+`.airp` packages: `flarium-kde-desktop`, `flarium-kde-apps`,
+`flarium-kde-theme`, `flarium-kde-motion`, `flarium-kde-about` and
+`flarium-kde-mobile`. Converted Alpine app packages stay in the public
+Bitbucket repository `openfiddles/flairium-packages`.
 
-The desktop is the Plasma 6.3.6 set from Alpine's own packages (Qt 6.8, KDE
-Frameworks 6) and a Plymouth boot splash drawn from the Flarium wallpaper. No
-Plasma 5 session, theme or widget is carried, and Flarium adds no panel layout
-or window-manager script of its own: what Plasma draws is what its packages
-ship.
+The Plasma 6.3.6 binaries (Qt 6.8, KDE Frameworks 6) come from Alpine's
+packages. The Flarium layer comes from the Flairium-KDE packages: the Ember
+wallpaper and colour scheme, the `Flarium` Plasma theme, the ember look-and-feel
+and panel layout, the `flarium-motion` KWin effect, the About and setup windows,
+the Flarium desktop launchers and the Plasma Mobile shell. The session applies
+the look with `flarium-desktop`; there is no Plasma 5 session or widget.
 
 The kernel is its own project: **EmberKen**
 ([GitLab](https://gitlab.com/openfiddles/EmberKen) ·
@@ -99,12 +106,14 @@ flarium                      host command: ./flarium doctor, ./flarium image,
                              image as /usr/local/bin/flarium
 packages.conf                aircake package sources, installed as /etc/aircake.conf
 rootfs/                      BusyBox image: /init, os-release, motd, flarium command
-rootfs-kde/                  KDE edition: initramfs /init, session launcher, X11 body,
-                             the Plymouth theme (plymouth-themes/flarium) and the
-                             splash settings (plymouthd.conf)
+rootfs-kde/                  system scripts: initramfs /init, session launcher, X11
+                             body, setup/mode/update tools, Plymouth theme and
+                             splash settings; the KDE look, apps and config live
+                             in OpenFiddles/Flairium-KDE
 rootfs-disk/init             hardware boot: initramfs /init that finds the flarium
                              partition and switch_roots into it
 scripts/kde-rootfs.sh        Alpine minirootfs + Plasma 6 and Plymouth packages in a chroot
+scripts/kde-packages.sh      installs the Flairium-KDE packages into a rootfs with AirCake
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
@@ -159,7 +168,7 @@ any does. It uses only POSIX sh and makes no network calls.
 | python3 | `python3` on `PATH`, version 3.8 or newer |
 | novnc | the `novnc` or `websockify` command on `PATH`, or `./.venv/bin/websockify` |
 | disk | at least 4 GB free in this folder (`df -Pk .`); the disk image build needs about 8 GB |
-| token | `AIRCAKE_BITBUCKET_TOKEN` is set; the token is never printed |
+| token | optional private-mirror tokens are named, never printed; both public package repos need none |
 | rootfs | `base/kde-rootfs` exists; `FLARIUM_KDE_ROOTFS` checks a copy instead |
 | dirs | every directory has group and other read and execute bits; `/root` and `/var/lib` service state stay private |
 | busybox | `/bin/busybox` carries the setuid bit, so it is root in the image |
@@ -175,12 +184,12 @@ cache: `scripts/kde-rootfs.sh base packages`.
 The QEMU and websockify locations are the ones `scripts/setup-host.sh` uses, so
 a host it has prepared passes without changing `PATH`.
 
-**qemu and novnc are optional.** They are needed only for the QEMU/noVNC
-preview. When they are missing, doctor prints `SKIP` with a note and the
-command still exits 0, because a machine that builds the USB disk image needs
-neither. A machine with no qemu and no websockify therefore passes with
-`8 checks passed, 0 failed` and two skipped lines. A `FAIL` on python3, disk or
-token still exits 1.
+**qemu, novnc and mirror tokens are optional.** qemu and novnc are needed only
+for the QEMU/noVNC preview; both package repositories are public, so a token is
+needed only for a private mirror. When they are missing, doctor prints `SKIP`
+with a note and the command still exits 0. A machine with no qemu, no
+websockify and no token therefore passes with `7 checks passed, 0 failed` and
+three skipped lines. A `FAIL` on python3 or disk still exits 1.
 
 `artifacts/flarium-doctor.log` is a real run of the command.
 
@@ -613,14 +622,19 @@ FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 ```
 
 `kde-boot.sh` copies `rootfs-kde/flarium-login`, `rootfs-kde/flarium-session`
-and `rootfs-kde/flarium-x11` into the rootfs, installs `aircake.py` as
-`/usr/local/bin/aircake`, installs
-`packages.conf` as `/etc/aircake.conf`, installs the Flarium Plymouth theme with
-`scripts/plymouth-theme.sh`, installs `rootfs-kde/plymouthd.conf` as
-`/etc/plymouth/plymouthd.conf`, and starts the session on tty1. It does not add
-any Plasma configuration: the desktop is the one the packages draw.
+and `rootfs-kde/flarium-x11` into the rootfs, runs `scripts/kde-packages.sh` to
+install `flarium-kde-desktop` and `flarium-kde-mobile` (with the theme, motion
+and about packages) from `github:OpenFiddles/Flairium-KDE` with AirCake, installs
+the Flarium Plymouth theme with `scripts/plymouth-theme.sh`, installs
+`rootfs-kde/plymouthd.conf` as `/etc/plymouth/plymouthd.conf`, and starts the
+session on tty1. `kde-packages.sh` also tries `flarium-kde-apps` and reports why
+AirCake cannot install it yet (see
+[Packages](#packages-aircake-and-the-package-repositories)). `flarium-x11`
+applies the Flarium colour scheme and `/usr/local/bin/flarium-desktop` applies
+the wallpaper and Plasma theme.
 
-To change the image itself, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
+To change the system scripts, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
+The KDE desktop, look and apps are changed in `OpenFiddles/Flairium-KDE`.
 
 ## Boot on real hardware (USB stick)
 
@@ -705,11 +719,13 @@ What you see on first boot:
    starting the desktop; the right password starts the session as that user. If
    you left the password empty, the console prints
    `no password set, starting the desktop` once and goes on to the desktop.
-5. The Plasma desktop exactly as its packages ship it: the Flarium wallpaper,
-   the default panel at the bottom, apps with normal window borders. There is no
-   Flarium panel layout and no KWin script. The session asks for portrait; a
-   panel that cannot rotate stays landscape. The second boot menu entry asks
-   for landscape explicitly.
+5. The Plasma desktop with the Flarium theme from the Flairium-KDE packages: the
+   Flarium wallpaper, colour scheme, Plasma theme, ember look-and-feel, panel
+   layout and `flarium-motion` KWin effect. The session applies the colour
+   scheme and `/usr/local/bin/flarium-desktop` applies the wallpaper and Plasma
+   theme, so the guest log shows `look:   ...` lines. The session asks for
+   portrait; a panel that cannot rotate stays landscape. The second boot menu
+   entry asks for landscape explicitly.
 6. Nothing asks for a network. Booting needs no network at all.
 
 On every later boot the setup is skipped and `flarium-login` asks for that user's
@@ -833,10 +849,12 @@ desktop starts. It asks for the things a normal PC needs and writes them:
 | Desktop profile | Full (Plasma) | `DESKTOP_PROFILE` in setup.conf; Light/Minimal install from aircake |
 
 The profile is Full (KDE Plasma, the image default), Light (Xfce, same
-apps and defaults) or Minimal (text-only TUI desktop, no X). Light and
-Minimal are aircake packages in the public Bitbucket package repo, not
-base-image weight: setup downloads them when chosen and falls back to
-Plasma if it cannot. See `docs/setup-profiles.md`.
+apps and defaults), Minimal (text-only TUI desktop, no X) or Mobile (Plasma
+Mobile). Full uses `flarium-kde-desktop`, Mobile uses `flarium-kde-mobile` (both
+from GitHub `OpenFiddles/Flairium-KDE`); Light and Minimal are `desktop-xfce`
+and `desktop-tui` in the Bitbucket `openfiddles/flairium-packages` source. Setup
+downloads the chosen profile when it is missing and falls back to Plasma if it
+cannot. See `docs/setup-profiles.md`.
 
 Switch modes any time after setup with the **Desktop Mode** screen
 (`flarium-mode`, app-menu launcher included): the Rust system setup
@@ -883,7 +901,8 @@ module draws it from files in this repository.
 - `rootfs-kde/plymouth-themes/flarium/flarium.plymouth` is the theme key file
   (`ModuleName=script`) and `flarium.script` is what it draws.
 - The background is a render of
-  `rootfs-kde/wallpapers/Flarium/contents/images/flarium-wallpaper.svg`, made at
+  the `flarium-kde-theme` package's
+  `share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg`, made at
   image build time by `scripts/boot-theme.py`, the same render the GRUB menu
   uses. The script scales it to cover the screen, so the wallpaper's circle
   stays round in portrait and in landscape. No rendered picture is committed:
@@ -920,16 +939,30 @@ module draws it from files in this repository.
   KMS driver, gets no splash: `plymouthd` fails to start, the initramfs says so
   on the serial port, and the boot continues quietly.
 
-## Packages: aircake and Bitbucket
+## Packages: aircake and the package repositories
 
-Packages come from the public Bitbucket repository
-`openfiddles/flairium-packages` — open and free, no token needed. There is one
-folder per package under `packages/`, and `index.json` at the root lists them
-all. A package ships `package.json` metadata (format 2: version, arch,
-license, versioned `requires`, conflicts, provides) and a `files/` payload
-tree mirroring its install root; aircake never runs package code, verifies the
+Flairium's own packages come from the public GitHub repository
+`OpenFiddles/Flairium-KDE`: `flarium-kde-desktop`, `flarium-kde-apps`,
+`flarium-kde-theme`, `flarium-kde-motion`, `flarium-kde-about` and
+`flarium-kde-mobile`. It has one folder per package under `packages/`, built
+`.airp` files under `releases/`, and `index.json` at the root. It is the main
+mirror (`index = github:OpenFiddles/Flairium-KDE@main` in `packages.conf`).
+
+The converted Alpine app packages (`plasma-desktop`, `dolphin`, `firefox`, …)
+and the Light/Minimal desktop packages stay in the public Bitbucket repository
+`openfiddles/flairium-packages`. `aircake-sources.json` installs it as the
+enabled `flairium-packages` source (`/etc/aircake/sources.json` in the image),
+so AirCake sees both indexes. Both repos are open and free; no token is needed.
+
+A package ships `package.json` metadata (format 2: version, arch, license,
+versioned `requires`, conflicts, provides) and a `files/` payload tree
+mirroring its install root; aircake never runs package code, verifies the
 package tree hash from the index before placing files, resolves dependencies,
-and records file ownership in `/var/lib/aircake/db.json`.
+and records file ownership in `/var/lib/aircake/db.json`. AirCake currently
+installs only the default scope under `/usr/local` and refuses
+`"scope": "system"` packages. That is why `flarium-kde-apps` is not installed
+yet: it requires converted system-scope app packages, while the full image
+gets Plasma and the apps from Alpine apk.
 
 In the guest:
 
@@ -953,9 +986,10 @@ replace the bundled KDE apps the same way — Firefox excepted, it stays;
 the replacement map, toolkit reasoning and migration plan are in
 [docs/rust-apps.md](docs/rust-apps.md).
 
-`aircake index --root <checkout of flairium-packages>` rebuilds `index.json`
-(format 2, with per-package tree hashes). The full format, sources model and
-trust model are in [docs/aircake.md](docs/aircake.md); tests are
+`aircake index --root <checkout>` rebuilds `index.json` (format 2, with
+per-package tree hashes); in Flairium-KDE set
+`AIRCAKE_INDEX=github:OpenFiddles/Flairium-KDE@main`. The full format, sources
+model and trust model are in [docs/aircake.md](docs/aircake.md); tests are
 `python3 scripts/test-aircake.py` (fixtures, no network). Tokens
 (`AIRCAKE_BITBUCKET_TOKEN`, `AIRCAKE_TOKEN`) remain supported for private
 mirrors, read from the environment only, never written to disk or a log.
@@ -971,9 +1005,12 @@ Verified in the KDE guest:
   the initramfs and the session appear on the serial port only while the splash
   is up. A boot with this theme was not watched yet (see below), so the frame by
   frame proof above is still the one of the earlier `spinner` boot.
-- `aircake` list/search/install work against the public Bitbucket package
-  repository with no token; v2 (metadata, ownership DB, sources) is covered by
-  `scripts/test-aircake.py`.
+- `aircake` list/search/install work against the public package repositories
+  (`github:OpenFiddles/Flairium-KDE` plus the enabled Bitbucket converted-app
+  source) with no token; v2 (metadata, ownership DB, sources) is covered by
+  `scripts/test-aircake.py`. The full image installs the Flairium-KDE desktop,
+  theme, motion, about and mobile packages at build time; `flarium-kde-apps` is
+  reported as not installed because AirCake has no system-scope install yet.
 - The hardware disk image builds and boots in QEMU with UEFI to the Plasma
   desktop, and `./flarium smoke` redoes that boot and passes. `./flarium smoke
   --bios` boots the same file with SeaBIOS and passes too. A boot on bare metal
@@ -1028,6 +1065,7 @@ Not verified yet: a boot that shows the Flarium splash. The theme files and the
 background render pass `bash scripts/ci-check.sh`, and
 `scripts/plymouth-theme.sh` was run on a staging directory, but no image was
 built and booted with the new theme, so its look and its script are not proven
-on a screen. Also not verified: install of a package from the private
-`flairium-packages` repository inside the guest, because that needs the real
-token.
+on a screen. `flarium-kde-apps` is also not installed: AirCake has no
+system-scope install (`scope: system`, payloads mirroring `/`); it installs only
+under `/usr/local`. The full image uses Alpine apk for Plasma and the KDE apps
+and installs the other five Flairium-KDE packages from the public GitHub repo.

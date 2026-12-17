@@ -59,11 +59,11 @@ install -m 0755 rootfs-kde/flarium-audio      "$R/usr/local/bin/flarium-audio"
 install -m 0755 rootfs-kde/flarium-runtimes   "$R/usr/local/bin/flarium-runtimes"
 install -m 0755 rootfs-kde/flarium-waydroid   "$R/usr/local/bin/flarium-waydroid"
 mkdir -p "$R/etc/flarium"
-# Package sources: the Bitbucket flarium-packages main index and the
-# github:OpenFiddles/Flairium-KDE KDE desktop package repository.
+# Package sources: the GitHub Flairium-KDE main index and the Bitbucket
+# flarium-packages converted-app source in aircake-sources.json.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
-# Install the KDE desktop layer from github:OpenFiddles/Flairium-KDE.
-bash scripts/kde-packages.sh "$R" flarium-kde-desktop
+# Install the KDE desktop and mobile layers from github:OpenFiddles/Flairium-KDE.
+bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
 # Plymouth reads its theme from this file, both in the initramfs and here.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"

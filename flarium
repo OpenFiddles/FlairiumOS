@@ -413,12 +413,13 @@ doctor() {
             "free at least 4 GB in $ROOT (remove cache/, base/ or dist/ output)"
     fi
 
-    # 5. the Bitbucket token. Set or not set only, never the value.
-    if [ -n "${AIRCAKE_BITBUCKET_TOKEN:-}" ]; then
-        pass token "AIRCAKE_BITBUCKET_TOKEN is set"
+    # 5. package mirror tokens are optional: both package repos are public.
+    #    Say only whether a token is set, never its value.
+    if [ -n "${AIRCAKE_BITBUCKET_TOKEN:-}" ] || [ -n "${AIRCAKE_TOKEN:-}" ]; then
+        pass token "a package mirror token is set"
     else
-        fail token "AIRCAKE_BITBUCKET_TOKEN is not set" \
-            "create an Atlassian API token with scope read:repository:bitbucket and save it in Secrets as AIRCAKE_BITBUCKET_TOKEN"
+        optional token "no package mirror token is set" \
+            "optional: both package repositories are public, so no token is needed; set one only for a private mirror"
     fi
 
     # 6. the cached KDE rootfs the image is built from. A booted image runs
@@ -503,7 +504,7 @@ doctor() {
     if [ "$failed" -eq 0 ]; then
         echo "$passed checks passed, 0 failed"
         if [ "$skipped" -gt 0 ]; then
-            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g')): QEMU preview only"
+            echo "$skipped optional check$( [ "$skipped" -eq 1 ] || echo s ) skipped ($(printf '%s' "$optional_names" | sed 's/^ *//; s/ /, /g'))"
         fi
         return 0
     fi

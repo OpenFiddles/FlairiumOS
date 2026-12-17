@@ -108,11 +108,12 @@ root and remove it leaving zero trace.
 Before touching Alpine's packages, eat our own cooking: everything that is
 *ours* becomes an AirCake package.
 
-- The `rootfs-kde/` overlay (session, setup, mode switcher, update tool,
-  Plymouth theme, panel layout, skel defaults, wallpaper, about window)
-  is built by AirP into `.airp` packages (`flarium-session`,
-  `flarium-setup`, `flarium-theme`, …) and installed by AirCake during
-  image build instead of being copied in by shell scripts.
+- The Flarium desktop layer moved out of `rootfs-kde/` into the
+  `OpenFiddles/Flairium-KDE` packages (`flarium-kde-desktop`, `-theme`,
+  `-motion`, `-about`, `-mobile`, and the `-apps` meta package) and is
+  installed by AirCake during the image build. The remaining system scripts
+  (session, setup, mode switcher, update tool, Plymouth theme) are still
+  copied from `rootfs-kde/` and move to AirP packages in this phase.
 - `flarium-update` then has two clean layers: AirCake for everything
   Flarium (already true) and apk only for the Alpine base.
 - Desktop profiles stop shelling out to apk for their Flarium half
@@ -299,7 +300,10 @@ Proven on real Alpine v3.22 packages: `tzdata` (603 files, hardlinks),
 `solid` (soname symlinks materialized), and `busybox` correctly
 **refused** (its `--install -s` script is not declarative yet).
 Converted packages install with today's aircake into a scratch root
-(landing under `/usr/local/usr/...` until system scope lands).
+(landing under `/usr/local/usr/...` until system scope lands). AirCake now
+reads `scope` and refuses `scope: system` packages with a clear error instead
+of placing their files under `/usr/local/usr/...`; `flarium-kde-apps` stays
+uninstalled until system-scope install lands.
 
 **Starter set published** to Bitbucket `flairium-packages` (index now
 14 packages): `apk2airp`, `tzdata`, `ca-certificates`, `kcoreaddons`,

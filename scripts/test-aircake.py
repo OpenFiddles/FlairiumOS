@@ -87,6 +87,8 @@ def main():
     # ---- versions and ranges
     check("version compare numeric", aircake.compare_versions("1.10", "1.9") > 0)
     check("version compare equal", aircake.compare_versions("1.0.0", "1.0") == 0)
+    check("scope defaults to local", aircake.normalize_meta(
+        {"name": "x", "version": "1"})["scope"] == "local")
     check("range >=", aircake.satisfies("1.2", ">=1.2,<2") and not aircake.satisfies("2.0", ">=1.2,<2"))
     check("range bare ==", aircake.satisfies("1.0", "1.0") and not aircake.satisfies("1.1", "1.0"))
     check("legacy requires list", aircake.normalize_meta(
@@ -140,6 +142,19 @@ def main():
         code, out = run(client, "install", "evil")
         check("ownership conflict refused", code != 0 and "owned by app" in out
               and (usr / "bin/app").read_text().startswith("#!"))
+
+        # ---- system-scope packages are refused (docs/replacing-apk.md)
+        syspkg, syspkg_zip = make_package(
+            "syspkg", payload={"usr/bin/syspkg": "x\n"},
+            meta_extra={"scope": "system"})
+        client.indexes[aircake.DEFAULT_INDEX]["syspkg"] = syspkg
+        client.archives[syspkg["source"]] = syspkg_zip
+        run(client, "update")
+        code, out = run(client, "install", "syspkg")
+        check("system-scope package refused", code != 0
+              and "scope is 'system'" in out
+              and not (root / "usr/local/usr/bin/syspkg").exists()
+              and not (root / "usr/bin/syspkg").exists())
 
         # ---- remove with dependent refusal, then clean remove
         code, out = run(client, "remove", "libfoo")

@@ -141,10 +141,12 @@ install -m 0755 flarium "$R/usr/local/bin/flarium"
 mkdir -p "$R/etc/flarium"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
-# Install the KDE desktop layer from github:OpenFiddles/Flairium-KDE. This
-# seeds /etc/aircake/sources.json, installs flarium-kde-desktop (theme, motion,
-# about, setup window, launchers) and copies the packaged skel config.
-bash scripts/kde-packages.sh "$R" flarium-kde-desktop
+# Install the KDE layers from github:OpenFiddles/Flairium-KDE. This seeds
+# /etc/aircake/sources.json, installs flarium-kde-desktop (pulling theme,
+# motion and about) and flarium-kde-mobile, tries flarium-kde-apps and reports
+# its system-scope refusal, and copies the packaged skel config and legacy
+# /usr/share look paths.
+bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
 
 # Plymouth reads its theme from here, in the initramfs and in the booted system.
 mkdir -p "$R/etc/plymouth"

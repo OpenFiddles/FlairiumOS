@@ -91,13 +91,13 @@ shell launcher execs it when present. Factory reset is deleting
 `/etc/flarium/setup.conf` and rebooting. See
 `docs/setup-profiles.md`.
 
-The package source lives in the public package repo (Bitbucket
-`openfiddles/flairium-packages`, `packages/flarium-setup/`) so the
-index works today, with the built `.airp` committed alongside under
-`releases/`. Index entries pointing straight at hosted `.airp`
-artifacts (`url` + file `sha256`, see `docs/aircake.md`) now work too:
-big packages are hosted on GitHub Releases and the Bitbucket repo
-holds only the index, so it never caps its storage.
+The package source lives in the public package repositories: Flairium's own
+KDE desktop/app packages in GitHub `OpenFiddles/Flairium-KDE` (with built
+`.airp` files under `releases/`), and `flarium-setup` plus the converted
+Alpine packages in Bitbucket `openfiddles/flairium-packages`
+(`packages/flarium-setup/`). Index entries pointing straight at hosted `.airp`
+artifacts (`url` + file `sha256`, see `docs/aircake.md`) place the package
+bytes outside the index repo.
 
 ## Direction: Rust tooling
 
