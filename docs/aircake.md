@@ -21,6 +21,7 @@ aircake verify                 # re-hash installed files
 aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
+aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
 
@@ -88,12 +89,11 @@ packages/xdg-user-dirs/
 
 AirCake installs and removes `scope: system` packages under `/` (or under
 `$AIRCAKE_ROOT` in a scratch root) with the same ownership database, hashes,
-modes, no-clobber rules and directory pruning as the default scope. A
-system-scope package must carry a pinned SHA-256 hash: the index entry's
+modes, no-clobber rules and directory pruning as the default scope. A system-scope package must carry a pinned SHA-256 hash: the index entry's
 `sha256` for folder and URL packages, or `sha256` in `package.json` for a local
 `.airp`. A system-scope package without a pinned hash is refused as unsigned.
-The signed index (minisign) is still the open trust gap described in
-`docs/replacing-apk.md`. System-scope packages must ship a `files/` tree; the
+Every index is also verified as a signed index (minisign, see below) before
+its entries are trusted. System-scope packages must ship a `files/` tree; the
 legacy flat layout is for the default scope only.
 
 `flarium-kde-apps` is a meta package for the converted system-scope app
@@ -129,28 +129,95 @@ packages/hello/            becomes   packages/hello/
 
 Install is staged and verified before anything touches the system:
 
-1. The index entry names a source repository and ref; aircake resolves the
+1. Each enabled source's `index.json` is fetched with its `index.json.minisig`
+   and the minisign signature is verified against a trusted public key before
+   any entry is read (see "Signed index" below). A missing signature, a bad
+   signature, or a signature from an untrusted key is refused with an error
+   naming the source and the reason. There is no fallback to an unsigned
+   index. Only verified indexes are cached.
+2. The index entry names a source repository and ref; aircake resolves the
    ref to a pinned commit and downloads that commit's archive.
-2. The archive is extracted into a staging directory. Absolute paths, `..`
+3. The archive is extracted into a staging directory. Absolute paths, `..`
    components, symlinks, hardlinks, devices and fifos are rejected, and the
    package is capped at 512 MiB / 10000 files.
-3. If the index entry carries `sha256` — a tree hash over the package folder
+4. If the index entry carries `sha256` — a tree hash over the package folder
    (sorted relative path + NUL + file bytes), computed by `aircake index` —
    the extracted tree must match it before any file is placed. System-scope
    folder packages must carry that hash and are refused without it. A local
    or URL `.airp` verifies its payload against the hash in `package.json`
    when present (URL entries also verify the file hash pinned in the index);
    a system-scope `.airp` without a pinned hash is refused as unsigned.
-4. Dependencies are resolved in order (cycles, conflicts, version ranges and
+5. Dependencies are resolved in order (cycles, conflicts, version ranges and
    architecture are checked), file ownership is checked against the database,
    then files are placed under `/` (`scope: system`) or `/usr/local` (default)
    with a journal so a failure rolls back cleanly.
 
-The trust model today: a public repository anyone can audit, a pinned commit,
-and a hash in the index. System-scope packages never install without that
-pinned hash. A signed index (minisign) is the planned next step; until then,
-whoever can push to a source repository controls its packages — which is
-exactly why extra sources are off by default (below).
+The trust model: a signed index checked against trusted Ed25519 keys, a
+public repository anyone can audit, a pinned commit, and per-package hashes
+in the index. System-scope packages never install without that pinned hash.
+Whoever controls a source repository cannot change its packages unless they
+also have its trusted signing key; extra sources stay off by default (below)
+and each source can pin its own key.
+
+## Signed index (minisign)
+
+Every source index must have a detached `index.json.minisig` beside it. The
+signature uses the minisign file format with an Ed25519 key: a 42-byte public
+key (`Ed` + 8-byte key ID + 32-byte public key), a 4-line signature file with
+an `ED` prehashed signature over BLAKE2b-512 of `index.json`, and a signed
+trusted comment. This works for forge specs (`github:`, `bitbucket:`,
+`gitlab:`) and plain `https://.../index.json` URLs; the `.minisig` is fetched
+from the same host beside the index.
+
+Trusted public keys come from two clear places:
+
+- **Default keyring:** every `*.pub` file under `/etc/aircake/trusted-keys/`
+  (and `/etc/aircake/*.pub`). These keys are trusted for any source that does
+  not pin its own key.
+- **Pinned keys:** `trusted_key = /etc/aircake/trusted-keys/openfiddles.pub`
+  in `/etc/aircake.conf` applies to the main mirror. Repeat `trusted_key`
+  lines (or separate paths with commas) to trust more than one key. For an
+  extra source, add `--trusted-key <file.pub>` when adding it, which stores
+  `"trusted_key"` in `/etc/aircake/sources.json`:
+
+```sh
+aircake source add https://example.org/index.json --name example \
+  --trusted-key /etc/aircake/trusted-keys/example.pub
+aircake keys        # list default keys and every source's pinned key
+```
+
+A pin replaces the default keyring for that source, so one key can be pinned
+per source. If no key is configured, or the key file is missing or malformed,
+the source is refused. Refusal messages name the source and spec and say
+whether the signature is missing, malformed, bad, or from an untrusted key.
+The index cache stores only verified indexes and is keyed by the trusted key
+IDs; a stale verified cache is used only for network errors, never to hide a
+bad or missing signature.
+
+### Making and signing keys
+
+Do not commit signing keys to this repository. Key custody (offline storage,
+rotation) and hosting the signed indexes are a separate decision. For a
+throwaway or test key pair:
+
+```sh
+aircake keygen --secret ~/keys/flairium-index.key \
+  --public ~/keys/flairium-index.pub
+```
+
+`aircake keygen` writes an unencrypted minisign Ed25519 secret key (mode 0600)
+and public key; `minisign -G -W` makes the same format. Passphrase-protected
+minisign secret keys are refused by `aircake index --sign` with a clear error.
+Put the public key in `/etc/aircake/trusted-keys/` (or pin it with
+`trusted_key=`), then sign the index in a packages checkout:
+
+```sh
+aircake index --root . --sign --key ~/keys/flairium-index.key
+# or: AIRCAKE_SIGNING_KEY=~/keys/flairium-index.key aircake index --root . --sign
+```
+
+That writes `index.json` and `index.json.minisig`; commit both. The
+`--trusted-comment` option overrides the default timestamp/file comment.
 
 ## External .airp artifacts (`url` entries)
 
@@ -207,6 +274,8 @@ enabling prints a trust warning.
 
 ```sh
 aircake source add https://example.org/index.json --name example
+aircake source add https://example.org/index.json --name example \
+  --trusted-key /etc/aircake/trusted-keys/example.pub
 aircake source list
 aircake source enable example     # now its packages appear in list/search
 aircake source disable example
@@ -233,19 +302,24 @@ In a checkout of either packages repository (Flairium-KDE in the main mirror):
 ```sh
 AIRCAKE_INDEX=github:OpenFiddles/Flairium-KDE@main aircake index --root .
 aircake index --root .    # writes index.json (format 2, with tree hashes)
+aircake index --root . --sign --key ~/keys/flairium-index.key
+# writes index.json and index.json.minisig (minisign, Ed25519)
 ```
 
 A `packages/<name>/package.json` stub carrying `url` + `sha256`
 (+ `size`) emits an external-artifact entry (above) instead of a
 `source`/`path` folder entry. `airp push` rebuilds the index the same
-way.
+way. `aircake keys` shows the trusted keys AirCake will use.
 
 ## Testing
 
 `AIRCAKE_ROOT` prefixes every absolute system path (`/var/lib/aircake`,
 `/usr/local`, `/usr/bin`, `/etc/aircake…`), so the test suite runs
-unprivileged with fixture packages and no network (and one real hand-made
-system-scope `.airp` install/remove test in its own scratch root):
+unprivileged with fixture packages and no network. The tests make throwaway
+minisign keys in temp dirs, really sign the fixture indexes, and check that a
+good index is accepted while tampered, missing and wrong-key signatures are
+refused. They also include a real hand-made system-scope `.airp`
+install/remove test in its own scratch root:
 
 ```sh
 python3 scripts/test-aircake.py

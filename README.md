@@ -959,12 +959,16 @@ A package ships `package.json` metadata (format 2: version, arch, license,
 versioned `requires`, conflicts, provides, scope) and a `files/` payload tree
 mirroring its install root; aircake never runs package code, verifies the
 package tree hash from the index before placing files, resolves dependencies,
-and records file ownership in `/var/lib/aircake/db.json`. AirCake installs
-the default `"scope": "local"` under `/usr/local` and `"scope": "system"`
-under `/` (or `$AIRCAKE_ROOT` in a scratch root), with the same ownership
-tracking and cleanup. System-scope packages must have a pinned SHA-256 hash
-(from the index or the `.airp` `package.json`); an unsigned system package is
-refused.
+and records file ownership in `/var/lib/aircake/db.json`. Every source
+`index.json` must carry a detached `index.json.minisig` (minisign, Ed25519),
+verified against trusted public keys under `/etc/aircake/trusted-keys/*.pub`
+or a `trusted_key=` pin in `/etc/aircake.conf` / per source in `sources.json`;
+a missing, bad or untrusted signature is refused and never falls back to an
+unsigned index. AirCake installs the default `"scope": "local"` under
+`/usr/local` and `"scope": "system"` under `/` (or `$AIRCAKE_ROOT` in a
+scratch root), with the same ownership tracking and cleanup. System-scope
+packages must have a pinned SHA-256 hash (from the index or the `.airp`
+`package.json`); an unsigned system package is refused.
 
 `flarium-kde-apps` is not installed yet: it requires converted system-scope app
 packages, while the full image gets Plasma and the apps from Alpine apk. The
@@ -998,6 +1002,7 @@ aircake remove hello           # refused while something requires it
 aircake change <url-or-spec>   # point the main mirror elsewhere
 aircake source add <spec>      # extra mirror, disabled by default
 aircake source enable <name>   # opt in, with a trust warning
+aircake keys                   # show trusted index signing keys
 ```
 
 Long-term, AirCake replaces apk entirely — Rust rewrite, the Flarium layer
@@ -1010,8 +1015,10 @@ the replacement map, toolkit reasoning and migration plan are in
 
 `aircake index --root <checkout>` rebuilds `index.json` (format 2, with
 per-package tree hashes); in Flairium-KDE set
-`AIRCAKE_INDEX=github:OpenFiddles/Flairium-KDE@main`. The full format, sources
-model and trust model are in [docs/aircake.md](docs/aircake.md); tests are
+`AIRCAKE_INDEX=github:OpenFiddles/Flairium-KDE@main`. Add `--sign --key
+<secret.key>` to write `index.json.minisig`; `aircake keygen` makes a throwaway
+minisign Ed25519 pair. The full format, sources model and trust model are in
+[docs/aircake.md](docs/aircake.md); tests are
 `python3 scripts/test-aircake.py` (fixtures, no network). Tokens
 (`AIRCAKE_BITBUCKET_TOKEN`, `AIRCAKE_TOKEN`) remain supported for private
 mirrors, read from the environment only, never written to disk or a log.

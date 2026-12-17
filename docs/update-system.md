@@ -246,8 +246,11 @@ notifications), and physical hardware.
 
 ## Future phases
 
-- **Signed index** for AirCake packages (minisign), verified before
-  upgrade — the trust step that makes unattended updates safe.
+- **Signed index** for AirCake packages (minisign) is now implemented in
+  AirCake (issue #47): every source index is verified against trusted keys
+  under `/etc/aircake/trusted-keys/` or a `trusted_key=` pin before use.
+  Still needed for unattended updates: custody of the production signing key
+  and publishing signed indexes from both package repositories.
 - **Setup-screen update hook**: the setup screen can later show available
   updates by reading the same `/run/flarium/update-notify.state` that the
   periodic check and Plasma notification use.

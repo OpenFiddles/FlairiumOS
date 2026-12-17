@@ -30,7 +30,7 @@ shift
 [ $# -gt 0 ] || set -- flarium-kde-desktop flarium-kde-mobile
 [ -d "$R/etc" ] || { echo "kde-packages: $R is not a root filesystem" >&2; exit 1; }
 
-mkdir -p "$R/usr/local/bin" "$R/etc/aircake" "$R/var/lib/aircake"
+mkdir -p "$R/usr/local/bin" "$R/etc/aircake" "$R/etc/aircake/trusted-keys" "$R/var/lib/aircake"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 install -m 0644 aircake-sources.json "$R/etc/aircake/sources.json"

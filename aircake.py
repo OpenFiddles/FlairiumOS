@@ -58,6 +58,8 @@ def paths() -> dict:
         "icons": install / "share/icons/hicolor/scalable/apps",
         "config": Path(os.getenv("AIRCAKE_CONF") or root / "etc/aircake.conf"),
         "sources": root / "etc/aircake/sources.json",
+        "aircake_dir": root / "etc/aircake",
+        "trusted_keys": root / "etc/aircake/trusted-keys",
         "index_cache": base / "index-cache.json",
     }
 
@@ -72,7 +74,13 @@ def read_config(path: Path = None) -> dict:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        config[key.strip().lower()] = value.strip().strip("\"'").strip("'")
+        key = key.strip().lower()
+        value = value.strip().strip("\"'").strip("'")
+        # trusted_key may be repeated to trust more than one key.
+        if key == "trusted_key" and config.get(key):
+            config[key] = config[key] + "," + value
+        else:
+            config[key] = value
     return config
 
 def load_json(path: Path, default):
@@ -204,6 +212,272 @@ def tree_hash_dir(folder: Path) -> str:
             files[p.relative_to(folder).as_posix()] = p.read_bytes()
     return tree_hash_files(files)
 
+# ------------------------------------------------------------------ minisign
+# Index signatures use the minisign file format with Ed25519 keys
+# (docs/aircake.md): a .minisig beside index.json, public keys under
+# /etc/aircake/trusted-keys/ or pinned with trusted_key=. This is a small
+# stdlib-only Ed25519 implementation so aircake stays one Python file.
+
+_P = 2**255 - 19
+_L = 2**252 + 27742317777372353535851937790883648493
+_D = (-121665 * pow(121666, _P - 2, _P)) % _P
+_SQRT_M1 = pow(2, (_P - 1) // 4, _P)
+
+class IndexSignatureError(ValueError):
+    """An index signature is missing, bad, or not from a trusted key."""
+
+def _ed_recover_x(y: int, sign: int):
+    if y >= _P:
+        return None
+    x2 = (y * y - 1) * pow(_D * y * y + 1, _P - 2, _P) % _P
+    if x2 == 0:
+        return 0 if sign == 0 else None
+    x = pow(x2, (_P + 3) // 8, _P)
+    if (x * x - x2) % _P != 0:
+        x = x * _SQRT_M1 % _P
+    if (x * x - x2) % _P != 0:
+        return None
+    if (x & 1) != sign:
+        x = _P - x
+    return x
+
+_BY = 4 * pow(5, _P - 2, _P) % _P
+_BX = _ed_recover_x(_BY, 0)
+_B = (_BX, _BY, 1, _BX * _BY % _P)
+_ED_ID = (0, 1, 1, 0)
+
+def _ed_add(p1, p2):
+    x1, y1, z1, t1 = p1
+    x2, y2, z2, t2 = p2
+    a = (y1 - x1) * (y2 - x2) % _P
+    b = (y1 + x1) * (y2 + x2) % _P
+    c = t1 * 2 * _D * t2 % _P
+    d = z1 * 2 * z2 % _P
+    e, f, g, h = (b - a) % _P, (d - c) % _P, (d + c) % _P, (b + a) % _P
+    return (e * f % _P, g * h % _P, f * g % _P, e * h % _P)
+
+def _ed_scalarmult(scalar: int, point):
+    result = _ED_ID
+    addend = point
+    while scalar > 0:
+        if scalar & 1:
+            result = _ed_add(result, addend)
+        addend = _ed_add(addend, addend)
+        scalar >>= 1
+    return result
+
+def _ed_encode(point) -> bytes:
+    x, y, z, _ = point
+    zinv = pow(z, _P - 2, _P)
+    x, y = x * zinv % _P, y * zinv % _P
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+def _ed_decode(data: bytes):
+    if len(data) != 32:
+        return None
+    n = int.from_bytes(data, "little")
+    sign = n >> 255
+    y = n & ((1 << 255) - 1)
+    x = _ed_recover_x(y, sign)
+    if x is None:
+        return None
+    return (x, y, 1, x * y % _P)
+
+def ed25519_public_key(seed: bytes) -> bytes:
+    if len(seed) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    digest = hashlib.sha512(seed).digest()
+    scalar = int.from_bytes(digest[:32], "little")
+    scalar &= (1 << 254) - 8
+    scalar |= 1 << 254
+    return _ed_encode(_ed_scalarmult(scalar, _B))
+
+def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+    if len(seed) != 32:
+        raise ValueError("Ed25519 seed must be 32 bytes")
+    digest = hashlib.sha512(seed).digest()
+    scalar = int.from_bytes(digest[:32], "little")
+    scalar &= (1 << 254) - 8
+    scalar |= 1 << 254
+    prefix = digest[32:]
+    public = ed25519_public_key(seed)
+    r = int.from_bytes(hashlib.sha512(prefix + message).digest(), "little") % _L
+    r_bytes = _ed_encode(_ed_scalarmult(r, _B))
+    k = int.from_bytes(hashlib.sha512(r_bytes + public + message).digest(), "little") % _L
+    s = (r + k * scalar) % _L
+    return r_bytes + s.to_bytes(32, "little")
+
+def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    point = _ed_decode(public)
+    r_bytes, s_bytes = signature[:32], signature[32:]
+    s = int.from_bytes(s_bytes, "little")
+    if point is None or s >= _L:
+        return False
+    r_point = _ed_decode(r_bytes)
+    if r_point is None:
+        return False
+    k = int.from_bytes(hashlib.sha512(r_bytes + public + message).digest(), "little") % _L
+    lhs = _ed_scalarmult(s, _B)
+    rhs = _ed_add(r_point, _ed_scalarmult(k, point))
+    return _ed_encode(lhs) == _ed_encode(rhs)
+
+def _key_id_hex(key_id: bytes) -> str:
+    return f"{int.from_bytes(key_id, 'little'):016X}"
+
+def _b64_decode(value: str, where: str) -> bytes:
+    try:
+        return base64.b64decode(value.strip(), validate=True)
+    except Exception as exc:
+        raise ValueError(f"{where}: invalid base64") from exc
+
+def parse_minisign_public_key(text: str, where: str = "public key") -> dict:
+    """Parse a minisign public key file: comment line + 42-byte base64 blob."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError(f"{where}: empty public key file")
+    if lines[0].startswith("untrusted comment:"):
+        if len(lines) < 2:
+            raise ValueError(f"{where}: missing base64 public key")
+        encoded = lines[1]
+    else:
+        encoded = lines[0]
+    raw = _b64_decode(encoded, where)
+    if len(raw) != 42:
+        raise ValueError(f"{where}: bad minisign public key length ({len(raw)} bytes, want 42)")
+    if raw[:2] != b"Ed":
+        raise ValueError(f"{where}: unsupported minisign key algorithm {raw[:2]!r}")
+    return {"key_id": raw[2:10], "key_id_hex": _key_id_hex(raw[2:10]),
+            "pubkey": raw[10:42], "path": None}
+
+def load_trusted_key_file(path: Path) -> dict:
+    try:
+        text = path.read_text()
+    except OSError as exc:
+        raise ValueError(f"cannot read trusted key {path}: {exc}") from exc
+    key = parse_minisign_public_key(text, where=f"trusted key {path}")
+    key["path"] = str(path)
+    return key
+
+def parse_minisign_signature(text: str, where: str = "signature") -> dict:
+    """Parse a minisign .minisig file (4 lines, prehashed ED or legacy Ed)."""
+    lines = [line.rstrip("\r") for line in text.splitlines()]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if len(lines) < 4:
+        raise ValueError(f"{where}: not a minisign signature file (need 4 lines)")
+    if len(lines) > 4 and any(line.strip() for line in lines[4:]):
+        raise ValueError(f"{where}: unexpected data after the minisign signature")
+    if not lines[0].startswith("untrusted comment:"):
+        raise ValueError(f"{where}: first line is not an untrusted comment")
+    if not lines[2].startswith("trusted comment:"):
+        raise ValueError(f"{where}: third line is not a trusted comment")
+    trusted_comment = lines[2][len("trusted comment:"):]
+    if trusted_comment.startswith(" "):
+        trusted_comment = trusted_comment[1:]
+    raw = _b64_decode(lines[1], where)
+    if len(raw) != 74:
+        raise ValueError(f"{where}: bad signature length ({len(raw)} bytes, want 74)")
+    alg, key_id, sig = raw[:2], raw[2:10], raw[10:]
+    if alg not in (b"ED", b"Ed"):
+        raise ValueError(f"{where}: unsupported signature algorithm {alg!r}")
+    global_sig = _b64_decode(lines[3], where)
+    if len(global_sig) != 64:
+        raise ValueError(f"{where}: bad global signature length ({len(global_sig)} bytes, want 64)")
+    return {"alg": alg, "key_id": key_id, "key_id_hex": _key_id_hex(key_id),
+            "sig": sig, "trusted_comment": trusted_comment, "global_sig": global_sig}
+
+def verify_minisign(data: bytes, signature_text: str, keys: list) -> None:
+    """Verify data against a minisign signature and trusted public key(s)."""
+    if not keys:
+        raise ValueError("no trusted keys configured")
+    sig = parse_minisign_signature(signature_text)
+    trusted = sorted({key["key_id_hex"] for key in keys})
+    matches = [key for key in keys if key["key_id"] == sig["key_id"]]
+    if not matches:
+        raise ValueError(
+            f"signature is from key {sig['key_id_hex']}, which is not trusted "
+            f"(trusted keys: {', '.join(trusted) or 'none'})")
+    message = hashlib.blake2b(data, digest_size=64).digest() if sig["alg"] == b"ED" else data
+    failures = []
+    for key in matches:
+        if not ed25519_verify(key["pubkey"], message, sig["sig"]):
+            failures.append("bad Ed25519 signature (the index or signature was changed)")
+            continue
+        comment = sig["trusted_comment"].encode("utf-8")
+        if not ed25519_verify(key["pubkey"], sig["sig"] + comment, sig["global_sig"]):
+            failures.append("bad trusted-comment signature (the signature file was changed)")
+            continue
+        return
+    raise ValueError(f"signature from key {sig['key_id_hex']} is invalid: {failures[0]}")
+
+def load_minisign_secret_key(path: Path) -> dict:
+    """Load an unencrypted (minisign -G -W) Ed25519 secret key."""
+    try:
+        text = path.read_text()
+    except OSError as exc:
+        raise ValueError(f"cannot read minisign secret key {path}: {exc}") from exc
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise ValueError(f"{path}: empty secret key file")
+    encoded = lines[1] if lines[0].startswith("untrusted comment:") and len(lines) > 1 else lines[0]
+    raw = _b64_decode(encoded, f"secret key {path}")
+    if len(raw) != 158:
+        raise ValueError(f"{path}: bad minisign secret key length ({len(raw)} bytes, want 158)")
+    alg, kdf, chk_alg = raw[0:2], raw[2:4], raw[4:6]
+    if alg != b"Ed":
+        raise ValueError(f"{path}: unsupported minisign key algorithm {alg!r}")
+    if chk_alg != b"B2":
+        raise ValueError(f"{path}: unsupported minisign checksum algorithm {chk_alg!r}")
+    if kdf != b"\0\0":
+        raise ValueError(
+            f"{path}: passphrase-protected minisign secret keys are not supported; "
+            "make an unencrypted key with `minisign -G -W` or `aircake keygen`")
+    key_id, sk, checksum = raw[54:62], raw[62:126], raw[126:158]
+    seed, public = sk[:32], sk[32:64]
+    if ed25519_public_key(seed) != public:
+        raise ValueError(f"{path}: secret key seed and public key do not match")
+    expected = hashlib.blake2b(alg + key_id + sk, digest_size=32).digest()
+    if checksum not in (b"\0" * 32, expected):
+        raise ValueError(f"{path}: secret key checksum mismatch (wrong or corrupt key)")
+    return {"key_id": key_id, "key_id_hex": _key_id_hex(key_id),
+            "seed": seed, "pubkey": public, "path": str(path)}
+
+def generate_minisign_keypair() -> tuple:
+    """Make a throwaway Ed25519 key pair in the minisign file format."""
+    seed = os.urandom(32)
+    key_id = os.urandom(8)
+    public = ed25519_public_key(seed)
+    sk = seed + public
+    checksum = hashlib.blake2b(b"Ed" + key_id + sk, digest_size=32).digest()
+    raw = (b"Ed" + b"\0\0" + b"B2" + b"\0" * 32 +
+           (0).to_bytes(8, "little") + (0).to_bytes(8, "little") +
+           key_id + sk + checksum)
+    secret_text = ("untrusted comment: minisign unencrypted secret key\n" +
+                   base64.b64encode(raw).decode() + "\n")
+    public_text = (f"untrusted comment: minisign public key {_key_id_hex(key_id)}\n" +
+                   base64.b64encode(b"Ed" + key_id + public).decode() + "\n")
+    info = {"key_id": key_id, "key_id_hex": _key_id_hex(key_id), "pubkey": public}
+    return secret_text, public_text, info
+
+def sign_index_bytes(data: bytes, secret: dict, file_name: str = "index.json",
+                     trusted_comment: str = None,
+                     untrusted_comment: str = "signature from aircake") -> str:
+    """Return minisign signature text (prehashed ED) for data."""
+    if trusted_comment is None:
+        trusted_comment = f"timestamp:{int(time.time())}\tfile:{file_name}\thashed"
+    if "\n" in trusted_comment or "\r" in trusted_comment:
+        raise ValueError("trusted comment must be one line")
+    digest = hashlib.blake2b(data, digest_size=64).digest()
+    signature = ed25519_sign(secret["seed"], digest)
+    payload = b"ED" + secret["key_id"] + signature
+    global_sig = ed25519_sign(secret["seed"], signature + trusted_comment.encode("utf-8"))
+    return (f"untrusted comment: {untrusted_comment}\n"
+            f"{base64.b64encode(payload).decode()}\n"
+            f"trusted comment: {trusted_comment}\n"
+            f"{base64.b64encode(global_sig).decode()}\n")
+
 # ------------------------------------------------------------------- forges
 
 class ForgeClient:
@@ -233,7 +507,7 @@ class ForgeClient:
             return {"Authorization": f"Basic {pair}"}
         return {"Authorization": f"Bearer {token}"}
 
-    def _get(self, url: str, host: str = "github") -> bytes:
+    def _get(self, url: str, host: str = "github", missing_not_found: bool = False) -> bytes:
         headers = {"User-Agent": f"AirCake-FlairiumOS/2.0 (musl; {platform.machine()}; Plasma6)"}
         headers.update(self._auth(host))
         try:
@@ -252,6 +526,8 @@ class ForgeClient:
                     print(file=sys.stderr)
                 return b"".join(chunks)
         except urllib.error.HTTPError as e:
+            if missing_not_found and e.code == 404:
+                raise FileNotFoundError(url) from e
             if host == "bitbucket" and e.code in (401, 403, 404):
                 if self.tokens.get("bitbucket"):
                     raise ValueError(
@@ -276,7 +552,7 @@ class ForgeClient:
         """Where the package's own files sit inside the repository."""
         return f"{PACKAGE_PREFIX}/{sub}" if host == "bitbucket" and sub else ""
 
-    def fetch_raw(self, raw_spec: str, filepath: str) -> str:
+    def fetch_raw(self, raw_spec: str, filepath: str, missing_not_found: bool = False) -> str:
         host, owner, repo, ref, sub = self.parse(raw_spec)
         path = f"{sub}/{filepath}" if sub else filepath
         if host == "github":
@@ -286,7 +562,7 @@ class ForgeClient:
         else:
             p, f = urllib.parse.quote(f"{owner}/{repo}", ""), urllib.parse.quote(path, "")
             url = f"https://gitlab.com/{p}/repository/files/{f}/raw?ref={ref}"
-        return self._get(url, host).decode("utf-8")
+        return self._get(url, host, missing_not_found=missing_not_found).decode("utf-8")
 
     def get_sha(self, host: str, owner: str, repo: str, ref: str) -> str:
         if host == "github":
@@ -304,12 +580,55 @@ class ForgeClient:
         p = urllib.parse.quote(f"{owner}/{repo}", "")
         return self._get(f"https://gitlab.com/{p}/repository/archive.zip?sha={sha}", host)
 
-    def read_index_spec(self, spec: str) -> dict:
-        """One source's index: a forge spec, or a plain https://.../index.json."""
+    def fetch_index_bytes(self, spec: str) -> bytes:
+        """Raw index.json bytes for a forge spec or a plain URL."""
         if spec.startswith(("https://", "http://")):
-            data = json.loads(self._get(spec, "generic").decode("utf-8"))
-        else:
-            data = json.loads(self.fetch_raw(spec, "index.json"))
+            return self._get(spec, "generic")
+        return self.fetch_raw(spec, "index.json").encode("utf-8")
+
+    def fetch_index_signature(self, spec: str) -> bytes:
+        """Raw index.json.minisig bytes beside the index."""
+        if spec.startswith(("https://", "http://")):
+            return self._get(spec + ".minisig", "generic", missing_not_found=True)
+        return self.fetch_raw(spec, "index.json.minisig",
+                              missing_not_found=True).encode("utf-8")
+
+    def read_index_spec(self, spec: str, source_name: str = "main",
+                        trusted_keys: list = None) -> dict:
+        """Fetch, verify the minisign signature, then parse one source's index.
+
+        Never returns an unsigned index: missing, bad or untrusted signatures
+        raise IndexSignatureError naming the source and the reason.
+        """
+        def fail(reason: str) -> IndexSignatureError:
+            return IndexSignatureError(f"source '{source_name}' ({spec}): {reason}; refusing the index")
+
+        index_bytes = self.fetch_index_bytes(spec)
+        try:
+            signature_bytes = self.fetch_index_signature(spec)
+        except (FileNotFoundError, urllib.error.HTTPError) as exc:
+            if isinstance(exc, urllib.error.HTTPError) and exc.code != 404:
+                raise
+            raise fail("index signature is missing (expected index.json.minisig); "
+                        "refusing the unsigned index") from exc
+        if not signature_bytes or not signature_bytes.strip():
+            raise fail("index signature is missing (expected index.json.minisig); "
+                        "refusing the unsigned index")
+        keys = trusted_keys
+        if keys is None:
+            keys = load_trusted_keys_for_source(source_name, spec)
+        try:
+            signature_text = signature_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise fail(f"index signature is not valid UTF-8: {exc}") from exc
+        try:
+            verify_minisign(index_bytes, signature_text, keys)
+        except ValueError as exc:
+            raise fail(str(exc)) from exc
+        try:
+            data = json.loads(index_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Index at {spec} is not valid JSON: {exc}") from exc
         packages = data.get("packages", data)
         if not isinstance(packages, dict):
             raise ValueError(f"Index at {spec} has no packages object")
@@ -359,6 +678,72 @@ def save_sources(sources: list):
 
 CACHE_TTL = 24 * 3600
 
+def _split_key_pins(value) -> list:
+    if isinstance(value, list):
+        return [str(v).strip() for v in value if str(v).strip()]
+    return [p.strip() for p in str(value or "").split(",") if p.strip()]
+
+def _resolve_key_path(value: str, base: Path = None) -> Path:
+    """Resolve a key file setting; /etc paths follow AIRCAKE_ROOT in tests."""
+    p = Path(os.path.expanduser(str(value).strip().strip("\"'")))
+    if not p.is_absolute():
+        p = (base or paths()["config"].parent) / p
+    elif str(root_prefix()) != "/":
+        rooted = root_prefix() / str(p).lstrip("/")
+        if rooted.exists():
+            p = rooted
+    return p
+
+def default_trusted_key_paths() -> list:
+    """Every *.pub under /etc/aircake/trusted-keys/ (and /etc/aircake/)."""
+    p = paths()
+    found = []
+    for folder in (p["trusted_keys"], p["aircake_dir"]):
+        if folder.is_dir():
+            for path in sorted(folder.glob("*.pub")):
+                if path.is_file() and path not in found:
+                    found.append(path)
+    return found
+
+def source_trusted_key_pin(source_name: str, config: dict = None):
+    """The trusted_key= setting for a source: config for main, sources.json otherwise."""
+    config = config if config is not None else read_config()
+    if source_name == "main":
+        return config.get("trusted_key"), paths()["config"].parent
+    for source in load_sources():
+        if source.get("name") == source_name:
+            return source.get("trusted_key"), paths()["sources"].parent
+    return None, paths()["sources"].parent
+
+def load_trusted_keys_for_source(source_name: str, spec: str,
+                                 config: dict = None) -> list:
+    """Trusted public keys for one source (pin wins, else the trusted dir)."""
+    def fail(reason: str) -> IndexSignatureError:
+        return IndexSignatureError(f"source '{source_name}' ({spec}): {reason}; refusing the index")
+
+    pin, base = source_trusted_key_pin(source_name, config)
+    paths_to_load = []
+    if pin:
+        for value in _split_key_pins(pin):
+            path = _resolve_key_path(value, base)
+            if not path.is_file():
+                raise fail(f"trusted_key file not found: {path}")
+            paths_to_load.append(path)
+    else:
+        paths_to_load = default_trusted_key_paths()
+    if not paths_to_load:
+        raise fail(
+            "no trusted keys configured (add a .pub key under "
+            f"{paths()['trusted_keys']} or set trusted_key= in /etc/aircake.conf "
+            "or the source)")
+    keys = []
+    for path in paths_to_load:
+        try:
+            keys.append(load_trusted_key_file(path))
+        except ValueError as exc:
+            raise fail(str(exc)) from exc
+    return keys
+
 def _index_specs(client: ForgeClient) -> list:
     specs = [("main", client.index_spec())]
     specs += [(s["name"], s["spec"]) for s in load_sources() if s.get("enabled")]
@@ -369,32 +754,46 @@ def merged_index(client: ForgeClient, refresh: bool = False) -> dict:
 
     Extra sources are disabled by default and contribute nothing until the
     user enables them. Every entry remembers which source it came from.
+    Every index must pass its minisign signature check before it is used.
     The merged index is cached for 24h (`aircake update` refreshes it);
-    offline, a stale cache is used with a warning instead of failing.
+    offline, a stale verified cache is used with a warning instead of failing.
+    A bad or missing signature is never hidden by the cache.
     """
     specs = _index_specs(client)
+    spec_list = [list(x) for x in specs]
+    plan = [(name, spec, load_trusted_keys_for_source(name, spec))
+            for name, spec in specs]
+    trust = [[name, spec, sorted(key["key_id_hex"] for key in keys)]
+             for name, spec, keys in plan]
     cache_path = paths()["index_cache"]
     cached = load_json(cache_path, None)
-    if cached and cached.get("specs") == [list(x) for x in specs] and not refresh:
+    cache_matches = (cached and cached.get("specs") == spec_list
+                     and cached.get("trust") == trust)
+    if cache_matches and not refresh:
         if time.time() - cached.get("fetched_at", 0) < CACHE_TTL:
             return cached["packages"]
     try:
-        merged = _fetch_merged_index(client, specs)
+        merged = _fetch_merged_index(client, specs, plan)
+    except IndexSignatureError:
+        raise
     except Exception:
-        if cached and cached.get("specs") == [list(x) for x in specs]:
+        if cache_matches:
             print("[AirCake] WARNING: could not refresh the index; "
                   "using the cached copy.", file=sys.stderr)
             return cached["packages"]
         raise
-    save_json(cache_path, {"fetched_at": time.time(),
-                           "specs": [list(x) for x in specs],
-                           "packages": merged})
+    save_json(cache_path, {"fetched_at": time.time(), "specs": spec_list,
+                           "trust": trust, "packages": merged})
     return merged
 
-def _fetch_merged_index(client: ForgeClient, specs: list) -> dict:
+def _fetch_merged_index(client: ForgeClient, specs: list, plan: list = None) -> dict:
     merged = {}
-    for source_name, spec in specs:
-        for name, entry in client.read_index_spec(spec).items():
+    if plan is None:
+        plan = [(name, spec, load_trusted_keys_for_source(name, spec))
+                for name, spec in specs]
+    for (source_name, spec), (_, _, keys) in zip(specs, plan):
+        for name, entry in client.read_index_spec(
+                spec, source_name=source_name, trusted_keys=keys).items():
             if name in merged:
                 continue
             if not isinstance(entry, dict):
@@ -433,8 +832,69 @@ def source_name_for(spec: str) -> str:
     return slug[-40:].strip("-") or "source"
 
 TRUST_WARNING = ("[AirCake] WARNING: you are trusting this source's packages. "
-                 "aircake verifies hashes and never runs install scripts, but "
+                 "aircake checks the index signature against its trusted keys, "
+                 "verifies hashes and never runs install scripts, but "
                  "the programs themselves come from that source.")
+
+def cmd_keys():
+    """Show which minisign public keys AirCake trusts for index signatures."""
+    print("Trusted index signing keys:")
+    default_paths = default_trusted_key_paths()
+    if not default_paths:
+        print(f"  (no default keys in {paths()['trusted_keys']})")
+    for path in default_paths:
+        try:
+            key = load_trusted_key_file(path)
+            print(f"  {key['key_id_hex']}  {path}  (default)")
+        except ValueError as exc:
+            print(f"  INVALID  {path}: {exc}")
+    config = read_config()
+    main_pin = config.get("trusted_key")
+    if main_pin:
+        spec = os.getenv("AIRCAKE_INDEX") or config.get("index") or DEFAULT_INDEX
+        print(f"  main mirror ({spec}):")
+        for value in _split_key_pins(main_pin):
+            path = _resolve_key_path(value, paths()["config"].parent)
+            try:
+                key = load_trusted_key_file(path)
+                print(f"  {key['key_id_hex']}  {path}  (main trusted_key=)")
+            except ValueError as exc:
+                print(f"  INVALID  {path}: {exc}")
+    else:
+        print("  main mirror: uses the default keys")
+    for s in load_sources():
+        state = "enabled" if s.get("enabled") else "disabled"
+        pin = s.get("trusted_key")
+        if not pin:
+            print(f"  source {s['name']} ({state}): uses the default keys")
+            continue
+        for value in _split_key_pins(pin):
+            path = _resolve_key_path(value, paths()["sources"].parent)
+            try:
+                key = load_trusted_key_file(path)
+                print(f"  {key['key_id_hex']}  {path}  (source {s['name']}, {state})")
+            except ValueError as exc:
+                print(f"  INVALID  {path}: {exc}")
+
+def cmd_keygen(args):
+    secret_path, public_path = Path(args.secret), Path(args.public)
+    if not args.force and (secret_path.exists() or public_path.exists()):
+        raise ValueError("refusing to overwrite an existing key file (use --force)")
+    secret_text, public_text, info = generate_minisign_keypair()
+    secret_path.parent.mkdir(parents=True, exist_ok=True)
+    public_path.parent.mkdir(parents=True, exist_ok=True)
+    old_umask = os.umask(0o077)
+    try:
+        secret_path.write_text(secret_text)
+        secret_path.chmod(0o600)
+    finally:
+        os.umask(old_umask)
+    public_path.write_text(public_text)
+    public_path.chmod(0o644)
+    print(f"[AirCake] Wrote minisign secret key {secret_path} (mode 0600)")
+    print(f"[AirCake] Wrote minisign public key {public_path} (key {info['key_id_hex']})")
+    print(f"[AirCake] Put the public key under /etc/aircake/trusted-keys/ or pin it "
+          "with trusted_key=; never commit the secret key.")
 
 def cmd_source(args):
     sources = load_sources()
@@ -450,9 +910,18 @@ def cmd_source(args):
             raise ValueError(f"A source named {name} already exists")
         if any(s["spec"] == args.spec for s in sources):
             raise ValueError(f"That source is already added")
-        sources.append({"name": name, "spec": args.spec, "enabled": bool(args.enable)})
+        entry = {"name": name, "spec": args.spec, "enabled": bool(args.enable)}
+        if getattr(args, "trusted_key", None):
+            pin_path = _resolve_key_path(args.trusted_key, Path.cwd())
+            if not pin_path.is_file():
+                raise ValueError(f"trusted key file not found: {pin_path}")
+            load_trusted_key_file(pin_path)  # fail early on a bad key file
+            entry["trusted_key"] = str(pin_path.resolve())
+        sources.append(entry)
         save_sources(sources)
         print(f"[AirCake] Added source {name} ({'enabled' if args.enable else 'disabled by default'})")
+        if entry.get("trusted_key"):
+            print(f"[AirCake] Pinned trusted key: {entry['trusted_key']}")
         if args.enable:
             print(TRUST_WARNING)
         return
@@ -1019,7 +1488,7 @@ def autoremove(dry_run: bool = False) -> list:
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
             "autoremove", "info", "installed", "verify", "list", "search",
-            "change", "source", "fetch", "index", "completion"]
+            "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def completion_script(shell: str) -> str:
     cmds = " ".join(COMMANDS)
@@ -1057,6 +1526,7 @@ def main(argv=None, client: ForgeClient = None):
     src.add_argument("spec", nargs="?", help="source spec for add, name for enable/disable/remove")
     src.add_argument("--name")
     src.add_argument("--enable", action="store_true", help="enable immediately (default: disabled)")
+    src.add_argument("--trusted-key", help="minisign public key file pinned to this source")
     f = sub.add_parser("fetch")
     f.add_argument("pkg")
     f.add_argument("file")
@@ -1070,6 +1540,14 @@ def main(argv=None, client: ForgeClient = None):
     sub.add_parser("completion").add_argument("shell", choices=["bash", "zsh", "fish"])
     i = sub.add_parser("index")
     i.add_argument("--root", default=".", help="checkout of flairium-packages")
+    i.add_argument("--sign", action="store_true", help="write index.json.minisig with a minisign Ed25519 key")
+    i.add_argument("--key", help="minisign secret key file for --sign (or AIRCAKE_SIGNING_KEY)")
+    i.add_argument("--trusted-comment", help="trusted comment for --sign")
+    sub.add_parser("keys", help="show the trusted index signing keys")
+    kg = sub.add_parser("keygen", help="make a throwaway minisign Ed25519 key pair")
+    kg.add_argument("--secret", required=True, help="write the unencrypted minisign secret key here")
+    kg.add_argument("--public", required=True, help="write the minisign public key here")
+    kg.add_argument("--force", action="store_true", help="overwrite existing key files")
 
     args = p.parse_args(argv)
     client = client or ForgeClient()
@@ -1115,6 +1593,32 @@ def main(argv=None, client: ForgeClient = None):
             save_json(root / "index.json", index)
             print(f"Wrote {root / 'index.json'} with {len(index['packages'])} package(s): "
                   f"{', '.join(sorted(index['packages'])) or 'none'}")
+            if args.sign:
+                if args.key:
+                    key_path = _resolve_key_path(args.key, Path.cwd())
+                elif os.getenv("AIRCAKE_SIGNING_KEY"):
+                    key_path = _resolve_key_path(os.getenv("AIRCAKE_SIGNING_KEY"), Path.cwd())
+                elif read_config().get("signing_key"):
+                    key_path = _resolve_key_path(read_config().get("signing_key"),
+                                                 paths()["config"].parent)
+                elif (Path.home() / ".minisign/minisign.key").is_file():
+                    key_path = Path.home() / ".minisign/minisign.key"
+                else:
+                    raise ValueError(
+                        "index --sign needs --key <secret.key>, AIRCAKE_SIGNING_KEY "
+                        "or signing_key= in /etc/aircake.conf")
+                secret = load_minisign_secret_key(key_path)
+                data = (root / "index.json").read_bytes()
+                signature = sign_index_bytes(data, secret, file_name="index.json",
+                                             trusted_comment=args.trusted_comment)
+                sig_path = root / "index.json.minisig"
+                sig_path.write_text(signature)
+                print(f"[AirCake] Signed {root / 'index.json'} with key "
+                      f"{secret['key_id_hex']} -> {sig_path}")
+        elif args.cmd == "keys":
+            cmd_keys()
+        elif args.cmd == "keygen":
+            cmd_keygen(args)
         elif args.cmd == "update":
             index = merged_index(client, refresh=True)
             print(f"[AirCake] Index updated: {len(index)} package(s) from "

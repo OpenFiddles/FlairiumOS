@@ -138,7 +138,7 @@ install -m 0755 rootfs-kde/flarium-waydroid   "$R/usr/local/bin/flarium-waydroid
 # booted machine: there is no VERSION file and no git there, so it reads the
 # build block scripts/build-info.sh writes below.
 install -m 0755 flarium "$R/usr/local/bin/flarium"
-mkdir -p "$R/etc/flarium"
+mkdir -p "$R/etc/flarium" "$R/etc/aircake/trusted-keys"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
 # Install the KDE layers from github:OpenFiddles/Flairium-KDE. This seeds

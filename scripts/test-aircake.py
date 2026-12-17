@@ -51,20 +51,39 @@ def make_package(name, version="1.0.0", payload=None, meta_extra=None, legacy=Fa
             zf.writestr(info, content)
     return entry, buf.getvalue()
 
+TEST_SIGNER = {}
+
 class FakeClient(aircake.ForgeClient):
-    """Serves fixture indexes/archives; any real network call would fail."""
-    def __init__(self, indexes, archives):
+    """Serves signed fixture indexes/archives; any real network call fails."""
+    def __init__(self, indexes, archives, signer=None):
         self.indexes = indexes      # spec -> {name: entry}
         self.archives = archives    # source spec -> zip bytes
         self.config = {}
+        self.signer = signer or TEST_SIGNER.get("secret")
+        self.index_overrides = {}
+        self.signature_overrides = {}
 
     def index_spec(self):
         return aircake.read_config().get("index") or aircake.DEFAULT_INDEX
 
-    def read_index_spec(self, spec):
+    def fetch_index_bytes(self, spec):
+        if spec in self.index_overrides:
+            return self.index_overrides[spec]
         if spec not in self.indexes:
             raise ValueError(f"no fixture index for {spec}")
-        return {k: dict(v) for k, v in self.indexes[spec].items()}
+        data = {"format": 2, "packages": self.indexes[spec]}
+        return (json.dumps(data, indent=2) + "\n").encode("utf-8")
+
+    def fetch_index_signature(self, spec):
+        if spec in self.signature_overrides:
+            value = self.signature_overrides[spec]
+            if value is None:
+                raise FileNotFoundError(f"{spec}.minisig")
+            return value
+        if not self.signer:
+            raise FileNotFoundError(f"{spec}.minisig")
+        return aircake.sign_index_bytes(
+            self.fetch_index_bytes(spec), self.signer, file_name="index.json").encode("utf-8")
 
     def fetch_archive(self, entry):
         return self.archives[entry["source"]], "abc1234deadbeef", f"packages/{entry['name']}"
@@ -100,6 +119,17 @@ def main():
         os.environ.pop("AIRCAKE_CONF", None)
         root = Path(tmp)
         usr = root / "usr/local"
+
+        # Throwaway minisign key pair; every fixture index below is really signed.
+        key_path = root / "throwaway.key"
+        pub_path = root / "throwaway.pub"
+        code, out = run(None, "keygen", "--secret", str(key_path), "--public", str(pub_path))
+        check("keygen makes a minisign key pair", code == 0 and key_path.is_file()
+              and pub_path.is_file() and (key_path.stat().st_mode & 0o077) == 0)
+        trusted_dir = root / "etc/aircake/trusted-keys"
+        trusted_dir.mkdir(parents=True, exist_ok=True)
+        (trusted_dir / "throwaway.pub").write_text(pub_path.read_text())
+        TEST_SIGNER["secret"] = aircake.load_minisign_secret_key(key_path)
 
         lib, lib_zip = make_package("libfoo", "1.2.0", {"share/libfoo/data.txt": "data\n"})
         app, app_zip = make_package("app", "2.0.0",
@@ -450,6 +480,7 @@ def main():
               and "source" not in built["packages"]["bigpkg"])
 
     test_real_system_scope()
+    test_signed_index()
 
     print()
     if FAILURES:
@@ -522,6 +553,172 @@ def test_real_system_scope():
             check("unsigned system-scope package refused", code != 0
                   and "unsigned" in out and not bin_path.exists()
                   and not data_path.exists())
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+def test_signed_index():
+    """Real minisign signature: good index accepted, tampered/missing/other-key refused."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX")}
+    os.environ.pop("AIRCAKE_CONF", None)
+    os.environ.pop("AIRCAKE_INDEX", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "root"
+            root.mkdir()
+            os.environ["AIRCAKE_ROOT"] = str(root)
+            keys = tmp / "keys"
+            sec1, pub1 = keys / "one.key", keys / "one.pub"
+            sec2, pub2 = keys / "two.key", keys / "two.pub"
+            code, out = run(None, "keygen", "--secret", str(sec1), "--public", str(pub1))
+            check("signed: keygen key 1", code == 0 and sec1.is_file() and pub1.is_file())
+            code, out = run(None, "keygen", "--secret", str(sec2), "--public", str(pub2))
+            check("signed: keygen key 2", code == 0 and sec2.is_file() and pub2.is_file())
+            key1 = aircake.load_trusted_key_file(pub1)
+            key2 = aircake.load_trusted_key_file(pub2)
+
+            # Hand-made packages repo, index built and signed by the real command.
+            repo = tmp / "repo"
+            folder = repo / "packages/hello"
+            folder.mkdir(parents=True)
+            (folder / "package.json").write_text(json.dumps(
+                {"format": 2, "name": "hello", "version": "1.0.0", "arch": ["any"],
+                 "license": "MIT", "requires": {}}))
+            (folder / "files/bin").mkdir(parents=True)
+            (folder / "files/bin/hello").write_text("#!/bin/sh\necho hi\n")
+            code, out = run(None, "index", "--root", str(repo), "--sign", "--key", str(sec1))
+            index_file = repo / "index.json"
+            sig_file = repo / "index.json.minisig"
+            check("signed: index --sign writes .minisig", code == 0
+                  and index_file.is_file() and sig_file.is_file()
+                  and len(sig_file.read_text().splitlines()) == 4
+                  and "Signed" in out and key1["key_id_hex"] in out)
+
+            trusted_dir = root / "etc/aircake/trusted-keys"
+            trusted_dir.mkdir(parents=True)
+            pub_final = trusted_dir / "one.pub"
+            pub_final.write_text(pub1.read_text())
+
+            class FileClient(aircake.ForgeClient):
+                """Reads real index/signature files from disk; no network."""
+                def __init__(self, folders, main_spec):
+                    self.folders = folders
+                    self.main_spec = main_spec
+                    self.config = {}
+                def index_spec(self):
+                    return self.main_spec
+                def fetch_index_bytes(self, spec):
+                    folder = self.folders.get(spec)
+                    if folder is None:
+                        raise ValueError(f"no fixture index for {spec}")
+                    return (folder / "index.json").read_bytes()
+                def fetch_index_signature(self, spec):
+                    folder = self.folders.get(spec)
+                    if folder is None:
+                        raise ValueError(f"no fixture index for {spec}")
+                    path = folder / "index.json.minisig"
+                    if not path.exists():
+                        raise FileNotFoundError(str(path))
+                    return path.read_bytes()
+                def _get(self, url, host="generic"):
+                    raise ValueError(f"no network in test: {url}")
+
+            spec = "https://example.invalid/index.json"
+            client = FileClient({spec: repo}, spec)
+
+            code, out = run(client, "keys")
+            check("signed: keys lists the trusted key", code == 0
+                  and key1["key_id_hex"] in out and str(pub_final) in out)
+            code, out = run(client, "update")
+            check("signed: valid signed index accepted", code == 0
+                  and "1 package" in out)
+            code, out = run(client, "list")
+            check("signed: good index lists package", code == 0 and "hello" in out)
+
+            # Tampered index bytes, signature left unchanged.
+            original = index_file.read_bytes()
+            tampered = json.loads(original)
+            tampered["packages"]["hello"]["version"] = "9.9.9"
+            index_file.write_text(json.dumps(tampered, indent=2) + "\n")
+            code, out = run(client, "--refresh", "list")
+            check("signed: tampered index refused", code != 0
+                  and "source 'main'" in out and spec in out
+                  and "bad Ed25519 signature" in out and "hello" not in out)
+            index_file.write_bytes(original)
+
+            # Missing signature file.
+            sig_backup = sig_file.read_bytes()
+            sig_file.unlink()
+            code, out = run(client, "--refresh", "list")
+            check("signed: missing signature refused", code != 0
+                  and "source 'main'" in out and spec in out
+                  and "signature is missing" in out)
+            sig_file.write_bytes(sig_backup)
+
+            # Signature made by a different key (key 2 is not trusted).
+            other_secret = aircake.load_minisign_secret_key(sec2)
+            sig_file.write_text(aircake.sign_index_bytes(
+                original, other_secret, file_name="index.json"))
+            code, out = run(client, "--refresh", "list")
+            check("signed: untrusted key refused", code != 0
+                  and "source 'main'" in out and "not trusted" in out
+                  and key2["key_id_hex"] in out)
+            sig_file.write_bytes(sig_backup)
+            code, out = run(client, "--refresh", "list")
+            check("signed: good index accepted again", code == 0 and "hello" in out)
+
+            # trusted_key= in /etc/aircake.conf pins the main mirror key.
+            pub_final.unlink()
+            config = root / "etc/aircake.conf"
+            config.parent.mkdir(parents=True, exist_ok=True)
+            config.write_text(f"index = {spec}\ntrusted_key = {pub1}\n")
+            code, out = run(client, "--refresh", "list")
+            check("signed: config trusted_key pin accepts good index", code == 0
+                  and "hello" in out)
+            config.write_text(f"index = {spec}\ntrusted_key = {pub2}\n")
+            code, out = run(client, "--refresh", "list")
+            check("signed: config pin for wrong key refused", code != 0
+                  and "source 'main'" in out and "not trusted" in out
+                  and key1["key_id_hex"] in out)
+
+            # Per-source pin: main pinned to key 1, extra source pinned to key 2.
+            config.write_text(f"index = {spec}\ntrusted_key = {pub1}\n")
+            repo2 = tmp / "repo2"
+            folder2 = repo2 / "packages/second"
+            folder2.mkdir(parents=True)
+            (folder2 / "package.json").write_text(json.dumps(
+                {"format": 2, "name": "second", "version": "1.0.0", "arch": ["any"],
+                 "license": "MIT", "requires": {}}))
+            (folder2 / "files/bin").mkdir(parents=True)
+            (folder2 / "files/bin/second").write_text("#!/bin/sh\necho second\n")
+            code, out = run(None, "index", "--root", str(repo2), "--sign", "--key", str(sec2))
+            check("signed: second index signed by key 2", code == 0 and key2["key_id_hex"] in out)
+            extra_spec = "https://example.invalid/extra/index.json"
+            client.folders[extra_spec] = repo2
+            code, out = run(client, "source", "add", extra_spec, "--name", "extras",
+                            "--trusted-key", str(pub2), "--enable")
+            check("signed: source add --trusted-key pins key", code == 0
+                  and "Pinned trusted key" in out)
+            code, out = run(client, "keys")
+            check("signed: keys shows the per-source pin", code == 0
+                  and key2["key_id_hex"] in out and "source extras" in out)
+            code, out = run(client, "--refresh", "list")
+            check("signed: per-source pins verify both indexes", code == 0
+                  and "hello" in out and "second" in out and "[extras]" in out)
+            sources_path = root / "etc/aircake/sources.json"
+            sources_data = json.loads(sources_path.read_text())
+            for source in sources_data["sources"]:
+                if source["name"] == "extras":
+                    source["trusted_key"] = str(pub1)
+            sources_path.write_text(json.dumps(sources_data))
+            code, out = run(client, "--refresh", "list")
+            check("signed: wrong per-source pin refused (no cache fallback)", code != 0
+                  and "source 'extras'" in out and "not trusted" in out
+                  and "second" not in out)
     finally:
         for key, value in old.items():
             if value is None:

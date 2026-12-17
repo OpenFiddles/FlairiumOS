@@ -33,10 +33,13 @@ FlairiumOS is an Alpine 3.22 system with a Flarium layer on top:
   mirroring `/usr/local` for `scope: local` and `/` for `scope: system`
   (system scope requires a pinned SHA-256 and refuses unsigned packages),
   versioned `requires`, `conflicts`, `provides`, arch checks, dependency
-  resolution with cycle detection, staged hash-verified unpack, an ownership
+  resolution with cycle detection, staged hash-verified unpack,   an ownership
   DB (`/var/lib/aircake/db.json`) that refuses to clobber unowned files,
   journal rollback, `upgrade`/`verify`/`outdated`/`autoremove`, main-mirror
-  `change`, extra sources disabled by default, and local `.airp` installs.
+  `change`, extra sources disabled by default, local `.airp` installs, and
+  signed indexes (minisign): every source index is verified against trusted
+  keys under `/etc/aircake/trusted-keys/` or a per-source `trusted_key=` pin
+  before it is used, and `aircake index --sign` writes `index.json.minisig`.
   AirP creates packages
   (`init`/`create`/`make`/`push`/…); AirCake manages them. See
   [aircake.md](aircake.md) and [airp.md](airp.md).
@@ -93,12 +96,19 @@ Then close the gaps that block system packages, in this order:
    loss mid-install: either the whole transaction lands or it rolls back
    on next run. The current journal covers a single install failing, not
    the machine dying.
-7. **Signatures.** Signed index (minisign is the already-planned step) and
-   per-package hashes in the index for *every* package, not just when the
-   index builder remembered. No system package installs unsigned, ever.
-   Today's Python AirCake enforces the pinned-hash half: it refuses a
-   system-scope package that has no `sha256` in the index or `.airp`
-   `package.json`. It does not verify a signed index yet.
+7. **Signatures.** Signed index and per-package hashes in the index for
+   *every* package, not just when the index builder remembered. No system
+   package installs unsigned, ever. The signed-index half is done in Python
+   AirCake (issue #47): every source's `index.json` is verified against its
+   `index.json.minisig` (minisign, Ed25519) before use, and a missing, bad or
+   untrusted signature is refused with the source named and no unsigned
+   fallback. Trusted public keys live in `/etc/aircake/trusted-keys/*.pub` or
+   are pinned with `trusted_key=` in `/etc/aircake.conf` or per source in
+   `sources.json`; `aircake index --sign` writes the signature and `aircake
+   keys` lists trusted keys. The pinned-hash half is also enforced: a
+   system-scope package with no `sha256` in the index or `.airp`
+   `package.json` is refused. Remaining here: enforce hashes for every
+   package, not only system scope, and move both into the Rust AirCake.
 8. **Users/groups.** Declarative creation with fixed uid/gid ranges,
    recorded in the DB, never reused after removal.
 
@@ -324,16 +334,32 @@ Phase 1/3 work is system-scope symlinks/modes and signed index, versioned
 provides resolving `system_requires`, hooks actually executing, and the
 script long tail (busybox-class packages).
 
-## Update 2026-12-17: system-scope install lands (issue #46)
+## Update 2026-12-17: signed index lands (issue #47); system-scope install (issue #46)
 
-AirCake now installs and removes `scope: system` packages under `/` (or
+AirCake now verifies a real minisign Ed25519 signature over every source
+index before it trusts it. `index.json.minisig` must sit beside
+`index.json`; a missing signature, a bad signature, or a signature from an
+untrusted key is refused with an error naming the source and the reason,
+with no fallback to the unsigned index. Trusted public keys go under
+`/etc/aircake/trusted-keys/*.pub` (the default keyring), or pin one key with
+`trusted_key = /etc/aircake/trusted-keys/<name>.pub` in `/etc/aircake.conf`
+for the main mirror, or `aircake source add <spec> --trusted-key <file.pub>`
+for an extra source. `aircake keys` lists the trusted keys. In a packages
+checkout, `aircake index --root . --sign --key <secret.key>` writes
+`index.json.minisig`; `aircake keygen --secret <key> --public <pub>` makes a
+throwaway test pair (never commit a real signing key; custody and hosting are
+still a separate decision). The test in `scripts/test-aircake.py` makes
+throwaway keys in a temp dir, signs a hand-made index, proves the good index
+is accepted, and proves a tampered index, a missing signature and a
+signature from another key are refused.
+
+AirCake also installs and removes `scope: system` packages under `/` (or
 `$AIRCAKE_ROOT` in a scratch root), with the same ownership DB, hashes,
 modes, no-clobber refusal and directory pruning as the default scope. The
 `sha256` pin is required for system scope: folder and URL index entries use
 the index hash, local `.airp` files use the payload hash in `package.json`,
-and a system package with no pinned hash is refused as unsigned. The signed
-index (minisign) is still Phase 1 item 7. A real test in
-`scripts/test-aircake.py` installs a hand-made system-scope `.airp` into a
+and a system package with no pinned hash is refused as unsigned. A real test
+in `scripts/test-aircake.py` installs a hand-made system-scope `.airp` into a
 scratch root, checks its files under `/usr/bin` and `/usr/share`, verifies
 ownership, removes it leaving the root clean, and checks that an unsigned
 system package is still refused.
