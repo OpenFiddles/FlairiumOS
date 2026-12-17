@@ -261,12 +261,22 @@ def main():
         with zipfile.ZipFile(buf, "w") as zf:
             info = zipfile.ZipInfo("repo/packages/x/files/bin/link")
             info.external_attr = 0o120777 << 16
-            zf.writestr(info, "/etc/passwd")
+            zf.writestr(info, "../lib/foo")
+        aircake.extract_zip(buf.getvalue(), root / "stage-test", "packages/x")
+        extracted_link = root / "stage-test/files/bin/link"
+        check("extract accepts symlink as symlink", extracted_link.is_symlink()
+              and os.readlink(extracted_link) == "../lib/foo")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            info = zipfile.ZipInfo("repo/packages/x/files/bin/dirlink")
+            info.external_attr = 0o120777 << 16
+            zf.writestr(info, "../outside")
+            zf.writestr("repo/packages/x/files/bin/dirlink/evil", "x")
         try:
-            aircake.extract_zip(buf.getvalue(), root / "stage-test", "packages/x")
-            check("extract rejects symlink", False)
+            aircake.extract_zip(buf.getvalue(), root / "stage-test2", "packages/x")
+            check("extract refuses writing through symlink", False)
         except ValueError:
-            check("extract rejects symlink", True)
+            check("extract refuses writing through symlink", True)
 
         # ---- upgrade removes stale files
         v1, v1_zip = make_package("tool", "1.0.0",
@@ -389,6 +399,104 @@ def main():
               and aircake.load_db()["airpdemo"]["version"] == "1.2.0")
         code, out = run(client, "remove", "airpdemo")
         check(".airp remove", code == 0 and not (usr / "bin/airpdemo").exists())
+
+        # ---- system-scope .airp with a files/ symlink (issue #48)
+        system_target = root / "usr/share/symdemo/data.txt"
+        system_target.parent.mkdir(parents=True, exist_ok=True)
+        system_target.write_text("target stays\n")
+        sym_payload = {"usr/share/symdemo/note.txt": b"note\n"}
+        sym_meta = {"format": 2, "name": "symdemo", "version": "1.0.0",
+                    "release": 1, "arch": ["any"], "license": "MIT",
+                    "description": "system symlink test package", "requires": {},
+                    "scope": "system", "sha256": tree_hash(sym_payload)}
+        sym_airp = root / "symdemo-1.0.0.airp"
+        with zipfile.ZipFile(sym_airp, "w") as zf:
+            zf.writestr("package.json", json.dumps(sym_meta, indent=2) + "\n")
+            info = zipfile.ZipInfo("files/usr/share/symdemo/note.txt")
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, sym_payload["usr/share/symdemo/note.txt"])
+            link_info = zipfile.ZipInfo("files/usr/bin/symdemo")
+            link_info.external_attr = 0o120777 << 16
+            zf.writestr(link_info, "../share/symdemo/data.txt")
+        code, out = run(client, "install", str(sym_airp))
+        sym_link = root / "usr/bin/symdemo"
+        check("system-scope .airp symlink installs", code == 0
+              and sym_link.is_symlink()
+              and os.readlink(sym_link) == "../share/symdemo/data.txt"
+              and system_target.exists())
+        sym_db = aircake.load_db().get("symdemo", {})
+        check("symlink db record separate from files",
+              sym_db.get("links") == [{"path": str(sym_link), "kind": "symlink",
+                                       "target": "../share/symdemo/data.txt"}]
+              and all(f["path"] != str(sym_link) for f in sym_db.get("files", []))
+              and any(f["path"] == str(root / "usr/share/symdemo/note.txt")
+                      for f in sym_db.get("files", [])))
+        code, out = run(client, "verify", "symdemo")
+        check("verify accepts recorded symlink", code == 0 and "symdemo: ok" in out)
+        sym_link.unlink()
+        os.symlink("../share/symdemo/other.txt", sym_link)
+        code, out = run(client, "verify", "symdemo")
+        check("verify fails changed symlink target", code != 0 and "changed" in out)
+        sym_link.unlink()
+        os.symlink("../share/symdemo/data.txt", sym_link)
+        code, out = run(client, "remove", "symdemo")
+        check("remove deletes only the symlink", code == 0
+              and not os.path.lexists(sym_link)
+              and system_target.exists()
+              and system_target.read_text() == "target stays\n"
+              and "symdemo" not in aircake.load_db())
+
+        # ---- escaping archive symlinks are refused
+        bad_link_meta = {"format": 2, "name": "badlink", "version": "1.0.0",
+                         "release": 1, "arch": ["any"], "license": "MIT",
+                         "description": "escaping symlink", "requires": {},
+                         "scope": "system", "sha256": tree_hash({})}
+        bad_link_airp = root / "badlink-1.0.0.airp"
+        with zipfile.ZipFile(bad_link_airp, "w") as zf:
+            zf.writestr("package.json", json.dumps(bad_link_meta, indent=2) + "\n")
+            info = zipfile.ZipInfo("files/usr/bin/badlink")
+            info.external_attr = 0o120777 << 16
+            zf.writestr(info, "../../../etc/passwd")
+        code, out = run(client, "install", str(bad_link_airp))
+        check("archive symlink escaping root refused", code != 0
+              and "escapes install root" in out
+              and not os.path.lexists(root / "usr/bin/badlink")
+              and "badlink" not in aircake.load_db())
+        bad_abs_meta = {"format": 2, "name": "badabs", "version": "1.0.0",
+                        "release": 1, "arch": ["any"], "license": "MIT",
+                        "description": "absolute escaping symlink", "requires": {},
+                        "scope": "local", "sha256": tree_hash({})}
+        bad_abs_airp = root / "badabs-1.0.0.airp"
+        with zipfile.ZipFile(bad_abs_airp, "w") as zf:
+            zf.writestr("package.json", json.dumps(bad_abs_meta, indent=2) + "\n")
+            info = zipfile.ZipInfo("files/bin/badabs")
+            info.external_attr = 0o120777 << 16
+            zf.writestr(info, "/etc/passwd")
+        code, out = run(client, "install", str(bad_abs_airp))
+        check("absolute symlink outside local root refused", code != 0
+              and "escapes install root" in out
+              and not os.path.lexists(usr / "bin/badabs")
+              and "badabs" not in aircake.load_db())
+
+        # ---- no-clobber protects unowned symlinks too
+        unowned_link = usr / "bin/unowned-link"
+        unowned_link.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink("unowned-target", unowned_link)
+        clash_link_meta = {"format": 2, "name": "clashlink", "version": "1.0.0",
+                           "release": 1, "arch": ["any"], "license": "MIT",
+                           "description": "unowned link clash", "requires": {},
+                           "scope": "local", "sha256": tree_hash({})}
+        clash_link_airp = root / "clashlink-1.0.0.airp"
+        with zipfile.ZipFile(clash_link_airp, "w") as zf:
+            zf.writestr("package.json", json.dumps(clash_link_meta, indent=2) + "\n")
+            info = zipfile.ZipInfo("files/bin/unowned-link")
+            info.external_attr = 0o120777 << 16
+            zf.writestr(info, "new-target")
+        code, out = run(client, "install", str(clash_link_airp))
+        check("unowned symlink not clobbered", code != 0
+              and "refusing to overwrite" in out
+              and unowned_link.is_symlink()
+              and os.readlink(unowned_link) == "unowned-target")
 
         # ---- external .airp url entry (index on Bitbucket, file on Releases)
         big_payload = {"bin/bigpkg": b"#!/bin/sh\necho big\n"}

@@ -17,7 +17,7 @@ aircake info hello             # metadata + installed state
 aircake install hello          # dependencies resolved and installed first
 aircake installed              # what is on this system
 aircake upgrade                # newer versions from enabled sources
-aircake verify                 # re-hash installed files
+aircake verify                 # re-hash files, check symlink targets
 aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
@@ -96,6 +96,13 @@ Every index is also verified as a signed index (minisign, see below) before
 its entries are trusted. System-scope packages must ship a `files/` tree; the
 legacy flat layout is for the default scope only.
 
+A `files/` tree may contain symbolic links. Archive symlinks and payload
+symlinks are installed as real symlinks, never followed when writing files.
+A link target must stay inside the package's install root: a relative `..`
+cannot go past that root, and an absolute target must be inside it (`/` for
+`system`, `/usr/local` for `local`). Devices, fifos and hardlinks are still
+refused.
+
 `flarium-kde-apps` is a meta package for the converted system-scope app
 packages. The current Bitbucket converted-app index lacks `hwdata`, so
 resolving `flarium-kde-apps` stops there first (`Error: Package 'hwdata' not
@@ -103,11 +110,14 @@ found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp,
 hwdata-pci?`). A direct `aircake -y install xdg-user-dirs` now installs its
 files under `/usr/bin` and `/usr/share`.
 
-aircake places the files itself and records ownership of every one of them in
-`/var/lib/aircake/db.json` (path, SHA-256, mode, owning package, whether it
-was installed explicitly or as a dependency). Two packages can never own the
-same file, remove deletes only owned files, and upgrade deletes files the new
-version no longer ships.
+aircake places files and links itself and records ownership of every one of
+them in `/var/lib/aircake/db.json`. Regular files are kept in `files` (path,
+SHA-256, mode); symlinks are recorded separately in `links` with path, kind
+`symlink` and target. Each package record also carries its `scope`, owning
+package, and whether it was installed explicitly or as a dependency. Two
+packages can never own the same path, remove deletes only owned files and
+links, and upgrade deletes paths the new version no longer ships. Removing a
+link deletes the link itself and never touches its target.
 
 **aircake never runs package code.** The old `aircake.sh` install script is
 gone: a package that ships only a script is refused with an error telling the
@@ -138,8 +148,10 @@ Install is staged and verified before anything touches the system:
 2. The index entry names a source repository and ref; aircake resolves the
    ref to a pinned commit and downloads that commit's archive.
 3. The archive is extracted into a staging directory. Absolute paths, `..`
-   components, symlinks, hardlinks, devices and fifos are rejected, and the
-   package is capped at 512 MiB / 10000 files.
+   components, hardlinks, devices and fifos are rejected; symlinks are
+   extracted as symlinks and never followed when writing. Link targets are
+   checked to stay inside the package's install root. The package is capped
+   at 512 MiB / 10000 files.
 4. If the index entry carries `sha256` — a tree hash over the package folder
    (sorted relative path + NUL + file bytes), computed by `aircake index` —
    the extracted tree must match it before any file is placed. System-scope
@@ -148,8 +160,9 @@ Install is staged and verified before anything touches the system:
    when present (URL entries also verify the file hash pinned in the index);
    a system-scope `.airp` without a pinned hash is refused as unsigned.
 5. Dependencies are resolved in order (cycles, conflicts, version ranges and
-   architecture are checked), file ownership is checked against the database,
-   then files are placed under `/` (`scope: system`) or `/usr/local` (default)
+   architecture are checked), file and link ownership is checked against the
+   database, then files and symlinks are placed under `/` (`scope: system`) or
+   `/usr/local` (default)
    with a journal so a failure rolls back cleanly.
 
 The trust model: a signed index checked against trusted Ed25519 keys, a

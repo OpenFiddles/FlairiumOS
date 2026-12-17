@@ -32,10 +32,12 @@ FlairiumOS is an Alpine 3.22 system with a Flarium layer on top:
 - **AirCake owns the Flarium layer.** Format-2 metadata, `files/` payloads
   mirroring `/usr/local` for `scope: local` and `/` for `scope: system`
   (system scope requires a pinned SHA-256 and refuses unsigned packages),
-  versioned `requires`, `conflicts`, `provides`, arch checks, dependency
-  resolution with cycle detection, staged hash-verified unpack,   an ownership
-  DB (`/var/lib/aircake/db.json`) that refuses to clobber unowned files,
-  journal rollback, `upgrade`/`verify`/`outdated`/`autoremove`, main-mirror
+  first-class symlinks (installed, verified and removed with kind and target
+  recorded), versioned `requires`, `conflicts`, `provides`, arch checks,
+  dependency resolution with cycle detection, staged hash-verified unpack, an
+  ownership DB (`/var/lib/aircake/db.json`) that refuses to clobber unowned
+  files or links, journal rollback, `upgrade`/`verify`/`outdated`/`autoremove`,
+  main-mirror
   `change`, extra sources disabled by default, local `.airp` installs, and
   signed indexes (minisign): every source index is verified against trusted
   keys under `/etc/aircake/trusted-keys/` or a per-source `trusted_key=` pin
@@ -63,13 +65,15 @@ byte-compatible behaviour first: same format-2 metadata, same DB, same
 commands, the existing Python test suite ported as the acceptance test.
 Then close the gaps that block system packages, in this order:
 
-1. **System paths.** Regular-file system scope now works: `files/` mirrors `/`
-   for `scope: system` packages and `/usr/local` for the default scope, with
+1. **System paths.** System scope now works: `files/` mirrors `/` for
+   `scope: system` packages and `/usr/local` for the default scope, with
    ownership records per absolute path and the same refusal to clobber
-   unowned files. Still needed: symlinks must become first-class (Alpine
-   relies on them heavily: busybox applets, library sonames); today unpack
-   rejects them outright. Ownership, modes (including setuid/setgid/sticky),
-   and uid/gid must be recorded and restored, not just mode.
+   unowned files or links. Symlinks are first-class: archive and `files/`
+   symlinks install as real links inside the install root (escaping targets
+   are refused), the DB records them separately with kind and target,
+   `verify` checks them, and `remove` deletes only the link. Alpine relies on
+   them heavily (busybox applets, library sonames). Still missing from this
+   gap: recording and restoring uid/gid and setuid/setgid/sticky bits.
 2. **Maintainer scripts policy.** apk packages run pre/post install/upgrade/
    deinstall scripts as root. AirCake's answer cannot be "run arbitrary
    code" (that throws away the trust model) and cannot be "never" (system
@@ -330,9 +334,9 @@ an upload credential (GitHub repo + release token, or GitLab PAT) —
 the starter set is small enough to live in-repo meanwhile.
 
 What the spike sized: metadata mapping is the easy 90%. The real
-Phase 1/3 work is system-scope symlinks/modes and signed index, versioned
-provides resolving `system_requires`, hooks actually executing, and the
-script long tail (busybox-class packages).
+Phase 1/3 work is system-scope uid/gid and mode bits, versioned provides
+resolving `system_requires`, hooks actually executing, and the script long
+tail (busybox-class packages).
 
 ## Update 2026-12-17: signed index lands (issue #47); system-scope install (issue #46)
 
@@ -363,3 +367,16 @@ in `scripts/test-aircake.py` installs a hand-made system-scope `.airp` into a
 scratch root, checks its files under `/usr/bin` and `/usr/share`, verifies
 ownership, removes it leaving the root clean, and checks that an unsigned
 system package is still refused.
+
+## Update 2026-12-17: symlinks land (issue #48)
+
+Issue #48 is done on the Python AirCake side, on top of #46 system scope and
+#47 signed indexes. Symbolic links in `.airp` archives and `files/` payloads
+are first-class: installed as real symlinks and never followed when writing,
+refused when their target escapes the install root (relative `..` past the
+root or an absolute target outside it), recorded in the DB separately from
+regular files with kind `symlink` and target, checked by `aircake verify`,
+and removed as a link without touching the target. The no-clobber rule covers
+both files and links; devices, fifos and hardlinks remain refused. System
+scope still requires a pinned SHA-256, and signed-index verification is
+unchanged.
