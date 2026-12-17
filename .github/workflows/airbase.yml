@@ -1,0 +1,38 @@
+name: AirBase Alpine-free boot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "airbase/**"
+      - "scripts/build-airbase.sh"
+      - "scripts/make-airbase-cpio.py"
+      - "scripts/test-airbase-boot.sh"
+      - ".github/workflows/airbase.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install QEMU and gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc libc6-dev
+      - name: Build AirBase rootfs (EmberKen + AirLibc + Rust init/shell)
+        run: bash scripts/build-airbase.sh
+      - name: Boot in QEMU and verify real serial output
+        run: bash scripts/test-airbase-boot.sh
+      - name: Upload serial boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: airbase-boot-log
+          path: run/airbase-serial.log
+          if-no-files-found: ignore

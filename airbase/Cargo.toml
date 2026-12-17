@@ -1,0 +1,20 @@
+[package]
+name = "airbase"
+version = "0.1.0"
+edition = "2021"
+description = "FlairiumOS AirBase: Alpine-free Rust no_std init and shell for the AirLibc rootfs"
+license = "MIT"
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
+
+[[bin]]
+name = "airinit"
+path = "src/bin/airinit.rs"
+
+[[bin]]
+name = "airsh"
+path = "src/bin/airsh.rs"
