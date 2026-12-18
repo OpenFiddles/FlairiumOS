@@ -35,12 +35,13 @@ mesa-egl
 font-dejavu
 plymouth
 plymouth-drm
-# installer engine + bootloader tools for the target disk
+# installer engine for the target disk. The Flybuc/GRUB bootloader assets are
+# staged into the live root by scripts/disk-image.sh from the host GRUB build;
+# the index's grub package pulls Alpine mkinitfs and busybox-binsh, which this
+# AirBase image does not use.
 e2fsprogs
 dosfstools
 parted
-grub
-grub-efi
 python3
 doas
 kmod
