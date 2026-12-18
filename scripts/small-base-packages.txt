@@ -45,6 +45,11 @@ parted
 python3
 doas
 kmod
+# kmod (depmod/modprobe) links against these libraries; its index metadata
+# does not list them, so name them here with kmod.
+xz-libs
+zstd-libs
+zlib
 # Xvfb + x11vnc fallback display for the installer wizard on DRM-less hosts
 xvfb
 x11vnc
