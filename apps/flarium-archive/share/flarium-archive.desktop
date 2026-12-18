@@ -7,5 +7,6 @@ Exec=/usr/local/bin/flarium-archive --window
 Icon=flarium-archive
 Terminal=false
 Categories=Utility;Archiving;
+MimeType=application/zip;application/x-tar;application/gzip;application/x-xz;application/x-7z-compressed;application/x-bzip2;application/x-compressed-tar;
 Keywords=Flair;Archive;Zip;Tar;Extract;Compress;
 StartupNotify=true

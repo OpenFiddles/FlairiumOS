@@ -124,14 +124,15 @@ install_profile() {
     # needs aircake is not reported as "not installed".
     PATH=/usr/local/bin:$PATH
     export PATH
+    _flair="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults"
     case $1 in
         # Setup downloads everything (Alyshia): even Full/Plasma + apps
         # are AirCake downloads, not baked into the small image. An already
         # baked full image just sees AirCake find the packages installed.
-        full)    _pkgs="desktop-plasma flarium-kde-desktop" ;;
-        light)   _pkgs="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce" ;;
-        minimal) _pkgs="tmux micro htop mc curl git desktop-tui" ;;
-        mobile)  _pkgs="plasma-mobile firefox flarium-kde-mobile" ;;
+        full)    _pkgs="desktop-plasma-flair flarium-kde-desktop $_flair" ;;
+        light)   _pkgs="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular xdg-user-dirs desktop-xfce $_flair" ;;
+        minimal) _pkgs="tmux micro htop mc curl git desktop-tui $_flair" ;;
+        mobile)  _pkgs="plasma-mobile firefox flarium-kde-mobile $_flair" ;;
         *) return 0 ;;
     esac
     out "  profile: installing $1 (aircake: $_pkgs)"

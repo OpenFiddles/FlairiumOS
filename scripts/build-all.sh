@@ -86,7 +86,7 @@ plan "kernel:    EmberKen release (only kernel, no Alpine fallback)"
 plan "boot:      Flybuc = regular GNU GRUB for now, themed/named (BIOS+UEFI, /EFI/FLYBUC/FLYBUC.EFI)"
 plan "splash:    Plymouth + Flarium theme"
 if [ "$VARIANT" = small ]; then plan "rootfs:    AirBase (AirLibc/Rust, no Alpine) + cage installer + NetworkManager (NO Plasma/Firefox baked)"; else plan "rootfs:    AirBase (AirLibc/Rust, no Alpine) + Plasma 6 (Full) + apps + NetworkManager"; fi
-plan "apps:      $([ "$VARIANT" = small ] && echo 'downloaded by setup (signed AirCake indexes)' || echo 'Firefox/Kate/Gwenview/Ark/Okular/Spectacle') + AirCake + flarium tools"
+plan "apps:      $([ "$VARIANT" = small ] && echo 'downloaded by setup (signed AirCake indexes)' || echo 'Firefox/Gwenview/Okular + Flair apps from the local index') + AirCake + flarium tools"
 plan "installer: cage/seatd single-window wizard + Rust/Python engine + payload verifier"
 plan "setup:     first-boot wizard, desktop profiles, runtimes, Flarium Motion presets"
 plan "payloads:  ${PAYLOADS_DIR:-none — small image, large packages download on setup}"

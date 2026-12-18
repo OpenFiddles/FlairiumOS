@@ -172,7 +172,7 @@ impl Choices {
     fn payloads(&self) -> Vec<String> {
         let mut q = vec![match self.desktop.as_str() {
             "mobile" => "desktop-mobile", "light" => "desktop-xfce",
-            "full" => "desktop-plasma", _ => "desktop-tui" }.to_string()];
+            "full" => "desktop-plasma-flair", _ => "desktop-tui" }.to_string()];
         for (k, on) in &self.runtimes {
             if *on { q.push(format!("{k}-runtime")); }
         }

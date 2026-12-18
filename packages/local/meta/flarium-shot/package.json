@@ -1,0 +1,23 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Flair Shot, the FlairiumOS screenshot tool",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "flarium-shot.svg",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-shot",
+  "provides": [
+    "cmd:flarium-shot"
+  ],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "9f925471eea366c3fc7d2a4d5fee639ff079e600a04adb18dd95aacb545a4e90",
+  "size": 243358,
+  "url": "http://127.0.0.1:18080/flarium-shot.airp",
+  "version": "0.2.0"
+}

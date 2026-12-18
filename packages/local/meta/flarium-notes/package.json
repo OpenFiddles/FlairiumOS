@@ -1,0 +1,23 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Flair Notes, the FlairiumOS notebook app",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "flarium-notes.svg",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-notes",
+  "provides": [
+    "cmd:flarium-notes"
+  ],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "def41971ef18c389279bfb390c8cf8a17b39f0170a93846db8f69166528ee1a9",
+  "size": 252029,
+  "url": "http://127.0.0.1:18080/flarium-notes.airp",
+  "version": "0.2.0"
+}

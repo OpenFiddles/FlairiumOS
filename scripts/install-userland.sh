@@ -127,10 +127,3 @@ if [ -e "$R/bin/busybox" ]; then
 fi
 echo "  init:      /sbin/init -> $(readlink "$R/sbin/init" 2>/dev/null || echo flarium-init)"
 echo "  su:        /bin/su -> $(readlink "$R/bin/su" 2>/dev/null || echo flarium-su) (setuid $(stat -c %a "$R/usr/bin/flarium-su"))"
-
-# FlairiumOS's own default apps: build from apps/ (std-only Rust, musl) and
-# install them with their QML windows, .desktop entries and icons. This runs
-# for every image variant, so Minimal/tty and the installer image carry them.
-if [ -x "$ROOT/scripts/install-flarium-apps.sh" ]; then
-    bash "$ROOT/scripts/install-flarium-apps.sh" "$R"
-fi

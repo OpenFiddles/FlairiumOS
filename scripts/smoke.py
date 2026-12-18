@@ -120,10 +120,20 @@ AUDIO_DAEMONS = ("pipewire", "wireplumber", "pipewire-pulse")
 
 # FlairiumOS's own default apps. The guest's flarium-apps-check prints one line
 # per app after running `--version` (the binary really starts); the run requires
-# all five lines and the 5/5 summary line from the guest serial log.
+# all five lines and the 5/5 summary line from the guest serial log. It also
+# runs `aircake installed` and reads the AirCake db to prove all five are
+# installed packages from the local index, checks the MIME defaults, and checks
+# that kate, ark and spectacle are not shipped.
 FLARIUM_APPS = ("flarium-notes", "flarium-store", "flarium-settings",
                 "flarium-shot", "flarium-archive")
 APPS_DONE = "apps: 5/5 present and start"
+APPS_PACKAGES_DONE = "apps: aircake 5/5 installed packages"
+APPS_DEFAULTS = (("text/plain", "flarium-notes.desktop"),
+                 ("image/png", "flarium-shot.desktop"),
+                 ("application/zip", "flarium-archive.desktop"))
+APPS_DEFAULTS_DONE = "apps: defaults 3/3 set"
+APPS_OLD = ("kate", "ark", "spectacle")
+APPS_OLD_DONE = "apps: old apps 3/3 absent"
 
 # What the guest says when it gets further. Each one is a line the image
 # already prints to the serial port: nothing is added inside the guest for this
@@ -300,11 +310,13 @@ def prove_audio(log_path: str, audio_path: str) -> tuple[bool, str]:
 
 
 def prove_apps(log_path: str) -> tuple[bool, str]:
-    """Check the five FlairiumOS app binaries were present and started."""
+    """Check the five FlairiumOS apps, their AirCake packages, defaults and
+    absence of the old apps, all from the guest's own serial lines."""
     text = read_log(log_path)
+    problems = []
     if APPS_DONE not in text:
-        return False, (f"the serial log has no '{APPS_DONE}' line from the guest's "
-                       "flarium-apps-check")
+        problems.append(f"the serial log has no '{APPS_DONE}' line from the "
+                        "guest's flarium-apps-check")
     found = []
     missing = []
     for app in FLARIUM_APPS:
@@ -314,8 +326,51 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         else:
             missing.append(app)
     if missing:
-        return False, "the guest did not report these apps starting: " + ", ".join(missing)
-    return True, "the guest reported all five Flarium apps present and starting: " + ", ".join(found)
+        problems.append("the guest did not report these apps starting: " + ", ".join(missing))
+
+    if APPS_PACKAGES_DONE not in text:
+        problems.append(f"the serial log has no '{APPS_PACKAGES_DONE}' line from "
+                        "aircake installed")
+    pkg_missing = []
+    for app in FLARIUM_APPS:
+        pattern = (rf"^(?:installer: )?apps: package {re.escape(app)} (\S+) "
+                   "installed from local index ok$")
+        if not re.search(pattern, text, re.MULTILINE):
+            pkg_missing.append(app)
+    if pkg_missing:
+        problems.append("the guest did not report these installed AirCake "
+                        "packages from the local index: " + ", ".join(pkg_missing))
+
+    if APPS_DEFAULTS_DONE not in text:
+        problems.append(f"the serial log has no '{APPS_DEFAULTS_DONE}' line")
+    default_missing = []
+    for mime, desktop in APPS_DEFAULTS:
+        pattern = (rf"^(?:installer: )?apps: default {re.escape(mime)} "
+                   rf"{re.escape(desktop)} ok$")
+        if not re.search(pattern, text, re.MULTILINE):
+            default_missing.append(f"{mime} -> {desktop}")
+    if default_missing:
+        problems.append("the guest did not report these MIME defaults: "
+                        + ", ".join(default_missing))
+
+    if APPS_OLD_DONE not in text:
+        problems.append(f"the serial log has no '{APPS_OLD_DONE}' line")
+    old_present = []
+    for old in APPS_OLD:
+        if not re.search(rf"^(?:installer: )?apps: absent {re.escape(old)} ok$",
+                         text, re.MULTILINE):
+            old_present.append(old)
+    if old_present:
+        problems.append("the guest did not report these old apps absent: "
+                        + ", ".join(old_present))
+
+    if problems:
+        return False, "; ".join(problems)
+    return True, ("the guest reported all five Flair apps present and starting: "
+                  + ", ".join(found)
+                  + "; all five installed by AirCake from the local index; "
+                  "text/plain, image/png and application/zip default to the "
+                  "Flair apps; kate, ark and spectacle absent")
 
 
 def find_release_iso() -> str | None:

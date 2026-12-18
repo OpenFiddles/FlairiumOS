@@ -7,5 +7,6 @@ Exec=/usr/local/bin/flarium-notes --window
 Icon=flarium-notes
 Terminal=false
 Categories=Office;TextEditor;
+MimeType=text/plain;text/markdown;text/csv;application/x-shellscript;
 Keywords=Flair;Notes;Notebook;Editor;Write;
 StartupNotify=true

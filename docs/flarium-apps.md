@@ -15,15 +15,19 @@ binding, index tabs).
 
 | App | Replaces / fills | Status |
 | --- | --- | --- |
-| Flair Notes | Kate | 0.2.0 source in `apps/flarium-notes`; built during the image build and installed in the image |
-| Flair Store | Discover (absent) | 0.2.0 source in `apps/flarium-store`; built during the image build and installed in the image |
-| Flair Settings | System Settings (page by page) | 0.2.0 source in `apps/flarium-settings`; built during the image build and installed in the image |
-| Flair Shot | Spectacle | 0.2.0 source in `apps/flarium-shot`; built during the image build and installed in the image |
-| Flair Archive | Ark | 0.2.0 source in `apps/flarium-archive`; built during the image build and installed in the image |
+| Flair Notes | Kate | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for text files |
+| Flair Store | Discover (absent) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
+| Flair Settings | System Settings (page by page) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
+| Flair Shot | Spectacle | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for screenshots |
+| Flair Archive | Ark | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for archives |
 
 All five binaries are installed at `/usr/local/bin/flarium-*`, so the
 same apps are usable from Minimal/tty as CLI tools and from the desktop
-menu on Plasma, Plasma Mobile, Light (Xfce) and the other profiles.
+menu on Plasma, Plasma Mobile, Light (Xfce) and the other profiles. They
+are real AirCake packages (`flarium-notes`, `flarium-store`,
+`flarium-settings`, `flarium-shot`, `flarium-archive`), so AirCake can
+list, verify, upgrade and remove them and AirCake's `db.json` shows them
+installed. Flair Store therefore shows its own siblings.
 
 ## Flair Notes 0.2.0
 
@@ -58,8 +62,9 @@ transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
 
 Camera viewfinder window: mode dial, shutter, filmstrip. Screenshots:
 full screen, active window, region, 3s delayed, plus recent shots.
-Capture engine is spectacle on X11 / grim on Wayland (already in the
-image); Shot owns UX, naming
+Capture engine is grim on Wayland; on X11 Shot calls spectacle when it is
+present. The image no longer ships spectacle (issue #58), so X11 capture
+in a fresh image needs a packaged capture backend. Shot owns UX, naming
 (`~/Pictures/Screenshots/shot-<epoch>.png`), and the recent list.
 CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`.
 
@@ -83,21 +88,37 @@ dependencies and no C.
 
 - `scripts/build-flarium-apps.sh` builds all five for
   `x86_64-unknown-linux-musl` into `cache/flarium-apps/bin/`.
-- `scripts/install-flarium-apps.sh ROOTFS` installs the binaries in
-  `/usr/local/bin`, QML windows in `/usr/local/share/flarium/` and
-  `/usr/share/flarium/`, `.desktop` entries in
-  `/usr/local/share/applications/` and `/usr/share/applications/`, and
-  hicolor SVG icons in both `/usr/local/share/icons/` and
-  `/usr/share/icons/`. It also installs `/usr/local/bin/flarium-apps-check`.
-- `scripts/install-userland.sh`, which runs for every image variant in
-  the disk-image/rootfs build, calls the app install step. A fresh
-  clone therefore gets all five apps in the image, in Minimal/tty too.
+- `scripts/package-flarium-apps.sh` packages each app as a real `.airp`
+  with AirP (`flarium-notes-0.2.0.airp`, ...): `package.json`, binary,
+  QML window, `.desktop` entry and SVG icon in `files/`, plus the icon at
+  the archive root. It writes the `.airp` files to `packages/local/files/`,
+  their local-index metadata to `packages/local/meta/<name>/package.json`,
+  updates `packages/local/checksums.txt`, and builds
+  `flarium-apps-defaults` (the system and skel `mimeapps.list` plus
+  `/usr/local/bin/flarium-apps-check`).
+- `scripts/kde-rootfs.sh` copies `packages/local/files/*.airp` and
+  `packages/local/meta/` into a temporary signed local index and installs
+  the five apps plus `flarium-apps-defaults` with AirCake during the
+  image build, for the full and small installer rootfs. A fresh clone
+  needs no Rust build for the apps: the `.airp` files are committed. The
+  local packages also travel in the image at
+  `/usr/share/flarium/aircake-local/`, so setup and Desktop Mode can
+  install the same packages from the local index on the running machine.
+  The installed binaries are also in `/usr/local/bin`, so Minimal/tty
+  keeps the CLI path.
+- `flarium-apps-defaults` sets `/etc/xdg/mimeapps.list` and
+  `/etc/skel/.config/mimeapps.list`: text files open in Flair Notes,
+  screenshots (`image/png`) open in Flair Shot, and archive files open in
+  Flair Archive. Firefox, Gwenview, Okular and Dolphin keep their types.
+- Kate, Ark and Spectacle are no longer in `PACKAGES_APPS` for Full and
+  no longer installed by the Light, Full, Minimal or Mobile profiles.
+  The image build asserts they are absent. Gwenview and Okular stay
+  installed because Flair has not replaced them yet.
 - `rootfs-kde/flarium-spacecheck` and
   `rootfs-kde/flarium-installer-session` run
-  `/usr/local/bin/flarium-apps-check` at boot. `scripts/smoke.py`
-  requires the guest's own lines proving all five binaries are present
-  and start with `--version` (the `apps` check).
-
-The apps are not yet shipped as `.airp` packages in the image; the
-image build installs them from source. Kate, Ark and Spectacle stay
-installed until these earn default (rust-apps.md migration rule).
+  `/usr/local/bin/flarium-apps-check` at boot. It proves each binary
+  starts with `--version`, that `aircake installed` and the AirCake db
+  list all five as installed packages from the local index, that the MIME
+  defaults are set, and that kate, ark and spectacle are absent.
+  `scripts/smoke.py` requires those guest lines in the boot smoke (the
+  `apps` check).

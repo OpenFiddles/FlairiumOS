@@ -1,0 +1,23 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Flair Settings, everyday FlairiumOS settings",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "flarium-settings.svg",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-settings",
+  "provides": [
+    "cmd:flarium-settings"
+  ],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "fb8516ffd969ec79b06cf3c578f18273516ec656f7d4e538ae61d9daa2f63855",
+  "size": 246098,
+  "url": "http://127.0.0.1:18080/flarium-settings.airp",
+  "version": "0.2.0"
+}

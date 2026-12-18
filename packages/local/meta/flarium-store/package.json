@@ -1,0 +1,23 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Flair Store, the FlairiumOS AirCake frontend",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "flarium-store.svg",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-store",
+  "provides": [
+    "cmd:flarium-store"
+  ],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "69072efa3d7cda440af83754906aee3ffb029734afbc782e91bb3d0470603fe3",
+  "size": 251613,
+  "url": "http://127.0.0.1:18080/flarium-store.airp",
+  "version": "0.2.0"
+}

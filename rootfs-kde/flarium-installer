@@ -78,7 +78,7 @@ data() {
  "desktops":[
   {"id":"mobile","label":"Mobile","payload":"desktop-mobile"},
   {"id":"light","label":"Light","payload":"desktop-xfce"},
-  {"id":"full","label":"Full","payload":"desktop-plasma"},
+  {"id":"full","label":"Full","payload":"desktop-plasma-flair"},
   {"id":"minimal","label":"Minimal","payload":"desktop-tui"}],
  "runtimes":[
   {"id":"airpacket","label":"AirPacket","locked":true,"on":true},

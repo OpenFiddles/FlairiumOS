@@ -37,13 +37,16 @@ Plasma and the Flairium-KDE layers. The desktop packages are:
 
 Choosing Light, Minimal or Mobile at setup therefore needs the network once.
 `flarium-setup` and `flarium-mode` install every profile package through
-AirCake from the signed indexes: Full `desktop-plasma flarium-kde-desktop`,
-Light `xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark
-okular spectacle xdg-user-dirs desktop-xfce`, Minimal `tmux micro htop mc curl
-git desktop-tui`, and Mobile `plasma-mobile firefox flarium-kde-mobile`. The
-missing Light/Minimal/Mobile packages come from `packages/local/` (signed into
-the local index at rootfs build); converted packages declare their library
-provider packages in `requires`. There is no `apk` call and no Alpine mirror.
+AirCake from the signed indexes: Full `desktop-plasma-flair flarium-kde-desktop`
+(the local `desktop-plasma-flair` replaces public `desktop-plasma` so kate, ark
+and spectacle are not installed; the Flair apps are included),
+Light `xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular
+xdg-user-dirs desktop-xfce`, Minimal `tmux micro htop mc curl git desktop-tui`,
+and Mobile `plasma-mobile firefox flarium-kde-mobile`, each plus the five Flair
+apps and `flarium-apps-defaults`. The missing Light/Minimal/Mobile packages
+come from `packages/local/` (signed into the local index at rootfs build);
+converted packages declare their library provider packages in `requires`.
+There is no `apk` call and no Alpine mirror.
 If an install fails (offline or index missing), setup reports the error and
 falls back as before. A profile must never leave a machine without a desktop.
 The same fallback exists at boot: if the recorded profile's session files are

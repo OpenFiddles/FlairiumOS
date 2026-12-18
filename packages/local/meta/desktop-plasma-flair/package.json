@@ -1,0 +1,43 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Full desktop profile: KDE Plasma 6 with the Flair apps instead of kate, ark and spectacle",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "desktop-plasma-flair",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "dolphin": "",
+    "firefox": "",
+    "flarium-apps-defaults": "",
+    "flarium-archive": "",
+    "flarium-kde-desktop": "",
+    "flarium-notes": "",
+    "flarium-settings": "",
+    "flarium-shot": "",
+    "flarium-store": "",
+    "gwenview": "",
+    "kdialog": "",
+    "konsole": "",
+    "kwin": "",
+    "okular": "",
+    "plasma-desktop": "",
+    "plasma-integration": "",
+    "plasma-nm": "",
+    "plasma-pa": "",
+    "plasma-workspace": "",
+    "systemsettings": "",
+    "xdg-user-dirs": ""
+  },
+  "scope": "system",
+  "sha256": "89293ba4e1a23c38ca8f17bd8b41fdcf192ea88a9aa4f82ac458b2d8f4c04d81",
+  "size": 879,
+  "url": "http://127.0.0.1:18080/desktop-plasma-flair.airp",
+  "version": "1.0.0"
+}

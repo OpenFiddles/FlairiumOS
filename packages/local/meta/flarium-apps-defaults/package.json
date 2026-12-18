@@ -1,0 +1,25 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Default handlers for Flair Notes, Flair Shot and Flair Archive",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-apps-defaults",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "flarium-archive": "",
+    "flarium-notes": "",
+    "flarium-shot": ""
+  },
+  "scope": "system",
+  "sha256": "2b55fdc1092697f190524ad70836fff5b979803f664a18dc3aa80c70c586c727",
+  "size": 3051,
+  "url": "http://127.0.0.1:18080/flarium-apps-defaults.airp",
+  "version": "0.2.0"
+}

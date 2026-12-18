@@ -37,7 +37,7 @@ from pathlib import Path
 SECTOR = 512
 ESP_MIB = 512
 DESKTOPS = {"mobile": "desktop-mobile", "light": "desktop-xfce",
-            "full": "desktop-plasma", "minimal": "desktop-tui"}
+            "full": "desktop-plasma-flair", "minimal": "desktop-tui"}
 RUNTIMES = {"android": "android-runtime", "windows": "windows-runtime",
             "macos": "macos-runtime"}
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")

@@ -141,11 +141,12 @@ mode_pkg() {
 }
 
 mode_pkgs() {  # every AirCake package a mode needs; no apk
+    _flair="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults"
     case $1 in
-        full)    echo "desktop-plasma flarium-kde-desktop" ;;
-        light)   echo "xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce" ;;
-        minimal) echo "tmux micro htop mc curl git desktop-tui" ;;
-        mobile)  echo "plasma-mobile firefox flarium-kde-mobile" ;;
+        full)    echo "desktop-plasma-flair flarium-kde-desktop $_flair" ;;
+        light)   echo "xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular xdg-user-dirs desktop-xfce $_flair" ;;
+        minimal) echo "tmux micro htop mc curl git desktop-tui $_flair" ;;
+        mobile)  echo "plasma-mobile firefox flarium-kde-mobile $_flair" ;;
         *)       echo "" ;;
     esac
 }

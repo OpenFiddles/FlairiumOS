@@ -1,0 +1,23 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Flair Archive, the FlairiumOS archive manager",
+  "format": 2,
+  "homepage": "https://gitlab.com/openfiddles/flairiumos",
+  "icon": "flarium-archive.svg",
+  "license": "MIT",
+  "maintainer": "OpenFiddles",
+  "name": "flarium-archive",
+  "provides": [
+    "cmd:flarium-archive"
+  ],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "88d3d8639f7c06d8dbec190af6de9541da29301825931128737e1d7fc806ef9b",
+  "size": 251267,
+  "url": "http://127.0.0.1:18080/flarium-archive.airp",
+  "version": "0.2.0"
+}

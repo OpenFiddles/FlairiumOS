@@ -79,6 +79,15 @@ if [ -d "$R/usr/local/share/flarium/skel/config" ]; then
     mkdir -p "$R/etc/skel/.config"
     cp -a "$R/usr/local/share/flarium/skel/config/." "$R/etc/skel/.config/"
 fi
+# Flair Notes, Flair Shot and Flair Archive own the text, screenshot and
+# archive defaults; the theme skel copy still names Kate, Ark and Spectacle.
+if [ -f "$R/usr/local/share/flarium/defaults/mimeapps.list" ]; then
+    mkdir -p "$R/etc/skel/.config" "$R/etc/xdg"
+    install -m 0644 "$R/usr/local/share/flarium/defaults/mimeapps.list" \
+        "$R/etc/skel/.config/mimeapps.list"
+    install -m 0644 "$R/usr/local/share/flarium/defaults/mimeapps.list" \
+        "$R/etc/xdg/mimeapps.list"
+fi
 
 # Keep the legacy /usr/share look paths that check-image.py and older session
 # scripts still read. AirCake itself installs under /usr/local/share.

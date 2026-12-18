@@ -67,7 +67,13 @@ PACKAGES_AUDIO="pipewire wireplumber pipewire-pulse pipewire-alsa alsa-utils"
 # The apps a desktop is expected to open things with: browser, editor, image
 # viewer, archive manager, PDF reader, screenshots, and the standard user
 # folders. Without these first boot is a panel with almost nothing to launch.
-PACKAGES_APPS="firefox kate gwenview ark okular spectacle xdg-user-dirs"
+PACKAGES_APPS="firefox gwenview okular xdg-user-dirs"
+# The five FlairiumOS default apps are local .airp packages under
+# packages/local, installed from the signed local index with AirCake. They
+# replace Kate (Flair Notes), Spectacle (Flair Shot) and Ark (Flair Archive),
+# so those three are no longer in PACKAGES_APPS. flarium-apps-defaults owns
+# the system and skel MIME defaults that point at the Flair apps.
+PACKAGES_FLAIR="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults"
 # Plymouth is the boot splash. plymouth-drm draws it on the framebuffer, and
 # the "script" splash plugin in the plymouth package runs Flarium's own theme
 # (rootfs-kde/plymouth-themes/flarium). plymouth-themes keeps the stock themes
@@ -330,6 +336,16 @@ install_desktop_overlay() {
         mkdir -p "$R/etc/skel/.config"
         cp -a "$R/usr/local/share/flarium/skel/config/." "$R/etc/skel/.config/"
     fi
+    # The Flair apps own text, screenshot and archive defaults. The theme
+    # package's skel copy above is older and still names Kate, Ark and
+    # Spectacle, so install the Flair defaults over it after the copy.
+    if [ -f "$R/usr/local/share/flarium/defaults/mimeapps.list" ]; then
+        mkdir -p "$R/etc/skel/.config" "$R/etc/xdg"
+        install -m 0644 "$R/usr/local/share/flarium/defaults/mimeapps.list" \
+            "$R/etc/skel/.config/mimeapps.list"
+        install -m 0644 "$R/usr/local/share/flarium/defaults/mimeapps.list" \
+            "$R/etc/xdg/mimeapps.list"
+    fi
     if [ -r "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" ]; then
         scripts/plymouth-theme.sh "$R"
     fi
@@ -363,11 +379,12 @@ cmd_packages() {
     seed_aircake
     # shellcheck disable=SC2086  # package names are a word list on purpose
     aircake_install $PACKAGES_CORE $PACKAGES_LIBS $PACKAGES_NETWORK $PACKAGES_PLASMA $PACKAGES_KDE \
-        $PACKAGES_AUDIO $PACKAGES_APPS $PACKAGES_BOOT $PACKAGES_INSTALLER \
+        $PACKAGES_AUDIO $PACKAGES_APPS $PACKAGES_FLAIR $PACKAGES_BOOT $PACKAGES_INSTALLER \
         $PACKAGES_XORG $PACKAGES_DISPLAY
     sanitise_rootfs
     install_userland
     install_desktop_overlay
+    assert_flair_apps
     cmd_status
     check_no_alpine
 }
@@ -378,12 +395,54 @@ cmd_small() {
     pkgs=$(grep -v '^#' "$ROOT/scripts/small-base-packages.txt" | grep -v '^$' | tr '\n' ' ')
     seed_aircake
     # shellcheck disable=SC2086  # package names are a word list on purpose
-    aircake_install $pkgs $PACKAGES_SMALL_LIBS
+    aircake_install $pkgs $PACKAGES_SMALL_LIBS $PACKAGES_FLAIR
     sanitise_rootfs
     install_userland
     install_desktop_overlay
+    assert_flair_apps
     cmd_status
     check_no_alpine
+}
+
+# The five Flair apps must be in the AirCake db from the local index, and the
+# old apps they replace must not be in the rootfs.
+assert_flair_apps() {
+    python3 - "$R/var/lib/aircake/db.json" <<'PY' || exit 1
+import json
+import sys
+
+apps = ["flarium-notes", "flarium-store", "flarium-settings",
+        "flarium-shot", "flarium-archive"]
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        db = json.load(handle)
+except Exception as exc:
+    raise SystemExit(f"kde-rootfs: FATAL: cannot read AirCake db: {exc}")
+packages = db.get("packages", db) if isinstance(db, dict) else {}
+missing = [a for a in apps if a not in packages]
+not_local = [a for a in apps if a in packages
+             and "127.0.0.1" not in str(packages[a].get("source", ""))]
+if missing or not_local:
+    detail = []
+    if missing:
+        detail.append("not installed: " + ", ".join(missing))
+    if not_local:
+        detail.append("not from the local index: " + ", ".join(not_local))
+    raise SystemExit("kde-rootfs: FATAL: Flair apps " + "; ".join(detail))
+PY
+    for app in flarium-notes flarium-store flarium-settings flarium-shot flarium-archive; do
+        [ -x "$R/usr/local/bin/$app" ] || {
+            echo "kde-rootfs: FATAL: AirCake did not install /usr/local/bin/$app" >&2
+            exit 1
+        }
+    done
+    for old in kate ark spectacle; do
+        if [ -e "$R/usr/bin/$old" ] || [ -e "$R/usr/local/bin/$old" ]; then
+            echo "kde-rootfs: FATAL: $old is still in the rootfs" >&2
+            exit 1
+        fi
+    done
+    echo "  flair apps: 5 installed by AirCake from local index; kate, ark, spectacle absent"
 }
 
 cmd_display() {
