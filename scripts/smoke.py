@@ -317,10 +317,14 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
     if APPS_DONE not in text:
         problems.append(f"the serial log has no '{APPS_DONE}' line from the "
                         "guest's flarium-apps-check")
+    # A serial line can carry terminal control codes and a shell prompt before
+    # the guest's line (for example `sh-0.6# ... installer: apps: ...`), so the
+    # checks anchor the exact guest text to the end of the line instead of its
+    # start.
     found = []
     missing = []
     for app in FLARIUM_APPS:
-        match = re.search(rf"^(?:installer: )?apps: {re.escape(app)} (\S+) ok$", text, re.MULTILINE)
+        match = re.search(rf"(?:installer: )?apps: {re.escape(app)} (\S+) ok$", text, re.MULTILINE)
         if match:
             found.append(f"{app} {match.group(1)}")
         else:
@@ -333,7 +337,7 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
                         "aircake installed")
     pkg_missing = []
     for app in FLARIUM_APPS:
-        pattern = (rf"^(?:installer: )?apps: package {re.escape(app)} (\S+) "
+        pattern = (rf"(?:installer: )?apps: package {re.escape(app)} (\S+) "
                    "installed from local index ok$")
         if not re.search(pattern, text, re.MULTILINE):
             pkg_missing.append(app)
@@ -345,7 +349,7 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         problems.append(f"the serial log has no '{APPS_DEFAULTS_DONE}' line")
     default_missing = []
     for mime, desktop in APPS_DEFAULTS:
-        pattern = (rf"^(?:installer: )?apps: default {re.escape(mime)} "
+        pattern = (rf"(?:installer: )?apps: default {re.escape(mime)} "
                    rf"{re.escape(desktop)} ok$")
         if not re.search(pattern, text, re.MULTILINE):
             default_missing.append(f"{mime} -> {desktop}")
@@ -357,7 +361,7 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         problems.append(f"the serial log has no '{APPS_OLD_DONE}' line")
     old_present = []
     for old in APPS_OLD:
-        if not re.search(rf"^(?:installer: )?apps: absent {re.escape(old)} ok$",
+        if not re.search(rf"(?:installer: )?apps: absent {re.escape(old)} ok$",
                          text, re.MULTILINE):
             old_present.append(old)
     if old_present:
