@@ -15,41 +15,57 @@ binding, index tabs).
 
 | App | Replaces / fills | Status |
 | --- | --- | --- |
-| Flarium Notes | Kate | 0.1.0 published; 0.2.0 notebook redesign staged |
-| Flarium Store | Discover (absent) | 0.2.0 built + staged (supersedes staged 0.1.0) |
-| Flarium Settings | System Settings (page by page) | 0.2.0 built + staged (supersedes staged 0.1.0) |
-| Flarium Shot | Spectacle | 0.2.0 built + staged (supersedes staged 0.1.0) |
-| Flarium Archive | Ark | 0.2.0 built + staged (supersedes staged 0.1.0) |
+| Flair Notes | Kate | 0.2.0 source in `apps/flarium-notes`; built during the image build and installed in the image |
+| Flair Store | Discover (absent) | 0.2.0 source in `apps/flarium-store`; built during the image build and installed in the image |
+| Flair Settings | System Settings (page by page) | 0.2.0 source in `apps/flarium-settings`; built during the image build and installed in the image |
+| Flair Shot | Spectacle | 0.2.0 source in `apps/flarium-shot`; built during the image build and installed in the image |
+| Flair Archive | Ark | 0.2.0 source in `apps/flarium-archive`; built during the image build and installed in the image |
 
-## Flarium Store 0.2.0
+All five binaries are installed at `/usr/local/bin/flarium-*`, so the
+same apps are usable from Minimal/tty as CLI tools and from the desktop
+menu on Plasma, Plasma Mobile, Light (Xfce) and the other profiles.
+
+## Flair Notes 0.2.0
+
+Paper notebook window: ruled cream page, spiral binding, index tabs.
+The Rust backend owns the notes store under
+`~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
+`show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
+`delete <id>`, `search <text>`, `--window`.
+
+## Flair Store 0.2.0
 
 The AirCake frontend. AirP creates packages, AirCake manages them,
 the Store is the friendly face — it never reimplements package
 management. Reads AirCake's cached index
 (`/var/lib/aircake/index-cache.json`) and installed db
-(`db.json`); Install/Remove shell out to `aircake -y install/remove`.
-CLI: `list`, `search <q>`, `installed`, `install|remove <pkg>`,
-`update`. No cached index yet: the window offers "Fetch index".
+(`/var/lib/aircake/db.json`); Install/Remove shell out to
+`aircake -y install/remove`. CLI: `list`, `search <q>`, `installed`,
+`install|remove <pkg>`, `update`. No cached index yet: the window
+offers "Fetch index".
 
-## Flarium Settings 0.2.0
+## Flair Settings 0.2.0
 
-Everyday pages, ours: Appearance (Ember/Breeze Dark colour scheme),
-Desktop Mode (opens the profile picker), Night Light (KWin Night
-Color toggle), Wallpaper (re-apply Ember), Updates
-(`flarium-update check`), About, and an honest link out to KDE
-System Settings for the other forty pages during transition.
-CLI: `show`, `appearance ember|breeze`, `night on|off`.
+Sidebar categories window. Everyday pages, ours: Appearance
+(Ember/Breeze Dark colour scheme), Desktop Mode (opens the profile
+picker), Night Light (KWin Night Color toggle), Wallpaper (re-apply
+Ember), Updates (`flarium-update check`), About, and an honest link
+out to KDE System Settings for the other forty pages during
+transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
+`update`.
 
-## Flarium Shot 0.2.0
+## Flair Shot 0.2.0
 
-Screenshots: full screen, active window, region, 3s delayed, plus
-recent shots. Capture engine is spectacle on X11 / grim on Wayland
-(already in the image); Shot owns UX, naming
+Camera viewfinder window: mode dial, shutter, filmstrip. Screenshots:
+full screen, active window, region, 3s delayed, plus recent shots.
+Capture engine is spectacle on X11 / grim on Wayland (already in the
+image); Shot owns UX, naming
 (`~/Pictures/Screenshots/shot-<epoch>.png`), and the recent list.
 CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`.
 
-## Flarium Archive 0.2.0
+## Flair Archive 0.2.0
 
+File cabinet window: drawers, manila folder, extract stamp.
 zip / tar / tar.gz / tar.xz / 7z: list, extract, create. Engines
 are unzip/zip, tar, 7z (already in the image). Extraction is
 traversal-guarded: absolute or `..` entries are refused before
@@ -58,30 +74,30 @@ Window scans `~/Downloads` (+ home, `~/Documents`).
 CLI: `list <archive>`, `extract <archive> [dest]`,
 `create <out.zip|out.tar.gz|out.7z> <paths...>`.
 
-## Packaging
+## Packaging and image build
 
-Each app is its own MIT Rust project (`~/workspace/flarium-*`),
-packaged with AirP (`airp make` / `airp verify`), installed with
-AirCake. Payload: backend + `-window` launcher in `files/bin/`,
-QML in `files/share/flarium/`, `.desktop` in
-`files/share/applications/`. ~200 KB per `.airp`, x86_64 for now
-(aarch64 when the image goes there).
+Each app is its own MIT Rust project under `apps/flarium-*`
+(`Cargo.toml`, `src/main.rs`, `qml/main.qml`, `.desktop` entry and
+SVG icon). They use the Rust standard library only: no crates.io
+dependencies and no C.
 
-Staged publish bundle (2026-12-12, 0.2.0 redesign):
-`~/workspace/staging/flarium-apps-0.2.0-2026-12-12/` — copy
-`packages/*` and `releases/*.airp` into flairium-packages,
-regenerate the index, push, verify with `aircake update && aircake
-install …` in the chroot. Supersedes the staged 0.1.0 bundle;
-publish 0.2.0, skip 0.1.0 (Notes 0.1.0 is already published, this
-is its upgrade).
+- `scripts/build-flarium-apps.sh` builds all five for
+  `x86_64-unknown-linux-musl` into `cache/flarium-apps/bin/`.
+- `scripts/install-flarium-apps.sh ROOTFS` installs the binaries in
+  `/usr/local/bin`, QML windows in `/usr/local/share/flarium/` and
+  `/usr/share/flarium/`, `.desktop` entries in
+  `/usr/local/share/applications/` and `/usr/share/applications/`, and
+  hicolor SVG icons in both `/usr/local/share/icons/` and
+  `/usr/share/icons/`. It also installs `/usr/local/bin/flarium-apps-check`.
+- `scripts/install-userland.sh`, which runs for every image variant in
+  the disk-image/rootfs build, calls the app install step. A fresh
+  clone therefore gets all five apps in the image, in Minimal/tty too.
+- `rootfs-kde/flarium-spacecheck` and
+  `rootfs-kde/flarium-installer-session` run
+  `/usr/local/bin/flarium-apps-check` at boot. `scripts/smoke.py`
+  requires the guest's own lines proving all five binaries are present
+  and start with `--version` (the `apps` check).
 
-Verified 2026-12-12 in the chroot: cargo tests pass (8 across the
-five apps), all five 0.2.0 `.airp` verify, AirCake local install +
-`aircake verify` ok for all five, Store lists real index/installed
-state, Archive create/list/extract round-trip + traversal guard
-refuses `../evil.txt`, all five redesigned windows
-screenshot-verified rendering real data
-(`~/workspace/your_files/flarium-{store,settings,shot,archive,notes}.png`).
-Not yet: click-through of every action button, Mobile-width pass,
-Kate/Ark/Spectacle stay installed until these earn default
-(rust-apps.md migration rule).
+The apps are not yet shipped as `.airp` packages in the image; the
+image build installs them from source. Kate, Ark and Spectacle stay
+installed until these earn default (rust-apps.md migration rule).
