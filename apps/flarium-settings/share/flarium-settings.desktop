@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Flair Settings
+GenericName=Settings
+Comment=Everyday FlairiumOS settings
+Exec=/usr/local/bin/flarium-settings --window
+Icon=flarium-settings
+Terminal=false
+Categories=Settings;System;
+Keywords=Flair;Settings;Appearance;Night;Wallpaper;Updates;About;
+StartupNotify=true
