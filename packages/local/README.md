@@ -24,14 +24,15 @@ There are 170 `.airp` files and 170 `meta/<name>/package.json` folders:
   ```
 
   The asset carries `files/` (all 170 local `.airp` files; the 34 Issue #54
-  files are the same bytes as the ones in Git) and `meta/` (all 170 metadata
-  folders). `scripts/fetch-local-packages.sh` downloads it into
+  files are the same bytes as the ones in Git) and a `meta/` snapshot. The
+  canonical metadata is the 170 `meta/` folders tracked in Git.
+  `scripts/fetch-local-packages.sh` downloads the asset into
   `cache/local-packages/`, checks its SHA-256 against
-  `packages/local/local-packages.tar.gz.sha256`, unpacks `files/` and `meta/`
-  into `packages/local/`, and checks every `.airp` against
-  `packages/local/checksums.txt`. `scripts/kde-rootfs.sh` calls that script
-  before it builds the local index. The Issue #55 `.airp` files and metadata
-  are fetched from the release asset, not from one build folder.
+  `packages/local/local-packages.tar.gz.sha256`, unpacks only `files/` into
+  `packages/local/` (so the Git metadata is not overwritten), and checks every
+  `.airp` against `packages/local/checksums.txt`. `scripts/kde-rootfs.sh` calls
+  that script before it builds the local index. The Issue #55 `.airp` files are
+  fetched from the release asset, not from one build folder.
 
   At image build, `scripts/kde-rootfs.sh` copies the local `.airp` files and
   `meta/` into the rootfs at `/usr/share/flarium/aircake-local/` and installs
@@ -98,6 +99,10 @@ The Issue #55 packages are the 136 local `.airp` files published in the
   `qt5-qtbase-x11`, `qt5-qtwayland` `5.15.10_git20230714` →
   `5.15.10.git20230714`; `librtmp` `2.4_git20190330` → `2.4.git20190330`);
   the payload is unchanged.
+- **`qt5-qtbase` ICU requirement removed.** Its metadata no longer requires
+  `icu-data-full`: `icu-libs` already pulls `icu-data-en`, and both packages
+  own `/usr/share/icu/76.1/icudt76l.dat`, so the full data package fails
+  AirCake's ownership check on Mobile. The payload is unchanged.
 - **Rebuilt for this issue:** 20 converted packages were missing from the
   original build output (`adwaita-fonts-mono`, `anthy`, `git`,
   `gst-plugins-bad`, `iptables`, `kyotocabinet`, `libpinyin`, `librsvg`,

@@ -48,7 +48,6 @@
   "requires": {
     "dbus-libs": "",
     "glib": "",
-    "icu-data-full": "",
     "icu-libs": "",
     "libcrypto3": "",
     "libgcc": "",
