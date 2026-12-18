@@ -1,0 +1,14 @@
+[package]
+name = "flarium-shot"
+version = "0.2.0"
+edition = "2021"
+description = "Flair Shot, the FlairiumOS screenshot tool"
+license = "MIT"
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

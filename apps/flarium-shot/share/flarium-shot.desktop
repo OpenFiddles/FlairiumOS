@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Flair Shot
+GenericName=Screenshot Tool
+Comment=Take screenshots on FlairiumOS
+Exec=/usr/local/bin/flarium-shot --window
+Icon=flarium-shot
+Terminal=false
+Categories=Graphics;Utility;
+Keywords=Flair;Shot;Screenshot;Capture;Screen;
+StartupNotify=true
