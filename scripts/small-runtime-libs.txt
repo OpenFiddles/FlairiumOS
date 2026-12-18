@@ -35,7 +35,6 @@ gtk-update-icon-cache
 harfbuzz
 hicolor-icon-theme
 icu-data-en
-icu-data-full
 icu-libs
 jansson
 kmod-libs
@@ -86,7 +85,6 @@ libseat
 libsharpyuv
 libsm
 libtasn1
-libudev-zero
 libunistring
 libuuid
 libvncserver
