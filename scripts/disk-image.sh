@@ -145,12 +145,14 @@ install -m 0755 flarium "$R/usr/local/bin/flarium"
 mkdir -p "$R/etc/flarium" "$R/etc/aircake/trusted-keys"
 install -m 0755 aircake.py "$R/usr/local/bin/aircake"
 install -m 0644 packages.conf "$R/etc/aircake.conf"
-# Install the KDE layers from github:OpenFiddles/Flairium-KDE. This seeds
-# /etc/aircake/sources.json, installs flarium-kde-desktop (pulling theme,
-# motion and about) and flarium-kde-mobile, tries flarium-kde-apps and reports
-# its real result, and copies the packaged skel config and legacy
-# /usr/share look paths.
-bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
+# Install the KDE layers from github:OpenFiddles/Flairium-KDE when the rootfs
+# was not already built by scripts/kde-rootfs.sh (which installs them with the
+# Rust AirCake from the signed indexes).
+if grep -q '"flarium-kde-desktop"' "$R/var/lib/aircake/db.json" 2>/dev/null; then
+    echo "  KDE layers: already installed by AirCake"
+else
+    bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
+fi
 
 # Plymouth reads its theme from here, in the initramfs and in the booted system.
 mkdir -p "$R/etc/plymouth"
@@ -215,13 +217,15 @@ TTY1_BIN=flarium-setup
 sed -i "s|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/$TTY1_BIN|" "$R/etc/inittab"
 grep -q "^tty1::respawn:/usr/local/bin/$TTY1_BIN" "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/$TTY1_BIN" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
-# A serial console login on ttyS0. The boot already writes its log to the first
-# serial port, and a machine with no working display can then be reached
-# with a null-modem cable. Alpine ships the line commented; uncomment or add it.
-if ! grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" 2>/dev/null; then
-    sed -i 's|^#\?ttyS0::respawn:.*|ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100|' "$R/etc/inittab"
+# A serial console on ttyS0. getty is used when the rootfs has it; otherwise
+# the AirBase rootfs gets a rescue shell on the serial port.
+serial_line="ttyS0::respawn:/bin/sh"
+[ -x "$R/sbin/getty" ] && serial_line="ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100"
+if grep -q '^ttyS0::respawn:' "$R/etc/inittab" 2>/dev/null; then
+    sed -i "s|^ttyS0::respawn:.*|$serial_line|" "$R/etc/inittab"
+else
+    echo "$serial_line" >> "$R/etc/inittab"
 fi
-grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" || echo "ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100" >> "$R/etc/inittab"
 echo "  ttyS0 -> $(grep '^ttyS0' "$R/etc/inittab")"
 
 echo "== [2/6] initramfs (Rust flarium-initrd + storage drivers) =="

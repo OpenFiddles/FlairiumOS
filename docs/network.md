@@ -8,7 +8,7 @@
 - **Wifi backend: wpa_supplicant** (widest hardware support, what plasma-nm
   is tested against). iwd is the documented alternative — set
   `wifi.backend=iwd` in `/etc/NetworkManager/conf.d/` and run iwd instead;
-  never both. Packages (Alpine 3.22, verified in APKINDEX):
+  never both. Packages (converted `.airp` in the signed OpenFiddles index):
   `networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant
   wireless-regdb dhcpcd iproute2` (`scripts/kde-rootfs.sh` PACKAGES_NETWORK;
   small-base list already carries networkmanager + wpa_supplicant).

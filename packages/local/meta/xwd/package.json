@@ -1,0 +1,50 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "0f9743d9d53eec416cda89a89652f4f2a69473f6deaf49a7c3c663da623f39ba",
+    "commit": "9e2b12b780de7b2605b877273ec4f3179e619130",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "a6ffed5683bd6b18db82056b1f1ff55ee07b6ce24158a35ed9385514e0c7644c",
+    "format": "apk",
+    "origin": "xwd",
+    "pkgver": "1.0.9-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xwd-1.0.9-r2.apk"
+  },
+  "description": "Utility to dump an image of an X window in XWD format",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.freedesktop.org/xorg/app/xwd",
+  "hooks": [],
+  "icon": "",
+  "license": "custom",
+  "maintainer": "Sergiy Stupar <owner@sestolab.pp.ua>",
+  "name": "xwd",
+  "provides": [
+    "cmd:xwd"
+  ],
+  "provides_versioned": {
+    "cmd:xwd": "==1.0.9"
+  },
+  "release": 2,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "8258b50337fca81b9fd2fba8b2d963453d1c43eb8028ff5680e81fe0ced620c1",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libxkbfile.so.1"
+  ],
+  "triggers": [],
+  "version": "1.0.9",
+  "url": "http://127.0.0.1:18080/xwd.airp",
+  "size": 13077
+}

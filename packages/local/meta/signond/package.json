@@ -1,0 +1,106 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/signond.conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "ae11e6432d63d152e10348fe5ec479dc78f95bee76663a68602e3e1bd0d86be7",
+    "commit": "4e7fa26ea26a81c59ae26d3327bbe13838f19208",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "6d714b51eceb241f76d938d24cfd592badfa25cea0544479790fe10d2e85cfac",
+    "format": "apk",
+    "origin": "signond",
+    "pkgver": "8.62_git20231124-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "signond-8.62_git20231124-r0.apk"
+  },
+  "description": "A D-Bus service which performs user authentication on behalf of its clients",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.com/accounts-sso/signond",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "signond",
+  "provides": [
+    "so:libsignon-extension.so.1",
+    "so:libsignon-plugins-common.so.1",
+    "so:libsignon-plugins.so.1",
+    "so:libsignon-qt6.so.1",
+    "cmd:signond",
+    "cmd:signonpluginprocess"
+  ],
+  "provides_versioned": {
+    "cmd:signond": "==8.62_git20231124",
+    "cmd:signonpluginprocess": "==8.62_git20231124",
+    "so:libsignon-extension.so.1": "==1.0.0",
+    "so:libsignon-plugins-common.so.1": "==1.0.0",
+    "so:libsignon-plugins.so.1": "==1.0.0",
+    "so:libsignon-qt6.so.1": "==1.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "52d6caea10b4bc4cc54a3e576e961052c10efadadd29b3ea81e261bcd70a81aa",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-extension.so.1",
+      "target": "libsignon-extension.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-extension.so.1.0",
+      "target": "libsignon-extension.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-plugins-common.so.1",
+      "target": "libsignon-plugins-common.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-plugins-common.so.1.0",
+      "target": "libsignon-plugins-common.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-plugins.so.1",
+      "target": "libsignon-plugins.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-plugins.so.1.0",
+      "target": "libsignon-plugins.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-qt6.so.1",
+      "target": "libsignon-qt6.so.1.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsignon-qt6.so.1.0",
+      "target": "libsignon-qt6.so.1.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libQt6Core.so.6",
+    "so:libQt6DBus.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Sql.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "version": "8.62.git20231124",
+  "url": "http://127.0.0.1:18080/signond.airp",
+  "size": 818651
+}

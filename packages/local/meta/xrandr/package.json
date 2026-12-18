@@ -1,0 +1,50 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "8c79bc6faa7b98e19bbd46994d1d798ee96fa961823b54bac24b921e0cdc1e7a",
+    "commit": "fad4c74ebc333376b7e80f08d42d13f2bcffdac9",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "e8e98f0d46acf8709226d47d28c752bf0097aa11cc3636d18700fb076105ac2e",
+    "format": "apk",
+    "origin": "xrandr",
+    "pkgver": "1.5.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xrandr-1.5.2-r0.apk"
+  },
+  "description": "Command line interface to RandR extension",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.x.org/wiki/",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xrandr",
+  "provides": [
+    "cmd:xrandr"
+  ],
+  "provides_versioned": {
+    "cmd:xrandr": "==1.5.2"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "026cb606af268ef768325fecfb38f88fc605b31bad4693c2e1c2b45d5ebcc3ff",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libXrandr.so.2",
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "version": "1.5.2",
+  "url": "http://127.0.0.1:18080/xrandr.airp",
+  "size": 25462
+}

@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "ac9cfebb5211f7e2f33d17d5a35f22b265c60446a36acb68e9209e1a60839e16",
+    "commit": "9bff38b57fb97493e5b0458945c1b084027262ec",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "8b47e3cd8379c123ec4549b3f7fbe4a06ad70afd69862e030ef124fd99efa660",
+    "format": "apk",
+    "origin": "signon-ui",
+    "pkgver": "0.18_git20231016-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "signon-ui-0.18_git20231016-r0.apk"
+  },
+  "description": "Signond Qt UI",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.com/accounts-sso/signon-ui",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-only",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "signon-ui",
+  "provides": [
+    "cmd:signon-ui"
+  ],
+  "provides_versioned": {
+    "cmd:signon-ui": "==0.18_git20231016"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "e9119bfbd31d9dab5124cec11954b44a2472bea9f95221ca70f5531972f5636d",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libQt6Core.so.6",
+    "so:libQt6DBus.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Network.so.6",
+    "so:libQt6Qml.so.6",
+    "so:libQt6Quick.so.6",
+    "so:libQt6WebEngineQuick.so.6",
+    "so:libQt6Widgets.so.6",
+    "so:libaccounts-qt6.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libnotify.so.4",
+    "so:libproxy.so.1",
+    "so:libsignon-qt6.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "version": "0.18.git20231016",
+  "url": "http://127.0.0.1:18080/signon-ui.airp",
+  "size": 114035
+}

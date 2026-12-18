@@ -1,0 +1,96 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b7243344922339f74937fbbe4cda8900a36c1f15400e0abbaa3975db933149e6",
+    "commit": "2a6b4856c0c0acd9145849df274964af70bdcf46",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "51888dec73130584ce809a17d04a43d86f2be226f0c09430f2d6d86205dfc331",
+    "format": "apk",
+    "origin": "pulseaudio",
+    "pkgver": "17.0-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "pulseaudio-utils-17.0-r5.apk"
+  },
+  "description": "Pulseaudio utilities",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.freedesktop.org/wiki/Software/PulseAudio/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Pablo Correa Gomez <pabloyoyoista@postmarketos.org>",
+  "name": "pulseaudio-utils",
+  "provides": [
+    "cmd:pa-info",
+    "cmd:pacat",
+    "cmd:pacmd",
+    "cmd:pactl",
+    "cmd:padsp",
+    "cmd:pamon",
+    "cmd:paplay",
+    "cmd:parec",
+    "cmd:parecord",
+    "cmd:pasuspender",
+    "cmd:pax11publish",
+    "cmd:start-pulseaudio-x11"
+  ],
+  "provides_versioned": {
+    "cmd:pa-info": "==17.0",
+    "cmd:pacat": "==17.0",
+    "cmd:pacmd": "==17.0",
+    "cmd:pactl": "==17.0",
+    "cmd:padsp": "==17.0",
+    "cmd:pamon": "==17.0",
+    "cmd:paplay": "==17.0",
+    "cmd:parec": "==17.0",
+    "cmd:parecord": "==17.0",
+    "cmd:pasuspender": "==17.0",
+    "cmd:pax11publish": "==17.0",
+    "cmd:start-pulseaudio-x11": "==17.0"
+  },
+  "release": 5,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "51b81ce38f84fa5054e8bec7edc742e607d1c88c6f4020b5ed79321eb75116b9",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/pamon",
+      "target": "pacat"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/paplay",
+      "target": "pacat"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/parec",
+      "target": "pacat"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/parecord",
+      "target": "pacat"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libintl.so.8",
+    "so:libpulse.so.0",
+    "so:libpulsecommon-17.0.so",
+    "so:libsndfile.so.1",
+    "so:libxcb.so.1"
+  ],
+  "triggers": [],
+  "version": "17.0",
+  "url": "http://127.0.0.1:18080/pulseaudio-utils.airp",
+  "size": 123573
+}

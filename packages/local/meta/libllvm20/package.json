@@ -1,0 +1,29 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "LLVM 20 runtime library (libLLVM.so.20.1) for Mesa Gallium",
+  "format": 2,
+  "homepage": "https://llvm.org/",
+  "icon": "",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "maintainer": "FlairiumOS <flairium@openfiddles.example>",
+  "name": "libllvm20",
+  "provides": [
+    "so:libLLVM.so.20.1"
+  ],
+  "release": 0,
+  "requires": {
+    "libffi": "",
+    "libstdc++": "",
+    "libxml2": "",
+    "zlib": "",
+    "zstd-libs": ""
+  },
+  "scope": "system",
+  "sha256": "6944d1f30cf1c98d7359d81d33d04c8f3281f56fd1e76230a0b6f6b24d5afb9c",
+  "version": "20.1.8",
+  "url": "http://127.0.0.1:18080/libllvm20.airp",
+  "size": 63314332
+}

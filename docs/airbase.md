@@ -70,16 +70,17 @@ This stage proves the Alpine-free base: a FlairiumOS rootfs built only from
 EmberKen, AirLibc, Rust `no_std` init/shell and our own configs boots to a
 working shell in QEMU and runs a real C program on AirLibc.
 
-It is not the full desktop image yet:
+What came after this stage (issue #54):
 
-- The existing **KDE / Plasma image path** (`scripts/kde-rootfs.sh`,
-  `scripts/build-all.sh`, `rootfs-kde/`) still builds on the Alpine
-  minirootfs and `apk` packages for Plasma, X11, Firefox and the installer.
-  That path is unchanged by this stage and still needs to be replaced by
-  AirCake `.airp` packages built from our own sources.
-- The full #51 Rust userland (`userland/`: `flarium-init`, `flarium-auth`,
-  `uutils coreutils`, `brush`) still targets static musl; moving it onto
-  AirLibc and the AirBase rootfs is the next step.
-- AirBase currently boots from an initramfs (rootfs in RAM). Disk image,
-  installer, AirCake package installation and the KDE payload are not in
-  this stage yet.
+- **The KDE / Plasma rootfs now builds on AirBase too.**
+  `scripts/kde-rootfs.sh base` calls `scripts/airbase-rootfs.sh`, and
+  `packages` installs Plasma 6, X11, Firefox, Plymouth and the installer with
+the Rust AirCake from the signed OpenFiddles indexes. There is no Alpine
+  minirootfs and no `apk`; packages missing from the indexes are converted
+  `.airp` files under `packages/local/`.
+- `scripts/install-userland.sh` still installs the #51 userland (flarium-init,
+  brush, uutils coreutils and the OpenFiddles tools) into the desktop rootfs.
+- The AirBase initramfs boot remains the minimal boot proof for this stage;
+  the desktop rootfs adds the installer, AirCake packages and the KDE payload.
+- Third-party desktop binaries are installed as converted `.airp` packages,
+  not yet built from source.

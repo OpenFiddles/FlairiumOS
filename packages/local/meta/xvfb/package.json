@@ -1,0 +1,63 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f9e2368ce280b668a9a97397a5ccf69e5ded9a5aaf290c07b6638cb2fa506e3d",
+    "commit": "9698c31a1eadbdcbb6ed7882792bc3b52ba2cf64",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "a4738ee1a90a1dea400e48d87b3033f052bc8156ae879de380a35a11173891dc",
+    "format": "apk",
+    "origin": "xorg-server",
+    "pkgver": "21.1.19-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xvfb-21.1.19-r0.apk"
+  },
+  "description": "Virtual Framebuffer 'fake' X server",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.x.org/wiki",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xvfb",
+  "provides": [
+    "cmd:xvfb"
+  ],
+  "provides_versioned": {
+    "cmd:xvfb": "==21.1.19"
+  },
+  "release": 0,
+  "replaces": [
+    "xf86-video-modesetting"
+  ],
+  "requires": {
+    "font-cursor-misc": "",
+    "font-misc-misc": "",
+    "mesa-egl": "",
+    "xkbcomp": "",
+    "xkeyboard-config": "",
+    "xorg-server-common": ""
+  },
+  "scope": "system",
+  "sha256": "b70ce39951824c90d12bf04dc4d9afa28824bf37251a17b113e362a1c38a87c7",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libGL.so.1",
+    "so:libXau.so.6",
+    "so:libXdmcp.so.6",
+    "so:libXfont2.so.2",
+    "so:libc.musl-x86_64.so.1",
+    "so:libnettle.so.8",
+    "so:libpixman-1.so.0"
+  ],
+  "triggers": [],
+  "version": "21.1.19",
+  "url": "http://127.0.0.1:18080/xvfb.airp",
+  "size": 716412
+}

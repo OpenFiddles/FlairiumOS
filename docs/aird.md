@@ -32,8 +32,9 @@ install root), with `"kind": "driver"` and a `hardware` match block:
   payload file's SHA-256 and refuses tampered packages. Nothing
   installs unverified (same rule as payloads, `docs/installer.md`).
 - Payload is config/firmware selection. Kernel modules live in
-  EmberKen; firmware blobs come from Alpine `linux-firmware-*`
-  packages (their licenses), never redistributed inside an .aird
+  EmberKen; firmware blobs come from the converted Linux firmware
+  packages (from Alpine `linux-firmware-*` sources, their licenses), never
+  redistributed inside an .aird
   unless the license clearly allows it.
 
 ## AirP / AirCake relation

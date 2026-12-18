@@ -1,0 +1,83 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "c6788ddcf2e5dbe54a1ae60efaadfb77cd9f509cc620f4cec694c1b3b92ac326",
+    "commit": "3fefbe8dda8b3e85458edb190e2f3a69ad16035c",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "e1f3b9513b4a382ce64b0cb5602faf0f878cef4ea8e20c01db237ff1a14aca24",
+    "format": "apk",
+    "origin": "ncurses",
+    "pkgver": "6.5_p20250503-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "ncurses-6.5_p20250503-r0.apk"
+  },
+  "description": "Console display library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://invisible-island.net/ncurses/",
+  "hooks": [],
+  "icon": "",
+  "license": "X11",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "ncurses",
+  "provides": [
+    "cmd:captoinfo",
+    "cmd:clear",
+    "cmd:infocmp",
+    "cmd:infotocap",
+    "cmd:reset",
+    "cmd:tabs",
+    "cmd:tic",
+    "cmd:toe",
+    "cmd:tput",
+    "cmd:tset"
+  ],
+  "provides_versioned": {
+    "cmd:captoinfo": "==6.5_p20250503",
+    "cmd:clear": "==6.5_p20250503",
+    "cmd:infocmp": "==6.5_p20250503",
+    "cmd:infotocap": "==6.5_p20250503",
+    "cmd:reset": "==6.5_p20250503",
+    "cmd:tabs": "==6.5_p20250503",
+    "cmd:tic": "==6.5_p20250503",
+    "cmd:toe": "==6.5_p20250503",
+    "cmd:tput": "==6.5_p20250503",
+    "cmd:tset": "==6.5_p20250503"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "ec4c21219f526b94a09f33a727193d047ff8fe582e95e3026e4912a979c8f983",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/captoinfo",
+      "target": "tic"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/infotocap",
+      "target": "tic"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/reset",
+      "target": "tset"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libncursesw.so.6"
+  ],
+  "triggers": [],
+  "version": "6.5.p20250503",
+  "url": "http://127.0.0.1:18080/ncurses.airp",
+  "size": 161211
+}

@@ -1,0 +1,24 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Hardware identification data (meta package for the hwdata split packages)",
+  "format": 2,
+  "license": "GPL-2.0-or-later OR XFree86-1.1",
+  "maintainer": "OpenFiddles",
+  "name": "hwdata",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "hwdata-net": "",
+    "hwdata-pci": "",
+    "hwdata-pnp": "",
+    "hwdata-usb": ""
+  },
+  "scope": "system",
+  "sha256": "944c167d93e6e2177a80d41ea38e16fecae71b3f812b13492feddc59d765ba3c",
+  "version": "0.395",
+  "url": "http://127.0.0.1:18080/hwdata.airp",
+  "size": 602
+}

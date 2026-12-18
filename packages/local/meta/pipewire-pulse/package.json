@@ -1,0 +1,76 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6b0414922cc7f5322ee79f91e0f0ebc6db06e79ce6677d2f26e9ad4807edb5ab",
+    "commit": "2edae09896c4e1e6563ab6f8ec9ca032f4f26992",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "de019407d237c626ca294f5968ac707df02075ecb8dd062a0a1a9b6c4618ac74",
+    "format": "apk",
+    "origin": "pipewire",
+    "pkgver": "1.4.7-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "pipewire-pulse-1.4.7-r0.apk"
+  },
+  "description": "Pulseaudio support for pipewire",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://pipewire.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "team/alpine-desktop <bribbers@disroot.org>",
+  "name": "pipewire-pulse",
+  "provides": [
+    "pulseaudio",
+    "pulseaudio-bluez",
+    "so:libpipewire-module-filter-chain.so",
+    "so:libpipewire-module-protocol-pulse.so",
+    "so:libpipewire-module-pulse-tunnel.so",
+    "cmd:pipewire-pulse"
+  ],
+  "provides_versioned": {
+    "cmd:pipewire-pulse": "==1.4.7",
+    "pulseaudio": "==1.4.7",
+    "pulseaudio-bluez": "==1.4.7",
+    "so:libpipewire-module-filter-chain.so": "==0",
+    "so:libpipewire-module-protocol-pulse.so": "==0",
+    "so:libpipewire-module-pulse-tunnel.so": "==0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "pipewire": "==1.4.7",
+    "pipewire-session-manager": "",
+    "pulseaudio-utils": ""
+  },
+  "scope": "system",
+  "sha256": "627ce112f9ecc25e5d7949c279aec2735e4b5567adc2b0cc8821126f74fd4f83",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "external",
+      "path": "usr/bin/pipewire-pulse",
+      "target": "pipewire"
+    }
+  ],
+  "system_requires": [
+    "so:libavahi-client.so.3",
+    "so:libavahi-common.so.3",
+    "so:libc.musl-x86_64.so.1",
+    "so:libdbus-1.so.3",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libpipewire-0.3.so.0",
+    "so:libpulse.so.0"
+  ],
+  "triggers": [],
+  "version": "1.4.7",
+  "url": "http://127.0.0.1:18080/pipewire-pulse.airp",
+  "size": 241244
+}

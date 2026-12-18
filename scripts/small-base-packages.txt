@@ -1,9 +1,8 @@
 # Small default image (Alyshia, 2026-12-12): setup downloads everything.
 # Cage single-window installer only -- NO Plasma/Xfce/Firefox/apps baked.
-# Setup apk-adds the chosen desktop+apps and AirCake-installs its payload
-# + runtimes during install (network required). Alpine 3.22 names.
-alpine-base
-busybox
+# Setup installs the chosen desktop+apps and its payload/runtimes during
+# install (network required). Signed AirCake index names (no apk).
+musl
 eudev
 dbus
 elogind
@@ -17,13 +16,20 @@ iproute2
 ca-certificates
 tzdata
 kbd
+grep
+sed
+gawk
+ncurses
+procps-ng
+mount
+umount
+hwdata
+udev-init-scripts
 # cage + seatd + QtDeclarative wizard; pixman software rendering, so no
 # mesa-dri-gallium/LLVM (~490 MB) in the installer image.
 cage
 seatd
 qt6-qtdeclarative
-# NOTE: the qml runner binary lives in qt6-qtdeclarative-dev (~350 MiB);
-# kde-rootfs.sh extracts just /usr/lib/qt6/bin/qml from that .apk instead.
 qt6-qtwayland
 mesa-egl
 font-dejavu
@@ -38,3 +44,8 @@ grub-efi
 python3
 doas
 kmod
+# Xvfb + x11vnc fallback display for the installer wizard on DRM-less hosts
+xvfb
+x11vnc
+xrandr
+xwd

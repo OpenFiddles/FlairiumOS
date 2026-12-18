@@ -1,0 +1,695 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "2406090c84e9dca7fc9cd0229933736fb27d0215af198cefc81ef0950c82df87",
+    "commit": "fe1023dbb2f9e392f0c960fc805427f1631a53ad",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "c30da5ed081d10affe0f94695a03f1ddca92e452083ea753dcf5a0e2a5b5cd17",
+    "format": "apk",
+    "origin": "alsa-ucm-conf",
+    "pkgver": "1.2.14-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "alsa-ucm-conf-1.2.14-r0.apk"
+  },
+  "description": "ALSA Use Case Manager configuration",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://alsa-project.org",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-3-Clause",
+  "maintainer": "Minecrell <minecrell@minecrell.net>",
+  "name": "alsa-ucm-conf",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 0,
+  "replaces": [
+    "device-purism-librem5"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "aa6c3ba13eae48ae438e0f194dca2433d8d1f6b13e004b398fa59992d10f6b1a",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/DB410c/DB410c.conf",
+      "target": "../../Qualcomm/apq8016-sbc/apq8016-sbc.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/DB820c/DB820c.conf",
+      "target": "../../Qualcomm/apq8096/apq8096.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/HDA-Intel/HDA-Intel.conf",
+      "target": "../../HDA/HDA.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/SC7180/sc7180-adau7002-max98357a.conf",
+      "target": "../../Qualcomm/sc7180/adau7002-max98357a/sc7180-adau7002-max98357a.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/SC7180/sc7180-rt5682-max98357a-1mic.conf",
+      "target": "../../Qualcomm/sc7180/rt5682-max98357a/sc7180-rt5682-max98357a-1mic.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/SOF/SOF.conf",
+      "target": "../../Intel/SOF/SOF.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/USB-Audio/USB-Audio.conf",
+      "target": "../../USB-Audio/USB-Audio.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/VEYRON-I2S/VEYRON-I2S.conf",
+      "target": "../../Rockchip/max98090/max98090.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp-pdm-mach/acp-pdm-mach.conf",
+      "target": "../../common/linked-card.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp/acp.conf",
+      "target": "../../common/linked-card.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp3x-es83xx/acp3x-es83xx.conf",
+      "target": "../../AMD/acp3x-es83xx/acp3x-es83xx.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp3xalc5682101/acp3xalc5682101.conf",
+      "target": "../../AMD/acp3x-alc5682-alc1015/acp3x-alc5682-alc1015.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp3xalc5682m98/acp3xalc5682m98.conf",
+      "target": "../../AMD/acp3x-alc5682-max98357/acp3x-alc5682-max98357.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp5x/Valve-Jupiter-1.conf",
+      "target": "../../AMD/acp5x/acp5x.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp62/acp62.conf",
+      "target": "../../common/linked-card.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp63/acp63.conf",
+      "target": "../../common/linked-card.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acp6x/acp6x.conf",
+      "target": "../../common/linked-card.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/acpd7219m98357/acpd7219m98357.conf",
+      "target": "../../AMD/acp-da7219-rt5682-max98357/acp-da7219-rt5682-max98357.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/amd-soundwire/amd-soundwire.conf",
+      "target": "../../sof-soundwire/sof-soundwire.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/apq8096/DB820c.conf",
+      "target": "../../Qualcomm/apq8096/apq8096.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_da7219/Google-Atlas-1.0.conf",
+      "target": "../../Intel/avs/avs_da7219/avs_da7219.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_da7219/Google-Coral-rev2.conf",
+      "target": "../../Intel/avs/avs_da7219/avs_da7219.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/Acer-Lars-1.0.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-2ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/Google-Atlas-1.0.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-4ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/Google-Cave-1.0.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-2ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/Google-Coral-rev2.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-4ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/HP-Soraka-1.0.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-2ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_dmic/Hewlett_Packard-Chell-1.0.conf",
+      "target": "../../Intel/avs/avs_dmic/DMIC-2ch.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98357a/Acer-Lars-1.0.conf",
+      "target": "../../Intel/avs/avs_max98357a/avs_max98357a.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98357a/Google-Cave-1.0.conf",
+      "target": "../../Intel/avs/avs_max98357a/avs_max98357a.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98357a/Google-Coral-rev2.conf",
+      "target": "../../Intel/avs/avs_max98357a/avs_max98357a.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98373/Google-Atlas-1.0.conf",
+      "target": "../../Intel/avs/avs_max98373/Google-Atlas-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98927/Google-Eve-1.0.conf",
+      "target": "../../Intel/avs/avs_max98927/Google-Eve-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_max98927/HP-Soraka-1.0.conf",
+      "target": "../../Intel/avs/avs_max98927/HP-Soraka-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_nau8825/Acer-Lars-1.0.conf",
+      "target": "../../Intel/avs/avs_nau8825/Acer-Lars-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_nau8825/Google-Cave-1.0.conf",
+      "target": "../../Intel/avs/avs_nau8825/Google-Cave-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_nau8825/Hewlett_Packard-Chell-1.0.conf",
+      "target": "../../Intel/avs/avs_nau8825/Hewlett_Packard-Chell-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_rt5514/Google-Eve-1.0.conf",
+      "target": "../../Intel/avs/avs_rt5514/Google-Eve-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_rt5663/Google-Eve-1.0.conf",
+      "target": "../../Intel/avs/avs_rt5663/Google-Eve-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_rt5663/HP-Soraka-1.0.conf",
+      "target": "../../Intel/avs/avs_rt5663/HP-Soraka-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/avs_ssm4567/Hewlett_Packard-Chell-1.0.conf",
+      "target": "../../Intel/avs/avs_ssm4567/Hewlett_Packard-Chell-1.0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bdw-rt5677/bdw-rt5677.conf",
+      "target": "../../Intel/bdw-rt5677/bdw-rt5677.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/broadwell-rt286/broadwell-rt286.conf",
+      "target": "../../Intel/broadwell-rt286/broadwell-rt286.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/broxton-rt298/broxton-rt298.conf",
+      "target": "../../Intel/broxton-rt298/broxton-rt298.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bytcht-cx2072x/bytcht-cx2072x.conf",
+      "target": "../../Intel/bytcht-cx2072x/bytcht-cx2072x.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bytcht-es8316/bytcht-es8316.conf",
+      "target": "../../Intel/bytcht-es8316/bytcht-es8316.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bytcr-rt5640/bytcr-rt5640.conf",
+      "target": "../../Intel/bytcr-rt5640/bytcr-rt5640.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bytcr-rt5651/bytcr-rt5651.conf",
+      "target": "../../Intel/bytcr-rt5651/bytcr-rt5651.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/bytcr-wm5102/bytcr-wm5102.conf",
+      "target": "../../Intel/bytcr-wm5102/bytcr-wm5102.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/cht-bsw-rt5672/cht-bsw-rt5672.conf",
+      "target": "../../Intel/cht-bsw-rt5672/cht-bsw-rt5672.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/chtmax98090/chtmax98090.conf",
+      "target": "../../Intel/chtmax98090/chtmax98090.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/chtnau8824/chtnau8824.conf",
+      "target": "../../Intel/chtnau8824/chtnau8824.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/chtrt5645/chtrt5645.conf",
+      "target": "../../Intel/chtrt5645/chtrt5645.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/chtrt5650/chtrt5650.conf",
+      "target": "../../Intel/chtrt5650/chtrt5650.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/fsl-asoc-card/apalis-imx6.conf",
+      "target": "../../NXP/iMX6/Toradex/apalis-imx6/apalis-imx6.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/fsl-asoc-card/colibri-imx6.conf",
+      "target": "../../NXP/iMX6/Toradex/colibri-imx6/colibri-imx6.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/gx-sound-card/GXL-P241.conf",
+      "target": "../../Amlogic/p241/p241.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/gx-sound-card/LIBRETECH-CC.conf",
+      "target": "../../Amlogic/p241/p241.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/hda-dsp/hda-dsp.conf",
+      "target": "../../Intel/hda-dsp/hda-dsp.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/hdaudioB0D2/hdaudioB0D2.conf",
+      "target": "../../Intel/avs/hdaudioB0D2/hdaudioB0D2.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/kblrt5660/kblrt5660.conf",
+      "target": "../../Intel/kblrt5660/kblrt5660.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8183_da7219_r/mt8183_da7219_r.conf",
+      "target": "../../MediaTek/mt8183/mt8183_da7219_rt1015p/mt8183_da7219_rt1015p.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8183_mt6358_t/mt8183_mt6358_t.conf",
+      "target": "../../MediaTek/mt8183/mt8183_mt6358_ts3a227_max98357/mt8183_mt6358_ts3a227_max98357.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8192_mt6359/mt8192_mt6359_rt1015p_rt5682.conf",
+      "target": "../../MediaTek/mt8192/mt6359-rt1015p-rt5682/mt8192_mt6359_rt1015p_rt5682.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8195_demo/mt8195_demo.conf",
+      "target": "../../MediaTek/mt8195_demo/mt8195_demo.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8365-evk/mt8365-evk.conf",
+      "target": "../../MediaTek/mt8365-evk/mt8365-evk.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8370-evk/mt8370-evk.conf",
+      "target": "../../MediaTek/mt8370-evk/mt8370-evk.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8390-evk/mt8390-evk.conf",
+      "target": "../../MediaTek/mt8390-evk/mt8390-evk.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mt8395-evk/mt8395-evk.conf",
+      "target": "../../MediaTek/mt8395-evk/mt8395-evk.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/mtk-rt5650/mtk-rt5650.conf",
+      "target": "../../MediaTek/mtk-rt5650/mtk-rt5650.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/rk3399-gru-soun/rk3399-gru-soun.conf",
+      "target": "../../Rockchip/rk3399-gru-sound/rk3399-gru-sound.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/rk3588-es8316/rk3588-es8316.conf",
+      "target": "../../Rockchip/rk3588-es8316/rk3588-es8316.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/rockchip_es8316/rockchip_es8316.conf",
+      "target": "../../Rockchip/es8316/es8316.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sc8280xp/sc8280xp.conf",
+      "target": "../../Qualcomm/sc8280xp/sc8280xp.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sdm845/DB845c.conf",
+      "target": "../../Qualcomm/sdm845/sdm845.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sdm845/LENOVO-81JL-LenovoYOGAC630_13Q50-LNVNB161216.conf",
+      "target": "../../Qualcomm/sdm845/Lenovo-YOGA-C630-13Q50.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/Librem 5 Devkit.conf",
+      "target": "../../NXP/iMX8/Librem_5_Devkit/Librem 5 Devkit.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/Librem 5.conf",
+      "target": "../../NXP/iMX8/Librem_5/Librem 5.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/PinePhone.conf",
+      "target": "../../Allwinner/A64/PinePhone/PinePhone.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/apalis-imx8.conf",
+      "target": "../../NXP/iMX8/Toradex/apalis-imx8/apalis-imx8.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/apalis-nau8822.conf",
+      "target": "../../IO-Boards/Toradex/apalis/eval.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/colibri-imx7.conf",
+      "target": "../../NXP/iMX7/Toradex/colibri-imx7/colibri-imx7.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/colibri-imx8x.conf",
+      "target": "../../NXP/iMX8X/Toradex/colibri-imx8x/colibri-imx8x.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/rk817_ext.conf",
+      "target": "../../Rockchip/rk817-sound/rk817-sound.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/rk817_int.conf",
+      "target": "../../Rockchip/rk817-sound/rk817-sound.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/rockchip,es8316-codec.conf",
+      "target": "../../Rockchip/es8316/es8316.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/verdin-nau8822.conf",
+      "target": "../../IO-Boards/Toradex/verdin/dev.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/simple-card/verdin-wm8904.conf",
+      "target": "../../IO-Boards/Toradex/verdin/dahlia.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/skylake-rt286/skylake-rt286.conf",
+      "target": "../../Intel/skylake-rt286/skylake-rt286.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sm8250/Qualcomm-RB5-WSA8815-Speakers-DMIC0.conf",
+      "target": "../../Qualcomm/sm8250/Qualcomm-RB5-WSA8815-Speakers-DMIC0.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sm8550/SM8550-HDK.conf",
+      "target": "../../Qualcomm/sm8550/HDK/SM8550-HDK.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sm8650/SM8650-MTP.conf",
+      "target": "../../Qualcomm/sm8650/MTP/SM8650-MTP.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sm8650/SM8650-QRD.conf",
+      "target": "../../Qualcomm/sm8650/QRD/SM8650-QRD.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sm8750/SM8750-MTP.conf",
+      "target": "../../Qualcomm/sm8750/MTP/SM8750-MTP.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-ehl-rt5660/sof-ehl-rt5660.conf",
+      "target": "../../Intel/sof-ehl-rt5660/sof-ehl-rt5660.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-essx8336/sof-essx8336.conf",
+      "target": "../../Intel/sof-essx8336/sof-essx8336.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-glkda7219ma/sof-glkda7219ma.conf",
+      "target": "../../Intel/sof-glkda7219max/sof-glkda7219max.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-hda-dsp/sof-hda-dsp.conf",
+      "target": "../../Intel/sof-hda-dsp/sof-hda-dsp.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-hda-dsp/sof-skl_hda_card.conf",
+      "target": "../../Intel/sof-hda-dsp/sof-hda-dsp.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-m8195_r1019/sof-m8195_r1019_5682s.conf",
+      "target": "../../MediaTek/mt8195-sof/mt6359-rt1019-rt5682/sof-mt8195-mt6359-rt1019-rt5682.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-mt8195_r101/sof-mt8195_r1019_5682.conf",
+      "target": "../../MediaTek/mt8195-sof/mt6359-rt1019-rt5682/sof-mt8195-mt6359-rt1019-rt5682.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-mt8390-evk/sof-mt8390-evk.conf",
+      "target": "../../MediaTek/mt8390-evk/sof/sof-mt8390-evk.conf"
+    },
+    {
+      "kind": "external",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-skl_hda_card",
+      "target": "sof-hda-dsp"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/sof-soundwire/sof-soundwire.conf",
+      "target": "../../sof-soundwire/sof-soundwire.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra-hda/tegra-hda.conf",
+      "target": "../../Tegra/tegra-hda/tegra-hda.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/ASUS Google Nexus 7 ALC5642.conf",
+      "target": "../../Tegra/rt5640/Google-Nexus-7.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Acer Iconia Tab A500 WM8903.conf",
+      "target": "../../Tegra/wm8903/Acer-A500.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus EeePad Slider WM8903.conf",
+      "target": "../../Tegra/wm8903/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus EeePad Transformer WM8903.conf",
+      "target": "../../Tegra/wm8903/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus Transformer Infinity TF700T RT5631.conf",
+      "target": "../../Tegra/rt5631/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus Transformer Pad TF300T WM8903.conf",
+      "target": "../../Tegra/wm8903/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus Transformer Pad TF300TG RT5631.conf",
+      "target": "../../Tegra/rt5631/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus Transformer Pad TF300TL RT5631.conf",
+      "target": "../../Tegra/rt5631/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Asus Transformer Prime TF201 RT5631.conf",
+      "target": "../../Tegra/rt5631/Asus-Transformer.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/Compal PAZ00.conf",
+      "target": "../../Tegra/alc5632/alc5632.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/GoogleNyanBig.conf",
+      "target": "../../Tegra/max98090/max98090.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/GoogleNyanBlaze.conf",
+      "target": "../../Tegra/max98090/max98090.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/LG Optimus 4X HD MAX98089.conf",
+      "target": "../../Tegra/max98089/lge-x3.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/tegra/LG Optimus Vu MAX98089.conf",
+      "target": "../../Tegra/max98089/lge-x3.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/x1e80100/X1E80100-CRD.conf",
+      "target": "../../Qualcomm/x1e80100/X1E80100-CRD.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/conf.d/x1e80100/x1e80100.conf",
+      "target": "../../Qualcomm/x1e80100/x1e80100.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_apq8016_sbc.conf",
+      "target": "../Qualcomm/apq8016-sbc/apq8016-sbc.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_apq8096.conf",
+      "target": "../Qualcomm/apq8096/apq8096.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_omap_abe_twl6040.conf",
+      "target": "../OMAP/abe-twl6040/abe-twl6040.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_rk3399_gru_sound.conf",
+      "target": "../Rockchip/rk3399-gru-sound/rk3399-gru-sound.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_rockchip_max98090.conf",
+      "target": "../Rockchip/max98090/max98090.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_sdm845.conf",
+      "target": "../Qualcomm/sdm845/sdm845.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_snow.conf",
+      "target": "../Samsung/snow/snow.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_tegra_alc5632.conf",
+      "target": "../Tegra/alc5632/alc5632.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/share/alsa/ucm2/module/snd_soc_tegra_max98090.conf",
+      "target": "../Tegra/max98090/max98090.conf"
+    }
+  ],
+  "system_requires": [],
+  "triggers": [],
+  "version": "1.2.14",
+  "url": "http://127.0.0.1:18080/alsa-ucm-conf.airp",
+  "size": 352076
+}

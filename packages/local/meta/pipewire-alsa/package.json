@@ -1,0 +1,62 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/alsa/conf.d/50-pipewire.conf",
+    "/etc/alsa/conf.d/99-pipewire-default.conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f3c2469edfbcdc174488655e423853c9955a14736fef5e6dea9eda8535881ff2",
+    "commit": "2edae09896c4e1e6563ab6f8ec9ca032f4f26992",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "c44c3df86f84049293a84297bb18d0f602ec3dbc3662c294403442da0b03f81e",
+    "format": "apk",
+    "origin": "pipewire",
+    "pkgver": "1.4.7-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "pipewire-alsa-1.4.7-r0.apk"
+  },
+  "description": "ALSA support for pipewire",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://pipewire.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "team/alpine-desktop <bribbers@disroot.org>",
+  "name": "pipewire-alsa",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 0,
+  "replaces": [
+    "pipewire"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "b4b14c5bca61479f2030f7dd04de2a4261c8e55e76c2cbb113289d79772f45ab",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "etc/alsa/conf.d/50-pipewire.conf",
+      "target": "/usr/share/alsa/alsa.conf.d/50-pipewire.conf"
+    },
+    {
+      "kind": "materialized",
+      "path": "etc/alsa/conf.d/99-pipewire-default.conf",
+      "target": "/usr/share/alsa/alsa.conf.d/99-pipewire-default.conf"
+    }
+  ],
+  "system_requires": [
+    "so:libasound.so.2",
+    "so:libc.musl-x86_64.so.1",
+    "so:libpipewire-0.3.so.0"
+  ],
+  "triggers": [],
+  "version": "1.4.7",
+  "url": "http://127.0.0.1:18080/pipewire-alsa.airp",
+  "size": 63343
+}

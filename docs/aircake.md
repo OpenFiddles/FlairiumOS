@@ -76,7 +76,7 @@ packages/hello/
     share/icons/hicolor/scalable/apps/hello.svg
 ```
 
-Converted Alpine packages carry `"scope": "system"` and a `files/` tree that
+Converted packages carry `"scope": "system"` and a `files/` tree that
 mirrors `/` instead:
 
 ```
@@ -273,8 +273,10 @@ The **main mirror** is `index=` in `/etc/aircake.conf` (shipped from
 `packages.conf`), defaulting to `github:OpenFiddles/Flairium-KDE@main`. The
 image also ships `/etc/aircake/sources.json` (from `aircake-sources.json`) with
 `bitbucket:openfiddles/flairium-packages@main` enabled as the
-`flairium-packages` source for converted Alpine app packages. Change the main
-mirror with:
+`flairium-packages` source for converted app packages. During the image build
+`scripts/kde-rootfs.sh` additionally serves `packages/local/` as a temporary
+signed localhost index for packages missing from the public indexes, then
+removes that source and key from the rootfs. Change the main mirror with:
 
 ```sh
 aircake change github:OpenFiddles/Flairium-KDE@main

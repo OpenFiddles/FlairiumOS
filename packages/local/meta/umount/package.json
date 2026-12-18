@@ -1,0 +1,51 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "d629aac1169f729a88cfc43f100c501e1f922aa0cabc3be4c95d613c4bc2207f",
+    "commit": "b91fb14e28957c6f5a13c02eb9ec136c82ebd50e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "09a8b091607471e263268bd48b5aacae56fe0c83b734dee26f01c676f846fe64",
+    "format": "apk",
+    "origin": "util-linux",
+    "pkgver": "2.41.6-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "umount-2.41.6-r1.apk"
+  },
+  "description": "umount tool from util-linux",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://git.kernel.org/cgit/utils/util-linux/util-linux.git",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later AND GPL-2.0-or-later AND GPL-2.0-only AND GPL-1.0-only AND LGPL-2.1-or-later AND BSD-1-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND MIT AND Public-Domain",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "umount",
+  "provides": [
+    "cmd:umount"
+  ],
+  "provides_versioned": {
+    "cmd:umount": "==2.41.6"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "f9e4d87db35581e2c8bd7376d98ba630c6c62b213776176e8cd2d1b4b5dd6804",
+  "special_modes": {
+    "bin/umount": "4755"
+  },
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libmount.so.1"
+  ],
+  "triggers": [],
+  "version": "2.41.6",
+  "url": "http://127.0.0.1:18080/umount.airp",
+  "size": 10342
+}

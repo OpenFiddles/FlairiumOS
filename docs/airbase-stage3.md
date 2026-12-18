@@ -16,12 +16,15 @@ QEMU with EmberKen and checks the real serial log: PID 1 is the AirLibc-linked
 `flarium-init`, the desktop package file is present, AirCake lists both
 packages, no Alpine file or string is present, and the guest powers off cleanly.
 
-## Still Alpine / unfinished
+## Update after issue #54
 
-The Plasma 6 desktop itself, Xorg, Firefox, Plymouth daemon, NetworkManager and
-the other third-party desktop binaries are still installed by
-`scripts/kde-rootfs.sh` from Alpine packages. They are not yet built from
-source or shipped as `.airp` packages. `scripts/build-all.sh`,
-`scripts/disk-image.sh` and `scripts/make-iso.sh` still default to the Alpine
-desktop rootfs for full Plasma images; the new AirBase desktop rootfs is not yet
-the source of a complete Plasma image or ISO.
+`scripts/kde-rootfs.sh` now builds the desktop rootfs on top of AirBase and
+installs Plasma 6, Xorg, Firefox, Plymouth, NetworkManager and the other
+desktop packages with the Rust AirCake from the signed OpenFiddles indexes. No
+Alpine minirootfs, `apk`, `/etc/apk` or `/etc/alpine-release` is used; the
+packages missing from the indexes are converted `.airp` files under
+`packages/local/`. The third-party desktop binaries are converted packages, not
+yet built from source, and the `qml` runner for the cage installer is still to
+be added to the local package set. `scripts/build-all.sh`,
+`scripts/disk-image.sh` and `scripts/make-iso.sh` use this AirBase desktop
+rootfs for full Plasma images.

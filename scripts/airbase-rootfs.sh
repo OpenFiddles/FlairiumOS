@@ -11,7 +11,7 @@ AIRLIBC_REPO="https://github.com/OpenFiddles/AirLibc.git"
 AIRLIBC_COMMIT="${AIRLIBC_COMMIT:-b756604e8cbd67bbdc3976ecfb17f9d3c3e6ed46}"
 AIRLIBC_DIR="${AIRLIBC_DIR:-$ROOT/cache/airlibc}"
 OUT="$ROOT/base/airbase"
-R="$ROOT/base/airbase/airbase-rootfs"
+R="${FLARIUM_ROOTFS_DIR:-$ROOT/base/airbase/airbase-rootfs}"
 DIST="$ROOT/dist"
 INITRD="$DIST/flarium-airbase-rootfs.cpio.gz"
 PKGDIR="$ROOT/base/airp/flarium-userland"
@@ -171,8 +171,12 @@ cp /etc/resolv.conf "$R/etc/resolv.conf" 2>/dev/null || true
 echo "  Alpine traces in rootfs tree: $(grep -rIl -i 'alpine\|/lib/apk\|apk-tools' "$R" 2>/dev/null | wc -l) files"
 echo "  /etc/apk present: $([ -e "$R/etc/apk" ] && echo yes || echo no), busybox present: $([ -e "$R/bin/busybox" ] && echo yes || echo no)"
 
-step "initramfs image"
-python3 scripts/make-airbase-cpio.py "$R" "$INITRD"
+if [ "${AIRBASE_SKIP_INITRD:-0}" = 1 ]; then
+    echo "  initramfs image skipped (AIRBASE_SKIP_INITRD=1)"
+else
+    step "initramfs image"
+    python3 scripts/make-airbase-cpio.py "$R" "$INITRD"
+fi
 
 step "EmberKen kernel"
 if [ -n "${EMBERKEN_KERNEL:-}" ]; then
@@ -181,4 +185,5 @@ elif [ ! -s "$DIST/vmlinuz-ember" ]; then
     scripts/fetch-emberken.sh --out "$OUT/emberken-rel"
     cp "$(find "$OUT/emberken-rel" -name 'vmlinuz-*' | head -1)" "$DIST/vmlinuz-ember"
 fi
-ls -la "$DIST/vmlinuz-ember" "$INITRD" "$DIST/packages/flarium-userland-0.2.0.airp"
+ls -la "$DIST/vmlinuz-ember" "$DIST/packages/flarium-userland-0.2.0.airp" || true
+[ "${AIRBASE_SKIP_INITRD:-0}" = 1 ] || ls -la "$INITRD"

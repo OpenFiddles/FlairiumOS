@@ -1,0 +1,55 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "235630eebc7901114982c558a3b65f52409aaafc4eb643e61f6c951a1888a885",
+    "commit": "cd8ce2fc6fe48294d52afa513b148f9b669f949e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "56cc48d5bed8daf1b500da60a82b9ce038934d39a89c92ae71abc855e47b360b",
+    "format": "apk",
+    "origin": "accounts-qml-module",
+    "pkgver": "0.7_git20231028-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "accounts-qml-module-0.7_git20231028-r0.apk"
+  },
+  "description": "QML bindings for libaccounts-qt + libsignon-qt",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.com/accounts-sso/accounts-qml-module",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "accounts-qml-module",
+  "provides": [
+    "cmd:tst_plugin"
+  ],
+  "provides_versioned": {
+    "cmd:tst_plugin": "==0.7_git20231028"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "25a95e0f65601c5cc8482b7ce2949136af04be34b83a55aa32bbdfa614fa219e",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libQt6Core.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Qml.so.6",
+    "so:libQt6Test.so.6",
+    "so:libaccounts-qt6.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libsignon-qt6.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "version": "0.7.git20231028",
+  "url": "http://127.0.0.1:18080/accounts-qml-module.airp",
+  "size": 169102
+}

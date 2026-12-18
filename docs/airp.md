@@ -94,7 +94,7 @@ shell launcher execs it when present. Factory reset is deleting
 The package source lives in the public package repositories: Flairium's own
 KDE desktop/app packages in GitHub `OpenFiddles/Flairium-KDE` (with built
 `.airp` files under `releases/`), and `flarium-setup` plus the converted
-Alpine packages in Bitbucket `openfiddles/flairium-packages`
+converted packages in Bitbucket `openfiddles/flairium-packages`
 (`packages/flarium-setup/`). Index entries pointing straight at hosted `.airp`
 artifacts (`url` + file `sha256`, see `docs/aircake.md`) place the package
 bytes outside the index repo.

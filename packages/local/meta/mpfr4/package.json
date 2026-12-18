@@ -1,0 +1,59 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "33f2f274333164dfc25a0002ca58bb99f6d26843d5486c03e3fa207e5432ac59",
+    "commit": "af2026025e5913606ca78bdee7d9ad43c274a596",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "46afb823bccc6c07d8ad04ddde27c20c2a903e5dce2afcd920bce13879e911b6",
+    "format": "apk",
+    "origin": "mpfr4",
+    "pkgver": "4.2.1_p1-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "mpfr4-4.2.1_p1-r0.apk"
+  },
+  "description": "multiple-precision floating-point library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.mpfr.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "mpfr4",
+  "provides": [
+    "mpfr",
+    "so:libmpfr.so.6"
+  ],
+  "provides_versioned": {
+    "mpfr": "==4.2.1_p1",
+    "so:libmpfr.so.6": "==6.2.1"
+  },
+  "release": 0,
+  "replaces": [
+    "mpfr"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "72127c8db1045b991740974fa3a7b5ae8cf44c0a18cf6461255229d07b4f7823",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libmpfr.so.6",
+      "target": "libmpfr.so.6.2.1"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgmp.so.10"
+  ],
+  "triggers": [],
+  "version": "4.2.1.p1",
+  "url": "http://127.0.0.1:18080/mpfr4.airp",
+  "size": 630117
+}

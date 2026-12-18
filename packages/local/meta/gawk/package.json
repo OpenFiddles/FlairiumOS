@@ -1,0 +1,63 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/profile.d/gawk.csh",
+    "/etc/profile.d/gawk.sh"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3662438569db9d5be7f183a71741ef685920e0096f9783bc92c051556762f5db",
+    "commit": "aa47d17fe4657ca93232a707d1e3518faab32fa0",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "393302a86b367b1c088e5938ae516fd9dd14b45723bab8a97a61824e59d51bbb",
+    "format": "apk",
+    "origin": "gawk",
+    "pkgver": "5.3.2-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gawk-5.3.2-r2.apk"
+  },
+  "description": "GNU awk pattern-matching language",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.gnu.org/software/gawk/gawk.html",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "gawk",
+  "provides": [
+    "cmd:awk",
+    "cmd:gawk-5.3.2",
+    "cmd:gawk",
+    "cmd:gawkbug"
+  ],
+  "provides_versioned": {
+    "cmd:awk": "==5.3.2",
+    "cmd:gawk": "==5.3.2",
+    "cmd:gawk-5.3.2": "==5.3.2",
+    "cmd:gawkbug": "==5.3.2"
+  },
+  "release": 2,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "066fbdec8ea1795a5ffdcf223dcd8216c492186a82bac8b4c03c51285c7a1e97",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/awk",
+      "target": "gawk"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "version": "5.3.2",
+  "url": "http://127.0.0.1:18080/gawk.airp",
+  "size": 791810
+}

@@ -102,9 +102,10 @@ jobs:
           unshare -rm sh -c 'echo "unshare -rm: uid $(id -u), ok"'
 
       - name: Cache pinned downloads
-        # Alpine minirootfs, static BusyBox, netboot kernel and the GRUB
-        # .debs. All hash-pinned in sources.lock / version-pinned by the
-        # fetch scripts, so a cache hit cannot smuggle in different bits.
+        # Static BusyBox for the initramfs, pinned EmberKen kernel assets,
+        # netboot kernel and the GRUB .debs. All hash-pinned in sources.lock /
+        # version-pinned by the fetch scripts, so a cache hit cannot smuggle in
+        # different bits.
         uses: actions/cache@v4
         with:
           path: cache
@@ -124,8 +125,9 @@ jobs:
         run: ./scripts/fetch-emberken.sh
 
       - name: Build small installer rootfs (setup downloads everything)
-        # base: Alpine 3.22 minirootfs. packages: Plasma 6, apps, Plymouth,
-        # Xorg, kmod. No linux-lts: EmberKen is the only kernel.
+        # base: AirBase (AirLibc/Rust, no Alpine, no apk). packages/small:
+        # signed AirCake indexes + local .airp packages, plasma-cage/
+        # NetworkManager installer pieces. EmberKen is the only kernel.
         run: FLARIUM_ROOTFS_DIR="$PWD/base/small-rootfs" ./scripts/kde-rootfs.sh base small
 
       - name: Install EmberKen as the only kernel (/boot/vmlinuz-ember)

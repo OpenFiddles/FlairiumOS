@@ -1,0 +1,57 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "24dbb04c88398f28e67a3858e8bd443ab27cab130a61596521480e86801dddce",
+    "commit": "0bf3aeb7a31d4da95efd89a0620d2aca8fb4a06a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "d0ae61215769e7c8b9a11a8e3b9179b1c650dc8f8938ebb55a3cc606649a6523",
+    "format": "apk",
+    "origin": "procps-ng",
+    "pkgver": "4.0.4-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libproc2-4.0.4-r3.apk"
+  },
+  "description": "Library for monitoring system and processes",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.com/procps-ng/procps",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libproc2",
+  "provides": [
+    "so:libproc2.so.0"
+  ],
+  "provides_versioned": {
+    "so:libproc2.so.0": "==0.0.2"
+  },
+  "release": 3,
+  "replaces": [
+    "procps"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "5658399430ffe2871a3563dcced4b79b38001cf3a58fce8200698b0595197d2e",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libproc2.so.0",
+      "target": "libproc2.so.0.0.2"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libutmps.so.0.1"
+  ],
+  "triggers": [],
+  "version": "4.0.4",
+  "url": "http://127.0.0.1:18080/libproc2.airp",
+  "size": 99370
+}

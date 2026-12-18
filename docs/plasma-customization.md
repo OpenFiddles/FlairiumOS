@@ -13,10 +13,12 @@ blur-as-decoration, no glass panels. Every phase below is judged
 against that look; a customization that needs glass to look right is
 the wrong customization.
 
-Where we are today: FlairiumOS ships Alpine 3.22's own Plasma 6.3.6
-packages (`plasma-desktop plasma-workspace kwin plasma-integration
-plasma-nm plasma-pa`, see `scripts/kde-rootfs.sh`) with a thin Flarium
-layer on top — wallpaper, colour scheme, panel pins, session scripts
+Where we are today: FlairiumOS ships Plasma 6.3.6 converted from Alpine 3.22's
+packages into signed `.airp` packages, installed by Rust AirCake on the
+Alpine-free AirBase rootfs (`plasma-desktop plasma-workspace kwin
+plasma-integration plasma-nm plasma-pa`, see `scripts/kde-rootfs.sh`) with a
+thin Flarium layer on top — wallpaper, colour scheme, panel pins, session
+scripts
 (`docs/flarium-look.md`). Full profile is Plasma on X11, Mobile profile
 is Plasma Mobile on Wayland (`docs/setup-profiles.md`). Rust apps
 replace KDE *applications* one by one (`docs/rust-apps.md`); this
@@ -292,8 +294,8 @@ Custom Plasma pieces are packages like everything else
   packages under `/` (issue #46; pinned SHA-256 required, unsigned
   packages refused). Phase 1 packages can start in the current scope
   and move.
-- **Replace, don't coexist.** A patched `plasma-desktop` replaces
-  Alpine's package of the same name (versioned provides/conflicts in
+- **Replace, don't coexist.** A patched `plasma-desktop` replaces the
+  converted package of the same name (versioned provides/conflicts in
   AirCake metadata), so there is exactly one plasmashell on the
   system. Two shells fighting over the session is a support nightmare
   we design out now.

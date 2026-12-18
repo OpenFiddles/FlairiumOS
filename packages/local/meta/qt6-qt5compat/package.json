@@ -1,0 +1,61 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "759ec3745ee41f968496ce87ef7516751a033d9e5938b1b5f72cf14a7e6a4cfa",
+    "commit": "2a4d0d253cd2886bd694c45b5602c927676096b3",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "bd9551622c753b8700f3cd62806fb804f167e7ea35891888c5caa45ada087112",
+    "format": "apk",
+    "origin": "qt6-qt5compat",
+    "pkgver": "6.8.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt6-qt5compat-6.8.3-r0.apk"
+  },
+  "description": "Module that contains unsupported Qt 5 APIs",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://qt.io/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt6-qt5compat",
+  "provides": [
+    "so:libqt6core5compat.so.6"
+  ],
+  "provides_versioned": {
+    "so:libqt6core5compat.so.6": "==6.8.3"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "49b5a4863e0d54f4674c6f61edd23f6eb5c534b0a07497f67e8e3372432e05e7",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt6Core5Compat.so.6",
+      "target": "libQt6Core5Compat.so.6.8.3"
+    }
+  ],
+  "system_requires": [
+    "so:libQt6Core.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Qml.so.6",
+    "so:libQt6Quick.so.6",
+    "so:libQt6ShaderTools.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libicuuc.so.76",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "version": "6.8.3",
+  "url": "http://127.0.0.1:18080/qt6-qt5compat.airp",
+  "size": 722797
+}

@@ -1,0 +1,51 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "fb3818e033d077ccec395d8e8df0a73a05eeb6ada3913bc0c48e64ca5393dc44",
+    "commit": "b91fb14e28957c6f5a13c02eb9ec136c82ebd50e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ff120d0e7e8dbee88f2764d986badd2e16f3ce5f4df3d794784683ed92050816",
+    "format": "apk",
+    "origin": "util-linux",
+    "pkgver": "2.41.6-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "mount-2.41.6-r1.apk"
+  },
+  "description": "mount tool from util-linux",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://git.kernel.org/cgit/utils/util-linux/util-linux.git",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later AND GPL-2.0-or-later AND GPL-2.0-only AND GPL-1.0-only AND LGPL-2.1-or-later AND BSD-1-Clause AND BSD-3-Clause AND BSD-4-Clause-UC AND MIT AND Public-Domain",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "mount",
+  "provides": [
+    "cmd:mount"
+  ],
+  "provides_versioned": {
+    "cmd:mount": "==2.41.6"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "99f271548d3ff0839029f44f59758f767e9df89ae5461e0911b854c63fb81db4",
+  "special_modes": {
+    "bin/mount": "4755"
+  },
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libmount.so.1"
+  ],
+  "triggers": [],
+  "version": "2.41.6",
+  "url": "http://127.0.0.1:18080/mount.airp",
+  "size": 13743
+}

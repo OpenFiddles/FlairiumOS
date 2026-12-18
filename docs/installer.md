@@ -6,9 +6,11 @@ or live CD opens a single setup window, nothing else, no background,
 no panel. Desktop and runtimes are installed by the wizard, and large
 setup **downloads everything** (Alyshia, 2026-12-12): the default small
 plain ISO is cage installer + EmberKen only, no Plasma/Firefox baked;
-setup apk-adds the chosen desktop+apps and AirCake-installs payloads/
-runtimes during install. Network required. `--full` is the secondary
-baked variant.
+setup installs the chosen desktop+apps and payloads/runtimes during install.
+Network required. `--full` is the secondary baked variant. The small rootfs is
+AirBase (AirLibc/Rust, no Alpine), and the desktop packages come from signed
+AirCake indexes; the old `apk add` branches in the profile scripts still need
+conversion to AirCake.
 
 Status: **engine installs the bootloader and boots installed disks** — real QEMU UEFI (OVMF) and BIOS/CSM (SeaBIOS) installs from the release ISO boot their target disks with the CD detached. `flarium-install` writes Flybuc/GRUB into the MBR and BIOS boot partition and writes `/EFI/BOOT/BOOTX64.EFI` + `/EFI/FLYBUC/FLYBUC.EFI` onto the FAT32 ESP, plus a UEFI NVRAM entry when efivarfs is available; the target `/boot/grub/grub.cfg` boots the installed `/boot/vmlinuz-ember` and `/boot/flarium-initramfs.gz` with `LABEL=flarium`.
 Issue #39 adds `scripts/boot-installed.py`: it installs with `flarium-install` from the built image's rootfs using a known `choices.json` (`minimal`, `emberbox`, `alyshia`), boots the installed disk twice with no ISO, proves the guest's hostname and profile from its serial log, writes a guest marker, shuts down cleanly, and proves the marker survives the second boot. Its logs are `artifacts/flarium-boot-installed-first.log`, `artifacts/flarium-boot-installed-second.log` and the combined `artifacts/flarium-boot-installed.log`; failures print `NO BOOT:`, `WRONG PROFILE:` or `LOST STATE:`. It runs from the normal `smoke` run and from `ci-check.sh` when an image and QEMU are present (CI skips it with a clear line).
@@ -36,8 +38,8 @@ fallbacks).
 init -> seatd -> cage -- flarium-installer --window
 ```
 
-Cage (Alpine pkg ~19 KiB; ~50–150 MB with wlroots/mesa/seatd/fonts)
-shows one maximized app and nothing else — solid ink behind it, no
+Cage (converted `.airp` package from the signed OpenFiddles index; ~50–150 MB
+with wlroots/mesa/seatd/fonts) shows one maximized app and nothing else — solid ink behind it, no
 switching away. Fallbacks, in order: labwc single-window, then the
 existing tty wizard (`flarium-setup`) on tty1, rescue shell on tty2.
 The wizard must never be the thing that stops an install.
@@ -58,8 +60,8 @@ cage/seatd/QML/payloads presence).
    and say plainly that whole-disk install erases the target
    (512 MB Ember boot partition + one system partition).
    Alongside/dual-boot is later; the screen must not imply it exists.
-2. **Copy to disk** — base system only: EmberKen + Alpine base + cage
-   + AirCake/AirP + network. Progress per stage; payloads on the
+2. **Copy to disk** — base system only: EmberKen + AirBase (AirLibc/Rust, no
+   Alpine) + cage + AirCake/AirP + network. Progress per stage; payloads on the
    medium are verified (below) during the copy, not unpacked.
    The target stays mounted for the remaining steps.
 3. **Make it yours** — user initiation. **Autek account: later**
@@ -79,7 +81,7 @@ cage/seatd/QML/payloads presence).
    `/etc/shadow`; no password goes into `setup.conf` or a choices file.
 4. **Choose your desktop** — Mobile (Plasma Mobile, ~1.0–1.6 GB
    closure), Light (Xfce, ~300–600 MB), Full (Plasma, ~1.2–1.8 GB),
-   Minimal (TUI, ~0). Sizes are estimates until apk-closure
+   Minimal (TUI, ~0). Sizes are estimates until AirCake-closure
    measurement replaces them. Default preselect: Mobile on
    touch/small screens, Light on desktop hardware. Installed onto
    the target from payload if bundled, else downloaded; switchable
@@ -143,7 +145,7 @@ payloads/
 ## What is not done
 
 - Small-base rootfs build itself (package list exists:
-  `scripts/small-base-packages.txt`) and its apk-closure measurement.
+  `scripts/small-base-packages.txt`) and its AirCake-closure measurement.
 - Manual partition editor; block-device execution in the Rust engine
   (`rootfs-kde/flarium-install.rs`; Python is the live installer).
   Bootloader binaries are staged into the live root by

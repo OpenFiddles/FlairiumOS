@@ -20,6 +20,17 @@ MYUID=$(id -u)
 # Print the pid of one daemon owned by this user, or nothing.
 pid_of() {
     want=$1
+    # procps-ng pgrep is in the desktop package set. The old shell loop forked
+    # sed and tr for every /proc entry, which under emulation (TCG) took
+    # minutes before the session could even reach the X server.
+    if command -v pgrep >/dev/null 2>&1; then
+        pid=$(pgrep -u "$MYUID" -f "/usr/bin/$want$" 2>/dev/null | head -1)
+        if [ -n "$pid" ]; then
+            echo "$pid"
+            return 0
+        fi
+        return 1
+    fi
     for d in /proc/[0-9]*; do
         [ -r "$d/cmdline" ] || continue
         uid=$(sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "$d/status" 2>/dev/null | head -1)

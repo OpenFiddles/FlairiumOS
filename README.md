@@ -3,17 +3,21 @@
 
 # FlairiumOS
 
-Flarium is a small Linux system built from Alpine. It runs KDE Plasma 6 and
-installs its packages with `aircake`. Flarium's own KDE desktop, apps and theme
-live in the public GitHub repository
+Flarium is a small Linux system built on **AirBase** (EmberKen + AirLibc +
+Rust userland), with no Alpine minirootfs, no `apk` and no Alpine files in
+the desktop rootfs. It runs KDE Plasma 6 and installs its packages with the
+Rust `aircake` from signed OpenFiddles indexes. Flarium's own KDE desktop, apps
+and theme live in the public GitHub repository
 [OpenFiddles/Flairium-KDE](https://github.com/OpenFiddles/Flairium-KDE) as six
 `.airp` packages: `flarium-kde-desktop`, `flarium-kde-apps`,
 `flarium-kde-theme`, `flarium-kde-motion`, `flarium-kde-about` and
-`flarium-kde-mobile`. Converted Alpine app packages stay in the public
-Bitbucket repository `openfiddles/flairium-packages`.
+`flarium-kde-mobile`. Converted app packages stay in the public
+Bitbucket repository `openfiddles/flairium-packages`; packages missing from
+the public indexes are converted and kept under `packages/local/`.
 
-The Plasma 6.3.6 binaries (Qt 6.8, KDE Frameworks 6) come from Alpine's
-packages. The Flarium layer comes from the Flairium-KDE packages: the Ember
+The Plasma 6.3.6 binaries (Qt 6.8, KDE Frameworks 6) are the converted `.airp`
+packages installed by AirCake from those signed indexes on the AirBase rootfs.
+The Flarium layer comes from the Flairium-KDE packages: the Ember
 wallpaper and colour scheme, the `Flarium` Plasma theme, the ember look-and-feel
 and panel layout, the `flarium-motion` KWin effect, the About and setup windows,
 the Flarium desktop launchers and the Plasma Mobile shell. The session applies
@@ -23,7 +27,7 @@ The kernel is its own project: **EmberKen**
 ([GitLab](https://gitlab.com/openfiddles/EmberKen) ·
 [GitHub](https://github.com/OpenFiddles/EmberKen)) — EmberKen is just
 the kernel, this repo is just the OS. Images here ship the
-pinned EmberKen kernel only — Alpine's `linux-lts` is dropped; see
+pinned EmberKen kernel only; see
 [docs/custom-kernel.md](docs/custom-kernel.md) and `EMBERKEN_VERSION`.
 
 ## Build it: 1-2-3
@@ -40,7 +44,7 @@ the whole OS:
 ```
 
 1. **Fetch** — pinned sources plus the pinned **EmberKen** kernel release
-   (`EMBERKEN_VERSION`, checksum-verified; no Alpine kernel fallback).
+   (`EMBERKEN_VERSION`, checksum-verified).
 2. **Bundle** — small installer rootfs (`base/small-rootfs`, cage only;
    `--full` = Plasma rootfs in `base/kde-rootfs`;
    `--rebuild-rootfs` to redo), EmberKen as the only kernel, payloads
@@ -61,8 +65,8 @@ all of it; `check-image` verifies it landed in the image:
 | Kernel | EmberKen release, pinned + checksum-verified, only kernel |
 | Bootloader | **Flybuc** — regular GNU GRUB for now, themed/named, BIOS + UEFI (`/EFI/FLYBUC/FLYBUC.EFI`) |
 | Splash | Plymouth + Flarium theme |
-| Rootfs | small (default): Alpine + cage installer + NetworkManager; full: + Plasma 6 |
-| Apps | downloaded by setup (apk + AirCake); baked only in `--full` |
+| Rootfs | small (default): AirBase (AirLibc/Rust, no Alpine) + cage installer + NetworkManager; full: + Plasma 6 |
+| Apps | AirCake packages from signed OpenFiddles indexes (plus `packages/local` .airp); baked only in `--full`, otherwise downloaded by setup |
 | Installer | cage/seatd single-window wizard + install engine + payload verifier |
 | Setup | first-boot wizard, desktop profiles, runtimes, Flarium Motion |
 | Payloads | optional on-medium `.airp` chunks (`--payloads`); else download on setup |
@@ -75,7 +79,7 @@ The build makes three images:
 - **base** — BusyBox userspace, the pinned EmberKen kernel
   (`dist/vmlinuz-ember`, the same kernel release as the disk image), one
   initramfs. Boots in about a second and proves the toolchain works.
-- **KDE edition** — the Alpine rootfs with Plasma 6, shared into the guest over
+- **KDE edition** — the AirBase rootfs with Plasma 6, shared into the guest over
   virtio-9p, shown in a browser with noVNC on port 3000.
 - **disk image** — one raw disk with GRUB, the kernel and the same Plasma rootfs
   on ext4. Write it to a USB stick and boot a normal PC, BIOS or UEFI.
@@ -84,13 +88,13 @@ The build makes three images:
 
 | Item | Value |
 | --- | --- |
-| Base | Alpine Linux 3.22.8 |
+| Base | AirBase: AirLibc + Rust userland (no Alpine minirootfs, no apk, no /etc/apk or /etc/alpine-release) |
 | Kernel | EmberKen 6.12.121-flarium-ember (`/boot/vmlinuz-ember`, pinned in `EMBERKEN_VERSION`) |
 | Arch | amd64 (x86_64) |
 | Screen | 720x1280 portrait (`FLARIUM_ORIENTATION=landscape` gives 1280x720) |
-| Desktop | KDE Plasma 6.3.6 from Alpine's packages, X11 session, KWin + plasmashell |
+| Desktop | KDE Plasma 6.3.6 from signed converted `.airp` packages, X11 session, KWin + plasmashell |
 | Boot splash | Plymouth 24.004.60, Flarium theme: the wallpaper, the wordmark and a quiet pulse, started before the root is mounted |
-| Package manager | `aircake` (Python 3, musl) |
+| Package manager | Rust AirCake builds the rootfs from signed indexes; Python `aircake.py` is installed in the image |
 | Preview | noVNC on port 3000, QEMU VNC on 127.0.0.1:5900 |
 
 ## Repository layout
@@ -98,7 +102,7 @@ The build makes three images:
 ```
 build.sh                     base image: rootfs/ + kernel + BusyBox -> initramfs
 detect-arch.sh               writes .build/target.env (BusyBox URL, QEMU settings)
-sources.lock                 sha256 pins for BusyBox and the Alpine minirootfs
+sources.lock                 sha256 pins for pinned sources (BusyBox; legacy entries)
 VERSION                      the release name and id: `flarium version` prints them
 aircake.py                   the package manager, installed as /usr/local/bin/aircake
 flarium                      host command: ./flarium doctor, ./flarium image,
@@ -112,8 +116,9 @@ rootfs-kde/                  system scripts: initramfs /init, session launcher, 
                              in OpenFiddles/Flairium-KDE
 rootfs-disk/init             hardware boot: initramfs /init that finds the flarium
                              partition and switch_roots into it
-scripts/kde-rootfs.sh        Alpine minirootfs + Plasma 6 and Plymouth packages in a chroot
-scripts/kde-packages.sh      installs the Flairium-KDE packages into a rootfs with AirCake
+scripts/kde-rootfs.sh        AirBase rootfs + Plasma 6, Plymouth and apps via Rust AirCake
+packages/local/              converted .airp packages missing from the public signed indexes
+scripts/kde-packages.sh      legacy Python AirCake helper for Flairium-KDE packages (skipped when already installed)
 scripts/kde-boot.sh          builds the KDE initramfs, boots QEMU, starts noVNC
 scripts/disk-image.sh        builds dist/flarium-disk.img: GPT, ext4, GRUB BIOS+UEFI
 scripts/mkgpt.py             writes the GPT for that image (no root, no loop device)
@@ -606,8 +611,8 @@ by a few minutes, so a fresh push appears on GitHub shortly after.
 
 ```sh
 ./scripts/setup-host.sh
-./scripts/kde-rootfs.sh base       # Alpine 3.22.8 minirootfs -> base/kde-rootfs
-./scripts/kde-rootfs.sh packages   # Plasma 6, Plymouth, python3, Xvfb, x11vnc (takes a while)
+./scripts/kde-rootfs.sh base       # AirBase (AirLibc/Rust, no Alpine) -> base/kde-rootfs
+./scripts/kde-rootfs.sh packages   # Plasma 6, Plymouth, python3, Xvfb, x11vnc via Rust AirCake (takes a while)
 bash scripts/kde-boot.sh vnc       # portrait 720x1280, noVNC on port 3000
 ```
 
@@ -623,16 +628,14 @@ FLARIUM_SCREEN=1080x1920 bash scripts/kde-boot.sh vnc   # exact scanout
 ```
 
 `kde-boot.sh` copies `rootfs-kde/flarium-login`, `rootfs-kde/flarium-session`
-and `rootfs-kde/flarium-x11` into the rootfs, runs `scripts/kde-packages.sh` to
-install `flarium-kde-desktop` and `flarium-kde-mobile` (with the theme, motion
-and about packages) from `github:OpenFiddles/Flairium-KDE` with AirCake, installs
-the Flarium Plymouth theme with `scripts/plymouth-theme.sh`, installs
-`rootfs-kde/plymouthd.conf` as `/etc/plymouth/plymouthd.conf`, and starts the
-session on tty1. `kde-packages.sh` also tries `flarium-kde-apps` and reports why
-AirCake cannot install it yet (see
-[Packages](#packages-aircake-and-the-package-repositories)). `flarium-x11`
-applies the Flarium colour scheme and `/usr/local/bin/flarium-desktop` applies
-the wallpaper and Plasma theme.
+and `rootfs-kde/flarium-x11` into the rootfs, installs the Flarium Plymouth
+theme with `scripts/plymouth-theme.sh`, installs `rootfs-kde/plymouthd.conf` as
+`/etc/plymouth/plymouthd.conf`, and starts the session on tty1. The KDE desktop
+and mobile layers (`flarium-kde-desktop`, `flarium-kde-mobile`) are already
+installed with the theme, motion and about packages by `scripts/kde-rootfs.sh`
+through Rust AirCake; `kde-packages.sh` is only a legacy fallback when they are
+absent. `flarium-x11` applies the Flarium colour scheme and
+`/usr/local/bin/flarium-desktop` applies the wallpaper and Plasma theme.
 
 To change the system scripts, edit `rootfs-kde/` and run `kde-boot.sh vnc` again.
 The KDE desktop, look and apps are changed in `OpenFiddles/Flairium-KDE`.
@@ -914,9 +917,10 @@ module draws it from files in this repository.
   boot and the USB image show the same splash.
 - `rootfs-kde/plymouthd.conf` is installed as `/etc/plymouth/plymouthd.conf`
   and sets `Theme=flarium`, `ShowDelay=0` and `DeviceTimeout=8`.
-- The packages are Alpine's `plymouth`, `plymouth-drm` and `plymouth-themes`
-  (24.004.60). `scripts/kde-rootfs.sh packages` installs them; the stock themes
-  stay in the rootfs as a fallback, and nothing points at them.
+- The packages are `plymouth`, `plymouth-drm` and `plymouth-themes`
+  (24.004.60), converted to `.airp` and served from the signed OpenFiddles
+  index. `scripts/kde-rootfs.sh packages` installs them with Rust AirCake; the
+  stock themes stay in the rootfs as a fallback, and nothing points at them.
 - The wordmark uses the system font through Plymouth's label plugin
   (`font-dejavu` and `font-noto` are in the image), so the theme adds no font
   file. If the font or the background is missing, the splash still fills the
@@ -970,16 +974,15 @@ scratch root), with the same ownership tracking and cleanup. System-scope
 packages must have a pinned SHA-256 hash (from the index or the `.airp`
 `package.json`); an unsigned system package is refused.
 
-`flarium-kde-apps` is not installed yet: it requires converted system-scope app
-packages, while the full image gets Plasma and the apps from Alpine apk. The
-full-image build tries `flarium-kde-apps` and stops at the missing `hwdata` in
-the Bitbucket converted-app index:
+The desktop rootfs now installs Plasma, the apps, Plymouth, Xorg and the
+supporting packages with Rust AirCake from the signed indexes, not from `apk`.
+The missing packages (`grep`, `sed`, `gawk`, `procps-ng`, `ncurses`,
+`alsa-utils`, `pipewire-pulse`, `xvfb`, `x11vnc`, `hwdata`, `udev-init-scripts`
+and others) are converted `.airp` files under `packages/local/`; `kde-rootfs.sh`
+signs them into a temporary local index on 127.0.0.1 and removes that local
+source and key from the rootfs after the install.
 
-```
-Error: Package 'hwdata' not found in any enabled source. Did you mean: hwdata-usb, hwdata-pnp, hwdata-pci?
-```
-
-A direct install of a converted app package now goes through system scope:
+A direct install of a converted app package goes through system scope:
 
 ```
 $ aircake -y install xdg-user-dirs
@@ -1005,10 +1008,10 @@ aircake source enable <name>   # opt in, with a trust warning
 aircake keys                   # show trusted index signing keys
 ```
 
-Long-term, AirCake replaces apk entirely — Rust rewrite, the Flarium layer
-as `.airp` packages, Alpine mirrored through a converter, then apk out of
-the image. The phased plan, risks and decision points are in
-[docs/replacing-apk.md](docs/replacing-apk.md). Flarium's own Rust apps
+The desktop rootfs is now built without apk: Rust AirCake installs the system
+packages from the signed indexes, with converted `.airp` packages for what the
+indexes do not carry. The phased plan, remaining runtime apk paths and decision
+points are in [docs/replacing-apk.md](docs/replacing-apk.md). Flarium's own Rust apps
 replace the bundled KDE apps the same way — Firefox excepted, it stays;
 the replacement map, toolkit reasoning and migration plan are in
 [docs/rust-apps.md](docs/rust-apps.md).
@@ -1107,12 +1110,21 @@ Verified in the KDE guest:
   and gets a root shell (`uid=0(root)`). The transcript is
   `artifacts/su-console.log`.
 
-Not verified yet: a boot on bare metal, and the `flarium-kde-apps` package.
-The full image was built and booted with Plymouth `theme flarium` and the Plasma
+Not verified yet: a boot on bare metal, a full-image boot with the graphical
+VNC scanout in the new Alpine-free build path, and the cage installer's `qml`
+runner. The Alpine-free rootfs was built with `scripts/kde-rootfs.sh base
+packages` (601 AirCake packages, 2.3 GB, `alpine: 0 files`) and booted in QEMU
+with EmberKen `6.12.121-flarium-ember`; the session came up on Xvfb with
+`kwin_x11` and `plasmashell` running (see the issue #54 notes). The full image
+was built and booted earlier with Plymouth `theme flarium` and the Plasma
 desktop with the Flarium theme (see the proof above), but no screenshot of the
-splash frame itself was kept. `flarium-kde-apps` is not installed: the
-full-image attempt stops at the missing `hwdata` in the Bitbucket converted-app
-index. AirCake now supports system-scope install and removal (`scope: system`,
-payloads mirroring `/`, pinned hash required, unsigned system packages
-refused), but the full image still uses Alpine apk for Plasma and the KDE apps
-and installs the other five Flairium-KDE packages from the public GitHub repo.
+splash frame itself was kept. The Alpine-free rootfs installs Plasma and the
+KDE apps through Rust AirCake from the signed indexes; `packages/local/`
+supplies 34 missing or normalized converted packages (including `hwdata`,
+`libkf6breezeicons` and `libllvm20`). The `qml` runner for the cage installer
+is not yet part of the `packages/local/` set — the old path extracted it from
+an Alpine package, and `qt6-qtdeclarative-dev` (the package that carries it)
+exceeds AirCake's safe-unpack limit (1329 files, 568 MB). The full
+`breeze-icons` icon payload and the LLVM/clang/QtWebEngine developer libraries
+are likewise over that limit, so only the runtime libraries the desktop links
+(`libKF6BreezeIcons.so.6`, `libLLVM.so.20.1`) are packaged locally.

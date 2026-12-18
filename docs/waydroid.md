@@ -152,9 +152,9 @@ Binder is **built in**, not a module, so there is no
 `modprobe binder_linux` dance and no DKMS-style patching — the thing
 that makes Waydroid painful on other distros simply doesn't apply.
 
-### Packages (Alpine 3.22 community) ✅ available
+### Packages (formerly Alpine 3.22 community packages)
 
-Verified against the live v3.22 community APKINDEX (x86_64):
+The Alpine v3.22 community packages (x86_64) these are converted from:
 
 - `waydroid 1.5.2-r0` — deps: `lxc iptables dnsmasq gbinder-python
   py3-dbus py3-gobject3 py3-pyclip kmod python3`
@@ -167,9 +167,10 @@ Verified against the live v3.22 community APKINDEX (x86_64):
 Not baked into the base image (Android image alone is several
 hundred MB, and most installs may never want it): installed on
 demand, same pattern as the Light/Minimal/Mobile profile packages.
-Long-term this becomes an AirCake package; system-scope install now
-exists (see `docs/replacing-apk.md`), and until the package is built
-apk is the vehicle, like every other system component.
+`flarium-waydroid install` still calls `apk add`; the desktop rootfs built
+since issue #54 has no `apk`, so Waydroid packages still need conversion to
+AirCake `.airp` packages before this install path works there (see
+`docs/replacing-apk.md`).
 
 ### Session ⚠️ the real constraint
 
@@ -195,7 +196,7 @@ Waydroid talks Wayland only. Per profile:
 
 ```sh
 flarium-waydroid check     # readiness report, changes nothing
-flarium-waydroid install   # apk add waydroid + nftables rules (root via doas)
+flarium-waydroid install   # currently apk add waydroid + nftables rules; AirCake conversion still open (root via doas)
 flarium-waydroid init      # download Android image, VANILLA (open) default
 flarium-waydroid init --gapps   # ...or with Google services (proprietary)
 flarium-waydroid start     # container (root) + session (user); returns when running

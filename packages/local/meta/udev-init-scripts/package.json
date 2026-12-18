@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "udev service scripts (meta package; FlairiumOS starts udevd from the session)",
+  "format": 2,
+  "license": "GPL-2.0-only",
+  "maintainer": "OpenFiddles",
+  "name": "udev-init-scripts",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "udev-init-scripts-openrc": ""
+  },
+  "scope": "system",
+  "sha256": "ecaf8fddb3e176cb37788fa92d61f0a5a1b4a2535dd39b0e463644164ac70d61",
+  "version": "35",
+  "url": "http://127.0.0.1:18080/udev-init-scripts.airp",
+  "size": 604
+}

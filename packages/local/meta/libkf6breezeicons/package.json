@@ -1,0 +1,26 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme library (libKF6BreezeIcons)",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "FlairiumOS <flairium@openfiddles.example>",
+  "name": "libkf6breezeicons",
+  "provides": [
+    "so:libKF6BreezeIcons.so.6"
+  ],
+  "release": 0,
+  "requires": {
+    "kiconthemes": "",
+    "qt6-qtbase": ""
+  },
+  "scope": "system",
+  "sha256": "3ca312bbe655b8f429f101331a3b4b39df234d653d05ea0d514c1d363101e8f1",
+  "version": "6.13.0",
+  "url": "http://127.0.0.1:18080/libkf6breezeicons.airp",
+  "size": 6629995
+}

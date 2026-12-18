@@ -12,23 +12,40 @@ boring and proven. If a later phase never happens, FlairiumOS still works.
 
 ## Where we actually are (Phase 0, today)
 
-FlairiumOS is an Alpine 3.22 system with a Flarium layer on top:
+FlairiumOS's desktop rootfs is built on AirBase, with no Alpine minirootfs and
+no `apk`:
 
-- **apk owns the base system.** `scripts/kde-rootfs.sh` unpacks the Alpine
-  minirootfs, points `/etc/apk/repositories` at Alpine `main` + `community`
-  (dl-cdn.alpinelinux.org), and `apk add`s the named package lists
-  (`PACKAGES_CORE/PLASMA/APPS/BOOT/XORG/DISPLAY`: dbus, elogind, mesa,
-  python3, linux-lts, Plasma 6, Firefox/Kate/Gwenview/Ark/Okular, Plymouth,
-  Xorg, …). The test rootfs currently carries ~900 apk packages (that count
-  includes test additions like cargo, Xfce and Plasma Mobile; the shipped
-  image is smaller) from 63 entries in `/etc/apk/world`.
-- **apk is also a runtime dependency.** Choosing a desktop profile in setup
-  (`rootfs-kde/flarium-setup`, `rootfs-kde/flarium-mode`) runs
-  `apk add xfce4 xfce4-terminal` (Light), `apk add tmux micro htop mc curl
-  git` (Minimal) or `apk add plasma-mobile` (Mobile), then
-  `aircake install desktop-<profile>` for the Flarium payload.
-  `flarium-update` runs `apk upgrade` for the base and AirCake for Flarium
-  packages (see [update-system.md](update-system.md)).
+- **AirBase owns the base system.** `scripts/kde-rootfs.sh base` calls
+  `scripts/airbase-rootfs.sh`: EmberKen kernel, AirLibc and the Rust userland,
+  with no `/etc/apk`, `/etc/alpine-release`, `/lib/apk` or BusyBox.
+- **The Rust AirCake installs the desktop packages.** `scripts/kde-rootfs.sh
+  packages` installs Plasma 6, Firefox/Kate/Gwenview/Ark/Okular, Plymouth,
+  Xorg, Python 3 and the supporting packages from the signed OpenFiddles
+  indexes (`github:OpenFiddles/Flairium-KDE` and
+  `bitbucket:openfiddles/flairium-packages`). Packages missing from the public
+  indexes are converted `.airp` files under `packages/local/`, signed into a
+  temporary localhost index and removed from the rootfs source list after the
+  install.
+- **Residual runtime apk calls still need conversion.** The setup/profile
+  scripts (`rootfs-kde/flarium-setup`, `rootfs-kde/flarium-mode`),
+  `flarium-update`, `flarium-waydroid`, `flarium-runtimes`, `flarium`,
+  `flarium-install` and the installer QML/Rust mirror path
+  (`flarium-installer.qml`, `flarium-install.rs`) still have `apk` or Alpine
+  mirror branches from the old Alpine rootfs. On the new rootfs `apk` is
+  absent; those paths need AirCake profile/runtime packages before profile
+  switching, apk updates, Waydroid or Wine installs, or the Alpine-mirror
+  installer fallback can work there (see [update-system.md](update-system.md)).
+- **Runtime library providers are explicit.** The converted index packages
+  record their shared libraries in `provides` (`so:*`) but not as package
+  requirements, so `scripts/kde-runtime-libs.txt` lists the provider packages
+  for the desktop ELF NEEDED set (Qt6, KF6, Plasma, X/XCB, GStreamer, ...).
+  Two packages omitted or over the safe-unpack limit on the public indexes
+  are built as local `.airp` files: `libkf6breezeicons` and `libllvm20` (the
+  LLVM 20 runtime that Mesa Gallium links against). `qt6-qt5compat` and four
+  index packages with underscore versions are normalized in `packages/local/`
+  without changing their payloads. The `qml` runner from
+  `qt6-qtdeclarative-dev` is still unconverted (1329 files, 568 MB, over the
+  safe-unpack limit).
 - **AirCake owns the Flarium layer.** Format-2 metadata, `files/` payloads
   mirroring `/usr/local` for `scope: local` and `/` for `scope: system`
   (system scope requires a pinned SHA-256 and refuses unsigned packages),
@@ -181,12 +198,12 @@ invoked) boots to the desktop in QEMU and passes the smoke test.
 
 ### Phase 4 — AirCake replaces apk in the image
 
-- **Bootstrap.** AirCake is a static Rust binary; the image build seeds it
-  (and its signing keys) into the rootfs directly, the same way the
-  minirootfs is unpacked today. First boot needs no apk to install the
-  package manager. Recovery: a static AirCake + minimal package set on
-  the install media / initramfs so a broken system can reinstall its own
-  packages.
+- **Bootstrap.** The image build now starts from the AirBase rootfs built
+  from scratch and runs the Rust AirCake on the host to install packages
+  into it; no minirootfs is unpacked. The runtime copy in the image is still
+  `aircake.py`. First boot needs no apk to install the package manager.
+  Recovery: a static AirCake + minimal package set on the install media /
+  initramfs so a broken system can reinstall its own packages.
 - **Kernel, firmware, bootloader.** `linux-lts`, firmware blobs, GRUB/
   systemd-boot/shim, and the initramfs become system packages with hooks:
   kernel install triggers initramfs regeneration and bootloader entry

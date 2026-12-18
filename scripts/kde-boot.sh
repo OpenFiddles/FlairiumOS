@@ -65,8 +65,14 @@ scripts/install-userland.sh "$R"
 # Package sources: the GitHub Flairium-KDE main index and the Bitbucket
 # flarium-packages converted-app source in aircake-sources.json.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
-# Install the KDE desktop and mobile layers from github:OpenFiddles/Flairium-KDE.
-bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
+# Install the KDE desktop and mobile layers from github:OpenFiddles/Flairium-KDE
+# when the rootfs was not already built by scripts/kde-rootfs.sh (which installs
+# them with the Rust AirCake).
+if grep -q '"flarium-kde-desktop"' "$R/var/lib/aircake/db.json" 2>/dev/null; then
+    echo "  KDE layers: already installed by AirCake"
+else
+    bash scripts/kde-packages.sh "$R" flarium-kde-desktop flarium-kde-mobile
+fi
 # Plymouth reads its theme from this file, both in the initramfs and here.
 mkdir -p "$R/etc/plymouth"
 install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
@@ -116,11 +122,15 @@ if ! grep -q 'flarium-setup' "$R/etc/inittab"; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
 fi
 grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
-# Serial login on ttyS0 for headless boots (disk-image.sh does the same).
-if ! grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" 2>/dev/null; then
-    sed -i 's|^#\?ttyS0::respawn:.*|ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100|' "$R/etc/inittab"
+# Serial console for headless boots (disk-image.sh does the same). getty is
+# only used when the rootfs carries it; the AirBase rootfs uses a rescue shell.
+local_serial="ttyS0::respawn:/bin/sh"
+[ -x "$R/sbin/getty" ] && local_serial="ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100"
+if ! grep -q '^ttyS0::respawn:' "$R/etc/inittab" 2>/dev/null; then
+    echo "$local_serial" >> "$R/etc/inittab"
+else
+    sed -i "s|^ttyS0::respawn:.*|$local_serial|" "$R/etc/inittab"
 fi
-grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" || echo "ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 
 mkdir -p "$R/home/flarium"
@@ -193,7 +203,7 @@ if [ "$MODE" = "headless" ]; then
     echo "== [2/3] boot (headless, 512 MiB) =="
     : > run/kde-serial.log
     set +e
-    timeout 120 "$QEMU" \
+    timeout "${FLARIUM_BOOT_TIMEOUT:-180}" "$QEMU" \
         -machine pc "${KVM_ARGS[@]}" -m 512 -smp 2 -no-reboot \
         -kernel "$KERNEL" -initrd "$INITRD" -append "$APPEND" \
         -virtfs "local,path=$R,mount_tag=flarium,security_model=none" \

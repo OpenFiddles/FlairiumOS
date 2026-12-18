@@ -1,0 +1,53 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3cb58b2989b73c69265d01e692b64b4de031d7d73303a2c19068fc932723d135",
+    "commit": "4cbb86a7e5760f0f92903377ef35da450df3e1e6",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2565a9043290e5ff5490ae3b3a3d13a4114e23666c1df63647eb78fb920f30de",
+    "format": "apk",
+    "origin": "grep",
+    "pkgver": "3.12-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "grep-3.12-r0.apk"
+  },
+  "description": "Searches input files for lines containing a match to a specified pattern",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.gnu.org/software/grep/grep.html",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "grep",
+  "provides": [
+    "cmd:egrep",
+    "cmd:fgrep",
+    "cmd:grep"
+  ],
+  "provides_versioned": {
+    "cmd:egrep": "==3.12",
+    "cmd:fgrep": "==3.12",
+    "cmd:grep": "==3.12"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "1ac782bd22737db4a36c7b13a503c681b559493335f243ab463eedba7e16aace",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libpcre2-8.so.0"
+  ],
+  "triggers": [],
+  "version": "3.12",
+  "url": "http://127.0.0.1:18080/grep.airp",
+  "size": 89154
+}

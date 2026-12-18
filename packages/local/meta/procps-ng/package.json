@@ -1,0 +1,92 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "012feba89e6112b84d6afce6c6c1d6c99d8a838141aa6a3439d0bbfd5ba3fc46",
+    "commit": "0bf3aeb7a31d4da95efd89a0620d2aca8fb4a06a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "be2f9651b92b4bf2ab0dfcf4d86ddd6fe67b154ca79df5534f5cbce330c898bf",
+    "format": "apk",
+    "origin": "procps-ng",
+    "pkgver": "4.0.4-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "procps-ng-4.0.4-r3.apk"
+  },
+  "description": "Utilities for monitoring your system and processes on your system",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.com/procps-ng/procps",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "procps-ng",
+  "provides": [
+    "procps",
+    "cmd:free",
+    "cmd:pgrep",
+    "cmd:pidof",
+    "cmd:pidwait",
+    "cmd:pkill",
+    "cmd:pmap",
+    "cmd:ps",
+    "cmd:pwdx",
+    "cmd:slabtop",
+    "cmd:sysctl",
+    "cmd:tload",
+    "cmd:top",
+    "cmd:uptime",
+    "cmd:vmstat",
+    "cmd:w",
+    "cmd:watch"
+  ],
+  "provides_versioned": {
+    "cmd:free": "==4.0.4",
+    "cmd:pgrep": "==4.0.4",
+    "cmd:pidof": "==4.0.4",
+    "cmd:pidwait": "==4.0.4",
+    "cmd:pkill": "==4.0.4",
+    "cmd:pmap": "==4.0.4",
+    "cmd:ps": "==4.0.4",
+    "cmd:pwdx": "==4.0.4",
+    "cmd:slabtop": "==4.0.4",
+    "cmd:sysctl": "==4.0.4",
+    "cmd:tload": "==4.0.4",
+    "cmd:top": "==4.0.4",
+    "cmd:uptime": "==4.0.4",
+    "cmd:vmstat": "==4.0.4",
+    "cmd:w": "==4.0.4",
+    "cmd:watch": "==4.0.4",
+    "procps": "==4.0.4"
+  },
+  "release": 3,
+  "replaces": [
+    "procps"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "ad0483d7c457628e8e7cbdc6e51e6f2b0318e4bb0169291917844c3ea055f897",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/pkill",
+      "target": "pgrep"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libintl.so.8",
+    "so:libncursesw.so.6",
+    "so:libproc2.so.0",
+    "so:libutmps.so.0.1"
+  ],
+  "triggers": [],
+  "version": "4.0.4",
+  "url": "http://127.0.0.1:18080/procps-ng.airp",
+  "size": 213332
+}

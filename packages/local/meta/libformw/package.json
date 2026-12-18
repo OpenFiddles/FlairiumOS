@@ -1,0 +1,57 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "cd54c3c75d4a28ff2263de16ffd4ed90ba9559f6a4cf9a6ebdd2009ab1a6ac10",
+    "commit": "3fefbe8dda8b3e85458edb190e2f3a69ad16035c",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "c52e577a5af774785e76846054cc1e75ec3faaef11e4a0a8f4bf0ae57d8b8590",
+    "format": "apk",
+    "origin": "ncurses",
+    "pkgver": "6.5_p20250503-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libformw-6.5_p20250503-r0.apk"
+  },
+  "description": "Console display library (libformw)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://invisible-island.net/ncurses/",
+  "hooks": [],
+  "icon": "",
+  "license": "X11",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libformw",
+  "provides": [
+    "so:libformw.so.6"
+  ],
+  "provides_versioned": {
+    "so:libformw.so.6": "==6.5"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "ncurses-terminfo-base": "==6.5_p20250503"
+  },
+  "scope": "system",
+  "sha256": "8f86386853fda79411bb35d277027c6bc625405b19b8ed3cdfb6d9a95a055dda",
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libformw.so.6",
+      "target": "libformw.so.6.5"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libncursesw.so.6"
+  ],
+  "triggers": [],
+  "version": "6.5.p20250503",
+  "url": "http://127.0.0.1:18080/libformw.airp",
+  "size": 53018
+}

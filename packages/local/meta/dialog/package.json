@@ -1,0 +1,49 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "9e75f692d2785d98870d6e0799c43b45004d281e8052cad0d7fc7be41bb2a943",
+    "commit": "be0833caee3020f089f02c5d7223e971a9a11ffb",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "c397701760475b4b905d31280d3b438bbd97545ea4cef1fcd6702a421b476702",
+    "format": "apk",
+    "origin": "dialog",
+    "pkgver": "1.3.20250116-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "dialog-1.3.20250116-r1.apk"
+  },
+  "description": "Script interpreter providing curses widgets",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://invisible-island.net/dialog/dialog.html",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only",
+  "maintainer": "Celeste <cielesti@protonmail.com>",
+  "name": "dialog",
+  "provides": [
+    "cmd:dialog"
+  ],
+  "provides_versioned": {
+    "cmd:dialog": "==1.3.20250116"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "41c15b0d66dbf655e80d9b0a63579966d8f0165543483c6dfd4a5cc14b8db2b1",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libncursesw.so.6"
+  ],
+  "triggers": [],
+  "version": "1.3.20250116",
+  "url": "http://127.0.0.1:18080/dialog.airp",
+  "size": 97928
+}

@@ -1,0 +1,53 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [
+    "/etc/conf.d/udev",
+    "/etc/conf.d/udev-settle",
+    "/etc/conf.d/udev-trigger",
+    "/etc/init.d/udev",
+    "/etc/init.d/udev-settle",
+    "/etc/init.d/udev-trigger"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "40825d5f77604b91e07bdecda37649495771cecf20264de3ed4f14b0a2d8c457",
+    "commit": "7501172a312403cb494042f8aa8f9faf7b354790",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "3875f3037e024ed412e85e4173c584dd8ef2da2b87cd909a4ff9f7c3ec53ae05",
+    "format": "apk",
+    "origin": "udev-init-scripts",
+    "pkgver": "35-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "udev-init-scripts-openrc-35-r1.apk"
+  },
+  "description": "udev startup scripts for openrc (OpenRC init scripts)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitweb.gentoo.org/repo/gentoo.git/tree/sys-fs/udev-init-scripts",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "udev-init-scripts-openrc",
+  "provides": [
+    "dev-openrc"
+  ],
+  "provides_versioned": {},
+  "release": 1,
+  "replaces": [
+    "udev"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "d78ccfeec4027447ebca361853f3692ee2438e2ad549c9c29a8b041ad5342f09",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [],
+  "triggers": [],
+  "version": "35",
+  "url": "http://127.0.0.1:18080/udev-init-scripts-openrc.airp",
+  "size": 5057
+}

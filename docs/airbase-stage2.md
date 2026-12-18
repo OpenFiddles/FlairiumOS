@@ -9,4 +9,4 @@
 
 `scripts/test-airbase-rootfs.sh` boots the image in QEMU and checks the real serial log: EmberKen boot, flarium-init PID 1, `airhello`, `flarium-useradd -D alice` writing `/etc/passwd`, AirCake package database, zero Alpine files and strings, and a clean ACPI poweroff.
 
-Still Alpine: `scripts/kde-rootfs.sh packages`, `scripts/build-all.sh` and `rootfs-kde/` still install Plasma 6, Xorg, Firefox, Plymouth and the installer from Alpine apk packages. Plasma and the desktop apps are not yet `.airp` packages.
+Update after issue #54: `scripts/kde-rootfs.sh` now builds the desktop rootfs on this AirBase rootfs and installs Plasma 6, Xorg, Firefox, Plymouth and the installer with the Rust AirCake from the signed OpenFiddles indexes (no Alpine minirootfs, no `apk`). Missing packages are converted `.airp` files under `packages/local/`; `scripts/build-all.sh` and `rootfs-kde/` use this path. The desktop apps are converted `.airp` packages, not yet built from source.

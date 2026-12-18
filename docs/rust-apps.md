@@ -28,7 +28,8 @@ Firefox instead of the stock Discover pin). Profiles change the shell around
 the apps, not the apps: Full is Plasma, Light is Xfce, Minimal is a TUI
 desktop, Mobile is Plasma Mobile (see [setup-profiles.md](setup-profiles.md)).
 
-Flarium already writes Rust. Proven in the Alpine chroot (rustc 1.87, musl,
+Flarium already writes Rust. Proven with the Rust toolchain used for the
+rootfs (earlier in the Alpine chroot, now in the AirBase/AirCake build;
 std-only, small stripped binaries, no crates.io needed):
 
 - **flarium-setup** — a QML window (Plasma applet shown by `plasmawindowed`,
@@ -40,8 +41,10 @@ std-only, small stripped binaries, no crates.io needed):
   own Rust project: Rust backend CLI + QML window, packaged with AirP,
   installed by AirCake. It is the Kate replacement and the template every
   later app copies.
-- AirCake is still Python; its Rust rewrite is planned separately
-  ([replacing-apk.md](replacing-apk.md)). `flarium-update` is shell for now.
+- AirCake is now Rust and builds the desktop rootfs from signed indexes
+  ([replacing-apk.md](replacing-apk.md)); the runtime `aircake.py` copy is still
+  installed in the image. `flarium-update` is shell and still has apk paths
+  from the old Alpine rootfs.
 
 So the pattern is not hypothetical. This document generalises it.
 
@@ -147,8 +150,9 @@ meet: it opens Notes, Photos, Docs, Archive, and Firefox by mime type.
 ### Okular → Flarium Docs
 
 PDF rendering is the hard part and Rust std does not do it. The pragmatic
-route is Qt's PDF module (`QtPdf` / `PdfDocument` in QML, if Alpine's
-`qt6-qtpdf` is available in the rootfs — verify before committing) for
+route is Qt's PDF module (`QtPdf` / `PdfDocument` in QML, if a
+`qt6-qtpdf` `.airp` package is available in the rootfs — verify before
+committing) for
 rendering, with the Rust backend owning the library (recent documents,
 bookmarks, reading position), text search/selection plumbing, and other
 formats only as they prove cheap (plain text and Markdown open in Notes,
@@ -219,8 +223,9 @@ pattern; none blocks a replacement.
 
 The proven shape is flarium-setup's: a **QML window** for presentation and a
 **Rust backend** (CLI subcommands, JSON in/out) for logic. The alternatives
-were considered against how we actually build: Alpine chroot, rustc 1.87,
-musl, offline-friendly, Qt 6.8 / Plasma 6.3.6 already in the image, X11
+were considered against how we actually build: AirBase/AirCake rootfs, Rust
+toolchain, musl-compatible target, offline-friendly, Qt 6.8 / Plasma 6.3.6
+already in the image, X11
 session today with Wayland (Mobile already, desktop eventually), touch on
 Mobile.
 
@@ -349,8 +354,8 @@ in the abstract first. The second app (Shot) is its first real test.
 ## Packaging: one project per app, AirP + AirCake
 
 Following AirP, flarium-setup, and flarium-notes: **each app is its own
-project/repo** (own `Cargo.toml`, MIT licence, README, tests), built in the
-Alpine chroot, and shipped as an `.airp` created by **AirP** and installed
+project/repo** (own `Cargo.toml`, MIT licence, README, tests), built for the
+AirBase rootfs, and shipped as an `.airp` created by **AirP** and installed
 by **AirCake** from the public package repository. AirP creates packages,
 AirCake manages them — that split does not blur for apps either
 (see [airp.md](airp.md), [aircake.md](aircake.md)).

@@ -1,24 +1,28 @@
 #!/usr/bin/env bash
-# Flarium KDE edition: an Alpine-based rootfs with KDE Plasma 6.
+# Flairium KDE edition: an Alpine-free AirBase rootfs with KDE Plasma 6.
 #
-#   scripts/kde-rootfs.sh base      fetch + unpack the Alpine minirootfs
-#   scripts/kde-rootfs.sh packages  install the Plasma 6, X11 and Plymouth stack
+#   scripts/kde-rootfs.sh base      build the AirBase/AirLibc userland rootfs
+#   scripts/kde-rootfs.sh packages  install the Plasma 6 stack with AirCake
+#   scripts/kde-rootfs.sh small     install the small installer rootfs
 #   scripts/kde-rootfs.sh display   add Xvfb + x11vnc (headless/portrait display)
 #   scripts/kde-rootfs.sh status    show what is in the rootfs
 #
-# We have no root, but user namespaces are enabled, so `unshare -r` gives us a
-# throwaway uid 0 that can chroot and run package maintainer scripts. That is
-# what makes a real desktop possible at all: a BusyBox initramfs cannot host
-# Qt + KWin + dbus, so the userspace base is replaced wholesale.
+# No Alpine minirootfs, no apk and no Alpine files are used anywhere. The base
+# is scripts/airbase-rootfs.sh (EmberKen + AirLibc + Rust userland). Desktop
+# packages come from the signed OpenFiddles indexes through the Rust AirCake:
+# github:OpenFiddles/Flairium-KDE and bitbucket:openfiddles/flairium-packages.
+# Packages missing from those indexes are converted to .airp (apk2airp/AirP),
+# signed into a local index and installed together with the public indexes.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-ALPINE_VER="3.22"
 R="${FLARIUM_ROOTFS_DIR:-$ROOT/base/kde-rootfs}"
-LOCK="$ROOT/sources.lock"
-CACHE="$ROOT/cache"
+AIRCAKE_BIN="${AIRCAKE_BIN:-$ROOT/cache/aircake/bin/aircake}"
+AIRP_BIN="${AIRP_BIN:-$ROOT/cache/airp/bin/airp}"
+AIRCAKE_WORK="$ROOT/.build/aircake-local"
+AIRCAKE_HTTP_PID=""
 
 # The desktop stack. Plasma 6 on Wayland, software-renderable, no systemd.
 # python3 is part of the base image on purpose: the Flarium package manager is
@@ -27,14 +31,30 @@ CACHE="$ROOT/cache"
 # profiles as root from any session, Minimal included, and the setup
 # user (wheel) needs a way to become root when the root password is
 # locked. kdialog (below) is that screen's GUI face.
+# grep, sed, gawk, procps-ng, ncurses, mount/umount, hwdata and
+# udev-init-scripts are local .airp packages under packages/local because the
+# public index does not carry them (or carries ncurses with an invalid version).
 # No Alpine kernel: the image boots EmberKen, fetched pinned by
 # scripts/fetch-emberken.sh and installed by
-# scripts/install-flarium-kernel.sh (Alyshia, 2026-12-12: drop the
-# Alpine kernel). kmod is userspace only -- depmod/modprobe for the
-# EmberKen module tree, in the build and in the booted system.
-PACKAGES_CORE="dbus dbus-openrc eudev elogind elogind-openrc mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 kmod doas"
+# scripts/install-flarium-kernel.sh. kmod is userspace only -- depmod/modprobe
+# for the EmberKen module tree, in the build and in the booted system.
+PACKAGES_CORE="musl xz-libs zlib dbus eudev elogind mesa mesa-egl mesa-gbm mesa-dri-gallium mesa-utils font-noto font-dejavu kbd tzdata ca-certificates python3 kmod doas hwdata udev-init-scripts grep sed gawk ncurses procps-ng mount umount"
+# AirCake resolves package 'requires'; these are the runtime library providers
+# for the packages' 'system_requires' (so:libX11.so.6, so:libncursesw.so.6,
+# so:libpulse.so.0, ...), which the Rust AirCake does not pull in by itself.
+# The local libraries (libformw, libncursesw, ...) come from packages/local.
+PACKAGES_LIBS="alsa-lib avahi-libs dbus-libs fftw-single-libs glib libcrypto3 libformw libgcrypt libgcc libintl libjpeg-turbo libkf6breezeicons libllvm20 libmenuw libmount libncursesw libpanelw libpng libproc2 libpulse libsndfile libssl3 libstdc++ libvncserver libx11 libxau libxcb libxdamage libxdmcp libxext libxfixes libxfont2 libxi libxinerama libxkbfile libxrandr libxtst lzo mesa-gl nettle pcre2 pipewire-libs pixman scudo-malloc utmps-libs"
+# scripts/kde-runtime-libs.txt is the ELF NEEDED audit of the desktop package
+# set mapped through each index package's `provides` (so:* names). AirCake
+# resolves package `requires`, not `system_requires`, so these providers are
+# listed explicitly (Qt6, KF6, Plasma libs, X/XCB, GStreamer, ...).
+PACKAGES_LIBS="$PACKAGES_LIBS $(grep -v '^#' "$ROOT/scripts/kde-runtime-libs.txt" | tr '\n' ' ')"
 PACKAGES_NETWORK="networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb dhcpcd iproute2"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
+# The Flarium KDE layers (full desktop look + mobile look) live in the signed
+# GitHub Flairium-KDE index. flarium-kde-desktop pulls the theme, motion and
+# about packages that flarium-x11 and the session scripts use.
+PACKAGES_KDE="flarium-kde-desktop flarium-kde-mobile"
 # Sound: PipeWire is already pulled in by the Plasma packages, so adding its
 # PulseAudio server and ALSA plugin gives Plasma, ALSA clients and PulseAudio
 # clients one small stack instead of a second audio daemon. alsa-utils brings
@@ -62,211 +82,340 @@ PACKAGES_XORG="xorg-server xf86-input-libinput"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.
 PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
-# apk runs under `unshare -r` here, and that namespace maps one gid. A package
-# file that belongs to a group (linux-pam's unix_chkpwd is group shadow) then
-# cannot be chowned: apk stops with "Failed to set ownership ... Invalid
-# argument" and does not install the file. The image build records this user as
-# root under its own `unshare -r`, so the owner is right without apk's chown.
-# --no-chown keeps the mode (setuid included) and leaves every file root, which
-# is what the image gets anyway.
-APK_ADD="apk add --no-cache --no-chown"
 
-# Alpine ships /bin/busybox as 0755 and nothing in the minirootfs or an apk
-# package sets the setuid bit. The image starts Plasma as the setup user, and
-# that user's su only works when the one busybox binary is setuid root. Run
-# this after every step that writes /bin/busybox. chmod works as the build user,
-# and scripts/disk-image.sh records the owner as root under `unshare -r`, so the
-# bit means root in the image.
-# BusyBox is no longer the setuid helper: flarium-su (Rust) is setuid root,
-# and BusyBox stays at 0755 for the leftover applets only. Run this after every
-# step that writes /bin/busybox or installs packages.
-fix_busybox_suid() {
-    [ -f "$R/bin/busybox" ] || return 0
-    chmod 0755 "$R/bin/busybox"
-    echo "  busybox:    $(stat -c '%A' "$R/bin/busybox") ($(stat -c '%a' "$R/bin/busybox"))"
+# The Alpine-trace check: Alpine Linux OS artifacts and branding. The bare
+# word "Alpine" also occurs in upstream hwdata/iso-codes/Unicode as hardware
+# vendor and place names, and some runtime scripts still carry dormant apk
+# branches (reported in docs); those are not Alpine files.
+ALPINE_TRACE='(alpine-release|alpine-baselayout|alpine-minirootfs|apk-tools|Alpine Linux)'
+
+alpine_trace_count() {
+    { grep -rIl -E "$ALPINE_TRACE" "$R" 2>/dev/null || true; } | wc -l
 }
 
-# Install the Rust userland (flarium-init, brush shell, uutils coreutils,
-# flarium-su/-useradd/-addgroup/-passwd/-chpasswd/-auth, flarium-dhcp,
-# flarium-ntpd, flarium-power) into the rootfs. scripts/install-userland.sh
-# fetches the pinned releases and builds the OpenFiddles tools when needed.
+require_aircake() {
+    if [ ! -x "$AIRCAKE_BIN" ] || [ ! -x "$AIRP_BIN" ]; then
+        echo "aircake/airp missing; building them via scripts/airbase-rootfs.sh" >&2
+        FLARIUM_ROOTFS_DIR="$R" AIRBASE_SKIP_INITRD=1 bash scripts/airbase-rootfs.sh
+    fi
+}
+
 install_userland() {
     [ -d "$R/usr" ] || return 0
     scripts/install-userland.sh "$R"
 }
 
-# The minirootfs ships Alpine's /etc/inittab, which is written for openrc:
-# three lines run /sbin/openrc and one runs it at shutdown. The minirootfs does
-# not contain openrc, so BusyBox init (PID 1 is /sbin/init -> /bin/busybox) tries
-# to run a program that is not there and prints "can't run '/sbin/openrc'" on
-# every boot. The image has no service manager on purpose: the initramfs mounts
-# /proc, /sys, /dev, /run, /tmp and /dev/shm before switch_root, and
-# flarium-session starts dbus and elogind. So drop the calls instead of adding
-# a manager the image does not use.
-fix_inittab() {
-    local f="$R/etc/inittab"
-    [ -f "$f" ] || return 0
-    grep -q '/sbin/openrc' "$f" || return 0
-    sed -i '/\/sbin\/openrc/d' "$f"
-    sed -i '1a # flarium-init (Rust, /sbin/init -> /usr/bin/flarium-init) runs this file.\n# There is no service manager: the initramfs mounts /proc, /sys, /dev, /run,\n# /tmp and /dev/shm before switch_root, and flarium-session starts dbus and\n# elogind. openrc is not installed, so nothing calls it.' "$f"
-    echo "  inittab:    flarium-init, no openrc lines"
+stop_local_http() {
+    if [ -n "$AIRCAKE_HTTP_PID" ]; then
+        kill "$AIRCAKE_HTTP_PID" 2>/dev/null || true
+        wait "$AIRCAKE_HTTP_PID" 2>/dev/null || true
+        AIRCAKE_HTTP_PID=""
+    fi
 }
 
-pin() { grep -m1 "^$1 " "$LOCK" 2>/dev/null | awk '{print $2}' || true; }
-
-pin_write() { printf '%s %s\n' "$1" "$2" >> "$LOCK"; }
+cleanup_aircake_work() {
+    stop_local_http
+    rm -rf "$AIRCAKE_WORK"
+}
 
 cmd_base() {
-    echo "== [1/3] Alpine $ALPINE_VER minirootfs =="
-    mkdir -p "$ROOT/base" "$CACHE"
-    local listing tgz
-    listing=$(curl -fsSL --retry 3 "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/")
-    tgz=$(printf '%s' "$listing" | grep -oE "alpine-minirootfs-${ALPINE_VER}\.[0-9]+-x86_64\.tar\.gz" | sort -V | tail -1)
-    [ -n "$tgz" ] || { echo "FATAL: could not find a minirootfs in the listing" >&2; exit 1; }
-    echo "  $tgz"
-
-    local f="$CACHE/$tgz"
-    if [ ! -s "$f" ]; then
-        curl -fL --retry 3 -o "$f.part" "https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/releases/x86_64/$tgz"
-        mv "$f.part" "$f"
-    fi
-
-    local actual expect
-    actual=$(sha256sum "$f" | awk '{print $1}')
-    expect=$(pin alpine.minirootfs)
-    if [ -z "$expect" ]; then
-        pin_write alpine.minirootfs "$actual"; echo "  PINNED alpine.minirootfs = $actual"
-    elif [ "$actual" != "$expect" ]; then
-        echo "FATAL: minirootfs hash mismatch (expected $expect, got $actual)" >&2; exit 1
-    else
-        echo "  verified alpine.minirootfs"
-    fi
-
-    echo "== [2/3] unpack =="
-    rm -rf "$R"
-    mkdir -p "$R"
-    tar -xzf "$f" -C "$R"
-    echo "  $(du -sh "$R" | cut -f1) in $R"
-
-    echo "== [3/3] repos + resolv =="
-    cat > "$R/etc/apk/repositories" <<EOF
-https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/main
-https://dl-cdn.alpinelinux.org/alpine/v${ALPINE_VER}/community
-EOF
-    cp /etc/resolv.conf "$R/etc/resolv.conf"
+    echo "== [1/2] AirBase rootfs from scratch (AirLibc/Rust, no Alpine) =="
+    FLARIUM_ROOTFS_DIR="$R" AIRBASE_SKIP_INITRD=1 bash scripts/airbase-rootfs.sh
+    cp /etc/resolv.conf "$R/etc/resolv.conf" 2>/dev/null || true
     echo flarium > "$R/etc/hostname"
-    sed 's/^/  /' "$R/etc/apk/repositories"
-    fix_inittab
-    fix_busybox_suid
+    echo "  $(du -sh "$R" | cut -f1) in $R"
 }
 
-# Run a command as fake-root inside the rootfs. -m gives us a mount namespace so
-# /proc can be mounted for the package scripts; -r maps us to uid 0.
-in_rootfs() {
-    # /dev cannot be bind-mounted from the host without real privileges, but a
-    # tmpfs mounted inside our own namespace belongs to our userns, so mknod
-    # works there. apk's maintainer scripts need at least /dev/null.
-    unshare -rm /bin/sh -c "
-        mount -t proc  proc  '$R/proc' 2>/dev/null || true
-        mount -t sysfs sysfs '$R/sys'  2>/dev/null || true
-        mount -t tmpfs tmpfs '$R/dev'  2>/dev/null || true
-        for n in 'null c 1 3' 'zero c 1 5' 'full c 1 7' 'random c 1 8' 'urandom c 1 9' 'tty c 5 0'; do
-            set -- \$n
-            mknod -m 666 \"'$R'/dev/\$1\" \$2 \$3 \$4 2>/dev/null || true
-        done
-        exec chroot '$R' /bin/sh -c '$1'
-    "
+# Seed the signed public index config and trusted keys into the rootfs.
+seed_aircake() {
+    mkdir -p "$R/etc/aircake/trusted-keys" "$R/var/lib/aircake"
+    install -m 0644 packages.conf "$R/etc/aircake.conf"
+    install -m 0644 trusted-keys/openfiddles.pub "$R/etc/aircake/trusted-keys/openfiddles.pub"
+    cat > "$R/etc/aircake/sources.json" <<'EOF'
+{
+  "sources": [
+    {
+      "name": "flairium-packages",
+      "spec": "bitbucket:openfiddles/flairium-packages@main",
+      "enabled": true
+    }
+  ]
+}
+EOF
+}
+
+# Install package names from the signed public indexes plus the local .airp
+# packages under packages/local. The local packages are signed into a temporary
+# index served on 127.0.0.1 and removed from the source list afterwards.
+aircake_install() {
+    local pkgs="$*"
+    require_aircake
+    cleanup_aircake_work
+    mkdir -p "$AIRCAKE_WORK/repo"
+    cp -a packages/local/meta "$AIRCAKE_WORK/repo/packages"
+    cp packages/local/files/*.airp "$AIRCAKE_WORK/repo/"
+
+    local port
+    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')
+    sed -i "s|127.0.0.1:18080|127.0.0.1:$port|g" "$AIRCAKE_WORK"/repo/packages/*/package.json
+
+    echo "== local .airp index (AirCake keygen + index --sign, port $port) =="
+    # The finished rootfs DB stores guest paths (recorded by AirCake with
+    # AIRCAKE_ROOT during this build). A rerun must prefix them again so
+    # AirCake's ownership check matches the build-tree paths.
+    if [ -f "$R/var/lib/aircake/db.json" ] && ! grep -q "\"$R/" "$R/var/lib/aircake/db.json"; then
+        find "$R/var/lib/aircake" -maxdepth 1 -name '*.json' -type f \
+            -exec sed -i "s|\"/|\"$R/|g" {} +
+    fi
+    rm -rf "$R/var/lib/aircake/transaction" "$R/var/lib/aircake/journal.json" \
+        "$R/var/lib/aircake/transaction.json" \
+        "$R/var/lib/aircake/staging" "$R/var/lib/aircake/hooks.log"
+    rm -f "$AIRCAKE_WORK/local.key" "$AIRCAKE_WORK/local.pub"
+    "$AIRCAKE_BIN" keygen --secret "$AIRCAKE_WORK/local.key" --public "$AIRCAKE_WORK/local.pub" --force >/dev/null
+    "$AIRCAKE_BIN" index --root "$AIRCAKE_WORK/repo" --sign --key "$AIRCAKE_WORK/local.key" >/dev/null
+    [ -s "$AIRCAKE_WORK/repo/index.json.minisig" ] || {
+        echo "kde-rootfs: FATAL: local index was not signed" >&2; exit 1;
+    }
+    install -m 0644 "$AIRCAKE_WORK/local.pub" "$R/etc/aircake/trusted-keys/local.pub"
+
+    python3 -m http.server "$port" --bind 127.0.0.1 --directory "$AIRCAKE_WORK/repo" \
+        >"$AIRCAKE_WORK/http.log" 2>&1 &
+    AIRCAKE_HTTP_PID=$!
+    local n=0
+    while ! python3 -c "import socket,sys; s=socket.create_connection(('127.0.0.1',$port),0.2); s.close()" 2>/dev/null; do
+        n=$((n + 1))
+        [ "$n" -lt 50 ] || { echo "kde-rootfs: FATAL: local AirCake HTTP index did not start" >&2; cat "$AIRCAKE_WORK/http.log" >&2; exit 1; }
+        sleep 0.1
+    done
+
+    seed_aircake
+    install -m 0644 "$AIRCAKE_WORK/local.pub" "$R/etc/aircake/trusted-keys/local.pub"
+    cat > "$R/etc/aircake/sources.json" <<EOF
+{
+  "sources": [
+    {
+      "name": "flairium-local",
+      "spec": "http://127.0.0.1:$port/index.json",
+      "enabled": true,
+      "trusted_key": "/etc/aircake/trusted-keys/local.pub"
+    },
+    {
+      "name": "flairium-packages",
+      "spec": "bitbucket:openfiddles/flairium-packages@main",
+      "enabled": true
+    }
+  ]
+}
+EOF
+
+    echo "== AirCake --refresh update =="
+    AIRCAKE_ROOT="$R" "$AIRCAKE_BIN" --refresh update
+    echo "== AirCake install: $pkgs =="
+    # shellcheck disable=SC2086  # package names are a word list on purpose
+    AIRCAKE_ROOT="$R" "$AIRCAKE_BIN" -y install $pkgs
+    cleanup_aircake_work
+
+    # The local source, key, index cache, staging dir and per-package metadata
+    # copy are build-time only. The package DB keeps the guest paths, not the
+    # build host prefix.
+    install -m 0644 aircake-sources.json "$R/etc/aircake/sources.json"
+    rm -f "$R/etc/aircake/trusted-keys/local.pub"
+    rm -rf "$R/opt/aircake" "$R/var/lib/aircake/index-cache.json" \
+        "$R/var/lib/aircake/staging" "$R/var/lib/aircake/transaction" \
+        "$R/var/lib/aircake/transaction.json" "$R/var/lib/aircake/hooks.log"
+    if [ -d "$R/var/lib/aircake" ]; then
+        find "$R/var/lib/aircake" -maxdepth 1 -name '*.json' -type f \
+            -exec sed -i "s|$R/|/|g" {} +
+    fi
+}
+
+# Clean up textual Alpine build-provenance strings left by converted packages
+# and materialise the external symlinks AirCake records but does not create.
+sanitise_rootfs() {
+    local f="$R/usr/lib/firefox/distribution/distribution.ini"
+    if [ -f "$f" ]; then
+        sed -i 's/id=alpinelinux/id=flairium/; s/Mozilla Firefox for Alpine Linux/Mozilla Firefox for FlairiumOS/; s/app.distributor=alpinelinux/app.distributor=flairium/' "$f"
+    fi
+    f="$R/usr/lib/python3.12/ctypes/util.py"
+    [ -f "$f" ] && sed -i 's|Alpine Linux / musl - |musl - |' "$f"
+    for f in "$R/usr/lib/python3.12/_sysconfigdata__linux_x86_64-linux-musl.py" \
+             "$R/usr/lib/python3.12/config-3.12-x86_64-linux-musl/Makefile" \
+             "$R/usr/bin/gawkbug"; do
+        [ -f "$f" ] && sed -i 's/x86_64-alpine-linux-musl/x86_64-flairium-linux-musl/g' "$f"
+    done
+    f="$R/etc/user/conf.d/dbus"
+    [ -f "$f" ] && sed -i '/alpinelinux\.org/d' "$f"
+    f="$R/etc/wpa_supplicant/wpa_cli.sh"
+    [ -f "$f" ] && sed -i 's/soeren+alpine@/soeren@/g' "$f"
+    for f in "$R/usr/local/share/flarium/flarium-about.qml" "$R/usr/share/flarium/flarium-about.qml"; do
+        [ -f "$f" ] && sed -i 's/FlariumOS is built from Alpine Linux, KDE Plasma 6 and Plymouth\./FlariumOS is built on AirBase, KDE Plasma 6 and Plymouth./' "$f"
+    done
+
+    if [ -e "$R/usr/bin/pipewire" ] && [ ! -e "$R/usr/bin/pipewire-pulse" ]; then
+        ln -sfn pipewire "$R/usr/bin/pipewire-pulse"
+    fi
+
+    # musl does not use DT_RUNPATH. libpulse and libproxy keep their private
+    # libraries in /usr/lib/pulseaudio and /usr/lib/libproxy, so list those
+    # directories in the loader path (the default musl path plus both).
+    mkdir -p "$R/etc"
+    printf '/lib:/usr/local/lib:/usr/lib:/usr/lib/pulseaudio:/usr/lib/libproxy\n' \
+        > "$R/etc/ld-musl-x86_64.path"
+}
+
+# Install the Flarium session scripts, installer and look paths into the rootfs.
+install_desktop_overlay() {
+    mkdir -p "$R/usr/local/bin" "$R/usr/local/share" "$R/etc/flarium" \
+        "$R/etc/aircake/trusted-keys" "$R/etc/doas.d" "$R/etc/plymouth" \
+        "$R/usr/share/flarium/drivers" "$R/usr/share/themes" "$R/usr/share/icons" \
+        "$R/usr/share/flarium/xfce" "$R/usr/share/backgrounds/flarium"
+    for f in flarium-session flarium-login flarium-setup flarium-mode flarium-update \
+             flarium-update-notify flarium-x11 flarium-spacecheck flarium-network \
+             flarium-secureboot flarium-clock flarium-audio flarium-runtimes \
+             flarium-waydroid flarium-installer flarium-payloads flarium-installer-session; do
+        [ -f "rootfs-kde/$f" ] && install -m 0755 "rootfs-kde/$f" "$R/usr/local/bin/$f"
+    done
+    install -m 0755 rootfs-kde/flarium-install "$R/usr/local/bin/flarium-install.py"
+    install -m 0755 flarium "$R/usr/local/bin/flarium"
+    install -m 0755 aircake.py "$R/usr/local/bin/aircake"
+    install -m 0644 packages.conf "$R/etc/aircake.conf"
+    install -m 0644 rootfs-kde/doas-flarium.conf "$R/etc/doas.d/flarium.conf"
+    install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
+    install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-installer.qml"
+    install -m 0755 scripts/flarium-aird.py "$R/usr/local/bin/flarium-aird.py"
+    install -m 0755 scripts/flarium-installer-essentials.py "$R/usr/local/bin/flarium-installer-essentials.py"
+    cp -a drivers/. "$R/usr/share/flarium/drivers/"
+    install -m 0644 rootfs-kde/flarium-install.rs "$R/usr/share/flarium/flarium-install.rs"
+    if [ -d rootfs-kde/xfce/themes/Flarium ]; then
+        rm -rf "$R/usr/share/themes/Flarium" "$R/usr/share/icons/Flarium"
+        cp -a rootfs-kde/xfce/themes/Flarium "$R/usr/share/themes/Flarium"
+        cp -a rootfs-kde/xfce/icons/Flarium "$R/usr/share/icons/Flarium"
+        cp -a rootfs-kde/xfce/xfconf rootfs-kde/xfce/terminal "$R/usr/share/flarium/xfce/"
+    fi
+    [ -f rootfs-kde/xfce/wallpaper/flarium-wallpaper.png ] && \
+        install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png "$R/usr/share/backgrounds/flarium/flarium-wallpaper.png"
+    # Legacy /usr/share look paths that check-image.py and older session
+    # scripts read; AirCake installs the files under /usr/local/share.
+    if [ -d "$R/usr/local/share/wallpapers/Flarium" ]; then
+        rm -rf "$R/usr/share/wallpapers/Flarium"
+        mkdir -p "$R/usr/share/wallpapers" "$R/usr/share/color-schemes" "$R/usr/share/flarium" "$R/usr/share/applications"
+        cp -a "$R/usr/local/share/wallpapers/Flarium" "$R/usr/share/wallpapers/Flarium"
+        [ -f "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" ] && \
+            install -m 0644 "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" \
+                "$R/usr/share/backgrounds/flarium/flarium-wallpaper.svg"
+    fi
+    [ -f "$R/usr/local/share/color-schemes/Flarium.colors" ] && \
+        install -m 0644 "$R/usr/local/share/color-schemes/Flarium.colors" "$R/usr/share/color-schemes/Flarium.colors"
+    for f in flarium-about.qml flarium-setup.qml; do
+        [ -f "$R/usr/local/share/flarium/$f" ] && \
+            install -m 0644 "$R/usr/local/share/flarium/$f" "$R/usr/share/flarium/$f"
+    done
+    [ -f "$R/usr/local/share/applications/flarium-about.desktop" ] && \
+        install -m 0644 "$R/usr/local/share/applications/flarium-about.desktop" "$R/usr/share/applications/flarium-about.desktop"
+    if [ -d "$R/usr/local/share/flarium/skel/config" ]; then
+        mkdir -p "$R/etc/skel/.config"
+        cp -a "$R/usr/local/share/flarium/skel/config/." "$R/etc/skel/.config/"
+    fi
+    if [ -r "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" ]; then
+        scripts/plymouth-theme.sh "$R"
+    fi
+
+    # os-release: FlairiumOS, not Alpine or AirBase.
+    local id name
+    id=$(sed -n 's/^ID=//p' VERSION | head -1); id=${id:-0.1.0}
+    name=$(sed -n 's/^NAME=//p' VERSION | head -1); name=${name:-Ember}
+    cat > "$R/etc/os-release" <<EOF
+NAME="FlairiumOS"
+ID=flairium
+ID_LIKE=flairium
+PRETTY_NAME="FlairiumOS $name"
+VERSION_ID="$id"
+HOME_URL="https://github.com/OpenFiddles/FlairiumOS"
+EOF
+
+    # tty1 runs the setup wizard (which execs flarium-login); ttyS0 is a root
+    # rescue shell because util-linux getty is not part of this rootfs.
+    cat > "$R/etc/inittab" <<'EOF'
+# FlairiumOS desktop inittab for flarium-init (Rust PID 1)
+tty1::respawn:/usr/local/bin/flarium-setup
+ttyS0::respawn:/bin/sh
+EOF
+    sh scripts/build-info.sh "$R"
 }
 
 cmd_packages() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
-    echo "== sanity =="
-    in_rootfs 'cat /etc/alpine-release; apk --version | head -1'
-
-    echo "== core system packages =="
-    in_rootfs "$APK_ADD $PACKAGES_CORE"
-
-    echo "== plasma 6 =="
-    in_rootfs "$APK_ADD $PACKAGES_NETWORK"
-    in_rootfs "$APK_ADD $PACKAGES_PLASMA"
-
-    echo "== audio (PipeWire)"
-    in_rootfs "$APK_ADD $PACKAGES_AUDIO"
-
-    echo "== default apps =="
-    in_rootfs "$APK_ADD $PACKAGES_APPS"
-
-    echo "== boot splash (plymouth) =="
-    in_rootfs "$APK_ADD $PACKAGES_BOOT"
-
-    echo "== xorg (real hardware) =="
-    in_rootfs "$APK_ADD $PACKAGES_INSTALLER"
-    in_rootfs "$APK_ADD $PACKAGES_XORG"
-
-    install_qml_runner
-
-    echo "== display (Xvfb + x11vnc) =="
-    in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
-
-    # apk may replace /bin/busybox and reset the mode; fix the leftovers and
-    # install the Rust userland last so it wins over BusyBox applets.
-    fix_inittab
-    fix_busybox_suid
+    echo "== packages from signed OpenFiddles indexes (Rust AirCake) =="
+    seed_aircake
+    aircake_install $PACKAGES_CORE $PACKAGES_LIBS $PACKAGES_NETWORK $PACKAGES_PLASMA $PACKAGES_KDE \
+        $PACKAGES_AUDIO $PACKAGES_APPS $PACKAGES_BOOT $PACKAGES_INSTALLER \
+        $PACKAGES_XORG $PACKAGES_DISPLAY
+    sanitise_rootfs
     install_userland
+    install_desktop_overlay
     cmd_status
-}
-
-# Alpine ships the qml runner binary only in qt6-qtdeclarative-dev, a
-# ~350 MiB package whose /usr/lib/qt6/bin/qml symlink is dangling on a non-merged
-# /usr. The installer needs exactly one 89 KiB binary from it, so fetch the
-# .apk and extract just that, into the path flarium-installer looks for.
-install_qml_runner() {
-    [ -x "$R/usr/lib/qt6/bin/qml" ] && return 0
-    echo "== qml runner (extracted from qt6-qtdeclarative-dev) =="
-    in_rootfs 'cd /tmp && apk fetch --no-cache qt6-qtdeclarative-dev >/dev/null && mkdir -p /usr/lib/qt6/bin && tar -xzf qt6-qtdeclarative-dev-*.apk -C / usr/lib/qt6/bin/qml && rm -f qt6-qtdeclarative-dev-*.apk'
-    [ -x "$R/usr/lib/qt6/bin/qml" ] || { echo "FATAL: qml runner extraction failed" >&2; exit 1; }
-    echo "  present:    /usr/lib/qt6/bin/qml"
+    check_no_alpine
 }
 
 cmd_small() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== small installer rootfs (setup downloads everything) =="
     pkgs=$(grep -v '^#' "$ROOT/scripts/small-base-packages.txt" | grep -v '^$' | tr '\n' ' ')
-    in_rootfs "$APK_ADD $pkgs"
-    install_qml_runner
-    fix_inittab
-    fix_busybox_suid
+    seed_aircake
+    # shellcheck disable=SC2086  # package names are a word list on purpose
+    aircake_install $pkgs $PACKAGES_KDE $PACKAGES_LIBS
+    sanitise_rootfs
     install_userland
+    install_desktop_overlay
     cmd_status
+    check_no_alpine
 }
 
 cmd_display() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== display packages =="
-    in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
-    fix_busybox_suid
+    seed_aircake
+    aircake_install $PACKAGES_DISPLAY
+    sanitise_rootfs
     install_userland
     cmd_status
+}
+
+check_no_alpine() {
+    local traces
+    traces=$(alpine_trace_count)
+    if [ "$traces" != 0 ] || [ -e "$R/etc/apk" ] || [ -e "$R/etc/alpine-release" ] \
+       || [ -e "$R/lib/apk" ] || [ -e "$R/bin/busybox" ]; then
+        echo "kde-rootfs: FATAL: Alpine trace in $R ($traces files)" >&2
+        grep -rIl -E "$ALPINE_TRACE" "$R" 2>/dev/null | head -20 >&2 || true
+        exit 1
+    fi
+    echo "  alpine:     0 files (/etc/apk, /etc/alpine-release, /lib/apk, busybox absent)"
 }
 
 cmd_status() {
     [ -d "$R/etc" ] || { echo "no rootfs yet" >&2; exit 1; }
     echo "== rootfs status =="
+    local base=AirBase
     echo "  size:       $(du -sh "$R" 2>/dev/null | cut -f1)"
-    echo "  release:    $(cat "$R/etc/alpine-release" 2>/dev/null || echo '?')"
-    pkgs=0
-    if [ -f "$R/lib/apk/db/installed" ]; then
-        pkgs=$(grep -c '^P:' "$R/lib/apk/db/installed" || true)
+    echo "  base:       $base (AirLibc/Rust, no Alpine)"
+    echo "  os-release: $(sed -n 's/^PRETTY_NAME=//p' "$R/etc/os-release" 2>/dev/null | head -1)"
+    local pkgs=0
+    if [ -f "$R/var/lib/aircake/db.json" ]; then
+        pkgs=$(grep -c '"name":' "$R/var/lib/aircake/db.json" || true)
+        # one "name" per package record, plus possibly nested fields; count keys
+        pkgs=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("packages",{})))' "$R/var/lib/aircake/db.json" 2>/dev/null || echo "$pkgs")
     fi
-    echo "  packages:   $pkgs"
-    for b in /usr/bin/cage /usr/bin/seatd /usr/lib/qt6/bin/qml /usr/bin/startplasma-wayland \
-             /usr/bin/plasmashell /usr/bin/Xorg /usr/bin/dbus-daemon \
-             /usr/bin/pipewire /usr/bin/wireplumber /usr/bin/pipewire-pulse \
-             /usr/bin/speaker-test \
-             /usr/sbin/plymouthd /usr/bin/plymouth; do
+    echo "  packages:   $pkgs (AirCake db.json)"
+    for b in /usr/bin/cage /usr/bin/seatd /usr/bin/startplasma-wayland \
+             /usr/bin/plasmashell /usr/bin/kwin_x11 /usr/bin/Xorg /usr/bin/Xvfb \
+             /usr/bin/dbus-daemon /usr/bin/pipewire /usr/bin/wireplumber \
+             /usr/bin/pipewire-pulse /usr/bin/speaker-test /usr/bin/firefox \
+             /usr/bin/nmcli /usr/sbin/NetworkManager \
+             /usr/sbin/plymouthd /usr/bin/plymouth /usr/local/bin/flarium-desktop; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done
-    mods=""
+    local mods="" d
     for d in "$R"/lib/modules/*/; do
         [ -d "$d" ] || continue
         mods="$mods $(basename "$d")"
@@ -274,10 +423,8 @@ cmd_status() {
     echo "  kernel mods:${mods:- none}"
 }
 
-# One or more subcommands, in order, so the command the docs give works:
-# `scripts/kde-rootfs.sh base packages` unpacks the minirootfs and then
-# installs the Plasma stack. Before this loop only the first one ran.
 [ $# -gt 0 ] || set -- status
+trap cleanup_aircake_work EXIT
 for cmd in "$@"; do
     case "$cmd" in
         base)     cmd_base ;;

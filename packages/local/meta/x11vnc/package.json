@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "08fa9483ec9d13d8c0c91dbf503cfeab7d9f8a3073ccfb9187e9fee71179e553",
+    "commit": "1599e2912406cb8f7b19db8aaf73ec7328a68496",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "9b741ed6479eecdc9918ee731e4d987ea4e97cc757ba8216b5d1b7de44281461",
+    "format": "apk",
+    "origin": "x11vnc",
+    "pkgver": "0.9.17-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "x11vnc-0.9.17-r0.apk"
+  },
+  "description": "VNC server for real X displays",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/LibVNC/x11vnc",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Celeste <cielesti@protonmail.com>",
+  "name": "x11vnc",
+  "provides": [
+    "cmd:xdummy",
+    "cmd:x11vnc"
+  ],
+  "provides_versioned": {
+    "cmd:x11vnc": "==0.9.17",
+    "cmd:xdummy": "==0.9.17"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "1ad6329eb7678ac8e8e27a57cd77ea7030772b667ef069376c8877680151e2d5",
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libXdamage.so.1",
+    "so:libXext.so.6",
+    "so:libXfixes.so.3",
+    "so:libXi.so.6",
+    "so:libXinerama.so.1",
+    "so:libXrandr.so.2",
+    "so:libXtst.so.6",
+    "so:libavahi-client.so.3",
+    "so:libavahi-common.so.3",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcrypto.so.3",
+    "so:libssl.so.3",
+    "so:libvncclient.so.1",
+    "so:libvncserver.so.1"
+  ],
+  "triggers": [],
+  "version": "0.9.17",
+  "url": "http://127.0.0.1:18080/x11vnc.airp",
+  "size": 616618
+}

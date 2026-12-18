@@ -5,8 +5,14 @@ FlairiumOS software comes from, in one command:
 
 | Layer | Source | Tool underneath |
 | --- | --- | --- |
-| Alpine base (kernel, Plasma/Xfce, apps) | Alpine repositories | `apk upgrade` |
-| FlairiumOS packages (desktop profiles, `flarium-setup`, AirP, …) | public Bitbucket package repo | `aircake update` + `aircake upgrade` |
+| System packages (Plasma/Xfce, apps, tools) | signed OpenFiddles AirCake indexes | `aircake update` + `aircake upgrade` in the new rootfs; `flarium-update` still has an `apk upgrade` branch from the old Alpine rootfs |
+| FlairiumOS packages (desktop profiles, `flarium-setup`, AirP, …) | public Flairium-KDE / flarium-packages repos | `aircake update` + `aircake upgrade` |
+
+Note (issue #54): the desktop rootfs is now built on AirBase with no `apk`,
+`/etc/apk` or `/lib/apk`. `flarium-update`'s apk layer finds no `apk` on that
+rootfs and skips/reports it; converting the update script fully to AirCake is
+still open. The transcripts later in this file were recorded on the earlier
+Alpine rootfs and are kept as history.
 
 AirP creates packages, AirCake manages them, `flarium-update` keeps the
 whole system current. (The repo-root `./flarium` command is the
@@ -29,10 +35,10 @@ terminal. A setup-screen hook (KWin QML / TUI) is planned; it will call
 `flarium-update check` / `apply` rather than reimplementing them.
 
 `check` reports the OS version (from `/etc/flarium-build`, written at
-image build time from `VERSION`), the desktop profile, how many Alpine
-packages can be upgraded, and which AirCake packages are outdated
-(including profile/setup packages). Offline is a clear report, not a
-crash: each layer is skipped with a note.
+image build time from `VERSION`), the desktop profile, how many apk
+packages can be upgraded (on the old Alpine rootfs), and which AirCake
+packages are outdated (including profile/setup packages). Offline is a clear
+report, not a crash: each layer is skipped with a note.
 
 ## Update notifications (issue #43)
 
