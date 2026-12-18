@@ -1,0 +1,328 @@
+//! flarium-notes -- Flair Notes, the FlairiumOS notebook.
+//! Std-only Rust backend: notes store + CLI + QML window via plasmawindowed.
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const VERSION: &str = "0.2.0";
+const APP: &str = "flarium-notes";
+const PLUGIN: &str = "org.flarium.notes";
+
+#[derive(Clone)]
+struct Note {
+    id: String,
+    title: String,
+    body: String,
+    modified: u64,
+}
+
+fn notes_dir() -> PathBuf {
+    if let Ok(d) = env::var("FLARIUM_NOTES_DIR") {
+        return PathBuf::from(d);
+    }
+    let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    PathBuf::from(home).join(".local/share/flarium/notes")
+}
+
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json_field(raw: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{}\"", key);
+    let mut rest = raw.find(&needle)? + needle.len();
+    let bytes = raw.as_bytes();
+    while rest < bytes.len() && (bytes[rest] == b' ' || bytes[rest] == b':' || bytes[rest] == b'\t') {
+        rest += 1;
+    }
+    if rest >= bytes.len() || bytes[rest] != b'"' {
+        return None;
+    }
+    rest += 1;
+    let mut out = String::new();
+    let mut chars = raw[rest..].chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                '"' => out.push('"'),
+                '\\' => out.push('\\'),
+                '/' => out.push('/'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    if let Ok(v) = u32::from_str_radix(&hex, 16) {
+                        if let Some(ch) = char::from_u32(v) {
+                            out.push(ch);
+                        }
+                    }
+                }
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+fn slug(title: &str) -> String {
+    let mut s = String::new();
+    for c in title.chars() {
+        if c.is_ascii_alphanumeric() {
+            s.push(c.to_ascii_lowercase());
+        } else if !s.ends_with('-') {
+            s.push('-');
+        }
+    }
+    let s = s.trim_matches('-').to_string();
+    if s.is_empty() { "note".into() } else { s.chars().take(40).collect() }
+}
+
+fn load_notes() -> Vec<Note> {
+    let dir = notes_dir();
+    let mut notes = Vec::new();
+    let Ok(rd) = fs::read_dir(&dir) else { return notes; };
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("note") { continue; }
+        let Ok(text) = fs::read_to_string(&path) else { continue; };
+        let mut lines = text.splitn(2, '\n');
+        let title = lines.next().unwrap_or("Untitled").trim().to_string();
+        let body = lines.next().unwrap_or("").to_string();
+        let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        let modified = entry.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs()).unwrap_or(0);
+        notes.push(Note { id, title, body, modified });
+    }
+    notes.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.id.cmp(&b.id)));
+    notes
+}
+
+fn write_note(id: &str, title: &str, body: &str) -> std::io::Result<PathBuf> {
+    let dir = notes_dir();
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{}.note", id));
+    let title = if title.trim().is_empty() { "Untitled" } else { title.trim() };
+    fs::write(&path, format!("{}\n{}", title, body))?;
+    Ok(path)
+}
+
+fn new_id(title: &str) -> String {
+    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let dir = notes_dir();
+    let mut id = format!("{}-{}", slug(title), secs);
+    let mut n = 2;
+    while dir.join(format!("{}.note", id)).exists() {
+        id = format!("{}-{}-{}", slug(title), secs, n);
+        n += 1;
+    }
+    id
+}
+
+fn find_note(notes: &[Note], key: &str) -> Option<Note> {
+    notes.iter().find(|n| n.id == key)
+        .or_else(|| notes.iter().find(|n| n.title.eq_ignore_ascii_case(key)))
+        .cloned()
+}
+
+fn usage() {
+    println!("flarium-notes {VERSION} -- Flair Notes (FlairiumOS notebook)\n\
+usage: flarium-notes [--window]\n\
+       flarium-notes list\n\
+       flarium-notes show <id|title>\n\
+       flarium-notes new <title> [body]\n\
+       flarium-notes save <id> <title> [body]\n\
+       flarium-notes delete <id>\n\
+       flarium-notes search <text>\n\
+       flarium-notes --version");
+}
+
+fn qml_path() -> Option<PathBuf> {
+    if let Ok(p) = env::var(format!("FLARIUM_NOTES_QML")) {
+        let p = PathBuf::from(p);
+        if p.is_file() { return Some(p); }
+    }
+    for p in ["/usr/local/share/flarium/flarium-notes.qml", "/usr/share/flarium/flarium-notes.qml"] {
+        let p = PathBuf::from(p);
+        if p.is_file() { return Some(p); }
+    }
+    let local = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("qml/main.qml");
+    if local.is_file() { Some(local) } else { None }
+}
+
+fn data_json(notes: &[Note]) -> String {
+    let mut s = String::from("{\"notes\":[");
+    for (i, n) in notes.iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{}}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body)));
+    }
+    s.push_str("]}");
+    s
+}
+
+fn handle_action(raw: &str) -> i32 {
+    let action = json_field(raw, "action").unwrap_or_default();
+    let notes = load_notes();
+    match action.as_str() {
+        "new" | "save" => {
+            let title = json_field(raw, "title").unwrap_or_else(|| "Untitled".into());
+            let body = json_field(raw, "body").unwrap_or_default();
+            let id = if action == "save" {
+                json_field(raw, "id").filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| new_id(&title))
+            } else {
+                new_id(&title)
+            };
+            match write_note(&id, &title, &body) {
+                Ok(path) => { println!("saved {}", path.display()); 0 }
+                Err(e) => { eprintln!("flarium-notes: cannot save: {e}"); 1 }
+            }
+        }
+        "delete" => {
+            let key = json_field(raw, "id").unwrap_or_default();
+            if let Some(note) = find_note(&notes, &key) {
+                let path = notes_dir().join(format!("{}.note", note.id));
+                match fs::remove_file(&path) {
+                    Ok(()) => { println!("deleted {}", note.id); 0 }
+                    Err(e) => { eprintln!("flarium-notes: cannot delete: {e}"); 1 }
+                }
+            } else {
+                eprintln!("flarium-notes: note not found: {key}"); 1
+            }
+        }
+        "refresh" => 0,
+        other => { eprintln!("flarium-notes: unknown action: {other}"); 2 }
+    }
+}
+
+fn open_window() -> i32 {
+    let Some(src) = qml_path() else {
+        eprintln!("flarium-notes: QML window file not found");
+        return 1;
+    };
+    let template = match fs::read_to_string(&src) {
+        Ok(t) => t,
+        Err(e) => { eprintln!("flarium-notes: cannot read {}: {e}", src.display()); return 1; }
+    };
+    if !template.contains("@FLARIUM_DATA@") {
+        eprintln!("flarium-notes: {} has no @FLARIUM_DATA@", src.display());
+        return 1;
+    }
+    let notes = load_notes();
+    let qml = template.replace("@FLARIUM_DATA@", &data_json(&notes));
+    let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share"));
+    let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
+    if let Err(e) = fs::create_dir_all(pkg.join("contents/ui")) {
+        eprintln!("flarium-notes: cannot create {}: {e}", pkg.display());
+        return 1;
+    }
+    if let Err(e) = fs::write(pkg.join("contents/ui/main.qml"), qml) {
+        eprintln!("flarium-notes: cannot write QML: {e}");
+        return 1;
+    }
+    let meta = format!(
+        "{{\n  \"KPlugin\": {{\n    \"Id\": \"{PLUGIN}\",\n    \"Name\": \"Flair Notes\",\n    \"Description\": \"FlairiumOS notebook\",\n    \"Icon\": \"flarium-notes\",\n    \"Authors\": [{{ \"Name\": \"OpenFiddles\" }}],\n    \"Category\": \"Office\",\n    \"Version\": \"{VERSION}\",\n    \"License\": \"MIT\"\n  }},\n  \"KPackageStructure\": \"Plasma/Applet\",\n  \"X-Plasma-API-Minimum-Version\": \"6.0\"\n}}\n");
+    if let Err(e) = fs::write(pkg.join("metadata.json"), meta) {
+        eprintln!("flarium-notes: cannot write metadata: {e}");
+        return 1;
+    }
+    let out = match Command::new("plasmawindowed").arg(PLUGIN).output() {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("flarium-notes: cannot start plasmawindowed: {e}");
+            return 1;
+        }
+    };
+    let combined = format!("{}{}",
+        String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    for line in combined.lines() {
+        if let Some(at) = line.find("FLARIUM_ACTION ") {
+            return handle_action(line[at + "FLARIUM_ACTION ".len()..].trim());
+        }
+    }
+    if out.status.success() { 0 } else { out.status.code().unwrap_or(1) }
+}
+
+fn main() {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let code = match args.first().map(|s| s.as_str()) {
+        None => { open_window() }
+        Some("--window") | Some("window") => open_window(),
+        Some("--version") | Some("-V") => { println!("{APP} {VERSION}"); 0 }
+        Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
+        Some("list") => {
+            for n in load_notes() { println!("{}\t{}", n.id, n.title); }
+            0
+        }
+        Some("show") => {
+            let Some(key) = args.get(1) else { eprintln!("flarium-notes: show needs a note id or title"); exit(2); };
+            let notes = load_notes();
+            match find_note(&notes, key) {
+                Some(n) => { println!("{}\n\n{}", n.title, n.body); 0 }
+                None => { eprintln!("flarium-notes: note not found: {key}"); 1 }
+            }
+        }
+        Some("new") => {
+            let Some(title) = args.get(1) else { eprintln!("flarium-notes: new needs a title"); exit(2); };
+            let body = args[2..].join(" ");
+            let id = new_id(title);
+            match write_note(&id, title, &body) {
+                Ok(path) => { println!("{}", path.display()); 0 }
+                Err(e) => { eprintln!("flarium-notes: cannot create note: {e}"); 1 }
+            }
+        }
+        Some("save") => {
+            if args.len() < 3 { eprintln!("flarium-notes: save needs <id> <title> [body]"); exit(2); }
+            let id = &args[1];
+            let title = &args[2];
+            let body = args[3..].join(" ");
+            match write_note(id, title, &body) {
+                Ok(path) => { println!("{}", path.display()); 0 }
+                Err(e) => { eprintln!("flarium-notes: cannot save note: {e}"); 1 }
+            }
+        }
+        Some("delete") => {
+            let Some(id) = args.get(1) else { eprintln!("flarium-notes: delete needs an id"); exit(2); };
+            let path = notes_dir().join(format!("{}.note", id));
+            match fs::remove_file(&path) {
+                Ok(()) => { println!("deleted {id}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: cannot delete {id}: {e}"); 1 }
+            }
+        }
+        Some("search") => {
+            let Some(q) = args.get(1) else { eprintln!("flarium-notes: search needs text"); exit(2); };
+            let q = q.to_lowercase();
+            for n in load_notes() {
+                if n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q) {
+                    println!("{}\t{}", n.id, n.title);
+                }
+            }
+            0
+        }
+        Some(other) => { eprintln!("flarium-notes: unknown command: {other}"); usage(); 2 }
+    };
+    if code != 0 { std::process::exit(code); }
+}
+
+fn exit(code: i32) -> ! { std::process::exit(code) }
