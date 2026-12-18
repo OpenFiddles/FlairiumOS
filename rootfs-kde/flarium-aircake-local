@@ -111,13 +111,44 @@ with open(path, "w") as handle:
     handle.write("\n")
 PY
 
-python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/repo" \
+cat > "$WORK/serve.py" <<'PYSRV'
+import http.server
+import socketserver
+import sys
+
+port = int(sys.argv[1])
+root = sys.argv[2]
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=root, **kwargs)
+
+    def log_message(self, *args):
+        pass
+
+
+class Server(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+
+    def server_bind(self):
+        # Do not call socket.getfqdn(): on a guest without a localhost
+        # /etc/hosts entry it can wait on DNS before the socket listens.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+
+Server(("127.0.0.1", port), Handler).serve_forever()
+PYSRV
+python3 "$WORK/serve.py" "$PORT" "$WORK/repo" \
     >"$WORK/http.log" 2>&1 &
 HTTP_PID=$!
 n=0
 while ! python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$PORT),0.2); s.close()" 2>/dev/null; do
     n=$((n + 1))
-    if [ "$n" -ge 50 ]; then
+    if [ "$n" -ge 150 ]; then
         echo "flarium-aircake-local: local HTTP index did not start" >&2
         cat "$WORK/http.log" >&2
         exit 1
