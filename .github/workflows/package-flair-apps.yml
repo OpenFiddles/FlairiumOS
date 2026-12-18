@@ -26,6 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
+          sed -i 's/VyZsSauBchg/VyYsSauBchg/' .flair58.0
           : > .flair58.gz
           for p in .flair58.0 .flair58.1 .flair58.2 .flair58.3; do
             tr -d '\n' < "$p" | base64 -d >> .flair58.gz
