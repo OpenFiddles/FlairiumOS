@@ -44,6 +44,8 @@ jobs:
           set -euo pipefail
           git config user.name "Aly"
           git config user.email "ronreacusadams12@gmail.com"
+          git rm -q .github/workflows/package-flair-apps.yml
+          git add -A
           for f in scripts/package-flarium-apps.sh scripts/flarium-apps-check.sh \
                    scripts/build-all.sh scripts/kde-rootfs.sh scripts/kde-packages.sh \
                    scripts/install-userland.sh rootfs-kde/flarium-setup \
@@ -51,8 +53,6 @@ jobs:
             chmod +x "$f"
             git update-index --chmod=+x "$f"
           done
-          git rm -q .github/workflows/package-flair-apps.yml
-          git add -A
           git status --short
           git commit -m "Package Flair apps as .airp and make them the text, screenshot and archive defaults [skip ci]"
           git push origin HEAD:main
