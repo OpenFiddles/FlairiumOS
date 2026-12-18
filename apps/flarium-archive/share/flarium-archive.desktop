@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Flair Archive
+GenericName=Archive Manager
+Comment=List, extract and create archives on FlairiumOS
+Exec=/usr/local/bin/flarium-archive --window
+Icon=flarium-archive
+Terminal=false
+Categories=Utility;Archiving;
+Keywords=Flair;Archive;Zip;Tar;Extract;Compress;
+StartupNotify=true
