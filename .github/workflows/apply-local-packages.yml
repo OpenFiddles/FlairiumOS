@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   apply:
-    if: github.event.head_commit.message == 'ci apply local packages and upload release asset'
+    if: github.event.head_commit.message == 'ci apply local packages and upload release asset 2'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +20,17 @@ jobs:
 
       - name: Download and extract source changes
         env:
-          SRC_URL: https://tmpfiles.org/wPACBfVDREXn/local-packages-src.tar.gz
+          SRC_URL: https://tmpfiles.org/wdAkBJV7SCw5/local-packages-src.tar.gz
           SRC_SHA: 9a495f6cf2b8f9473ab5e63c99ef843f7b57ea6672c486661cb2d1106eb1f727
         run: |
           set -euo pipefail
-          curl -fsSL --retry 5 --retry-delay 2 -o /tmp/src.tar.gz "$SRC_URL"
+          page=$(curl -fsSL --retry 5 --retry-delay 2 "$SRC_URL")
+          dl=$(printf '%s' "$page" | grep -oE "https://tmpfiles\.org/dl/[^\"]+" | head -1)
+          if [ -z "$dl" ]; then
+            echo "no direct link for $SRC_URL"
+            exit 1
+          fi
+          curl -fsSL --retry 5 --retry-delay 2 -o /tmp/src.tar.gz "$dl"
           echo "$SRC_SHA  /tmp/src.tar.gz" | sha256sum -c -
           tar -xzf /tmp/src.tar.gz -C .
           git rm -f .github/workflows/apply-local-packages.yml
