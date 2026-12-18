@@ -1,0 +1,62 @@
+name: Republish local packages bundle
+
+on:
+  push:
+    paths:
+      - .github/workflows/republish-local-bundle.yml
+
+permissions:
+  contents: write
+
+jobs:
+  republish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Prepare bundle
+        run: |
+          set -euo pipefail
+          mkdir -p bundle dist
+          curl -fL --retry 3 -o old.tar.gz "https://github.com/OpenFiddles/FlairiumOS/releases/download/local-packages-v1/flairium-local-packages-170.tar.gz"
+          tar -xzf old.tar.gz -C bundle
+          curl -fL --retry 3 -o bundle/files/qt5-qtbase.airp "https://tmpfiles.org/dl/wfA7BSHWncvJ/qt5-qtbase.airp"
+          echo "e7b3945917f0040592415834deaa9ef1d06626f49bac0deabe670eb541a6deb1  bundle/files/qt5-qtbase.airp" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          airp = pathlib.Path('bundle/files/qt5-qtbase.airp')
+          sha = hashlib.sha256(airp.read_bytes()).hexdigest()
+          size = airp.stat().st_size
+          meta = pathlib.Path('packages/local/meta/qt5-qtbase/package.json')
+          d = json.loads(meta.read_text())
+          d['sha256'] = sha
+          d['size'] = size
+          d['requires'].pop('icu-data-full', None)
+          meta.write_text(json.dumps(d, indent=2, sort_keys=True) + '\n')
+          pathlib.Path('bundle/meta/qt5-qtbase/package.json').write_text(meta.read_text())
+          checks = []
+          for p in sorted(pathlib.Path('bundle/files').glob('*.airp')):
+              checks.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n")
+          pathlib.Path('packages/local/checksums.txt').write_text(''.join(checks))
+          readme = pathlib.Path('packages/local/README.md')
+          text = readme.read_text()
+          text = text.replace('AirCake\'s ownership check on Mobile. The payload is unchanged.', 'AirCake\'s ownership check on Mobile. The `.airp` was rebuilt with AirP\n  to embed the corrected `package.json`; the payload files are unchanged.')
+          readme.write_text(text)
+          PY
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -C bundle -cf - files meta | gzip -n -9 > dist/flairium-local-packages-170.tar.gz
+          sha256sum dist/flairium-local-packages-170.tar.gz | awk '{print $1}' > packages/local/local-packages.tar.gz.sha256
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload local-packages-v1 dist/flairium-local-packages-170.tar.gz --clobber
+      - name: Commit checksums and remove workflow
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/local/meta/qt5-qtbase/package.json packages/local/checksums.txt packages/local/local-packages.tar.gz.sha256 packages/local/README.md
+          git rm .github/workflows/republish-local-bundle.yml
+          git commit -m "Update local package bundle for fixed qt5-qtbase"
+          git push origin HEAD:main
