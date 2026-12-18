@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Flair Store
+GenericName=Software Store
+Comment=Browse and install AirCake packages on FlairiumOS
+Exec=/usr/local/bin/flarium-store --window
+Icon=flarium-store
+Terminal=false
+Categories=System;PackageManager;Settings;
+Keywords=Flair;Store;Packages;Install;Software;AirCake;
+StartupNotify=true
