@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Flair Notes
+GenericName=Notebook
+Comment=Write and edit notes on FlairiumOS
+Exec=/usr/local/bin/flarium-notes --window
+Icon=flarium-notes
+Terminal=false
+Categories=Office;TextEditor;
+Keywords=Flair;Notes;Notebook;Editor;Write;
+StartupNotify=true
