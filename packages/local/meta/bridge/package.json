@@ -1,0 +1,51 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [
+    "/etc/network/if-post-down.d/bridge",
+    "/etc/network/if-pre-up.d/bridge"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "1c488784e57dd8c9e8b6a33c6ec163cbe1fe6599fff9a628e1afacb96b006419",
+    "commit": "8bac74716d06c84627ab02d101fd9d2bafd0a34c",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "63a8bf2e263c39bc1f8dcf177c3e75e7e0225540c74bbc863f81c3ee614071c3",
+    "format": "apk",
+    "origin": "bridge",
+    "pkgver": "1.5-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "bridge-1.5-r5.apk"
+  },
+  "description": "Scripts for configuring network bridge interfaces",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://wiki.alpinelinux.org/wiki/Bridge",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "bridge",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 5,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "54920cbfdf8ccf4444b48f916bbdfd4164c4943f8ce254303ba345c44007b2a2",
+  "size": 3404,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "etc/network/if-post-down.d/bridge",
+      "target": "../if-pre-up.d/bridge"
+    }
+  ],
+  "system_requires": [],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/bridge.airp",
+  "version": "1.5"
+}

@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "e250b1b8a741aa0e53b02ad2119b13f3d0d7e48b1588ce6f2a7f9dccb268e2e0",
+    "commit": "8eac4d39e3b541cbe11e498733547d3afc22cb55",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "682f419941f9cc77a15d5c3ef3687844ed4d00d700339b535b50a19f16c6f209",
+    "format": "apk",
+    "origin": "soundtouch",
+    "pkgver": "2.3.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "soundtouch-2.3.3-r0.apk"
+  },
+  "description": "Audio Processing library for changing Tempo, Pitch and Playback Rates",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "http://www.surina.net/soundtouch/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "soundtouch",
+  "provides": [
+    "so:libsoundtouch.so.2",
+    "cmd:soundstretch"
+  ],
+  "provides_versioned": {
+    "cmd:soundstretch": "==2.3.3",
+    "so:libsoundtouch.so.2": "==2.3.3"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libgomp": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "258920bc98c1d8051d01fea136b98a38fcfaf0d3f0d3f7492b2c530e3cf1c8c7",
+  "size": 95885,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libSoundTouch.so.2",
+      "target": "libSoundTouch.so.2.3.3"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libgomp.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/soundtouch.airp",
+  "version": "2.3.3"
+}

@@ -1,0 +1,65 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "4eac2c39c1f8ce7ad715a6d2b5c4a41fdcbe8e9010d38d7591d17d8528a87562",
+    "commit": "3679fbb9d49615997870ed15b6f12d328ff557f2",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "8b3f0d9f00b082d01fb34fc04f95e28f906f01790b5d6b8e3515378550d7603c",
+    "format": "apk",
+    "origin": "neon",
+    "pkgver": "0.33.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "neon-0.33.0-r0.apk"
+  },
+  "description": "HTTP and WebDAV client library with a C interface",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://notroj.github.io/neon/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "neon",
+  "provides": [
+    "so:libneon.so.27"
+  ],
+  "provides_versioned": {
+    "so:libneon.so.27": "==27.6.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "ca-certificates": "",
+    "libcrypto3": "",
+    "libexpat": "",
+    "libssl3": "",
+    "musl": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "94027076edfbf2cdee8c8d118225465c78545b9cc7e21f42f384b38167fd827c",
+  "size": 133755,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libneon.so.27",
+      "target": "libneon.so.27.6.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcrypto.so.3",
+    "so:libexpat.so.1",
+    "so:libssl.so.3",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/neon.airp",
+  "version": "0.33.0"
+}

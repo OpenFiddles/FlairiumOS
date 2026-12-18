@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "8273e98bd5f2c7b1cc25a7b720ce56a6fa51fb9b7d1bb6058794dd4529533635",
+    "commit": "4f8157b2e125ac222cade929bb25bda16305fefc",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "9a86f92917c65f25f707fca5cf44f1f0c3f389cb82dc10a69dee31a074ae1aeb",
+    "format": "apk",
+    "origin": "libraw1394",
+    "pkgver": "2.1.2-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libraw1394-2.1.2-r5.apk"
+  },
+  "description": "Library to provide access to Linux 1394 subsystem",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://sourceforge.net/projects/libraw1394/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Leonardo Arena <rnalrd@alpinelinux.org>",
+  "name": "libraw1394",
+  "provides": [
+    "so:libraw1394.so.11"
+  ],
+  "provides_versioned": {
+    "so:libraw1394.so.11": "==11.1.0"
+  },
+  "release": 5,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "989591178a17bc106319a541fd55be523eb850372c3d38fbe29a98f767af8f3d",
+  "size": 46896,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libraw1394.so.11",
+      "target": "libraw1394.so.11.1.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libraw1394.airp",
+  "version": "2.1.2"
+}

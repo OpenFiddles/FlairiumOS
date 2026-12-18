@@ -1,0 +1,54 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "a2f1c9b023792b865d9b700f445fce2f0baa29e33b3ec195d93926fbb50ab596",
+    "commit": "d79adb8c18bddcc1cb68ede5ecd8b55f443ea3cf",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "d58e3151a684ebfa0b3d6844d24ac24a6568ee1ac444226f5e15da5f64607463",
+    "format": "apk",
+    "origin": "libudev-zero",
+    "pkgver": "1.0.3-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libudev-zero-1.0.3-r5.apk"
+  },
+  "description": "libudev replacement to use whatever device manager",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/illiliti/libudev-zero/",
+  "hooks": [],
+  "icon": "",
+  "license": "ISC",
+  "maintainer": "Milan P. Stani\u0107 <mps@arvanta.net>",
+  "name": "libudev-zero",
+  "provides": [
+    "udev",
+    "eudev-libs",
+    "so:libudev.so.1"
+  ],
+  "provides_versioned": {
+    "so:libudev.so.1": "==1"
+  },
+  "release": 5,
+  "replaces": [
+    "udev"
+  ],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "21416d84f9d680427f65fe92b62ba809323d6f3c6155391369513c471e083d06",
+  "size": 10864,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libudev-zero.airp",
+  "version": "1.0.3"
+}

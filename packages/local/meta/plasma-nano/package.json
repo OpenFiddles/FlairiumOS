@@ -1,0 +1,61 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "0cea280afd9f7cb6c14a87076760db1d3b67dbdacbc2ee86174bdcbf7dea0f9a",
+    "commit": "a870ac60cf1509c99c38c56b38d377c6de2042cf",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "cb240a83e0c6bb4cc76792e000250a399716b1be71c2049fe3cdc8034da0497f",
+    "format": "apk",
+    "origin": "plasma-nano",
+    "pkgver": "6.3.6-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "plasma-nano-6.3.6-r0.apk"
+  },
+  "description": "A minimal Plasma shell package intended for embedded devices",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://invent.kde.org/kde/plasma-nano",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "team/kde <bribbers@disroot.org>",
+  "name": "plasma-nano",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "kservice": "",
+    "kwayland": "",
+    "kwindowsystem": "",
+    "libstdc++": "",
+    "musl": "",
+    "qt6-qtbase": "",
+    "qt6-qtbase-x11": "",
+    "qt6-qtdeclarative": ""
+  },
+  "scope": "system",
+  "sha256": "0e619da87f167cf62f744aaf2aa431e1751fda9b9fd2d950a23873912ba3a2f9",
+  "size": 79574,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libKF6Service.so.6",
+    "so:libKF6WindowSystem.so.6",
+    "so:libKWaylandClient.so.6",
+    "so:libQt6Core.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Qml.so.6",
+    "so:libQt6Quick.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/plasma-nano.airp",
+  "version": "6.3.6"
+}

@@ -1,0 +1,55 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "5498abec1215b8e82fb0db8b9c2b464fbd950aee255165147f1ba29c36393181",
+    "commit": "545d56ed276e1bbe692d96242c7bda4f966378b8",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "7e32d9932152c45f0a1906c219179744815d9c0eef33e7b64b390f803ddee701",
+    "format": "apk",
+    "origin": "xdg-dbus-proxy",
+    "pkgver": "0.1.6-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xdg-dbus-proxy-0.1.6-r0.apk"
+  },
+  "description": "Filtering proxy for D-Bus connections",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/flatpak/xdg-dbus-proxy/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xdg-dbus-proxy",
+  "provides": [
+    "cmd:xdg-dbus-proxy"
+  ],
+  "provides_versioned": {
+    "cmd:xdg-dbus-proxy": "==0.1.6"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "dbus": "",
+    "glib": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "551b2bd2721027895a3d5ea3b4f85b71dd73e6dcfb4fc16d5ff7f3939224d1c0",
+  "size": 19379,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xdg-dbus-proxy.airp",
+  "version": "0.1.6"
+}

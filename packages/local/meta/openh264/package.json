@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b53c92adda19ce8275bee525b476262a31751521a6f1f74be601580efad34a32",
+    "commit": "3e3fa0ef3b551ddcd1db850617252696ef8b092a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4c381af8562871ccee67586db8012e7ff48e88b602cfda5bd8e88964de24f902",
+    "format": "apk",
+    "origin": "openh264",
+    "pkgver": "2.6.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "openh264-2.6.0-r0.apk"
+  },
+  "description": "OpenH264 is a codec library which supports H.264 encoding and decoding",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/cisco/openh264",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-2-Clause",
+  "maintainer": "Patrycja Rosa <alpine@ptrcnull.me>",
+  "name": "openh264",
+  "provides": [
+    "so:libopenh264.so.8"
+  ],
+  "provides_versioned": {
+    "so:libopenh264.so.8": "==2.6.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "a4759f22627d3fa5d2e9b75508ae8c7c9a1884c0f1c079f684d69044dec558a0",
+  "size": 1259696,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libopenh264.so.8",
+      "target": "libopenh264.so.2.6.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/openh264.airp",
+  "version": "2.6.0"
+}

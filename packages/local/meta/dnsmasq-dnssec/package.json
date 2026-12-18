@@ -1,0 +1,101 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        },
+        {
+          "action": "user",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-install",
+      "sha256": "a91a4d734cdb22466171748548bc32740ee30224b8cb82b00fa0e4340a85d287",
+      "status": "classified",
+      "unclassified": []
+    },
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        },
+        {
+          "action": "user",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-upgrade",
+      "sha256": "a91a4d734cdb22466171748548bc32740ee30224b8cb82b00fa0e4340a85d287",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "39564585d175a33927feea18101dd9507321acee14b35dbead6de712beab5810",
+    "commit": "aa94dc017c99478480f5bac95a8cff1b0d4af9f0",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "5170854a83b2d73f6c7e82725d116c87697f4ac4b57930a7e1f754c5fa84d6d3",
+    "format": "apk",
+    "origin": "dnsmasq",
+    "pkgver": "2.91-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "dnsmasq-dnssec-2.91-r1.apk"
+  },
+  "description": "A lightweight DNS, DHCP, RA, TFTP and PXE server with DNSSEC support",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.thekelleys.org.uk/dnsmasq/",
+  "hooks": [
+    {
+      "action": "group",
+      "name": "2"
+    },
+    {
+      "action": "user",
+      "name": "2"
+    }
+  ],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "dnsmasq-dnssec",
+  "provides": [
+    "dnsmasq",
+    "cmd:dnsmasq"
+  ],
+  "provides_versioned": {
+    "cmd:dnsmasq": "==2.91",
+    "dnsmasq": "==2.91"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "dnsmasq-common": "==2.91",
+    "gmp": "",
+    "musl": "",
+    "nettle": ""
+  },
+  "scope": "system",
+  "sha256": "779cad79485677e6afdc12d1cc718802cb241576124618700247b4274735aebd",
+  "size": 187163,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgmp.so.10",
+    "so:libhogweed.so.6",
+    "so:libnettle.so.8"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/dnsmasq-dnssec.airp",
+  "version": "2.91"
+}

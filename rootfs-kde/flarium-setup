@@ -141,14 +141,23 @@ install_profile() {
         out "  profile: aircake is not installed; will retry on next boot"
         return 1
     fi
-    # aircake --refresh update used to go to /dev/null, and its error is the
-    # reason the install below fails: keep it in the log.
-    if ! step aircake --refresh update; then
-        log "aircake --refresh update failed; the index may be stale, install will say why"
+    # The image carries the local .airp set; use the temporary signed local
+    # index helper when it is present, else the public indexes alone.
+    _install_rc=0
+    if [ -x /usr/local/bin/flarium-aircake-local ]; then
+        # shellcheck disable=SC2086
+        step /usr/local/bin/flarium-aircake-local install $_pkgs || _install_rc=$?
+    else
+        # aircake --refresh update used to go to /dev/null, and its error is the
+        # reason the install below fails: keep it in the log.
+        if ! step aircake --refresh update; then
+            log "aircake --refresh update failed; the index may be stale, install will say why"
+        fi
+        # The package list is meant to split into arguments.
+        # shellcheck disable=SC2086
+        step aircake -y install $_pkgs || _install_rc=$?
     fi
-    # The package list is meant to split into arguments.
-    # shellcheck disable=SC2086
-    if ! step aircake -y install $_pkgs; then
+    if [ "$_install_rc" != 0 ]; then
         # A full image already carries some session files (for example the
         # Mobile shell overrides); AirCake refuses to overwrite files no
         # package owns. The session file check below is the real test: if

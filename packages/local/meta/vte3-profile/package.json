@@ -1,0 +1,47 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [
+    "/etc/profile.d/vte.csh",
+    "/etc/profile.d/vte.sh"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "01241b962792108912e3d1bab640d662fa6ff9289aab694df99df88e1344465a",
+    "commit": "57464d9db5a4c317ae648531872a6e1f28b9aadb",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "cbf72712641213bffc19c53107362eb6ec20d65c362db96af3ca549fe9d315c3",
+    "format": "apk",
+    "origin": "vte3",
+    "pkgver": "0.80.4-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "vte3-profile-0.80.4-r0.apk"
+  },
+  "description": "Virtual Terminal Emulator library (profile files)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/vte",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "vte3-profile",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "adwaita-fonts": ""
+  },
+  "scope": "system",
+  "sha256": "01499e3a85613a1e9d3871d8f1200f45637571343296a640e4ea986a59b88916",
+  "size": 3660,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/vte3-profile.airp",
+  "version": "0.80.4"
+}

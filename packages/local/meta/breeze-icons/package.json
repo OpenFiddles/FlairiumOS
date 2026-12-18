@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme (local stub: icon library only; the 31,667-file theme is over the AirCake unpack limit and Flairium icons come from the KDE layer)",
+  "format": 2,
+  "license": "LGPL-3.0-only",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "libkf6breezeicons": ""
+  },
+  "scope": "system",
+  "sha256": "99ae9b51fab50e2e867d32d0a1236a50501ba66e2bde46590638a73d1684988f",
+  "size": 671,
+  "url": "http://127.0.0.1:18080/breeze-icons.airp",
+  "version": "6.13.0"
+}

@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "d9f595eda8d695b8c3984faa4a55f0435cf46419b195dc8cb0543ad3e4850087",
+    "commit": "00a750613d2aa4faaaf2a5cfa87fb8b4c1265e13",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "10ccc762ae5664d46c6b1ae62810ee14a4216a764fc86112cc6e052148db2fbf",
+    "format": "apk",
+    "origin": "enchant2",
+    "pkgver": "2.8.10-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "enchant2-libs-2.8.10-r0.apk"
+  },
+  "description": "wrapper library for generic spell checking (v2) (libraries)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://rrthomas.github.io/enchant/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "enchant2-libs",
+  "provides": [
+    "so:libenchant-2.so.2"
+  ],
+  "provides_versioned": {
+    "so:libenchant-2.so.2": "==2.8.10"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "bec1756a5eed02f7e01efd8fd90dd9a79e2378fe9550b44d5a27f1202b855653",
+  "size": 50921,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libenchant-2.so.2",
+      "target": "libenchant-2.so.2.8.10"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgmodule-2.0.so.0",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/enchant2-libs.airp",
+  "version": "2.8.10"
+}

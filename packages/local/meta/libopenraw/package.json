@@ -1,0 +1,74 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6f8951d55812aa097baee4c913b0ac0d9bc09dd1fa697bd3de20e22b8383018c",
+    "commit": "01dcbe7fd197308f119670906d6d87241eedc896",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "933814aa61aecdff1a18afeed9ab9af9402d7e61156549b977c75f254e2c895b",
+    "format": "apk",
+    "origin": "libopenraw",
+    "pkgver": "0.3.7-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libopenraw-0.3.7-r1.apk"
+  },
+  "description": "Desktop agnostic effort to support digital camera RAW files",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://libopenraw.freedesktop.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "Saijin-Naib <Saijin-Naib_package-maintenance@outlook.com>",
+  "name": "libopenraw",
+  "provides": [
+    "so:libopenraw.so.9",
+    "so:libopenrawgnome.so.9"
+  ],
+  "provides_versioned": {
+    "so:libopenraw.so.9": "==9.0.7",
+    "so:libopenrawgnome.so.9": "==9.0.7"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "gdk-pixbuf": "",
+    "glib": "",
+    "libgcc": "",
+    "libjpeg-turbo": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "22c3865cb13ca914df94a9ee8d2de0cc12c3d354809150339e7b91506941eccd",
+  "size": 1261498,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libopenraw.so.9",
+      "target": "libopenraw.so.9.0.7"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libopenrawgnome.so.9",
+      "target": "libopenrawgnome.so.9.0.7"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libjpeg.so.8",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libopenraw.airp",
+  "version": "0.3.7"
+}

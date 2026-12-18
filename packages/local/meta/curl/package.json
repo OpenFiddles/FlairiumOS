@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3e782736df7039c2b8da2ff9bb4c79a67aee9520561c63e746b1c22ebb0938fb",
+    "commit": "d1a2a43ff0517fffb947e767cdaeee61e7376cf2",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2d77453f2ce699c88e1d7b0ea8a4b961b178b1ba1692822c113cb0603f3ee523",
+    "format": "apk",
+    "origin": "curl",
+    "pkgver": "8.14.1-r4",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "curl-8.14.1-r4.apk"
+  },
+  "description": "URL retrival utility and library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://curl.se/",
+  "hooks": [],
+  "icon": "",
+  "license": "curl",
+  "maintainer": "fossdd <fossdd@pwned.life>",
+  "name": "curl",
+  "provides": [
+    "wcurl",
+    "cmd:curl",
+    "cmd:wcurl"
+  ],
+  "provides_versioned": {
+    "cmd:curl": "==8.14.1",
+    "cmd:wcurl": "==8.14.1",
+    "wcurl": "==8.14.1"
+  },
+  "release": 4,
+  "replaces": [
+    "wcurl"
+  ],
+  "requires": {
+    "libcurl": "==8.14.1",
+    "musl": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "b58715a55e612df31b4896080d7e94c6aeb282f2f39b2a0dbf401ed2a2cefffa",
+  "size": 165218,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcurl.so.4",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/curl.airp",
+  "version": "8.14.1"
+}

@@ -1,0 +1,58 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "9e9ab8b48403694508fbfd9d8d5db842a72f9c84ffd255e142d0f3b07bb79e86",
+    "commit": "18bdcd9e014fc72d3466050439a9b6bc88ca7cb5",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "bcd6c2d41ba80cfc8b1a963a4e96225e3792642937ee865861a0c21e2e70ef4f",
+    "format": "apk",
+    "origin": "glib-networking",
+    "pkgver": "2.80.1-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "glib-networking-2.80.1-r1.apk"
+  },
+  "description": "Networking support for GLib",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/glib-networking",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "team/gnome <kboykinov@teamcentrixx.com>",
+  "name": "glib-networking",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "ca-certificates": "",
+    "glib": "",
+    "gnutls": "",
+    "gsettings-desktop-schemas": "",
+    "libintl": "",
+    "libproxy": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "9eb9f3d224ff29725c9b27449c4e9d753618441574a47378b72c725f7a5a8970",
+  "size": 57552,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgnutls.so.30",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libproxy.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/glib-networking.airp",
+  "version": "2.80.1"
+}

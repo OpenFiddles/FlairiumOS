@@ -1,0 +1,58 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "88a52226f8fdfd8d0c4188abda5ba69f8c524d8b83309724ce359e7a63793a50",
+    "commit": "97d9d0b7cf506653c8dfe30846b41ea535d34a4d",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "78cedb3fdd458a220000d7ce4d866066976c04246cd693cd3c7e146f96710140",
+    "format": "apk",
+    "origin": "woff2",
+    "pkgver": "1.0.2-r4",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libwoff2enc-1.0.2-r4.apk"
+  },
+  "description": "Web Open Font Format 2 reference implementation (decoder library)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/google/woff2",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Krassy Boykinov <kboykinov@teamcentrixx.com>",
+  "name": "libwoff2enc",
+  "provides": [
+    "so:libwoff2dec.so.1.0.2"
+  ],
+  "provides_versioned": {
+    "so:libwoff2dec.so.1.0.2": "==1.0.2"
+  },
+  "release": 4,
+  "replaces": [],
+  "requires": {
+    "brotli-libs": "",
+    "libgcc": "",
+    "libstdc++": "",
+    "libwoff2common": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "27d1925b3262e429304fae59219f1b77d087be016c0a77a43928ec4ebd953681",
+  "size": 22820,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libbrotlidec.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libstdc++.so.6",
+    "so:libwoff2common.so.1.0.2"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libwoff2enc.airp",
+  "version": "1.0.2"
+}

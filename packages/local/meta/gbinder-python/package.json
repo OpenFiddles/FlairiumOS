@@ -1,0 +1,49 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "a58b5608f4fd6f372e2f9427cdf717038e48234b7d2e540ae4e59d3432514741",
+    "commit": "d755bda520c8a1934829e85a08a8a7ddf3ef094d",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "17a8ff5e4c0e437ac1fdc17d56baebca0ecb1fe413cee2540ea6ce2d85894859",
+    "format": "apk",
+    "origin": "gbinder-python",
+    "pkgver": "1.1.2-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gbinder-python-1.1.2-r1.apk"
+  },
+  "description": "Python bindings for libgbinder",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/erfanoabdi/gbinder-python",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-only",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "gbinder-python",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "libgbinder": "",
+    "musl": "",
+    "python3": ">=3.12"
+  },
+  "scope": "system",
+  "sha256": "df779239c704011ac614ca8a67f296b55665ac641453d7cc42492f477a892fc7",
+  "size": 93983,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgbinder.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/gbinder-python.airp",
+  "version": "1.1.2"
+}

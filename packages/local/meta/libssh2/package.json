@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "2932009fd859a007404414f5a4dae9b2f69143a257750b1433d6609336566816",
+    "commit": "bbd5d47d4a416fe5a30878c80250ae3d0850c2d4",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "aaf85ffa468a43ea383f52fc2a496afd13b14b374e3200e596a53291f35cac0f",
+    "format": "apk",
+    "origin": "libssh2",
+    "pkgver": "1.11.1-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libssh2-1.11.1-r3.apk"
+  },
+  "description": "library for accessing ssh1/ssh2 protocol servers",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://libssh2.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-3-Clause",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libssh2",
+  "provides": [
+    "so:libssh2.so.1"
+  ],
+  "provides_versioned": {
+    "so:libssh2.so.1": "==1.0.1"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "libcrypto3": "",
+    "musl": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "a0ede63c8c6a87c2d57d29f5c7b83bcf2b7619a5d2382a8a5d87c2d07ce22bd2",
+  "size": 224413,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libssh2.so.1",
+      "target": "libssh2.so.1.0.1"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcrypto.so.3",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libssh2.airp",
+  "version": "1.11.1"
+}

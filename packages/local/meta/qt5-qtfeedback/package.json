@@ -1,0 +1,67 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "4b159044cbc31e486fcc11d358dd0505302952fc7a7570e7166d98acd30f1515",
+    "commit": "38524e20ccc70b403cfd8fb6cd1ead23f96039dd",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "37f00c2723f0fdff72f5df938d9a076af8f7e339b591deb59f80c39378814e84",
+    "format": "apk",
+    "origin": "qt5-qtfeedback",
+    "pkgver": "0_git20180903-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtfeedback-0_git20180903-r2.apk"
+  },
+  "description": "Qt Tactile Feedback",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://qt-project.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtfeedback",
+  "provides": [
+    "so:libqt5feedback.so.0"
+  ],
+  "provides_versioned": {
+    "so:libqt5feedback.so.0": "==0.0.0"
+  },
+  "release": 2,
+  "replaces": [],
+  "requires": {
+    "libstdc++": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtdeclarative": ""
+  },
+  "scope": "system",
+  "sha256": "801b7625ccd6b97592d1fcf7411c4a4f6d03408ab4d42b436a929886bf220597",
+  "size": 66012,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Feedback.so.0",
+      "target": "libQt5Feedback.so.0.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Feedback.so.0.0",
+      "target": "libQt5Feedback.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libQt5Core.so.5",
+    "so:libQt5Qml.so.5",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtfeedback.airp",
+  "version": "0.git20180903"
+}

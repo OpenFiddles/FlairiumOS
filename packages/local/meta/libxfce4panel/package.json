@@ -1,0 +1,74 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "11a4c1466998c739df2b2a73786feb6384402c9c1fe4e8732e5a7844c29e22e8",
+    "commit": "9a1fe01c4060b8677e6d4206b86b169f38f83437",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "bfd15d08ba4df59bddc1a67791d5385ad6a54c8d10b38022b27e1d9cf4721bb5",
+    "format": "apk",
+    "origin": "xfce4-panel",
+    "pkgver": "4.20.4-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libxfce4panel-4.20.4-r0.apk"
+  },
+  "description": "Panel for the Xfce desktop environment (libraries)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libxfce4panel",
+  "provides": [
+    "so:libxfce4panel-2.0.so.4"
+  ],
+  "provides_versioned": {
+    "so:libxfce4panel-2.0.so.4": "==4.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "gtk-layer-shell": "",
+    "libintl": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "b5a6b33d1faceec0d593f29e4a22d5ac3edfd8c599aa2e29da33b63898e80545",
+  "size": 58880,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxfce4panel-2.0.so.4",
+      "target": "libxfce4panel-2.0.so.4.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libgtk-layer-shell.so.0",
+    "so:libintl.so.8",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libxfce4panel.airp",
+  "version": "4.20.4"
+}

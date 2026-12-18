@@ -53,6 +53,10 @@ aircake_install() {  # aircake_install <package> [runtime name for retry hint]
     fi
     if pkg_installed "$1"; then
         echo "  $1 already installed"
+    elif [ -x /usr/local/bin/flarium-aircake-local ]; then
+        if ! /usr/local/bin/flarium-aircake-local install "$1"; then
+            echo "  $1 not installed (offline or not published yet); choice recorded, retry: flarium-runtimes install $_retry"
+        fi
     elif ! aircake -y install "$1"; then
         echo "  $1 not installed (offline or not published yet); choice recorded, retry: flarium-runtimes install $_retry"
     fi

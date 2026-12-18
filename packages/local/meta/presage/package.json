@@ -1,0 +1,72 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/presage.xml"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "0e21111397e0ba67b30c3e3abbb166d50a02f3c5ea9aa62255061bbc0a617d84",
+    "commit": "33283848034c9885d984c8e8697c645c57324938",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "0dfb128f8b3498c9a708a9effd3c041c19a99fb317efd16fc225581a7a5c9cd5",
+    "format": "apk",
+    "origin": "presage",
+    "pkgver": "0.9.1-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "presage-0.9.1-r3.apk"
+  },
+  "description": "An intelligent predictive text entry system",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://presage.sourceforge.io/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "presage",
+  "provides": [
+    "so:libpresage.so.1",
+    "cmd:presage_demo_text",
+    "cmd:presage_simulator",
+    "cmd:text2ngram"
+  ],
+  "provides_versioned": {
+    "cmd:presage_demo_text": "==0.9.1",
+    "cmd:presage_simulator": "==0.9.1",
+    "cmd:text2ngram": "==0.9.1",
+    "so:libpresage.so.1": "==1.1.1"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libstdc++": "",
+    "musl": "",
+    "sqlite-libs": "",
+    "tinyxml": ""
+  },
+  "scope": "system",
+  "sha256": "d66e9e5378fde67d0121c02a4a72b696c85d923cf3b4f1bddff7893b1757d532",
+  "size": 48078186,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libpresage.so.1",
+      "target": "libpresage.so.1.1.1"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libsqlite3.so.0",
+    "so:libstdc++.so.6",
+    "so:libtinyxml.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/presage.airp",
+  "version": "0.9.1"
+}

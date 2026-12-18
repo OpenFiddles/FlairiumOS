@@ -1,0 +1,62 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "39c5b35199d02a4a09641262de204bbc24b5a89484040d05ac5046339807b33a",
+    "commit": "6867e384dbfbd0b8efadbca989e9778190e89496",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ff2e6e61d4db2bb2f47b4afd5e415e907e881575ee1403a46c4e0ee6055eed34",
+    "format": "apk",
+    "origin": "libdc1394",
+    "pkgver": "2.2.7-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libdc1394-2.2.7-r0.apk"
+  },
+  "description": "High level programming interface to control IEEE 1394 based cameras",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://damien.douxchamps.net/ieee1394/libdc1394/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libdc1394",
+  "provides": [
+    "so:libdc1394.so.26",
+    "cmd:dc1394_reset_bus"
+  ],
+  "provides_versioned": {
+    "cmd:dc1394_reset_bus": "==2.2.7",
+    "so:libdc1394.so.26": "==26.0.1"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libraw1394": "",
+    "libusb": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "d74ad64188f003f49bc680ec92bc5428de2d48437cb6378234107bb96195d186",
+  "size": 168675,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libdc1394.so.26",
+      "target": "libdc1394.so.26.0.1"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libraw1394.so.11",
+    "so:libusb-1.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libdc1394.airp",
+  "version": "2.2.7"
+}

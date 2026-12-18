@@ -1,0 +1,103 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-install",
+      "sha256": "b363caef0d5bba7b41e6439a6b321c6b2418a0dd9a9a41c3d29d4bf287c0cae9",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/sane.d/dll.aliases",
+    "/etc/sane.d/dll.conf",
+    "/etc/sane.d/lexmark_x2600.conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "740586d72c388b9a0ff2fdd203180474473dc78658ff8076d95a5baeec3b1e39",
+    "commit": "03c53287ca74382798b0247ce8980e688533896b",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "f3e1fce84b96f86cde5d5cfd89d204d1054db2725defa5e858d7184dc79e4da4",
+    "format": "apk",
+    "origin": "sane",
+    "pkgver": "1.3.1-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "sane-1.3.1-r0.apk"
+  },
+  "description": "Scanner Access Now Easy - universal scanner interface",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "http://www.sane-project.org/",
+  "hooks": [
+    {
+      "action": "group",
+      "name": "2"
+    }
+  ],
+  "icon": "",
+  "license": "GPL-2.0-or-later GPL-2.0-or-later-with-sane-exception Public-Domain",
+  "maintainer": "Valery Kartel <valery.kartel@gmail.com>",
+  "name": "sane",
+  "provides": [
+    "so:libsane.so.1"
+  ],
+  "provides_versioned": {
+    "so:libsane.so.1": "==1.3.1"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libusb": "",
+    "libxml2": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "f8bdfd71cb3e61df6c31e4389eb124e9b83280fd264104d21e0279fbe8e2f2d9",
+  "size": 266481,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsane.so.1",
+      "target": "libsane.so.1.3.1"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/sane/libsane-dll.so",
+      "target": "libsane-dll.so.1.3.1"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/sane/libsane-dll.so.1",
+      "target": "libsane-dll.so.1.3.1"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/sane/libsane-lexmark_x2600.so",
+      "target": "libsane-lexmark_x2600.so.1.3.1"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/sane/libsane-lexmark_x2600.so.1",
+      "target": "libsane-lexmark_x2600.so.1.3.1"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libusb-1.0.so.0",
+    "so:libxml2.so.2"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/sane.airp",
+  "version": "1.3.1"
+}

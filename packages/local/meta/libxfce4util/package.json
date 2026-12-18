@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "eefcfec38213c4fffb3550a92c46f64033a5d3fab08c2c36912e9050c22a943e",
+    "commit": "ec1231f1fb79eab07be0952ebf61d7a02dbeeff2",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ac0b11b527123006b2fe7418ec2a201319864532d0fa0c742dd8373f440473dd",
+    "format": "apk",
+    "origin": "libxfce4util",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libxfce4util-4.20.0-r0.apk"
+  },
+  "description": "Basic utility non-GUI functions for Xfce",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libxfce4util",
+  "provides": [
+    "so:libxfce4util.so.7",
+    "cmd:xfce4-kiosk-query"
+  ],
+  "provides_versioned": {
+    "cmd:xfce4-kiosk-query": "==4.20.0",
+    "so:libxfce4util.so.7": "==7.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libintl": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "8889dc2f02fb74929642065896dca13d85d76ce71d168ed4bf90b64f1c2a7d7e",
+  "size": 67005,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxfce4util.so.7",
+      "target": "libxfce4util.so.7.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libxfce4util.airp",
+  "version": "4.20.0"
+}

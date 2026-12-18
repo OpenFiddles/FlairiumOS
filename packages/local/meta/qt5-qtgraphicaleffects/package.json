@@ -1,0 +1,55 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "64065d317faffee7ef807a39d28486c6e657f0f22157a76bba74c488a1d001eb",
+    "commit": "38524e20ccc70b403cfd8fb6cd1ead23f96039dd",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "d9e87c456e84ed4682c2708d4552e257c05a57af1efcce1cc886d4569415fe81",
+    "format": "apk",
+    "origin": "qt5-qtgraphicaleffects",
+    "pkgver": "5.15.10_git20230424-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtgraphicaleffects-5.15.10_git20230424-r1.apk"
+  },
+  "description": "Qt5 - QtGraphicalEffects component",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.qt.io/developers/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtgraphicaleffects",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "libstdc++": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtbase-x11": "",
+    "qt5-qtdeclarative": ""
+  },
+  "scope": "system",
+  "sha256": "fc59ccf1131bf7b46d0327a4a494cd356b603137f1be64ac9a5850d9dbb7c6fc",
+  "size": 147212,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libQt5Core.so.5",
+    "so:libQt5Gui.so.5",
+    "so:libQt5Qml.so.5",
+    "so:libQt5Quick.so.5",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtgraphicaleffects.airp",
+  "version": "5.15.10.git20230424"
+}

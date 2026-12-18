@@ -1,0 +1,62 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "47b831c14c92a9a8c274ab009f7a3ec262c24f8867636c7865a5a0c60fef5572",
+    "commit": "208fce77a76bf29ea938b569e1935d8f5c2d33f5",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "6feac3c35ee3b66471584a2c737845042ced4f28e5df736c9a5a924e1c0a2338",
+    "format": "apk",
+    "origin": "libmanette",
+    "pkgver": "0.2.12-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libmanette-0.2.12-r0.apk"
+  },
+  "description": "Simple GObject game controller library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gnome.pages.gitlab.gnome.org/libmanette/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libmanette",
+  "provides": [
+    "so:libmanette-0.2.so.0",
+    "cmd:manette-test"
+  ],
+  "provides_versioned": {
+    "cmd:manette-test": "==0.2.12",
+    "so:libmanette-0.2.so.0": "==0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "hidapi": "",
+    "libevdev": "",
+    "libgudev": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "f78728397dd5ce1d743f72da7afcb53b06f99a32e02aafbd1230629fdf0ea0ed",
+  "size": 51977,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libevdev.so.2",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgudev-1.0.so.0",
+    "so:libhidapi-hidraw.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libmanette.airp",
+  "version": "0.2.12"
+}

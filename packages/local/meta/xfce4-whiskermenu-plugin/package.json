@@ -1,0 +1,83 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "669a96b8b29341198d21f253fcd8e5a4f25cb881282a67070ef7557dce68259b",
+    "commit": "80b88ed7f3ac42492cc8c8fdc17dca30a8a58de4",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "be1cab6ab7441d1faac20ca602b6f7c5ce28fb08ce9aa5fd364e80a6f8b1dee2",
+    "format": "apk",
+    "origin": "xfce4-whiskermenu-plugin",
+    "pkgver": "2.8.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xfce4-whiskermenu-plugin-2.8.3-r0.apk"
+  },
+  "description": "Alternate application launcher for Xfce",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://goodies.xfce.org/projects/panel-plugins/xfce4-whiskermenu-plugin",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xfce4-whiskermenu-plugin",
+  "provides": [
+    "cmd:xfce4-popup-whiskermenu"
+  ],
+  "provides_versioned": {
+    "cmd:xfce4-popup-whiskermenu": "==2.8.3"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "exo-libs": "",
+    "garcon": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "gtk-layer-shell": "",
+    "libaccountsservice": "",
+    "libgcc": "",
+    "libintl": "",
+    "libstdc++": "",
+    "libxfce4panel": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "a6d7fe51e08c31587b95c0dc4e0a9963103f060a4b4a92345f1375f1b01d6f9d",
+  "size": 116199,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libaccountsservice.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libexo-2.so.0",
+    "so:libgarcon-1.so.0",
+    "so:libgcc_s.so.1",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libgtk-layer-shell.so.0",
+    "so:libintl.so.8",
+    "so:libstdc++.so.6",
+    "so:libxfce4panel-2.0.so.4",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xfce4-whiskermenu-plugin.airp",
+  "version": "2.8.3"
+}

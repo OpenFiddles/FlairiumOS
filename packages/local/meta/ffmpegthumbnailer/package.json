@@ -1,0 +1,74 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "970c5db427dd6faf811afd962eca1555f0baa9c9cf28bf8c31b07b0dd05cc119",
+    "commit": "44ce39a091100c59a3bd90df6c0312d302be3171",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "43f56feec62e0fc61245a37626299b55d48fb5f72a7f233412fc14b8a5c80e96",
+    "format": "apk",
+    "origin": "ffmpegthumbnailer",
+    "pkgver": "2.2.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "ffmpegthumbnailer-2.2.3-r0.apk"
+  },
+  "description": "Lightweight video thumbnailer that can be used by file managers",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/dirkvdb/ffmpegthumbnailer",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Stuart Cardall <developer@it-offshore.co.uk>",
+  "name": "ffmpegthumbnailer",
+  "provides": [
+    "so:libffmpegthumbnailer.so.4",
+    "cmd:ffmpegthumbnailer"
+  ],
+  "provides_versioned": {
+    "cmd:ffmpegthumbnailer": "==2.2.3",
+    "so:libffmpegthumbnailer.so.4": "==4.15.1"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "ffmpeg-libavcodec": "",
+    "ffmpeg-libavfilter": "",
+    "ffmpeg-libavformat": "",
+    "ffmpeg-libavutil": "",
+    "libgcc": "",
+    "libjpeg-turbo": "",
+    "libpng": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "7739327aee095c075e46c8de82cb0298ba1e7c2127144cc2b953059715aee86b",
+  "size": 164007,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libffmpegthumbnailer.so.4",
+      "target": "libffmpegthumbnailer.so.4.15.1"
+    }
+  ],
+  "system_requires": [
+    "so:libavcodec.so.60",
+    "so:libavfilter.so.9",
+    "so:libavformat.so.60",
+    "so:libavutil.so.58",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libjpeg.so.8",
+    "so:libpng16.so.16",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/ffmpegthumbnailer.airp",
+  "version": "2.2.3"
+}

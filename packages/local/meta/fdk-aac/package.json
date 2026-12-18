@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "07e591314ba5e2c3518c2ed2a5000cb363b5faad196aea6ee5dac65bc0937b9e",
+    "commit": "90b891a26b5ba0fbce151155cea425473f8cb96a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "7bb2bb97cf3af2857aa3c59e8031d62614c363cbdb760d6b10b36b1ffb5d033c",
+    "format": "apk",
+    "origin": "fdk-aac",
+    "pkgver": "2.0.2-r4",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "fdk-aac-2.0.2-r4.apk"
+  },
+  "description": "Fraunhofer FDK AAC codec library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.freedesktop.org/wtaymans/fdk-aac-stripped",
+  "hooks": [],
+  "icon": "",
+  "license": "FDK-AAC",
+  "maintainer": "Krassy Boykinov <kboykinov@teamcentrixx.com>",
+  "name": "fdk-aac",
+  "provides": [
+    "so:libfdk-aac.so.2"
+  ],
+  "provides_versioned": {
+    "so:libfdk-aac.so.2": "==2.0.2"
+  },
+  "release": 4,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "d900227db0bea2468893378917c75afd697c70b53c0019110bb4b903ac535ef8",
+  "size": 661225,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libfdk-aac.so.2",
+      "target": "libfdk-aac.so.2.0.2"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/fdk-aac.airp",
+  "version": "2.0.2"
+}

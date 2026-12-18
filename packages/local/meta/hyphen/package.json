@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f1cd6fe0c54190f16589d20ead94f5a8dfbab9de23d027c52313d949ba59dd47",
+    "commit": "3994b45b6a9e37fd106a57e0f7ab05c2fc04d2d5",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "5816b42b8c846ad2b1fe15e0de55fa6f85cea90c9437347b823c73772fdccd93",
+    "format": "apk",
+    "origin": "hyphen",
+    "pkgver": "2.8.8-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "hyphen-2.8.8-r3.apk"
+  },
+  "description": "Library for high quality hyphenation and justification",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://hunspell.sourceforge.net/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later LGPL-2.0-or-later MPL-1.1",
+  "maintainer": "Timo Ter\u00e4s <timo.teras@iki.fi>",
+  "name": "hyphen",
+  "provides": [
+    "so:libhyphen.so.0"
+  ],
+  "provides_versioned": {
+    "so:libhyphen.so.0": "==0.3.0"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "ea759fef029fca10b7c826279d0ba3417ef3fb54092bad6b2f86435b5e3fd616",
+  "size": 17965,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libhyphen.so.0",
+      "target": "libhyphen.so.0.3.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/hyphen.airp",
+  "version": "2.8.8"
+}

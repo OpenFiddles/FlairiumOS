@@ -150,6 +150,7 @@ EOF
 aircake_install() {
     local pkgs="$*"
     require_aircake
+    bash "$ROOT/scripts/fetch-local-packages.sh"
     cleanup_aircake_work
     mkdir -p "$AIRCAKE_WORK/repo"
     cp -a packages/local/meta "$AIRCAKE_WORK/repo/packages"
@@ -272,10 +273,19 @@ install_desktop_overlay() {
     for f in flarium-session flarium-login flarium-setup flarium-mode flarium-update \
              flarium-update-notify flarium-x11 flarium-spacecheck flarium-network \
              flarium-secureboot flarium-clock flarium-audio flarium-runtimes \
-             flarium-waydroid flarium-installer flarium-payloads flarium-installer-session; do
+             flarium-waydroid flarium-aircake-local flarium-installer flarium-payloads flarium-installer-session; do
         [ -f "rootfs-kde/$f" ] && install -m 0755 "rootfs-kde/$f" "$R/usr/local/bin/$f"
     done
     install -m 0755 rootfs-kde/flarium-install "$R/usr/local/bin/flarium-install.py"
+    # Local .airp files and their index metadata travel in the image so
+    # flarium-mode, flarium-setup, flarium-runtimes and flarium-waydroid can
+    # install the local packages through a temporary signed localhost index.
+    if [ -d packages/local/files ] && [ -d packages/local/meta ]; then
+        mkdir -p "$R/usr/share/flarium/aircake-local/files" \
+                 "$R/usr/share/flarium/aircake-local/meta"
+        cp -a packages/local/files/*.airp "$R/usr/share/flarium/aircake-local/files/"
+        cp -a packages/local/meta/. "$R/usr/share/flarium/aircake-local/meta/"
+    fi
     install -m 0755 flarium "$R/usr/local/bin/flarium"
     install -m 0755 aircake.py "$R/usr/local/bin/aircake"
     install -m 0644 packages.conf "$R/etc/aircake.conf"

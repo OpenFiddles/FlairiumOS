@@ -1,0 +1,37 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "XFCE 4 meta package (Light desktop session tools)",
+  "format": 2,
+  "license": "GPL-2.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "xfce4",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "exo": "",
+    "font-dejavu": "",
+    "garcon": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "libxfce4windowing": "",
+    "thunar": "",
+    "thunar-volman": "",
+    "tumbler": "",
+    "xfce4-appfinder": "",
+    "xfce4-panel": "",
+    "xfce4-power-manager": "",
+    "xfce4-session": "",
+    "xfce4-settings": "",
+    "xfconf": "",
+    "xfdesktop": "",
+    "xfwm4": ""
+  },
+  "scope": "system",
+  "sha256": "0ee358d29a6db106862bb0e0b07a1182d61fe9688dce8349b33c5c729cc46813",
+  "size": 691,
+  "url": "http://127.0.0.1:18080/xfce4.airp",
+  "version": "4.20"
+}

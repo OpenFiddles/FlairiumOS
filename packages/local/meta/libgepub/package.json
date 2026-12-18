@@ -1,0 +1,67 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6f46a8e16eeebabcb7674918aa75a44c2a13f513b5336fd19b35c9f100eadba0",
+    "commit": "1e40ebb81e1bd430682f1e567f49def3e88314d0",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "b821df690c85b90d128197b961fae912770af03f4af5789ae4855a18e59ce11d",
+    "format": "apk",
+    "origin": "libgepub",
+    "pkgver": "0.7.1-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libgepub-0.7.1-r1.apk"
+  },
+  "description": "GObject based library for handling epub documents",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/libgepub",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libgepub",
+  "provides": [
+    "so:libgepub-0.7.so.0"
+  ],
+  "provides_versioned": {
+    "so:libgepub-0.7.so.0": "==0.0.0"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libarchive": "",
+    "libxml2": "",
+    "musl": "",
+    "webkit2gtk-4.1": ""
+  },
+  "scope": "system",
+  "sha256": "1ab21564d4abc8e4cc7599ce53afd9b0fb6880b39c58980109b4898566fb9a7a",
+  "size": 35406,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgepub-0.7.so.0",
+      "target": "libgepub-0.7.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libarchive.so.13",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libjavascriptcoregtk-4.1.so.0",
+    "so:libwebkit2gtk-4.1.so.0",
+    "so:libxml2.so.2"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libgepub.airp",
+  "version": "0.7.1"
+}

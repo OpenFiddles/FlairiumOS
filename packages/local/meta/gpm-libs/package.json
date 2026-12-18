@@ -1,0 +1,58 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b5adad83bdf82e4d904e09f1e9aebb410175ed34266213887b35e0004425b836",
+    "commit": "d257c5ac154c6eb9e0b58a79e2db42ac9a63f180",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "d8422d4cd56efc6078dbc9ac90a939859610629fc7a2d8993c578f457fbe5ba3",
+    "format": "apk",
+    "origin": "gpm",
+    "pkgver": "1.20.7-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gpm-libs-1.20.7-r5.apk"
+  },
+  "description": "A mouse server for the console (libraries)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.nico.schottelius.org/software/gpm/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "gpm-libs",
+  "provides": [
+    "so:libgpm.so.2"
+  ],
+  "provides_versioned": {
+    "so:libgpm.so.2": "==2.1.0"
+  },
+  "release": 5,
+  "replaces": [],
+  "requires": {
+    "libncursesw": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "4e99fb1bd2a2a80e953f1bdccd30806af0b089a206de9e0fa6cf8eef24ea6ca5",
+  "size": 19368,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgpm.so.2",
+      "target": "libgpm.so.2.1.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libncursesw.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/gpm-libs.airp",
+  "version": "1.20.7"
+}

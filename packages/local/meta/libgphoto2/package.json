@@ -1,0 +1,104 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-install",
+      "sha256": "0ce170e29f15ba5bed66dc443ad02eea18335593cebfc7d9f9ca13dbd6c35d2a",
+      "status": "classified",
+      "unclassified": []
+    },
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-upgrade",
+      "sha256": "0ce170e29f15ba5bed66dc443ad02eea18335593cebfc7d9f9ca13dbd6c35d2a",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "d6620925057c49af2fcf7480feea70639a845394a0131e673643baea5386a01b",
+    "commit": "91a0abd3b7a247d3ecdf0f99ee5a812cfe5517a3",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "550d48fd35fd8ec27546377d1c0b18d4d7add9195706328faf745f98910e3fcb",
+    "format": "apk",
+    "origin": "libgphoto2",
+    "pkgver": "2.5.31-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libgphoto2-2.5.31-r2.apk"
+  },
+  "description": "The core library of gphoto2, designed to allow access to digital camera by external programs",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "http://www.gphoto.org",
+  "hooks": [
+    {
+      "action": "group",
+      "name": "2"
+    }
+  ],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libgphoto2",
+  "provides": [
+    "so:libgphoto2.so.6",
+    "so:libgphoto2_port.so.12"
+  ],
+  "provides_versioned": {
+    "so:libgphoto2.so.6": "==6.3.0",
+    "so:libgphoto2_port.so.12": "==12.2.0"
+  },
+  "release": 2,
+  "replaces": [
+    "libgphoto2-dev"
+  ],
+  "requires": {
+    "libexif": "",
+    "libjpeg-turbo": "",
+    "libltdl": "",
+    "libusb": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "fc100d4cd03b3aa6647fa926ed75e6b29a9a9241eec08e3073aeb44bd9de810d",
+  "size": 833536,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgphoto2.so.6",
+      "target": "libgphoto2.so.6.3.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgphoto2_port.so.12",
+      "target": "libgphoto2_port.so.12.2.0"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libexif.so.12",
+    "so:libjpeg.so.8",
+    "so:libltdl.so.7",
+    "so:libusb-1.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libgphoto2.airp",
+  "version": "2.5.31"
+}

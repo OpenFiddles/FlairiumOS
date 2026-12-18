@@ -1,0 +1,70 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f38e263e5711e3ad5dda6408a2d2b5a78fe411dd4417e7c264e4773fe09a76f7",
+    "commit": "31e7aacc5ace446f28a537ed062e7cff27547587",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4bcb9c426a00ae3590f6d6e9b5d2ae467560d1961bfb8c3cb3a8d67449977ea5",
+    "format": "apk",
+    "origin": "exo",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "exo-4.20.0-r0.apk"
+  },
+  "description": "Extensions to Xfce by os-cillation",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://docs.xfce.org/xfce/exo/start",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "exo",
+  "provides": [
+    "cmd:exo-desktop-item-edit",
+    "cmd:exo-open"
+  ],
+  "provides_versioned": {
+    "cmd:exo-desktop-item-edit": "==4.20.0",
+    "cmd:exo-open": "==4.20.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "exo-libs": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "hicolor-icon-theme": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "842ded78a51684b9d77a5162ac00cf4f2e2066599d5023315240fc3587f4bcd7",
+  "size": 31851,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libexo-2.so.0",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/exo.airp",
+  "version": "4.20.0"
+}

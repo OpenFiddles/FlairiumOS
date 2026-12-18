@@ -1,0 +1,19 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Android runtime stub: custom ART on EmberKen binder (in progress)",
+  "format": 2,
+  "license": "GPL-3.0-only",
+  "maintainer": "OpenFiddles",
+  "name": "android-runtime",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "4f89f785f891a4daf3ad1ee7c84defcbf1ae3a12ee2ee029bc4764a188a442f7",
+  "size": 619,
+  "url": "http://127.0.0.1:18080/android-runtime.airp",
+  "version": "0.1.0"
+}

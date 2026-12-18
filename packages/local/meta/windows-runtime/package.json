@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Windows runtime: Wine Windows API implementation plus launcher metadata",
+  "format": 2,
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "windows-runtime",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "wine": ""
+  },
+  "scope": "system",
+  "sha256": "b03c3eae5365580deeed07ff60edc389404e451a1361ec9c07bdb1ba79beb5c4",
+  "size": 626,
+  "url": "http://127.0.0.1:18080/windows-runtime.airp",
+  "version": "1.0.0"
+}

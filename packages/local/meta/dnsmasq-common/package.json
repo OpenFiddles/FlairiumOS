@@ -1,0 +1,47 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [
+    "/etc/dnsmasq.conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "7644492f2669d19bf4177cafe15c09c4cbad6f170780711330e665c7b6951b89",
+    "commit": "aa94dc017c99478480f5bac95a8cff1b0d4af9f0",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "dc125f6c6a5721f714732f8fa1352e2dfb6dd9e88596ab69664f5f11da3c1685",
+    "format": "apk",
+    "origin": "dnsmasq",
+    "pkgver": "2.91-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "dnsmasq-common-2.91-r1.apk"
+  },
+  "description": "A lightweight DNS, DHCP, RA, TFTP and PXE server (common files)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.thekelleys.org.uk/dnsmasq/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "dnsmasq-common",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 1,
+  "replaces": [
+    "dnsmasq<2.86-r1",
+    "dnsmasq-dnssec<2.86-r3"
+  ],
+  "requires": {},
+  "scope": "system",
+  "sha256": "4444d246f0ebf346577abcb52c301304696e53f8f3cf699bc9f49589583e125c",
+  "size": 11545,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/dnsmasq-common.airp",
+  "version": "2.91"
+}

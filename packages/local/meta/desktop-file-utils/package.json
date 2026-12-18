@@ -1,0 +1,86 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "desktop-database"
+        }
+      ],
+      "name": ".trigger",
+      "sha256": "9d4c4bee74a853c7dce2666db030ae062bf79ba9dd3f2cbba09c4ee0c6485aba",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f90bd251aef2c8aa80921bd2754918bb01b5f45f9e14ae544eaaba180d9fe3b8",
+    "commit": "d219babac2540b2418a91177836c9490e1388683",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "f6f9c243ebcc8fbeb422bc3c980593e911b9efacbf48b10c00fb46b108d76128",
+    "format": "apk",
+    "origin": "desktop-file-utils",
+    "pkgver": "0.28-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "desktop-file-utils-0.28-r0.apk"
+  },
+  "description": "Command line utilities for working with desktop entries",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.freedesktop.org/wiki/Software/desktop-file-utils",
+  "hooks": [
+    {
+      "action": "desktop-database"
+    }
+  ],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "desktop-file-utils",
+  "provides": [
+    "cmd:desktop-file-edit",
+    "cmd:desktop-file-install",
+    "cmd:desktop-file-validate",
+    "cmd:update-desktop-database"
+  ],
+  "provides_versioned": {
+    "cmd:desktop-file-edit": "==0.28",
+    "cmd:desktop-file-install": "==0.28",
+    "cmd:desktop-file-validate": "==0.28",
+    "cmd:update-desktop-database": "==0.28"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libintl": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "202aa7e6814ce2ad9a9047fc815cce98ff70016a964452b62a1a42b6712f9294",
+  "size": 73169,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/desktop-file-edit",
+      "target": "desktop-file-install"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libintl.so.8"
+  ],
+  "triggers": [
+    "/usr/share/applications"
+  ],
+  "url": "http://127.0.0.1:18080/desktop-file-utils.airp",
+  "version": "0.28"
+}

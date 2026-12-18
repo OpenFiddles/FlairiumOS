@@ -1,0 +1,65 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "a0d1a7b298e7368809c49e98507d8a624211dfdd38c13851107bfdbb588b6099",
+    "commit": "fd133eb9c5bdad4ab8aa2bda85a4b1a0ff18837b",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ff50570ebd2934f1ac11e631739e301b9201ebe44fa063e5aaf41eb0fa708c29",
+    "format": "apk",
+    "origin": "faac",
+    "pkgver": "1.31.1-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "faac-1.31.1-r0.apk"
+  },
+  "description": "FAAC is an AAC audio encoder.",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://faac.sourceforge.net/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "faac",
+  "provides": [
+    "so:libfaac.so.0",
+    "so:libfaac_drm.so.0",
+    "cmd:faac"
+  ],
+  "provides_versioned": {
+    "cmd:faac": "==1.31.1",
+    "so:libfaac.so.0": "==0.0.0",
+    "so:libfaac_drm.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "d90b7fa63f2a00bec7608754c9e5af74f448bbfa753b16372145241bd58f28d2",
+  "size": 120516,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libfaac.so.0",
+      "target": "libfaac.so.0.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libfaac_drm.so.0",
+      "target": "libfaac_drm.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/faac.airp",
+  "version": "1.31.1"
+}

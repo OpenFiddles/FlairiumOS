@@ -1,0 +1,22 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "The typefaces for GNOME (meta package for the split font packages)",
+  "format": 2,
+  "license": "GPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "adwaita-fonts",
+  "provides": [],
+  "release": 1,
+  "requires": {
+    "adwaita-fonts-mono": "",
+    "adwaita-fonts-sans": ""
+  },
+  "scope": "system",
+  "sha256": "bb31d0dbd16a6a013a0e414b484d9e7df1b8c535b3fe9afdf7f456e26108c013",
+  "size": 628,
+  "url": "http://127.0.0.1:18080/adwaita-fonts.airp",
+  "version": "48.2"
+}

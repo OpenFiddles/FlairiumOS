@@ -1,0 +1,50 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "d7208e8cafb11324339129092fe1afddc8c8ba9c7e0a436315138de1aa641a7f",
+    "commit": "1bc8dfc63cf800c7eb2516197fd0b13ff862a073",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "0238e1854445198743a9ec59370a4aa3ad09bdeb5c5cc6ee13d4e79da875912f",
+    "format": "apk",
+    "origin": "micro",
+    "pkgver": "2.0.14-r11",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "micro-2.0.14-r11.apk"
+  },
+  "description": "A modern and intuitive terminal-based text editor",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://micro-editor.github.io/",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Celeste <cielesti@protonmail.com>",
+  "name": "micro",
+  "provides": [
+    "cmd:micro"
+  ],
+  "provides_versioned": {
+    "cmd:micro": "==2.0.14"
+  },
+  "release": 11,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "e9c07332176f7f5de17abb453afcc5c6a521e2b0c7f7d6d1594c5dbebbe9ffef",
+  "size": 5489921,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/micro.airp",
+  "version": "2.0.14"
+}

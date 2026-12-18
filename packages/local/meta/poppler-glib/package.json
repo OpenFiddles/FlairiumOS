@@ -1,0 +1,70 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "55091eae55409b4329441b8bccd728c9db947dfcc5f4b6e0b5377354529caa2d",
+    "commit": "7f2647c94270f874bfe0571d8ce967367c876c1f",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "f382103b478c973377f66a4254875c93b335db78284d68dfff5076e08c3839ca",
+    "format": "apk",
+    "origin": "poppler",
+    "pkgver": "25.04.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "poppler-glib-25.04.0-r0.apk"
+  },
+  "description": "Glib wrapper for poppler",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://poppler.freedesktop.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "poppler-glib",
+  "provides": [
+    "so:libpoppler-glib.so.8"
+  ],
+  "provides_versioned": {
+    "so:libpoppler-glib.so.8": "==8.29.0"
+  },
+  "release": 0,
+  "replaces": [
+    "poppler-gtk"
+  ],
+  "requires": {
+    "cairo": "",
+    "freetype": "",
+    "glib": "",
+    "libstdc++": "",
+    "musl": "",
+    "poppler": ""
+  },
+  "scope": "system",
+  "sha256": "caca6e02a52a410d4395aa03564cb99c24c19b5c58f3c757f6271b94255bc1b4",
+  "size": 331357,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libpoppler-glib.so.8",
+      "target": "libpoppler-glib.so.8.29.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libfreetype.so.6",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libpoppler.so.148",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/poppler-glib.airp",
+  "version": "25.04.0"
+}

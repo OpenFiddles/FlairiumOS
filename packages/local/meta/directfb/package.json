@@ -1,0 +1,123 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "5c724bbd00ac04ed5eaed4b29501aecdace1956aea0d32b0a3d259fba49a1efb",
+    "commit": "81718313f55b85e4727ef421addae5a8e3b0004e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "1f7218ded1c8e0a0c5330ed3dd2e899eb06172f45e0fd953eecbe4d28eff7a0d",
+    "format": "apk",
+    "origin": "directfb",
+    "pkgver": "1.7.7-r8",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "directfb-1.7.7-r8.apk"
+  },
+  "description": "Library for hw graphics acceleration, input dev, windowing system on top of the Linux fb device",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/deniskropp/DirectFB",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Clayton Craft <clayton@craftyguy.net>",
+  "name": "directfb",
+  "provides": [
+    "so:lib++dfb-1.7.so.7",
+    "so:libdirect-1.7.so.7",
+    "so:libdirectfb-1.7.so.7",
+    "so:libfusion-1.7.so.7",
+    "cmd:dfbdump",
+    "cmd:dfbdumpinput",
+    "cmd:dfbfx",
+    "cmd:dfbg",
+    "cmd:dfbinfo",
+    "cmd:dfbinput",
+    "cmd:dfbinspector",
+    "cmd:dfblayer",
+    "cmd:dfbmaster",
+    "cmd:dfbpenmount",
+    "cmd:dfbplay",
+    "cmd:dfbscreen",
+    "cmd:dfbshow",
+    "cmd:dfbswitch",
+    "cmd:directfb-csource",
+    "cmd:mkdfiff",
+    "cmd:mkdgiff",
+    "cmd:mkdgifft"
+  ],
+  "provides_versioned": {
+    "cmd:dfbdump": "==1.7.7",
+    "cmd:dfbdumpinput": "==1.7.7",
+    "cmd:dfbfx": "==1.7.7",
+    "cmd:dfbg": "==1.7.7",
+    "cmd:dfbinfo": "==1.7.7",
+    "cmd:dfbinput": "==1.7.7",
+    "cmd:dfbinspector": "==1.7.7",
+    "cmd:dfblayer": "==1.7.7",
+    "cmd:dfbmaster": "==1.7.7",
+    "cmd:dfbpenmount": "==1.7.7",
+    "cmd:dfbplay": "==1.7.7",
+    "cmd:dfbscreen": "==1.7.7",
+    "cmd:dfbshow": "==1.7.7",
+    "cmd:dfbswitch": "==1.7.7",
+    "cmd:directfb-csource": "==1.7.7",
+    "cmd:mkdfiff": "==1.7.7",
+    "cmd:mkdgiff": "==1.7.7",
+    "cmd:mkdgifft": "==1.7.7",
+    "so:lib++dfb-1.7.so.7": "==7.0.0",
+    "so:libdirect-1.7.so.7": "==7.0.0",
+    "so:libdirectfb-1.7.so.7": "==7.0.0",
+    "so:libfusion-1.7.so.7": "==7.0.0"
+  },
+  "release": 8,
+  "replaces": [],
+  "requires": {
+    "freetype": "",
+    "libgcc": "",
+    "libpng": "",
+    "libstdc++": "",
+    "musl": "",
+    "tslib": ""
+  },
+  "scope": "system",
+  "sha256": "24ae110048561bd8dd14d73c9bb56dd50dfd1ba30dcb2e4e3f05f416bc6d49d0",
+  "size": 1678144,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/lib++dfb-1.7.so.7",
+      "target": "lib++dfb-1.7.so.7.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libdirect-1.7.so.7",
+      "target": "libdirect-1.7.so.7.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libdirectfb-1.7.so.7",
+      "target": "libdirectfb-1.7.so.7.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libfusion-1.7.so.7",
+      "target": "libfusion-1.7.so.7.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libfreetype.so.6",
+    "so:libgcc_s.so.1",
+    "so:libpng16.so.16",
+    "so:libstdc++.so.6",
+    "so:libts.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/directfb.airp",
+  "version": "1.7.7"
+}

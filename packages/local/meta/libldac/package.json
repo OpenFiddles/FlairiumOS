@@ -1,0 +1,63 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "9510f8683e7c953968835f6cf2801f31ca942a4c857d4b895aa22e2b5e135e4d",
+    "commit": "6757220ef0ecd071787927f781614b3dde692633",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "aafdc48b8d124728c299955057125697214a94f8eea6ff50a472689ed7e637f3",
+    "format": "apk",
+    "origin": "libldac",
+    "pkgver": "2.0.2.3-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libldac-2.0.2.3-r1.apk"
+  },
+  "description": "Lossy audio codec for Bluetooth connections",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/EHfive/ldacBT",
+  "hooks": [],
+  "icon": "",
+  "license": "Apache-2.0",
+  "maintainer": "Micha\u0142 Pola\u0144ski <michal@polanski.me>",
+  "name": "libldac",
+  "provides": [
+    "so:libldacbt_abr.so.2",
+    "so:libldacbt_enc.so.2"
+  ],
+  "provides_versioned": {
+    "so:libldacbt_abr.so.2": "==2.0.2.3",
+    "so:libldacbt_enc.so.2": "==2.0.2.3"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "cc86216f99a1798bc821fbafc78326d8740f9ae33fe3169d8f95f66e642e6a88",
+  "size": 48918,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libldacBT_abr.so.2",
+      "target": "libldacBT_abr.so.2.0.2.3"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libldacBT_enc.so.2",
+      "target": "libldacBT_enc.so.2.0.2.3"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libldac.airp",
+  "version": "2.0.2.3"
+}

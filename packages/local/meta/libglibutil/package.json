@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "00ddc59592fb69b4278842e72cc41899aa41da96727944b0e572785f5f25bab5",
+    "commit": "6c4b1acfc89a48a04732a7d26c2014c5deaea7a5",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "f3a488ced24c2d69a396c449d4e12cbadb62c86f602766b26b118612f5f32341",
+    "format": "apk",
+    "origin": "libglibutil",
+    "pkgver": "1.0.80-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libglibutil-1.0.80-r0.apk"
+  },
+  "description": "Library of glib utilities",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/sailfishos/libglibutil",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-3-Clause",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "libglibutil",
+  "provides": [
+    "so:libglibutil.so.1"
+  ],
+  "provides_versioned": {
+    "so:libglibutil.so.1": "==1.0.80"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "5e9eb87635d29b4840a84ffec25b198619a993fea9f52d0ccff9b808b39401b3",
+  "size": 60528,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "external",
+      "path": "usr/lib/libglibutil.so.1",
+      "target": "libglibutil.so.1.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libglibutil.so.1.0",
+      "target": "libglibutil.so.1.0.80"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libglibutil.airp",
+  "version": "1.0.80"
+}

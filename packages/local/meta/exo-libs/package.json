@@ -1,0 +1,73 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6c32765793d108bb50aca6020fed21e28f1cb9f021da9d01b060ef4852bd92e6",
+    "commit": "31e7aacc5ace446f28a537ed062e7cff27547587",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "d8d5d8cb57eedaff62767054f97296ebef1ee116e2cd21ea61c131dc76c3220d",
+    "format": "apk",
+    "origin": "exo",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "exo-libs-4.20.0-r0.apk"
+  },
+  "description": "Extensions to Xfce by os-cillation (libraries)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://docs.xfce.org/xfce/exo/start",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "exo-libs",
+  "provides": [
+    "so:libexo-2.so.0"
+  ],
+  "provides_versioned": {
+    "so:libexo-2.so.0": "==0.1.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "libatk-1.0": "",
+    "libintl": "",
+    "libxfce4util": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "dd02860ee4ed90f27dcecef53399f0c52bc2706904e0a85c558826de105607ea",
+  "size": 156077,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libexo-2.so.0",
+      "target": "libexo-2.so.0.1.0"
+    }
+  ],
+  "system_requires": [
+    "so:libatk-1.0.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libintl.so.8",
+    "so:libxfce4util.so.7"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/exo-libs.airp",
+  "version": "4.20.0"
+}

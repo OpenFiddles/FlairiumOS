@@ -1,0 +1,90 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [],
+      "name": ".post-upgrade",
+      "sha256": "97cc4cf9e6fbe7633154c96423eaf8f17912b4978170978c7562ab88112f45ba",
+      "status": "unclassified-allowed",
+      "unclassified": [
+        "ver_old=$2",
+        "cat >&2 <<-EOF",
+        "*",
+        "* rsvg-convert utility has been moved from librsvg to a subpackage of",
+        "* the same name. If you use it, run: apk add cmd:rsvg-convert.",
+        "*",
+        "EOF"
+      ]
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "5e5570aa96f8dbb7246ad894a1fa899bfa37e63fa5a2950c9c82a98179b3d9d8",
+    "commit": "329f3407b54d778a7ebe251a51f96dfe6bdd721f",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "871ea8257d1072fcd3f17da4877b3ed8298ddee4e63b89dbdae358805742c228",
+    "format": "apk",
+    "origin": "librsvg",
+    "pkgver": "2.60.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "librsvg-2.60.0-r0.apk"
+  },
+  "description": "SAX-based renderer for SVG files into a GdkPixbuf",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://wiki.gnome.org/Projects/LibRsvg",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Patrycja Rosa <alpine@ptrcnull.me>",
+  "name": "librsvg",
+  "provides": [
+    "so:librsvg-2.so.2"
+  ],
+  "provides_versioned": {
+    "so:librsvg-2.so.2": "==2.60.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "libdav1d": "",
+    "libgcc": "",
+    "libxml2": "",
+    "musl": "",
+    "pango": ""
+  },
+  "scope": "system",
+  "sha256": "d799e4c314366b98c215450c0b75959975d1f27a970f0e43895a126d8e3b1bfb",
+  "size": 3441558,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/librsvg-2.so.2",
+      "target": "librsvg-2.so.2.60.0"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libdav1d.so.7",
+    "so:libgcc_s.so.1",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libpango-1.0.so.0",
+    "so:libpangocairo-1.0.so.0",
+    "so:libxml2.so.2"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/librsvg.airp",
+  "version": "2.60.0"
+}

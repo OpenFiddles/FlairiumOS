@@ -1,0 +1,52 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "158e8e3d7802f86e2d35c8333d722adeef2a92e4bd353aa36a4cb3f29265dfbd",
+    "commit": "4630b863f64a9df494deff8136a571d388584df1",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "f0b032a2cf028d1e54cac0347ee3e259c6bd8e02d2aded29edef1dd20a383aa5",
+    "format": "apk",
+    "origin": "htop",
+    "pkgver": "3.4.1-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "htop-3.4.1-r1.apk"
+  },
+  "description": "Interactive process viewer",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://htop.dev/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Carlo Landmeter <clandmeter@alpinelinux.org>",
+  "name": "htop",
+  "provides": [
+    "cmd:htop"
+  ],
+  "provides_versioned": {
+    "cmd:htop": "==3.4.1"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "libncursesw": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "be9d3c72611688d5af1ebae1da9f4a760867a76c00c7f53fd4b6172d5173025c",
+  "size": 130806,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libncursesw.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/htop.airp",
+  "version": "3.4.1"
+}

@@ -1,0 +1,55 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "5d11d76044a74e3b124fbc3c970cd4edcb7ea6142b32b1187db664d8490f4600",
+    "commit": "381a25c709d4a3c46ee09af802464c08ec6b17e4",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "202daffce261fff9954d332759f1731cdcb85daebc0605b295f796b06b3a668b",
+    "format": "apk",
+    "origin": "dbus",
+    "pkgver": "1.16.6-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "dbus-x11-1.16.6-r0.apk"
+  },
+  "description": "X11 add-ons for D-BUS",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.freedesktop.org/Software/dbus",
+  "hooks": [],
+  "icon": "",
+  "license": "AFL-2.1 OR GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "dbus-x11",
+  "provides": [
+    "cmd:dbus-launch"
+  ],
+  "provides_versioned": {
+    "cmd:dbus-launch": "==1.16.6"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "dbus": "==1.16.6",
+    "dbus-libs": "",
+    "libx11": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "995f9dbea47e798e1c32a311ccf828e5b86ed3e0adf0c1ccea9593b041701824",
+  "size": 10859,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libdbus-1.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/dbus-x11.airp",
+  "version": "1.16.6"
+}

@@ -1,0 +1,100 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "fdc9361094e5a5d9ebf165da13e3d15a6b86bdcf6c8e9dcefeee8a2b29851b2a",
+    "commit": "4778615cdfa8abadf0bec2877debb30013538bf8",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "e1918a94d745b75ffb820a0d35861cd0c6a6078eaf22c71aa45b8f9a0a3dbc94",
+    "format": "apk",
+    "origin": "kyotocabinet",
+    "pkgver": "1.2.80-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "kyotocabinet-1.2.80-r0.apk"
+  },
+  "description": "library of routines for managing a database",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://dbmx.net/kyotocabinet/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "kyotocabinet",
+  "provides": [
+    "so:libkyotocabinet.so.16",
+    "cmd:kccachetest",
+    "cmd:kcdirmgr",
+    "cmd:kcdirtest",
+    "cmd:kcforestmgr",
+    "cmd:kcforesttest",
+    "cmd:kcgrasstest",
+    "cmd:kchashmgr",
+    "cmd:kchashtest",
+    "cmd:kclangctest",
+    "cmd:kcpolymgr",
+    "cmd:kcpolytest",
+    "cmd:kcprototest",
+    "cmd:kcstashtest",
+    "cmd:kctreemgr",
+    "cmd:kctreetest",
+    "cmd:kcutilmgr",
+    "cmd:kcutiltest"
+  ],
+  "provides_versioned": {
+    "cmd:kccachetest": "==1.2.80",
+    "cmd:kcdirmgr": "==1.2.80",
+    "cmd:kcdirtest": "==1.2.80",
+    "cmd:kcforestmgr": "==1.2.80",
+    "cmd:kcforesttest": "==1.2.80",
+    "cmd:kcgrasstest": "==1.2.80",
+    "cmd:kchashmgr": "==1.2.80",
+    "cmd:kchashtest": "==1.2.80",
+    "cmd:kclangctest": "==1.2.80",
+    "cmd:kcpolymgr": "==1.2.80",
+    "cmd:kcpolytest": "==1.2.80",
+    "cmd:kcprototest": "==1.2.80",
+    "cmd:kcstashtest": "==1.2.80",
+    "cmd:kctreemgr": "==1.2.80",
+    "cmd:kctreetest": "==1.2.80",
+    "cmd:kcutilmgr": "==1.2.80",
+    "cmd:kcutiltest": "==1.2.80",
+    "so:libkyotocabinet.so.16": "==16.14.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libstdc++": "",
+    "lzo": "",
+    "musl": "",
+    "xz-libs": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "16b3f27590668505dd2d115f5f2f99a063f63568e9ad51dc4077d891377a18f3",
+  "size": 3669596,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libkyotocabinet.so.16",
+      "target": "libkyotocabinet.so.16.14.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:liblzma.so.5",
+    "so:liblzo2.so.2",
+    "so:libstdc++.so.6",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/kyotocabinet.airp",
+  "version": "1.2.80"
+}

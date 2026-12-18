@@ -1,0 +1,117 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        },
+        {
+          "action": "user",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-install",
+      "sha256": "9402a45a468cbd6ceb8c6d114b9b3c4b0d253a6b596d8704234cf5e4125ad30e",
+      "status": "classified",
+      "unclassified": []
+    },
+    {
+      "hooks": [
+        {
+          "action": "group",
+          "name": "2"
+        },
+        {
+          "action": "user",
+          "name": "2"
+        }
+      ],
+      "name": ".pre-upgrade",
+      "sha256": "9402a45a468cbd6ceb8c6d114b9b3c4b0d253a6b596d8704234cf5e4125ad30e",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/pam.d/polkit-1"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "8461a8277b62fc506f1434b52c551cd5dd364346ae7e2664834214788a01255d",
+    "commit": "77ce154b13a366a8f4ee9be915b72caf0e06a245",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "baf8c065a296f51c3a601032abcee1f79b7ec8a52b09e4842e3839fa545119e6",
+    "format": "apk",
+    "origin": "polkit",
+    "pkgver": "126-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "polkit-common-126-r0.apk"
+  },
+  "description": "Common files for polkit and polkit-elogind",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/polkit-org/polkit",
+  "hooks": [
+    {
+      "action": "group",
+      "name": "2"
+    },
+    {
+      "action": "user",
+      "name": "2"
+    }
+  ],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "polkit-common",
+  "provides": [
+    "cmd:pkaction",
+    "cmd:pkcheck",
+    "cmd:pkexec",
+    "cmd:pkttyagent"
+  ],
+  "provides_versioned": {
+    "cmd:pkaction": "==126",
+    "cmd:pkcheck": "==126",
+    "cmd:pkexec": "==126",
+    "cmd:pkttyagent": "==126"
+  },
+  "release": 0,
+  "replaces": [
+    "polkit",
+    "polkit-elogind"
+  ],
+  "requires": {
+    "glib": "",
+    "libintl": "",
+    "linux-pam": "",
+    "musl": "",
+    "polkit-elogind-libs": ""
+  },
+  "scope": "system",
+  "sha256": "73e5036ba33e178a9951f2c6a01ad117887300df8b645ca56e79c61446a4d45b",
+  "size": 40437,
+  "special_modes": {
+    "usr/bin/pkexec": "4755",
+    "usr/lib/polkit-1/polkit-agent-helper-1": "4755"
+  },
+  "symlinks": [],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libpam.so.0",
+    "so:libpolkit-agent-1.so.0",
+    "so:libpolkit-gobject-1.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/polkit-common.airp",
+  "version": "126"
+}

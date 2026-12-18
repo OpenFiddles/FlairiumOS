@@ -1,0 +1,96 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "7fbfa2f45bc9016e322f9b04a3e5f3db5a1e7b8c1ddfc02e214c806208543120",
+    "commit": "4c3864c9445726bd07a4a7f9e9cf47e4a7631049",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "70cb4bdbb30c2ce08370da5b91363b2a40ea627edaa1751c60ab16950e0deb17",
+    "format": "apk",
+    "origin": "libxfce4ui",
+    "pkgver": "4.20.1-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libxfce4ui-4.20.1-r0.apk"
+  },
+  "description": "Widgets library for the Xfce desktop environment",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libxfce4ui",
+  "provides": [
+    "so:libxfce4kbd-private-3.so.0",
+    "so:libxfce4ui-2.so.0",
+    "cmd:xfce4-about"
+  ],
+  "provides_versioned": {
+    "cmd:xfce4-about": "==4.20.1",
+    "so:libxfce4kbd-private-3.so.0": "==0.0.0",
+    "so:libxfce4ui-2.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "libatk-1.0": "",
+    "libepoxy": "",
+    "libgtop": "",
+    "libice": "",
+    "libintl": "",
+    "libsm": "",
+    "libx11": "",
+    "libxfce4util": "",
+    "musl": "",
+    "startup-notification": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "7e129ddb4b2c09e3acbc254bf03a2379ad7e40533f52220540a9afb04f569b54",
+  "size": 216542,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxfce4kbd-private-3.so.0",
+      "target": "libxfce4kbd-private-3.so.0.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxfce4ui-2.so.0",
+      "target": "libxfce4ui-2.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libICE.so.6",
+    "so:libSM.so.6",
+    "so:libX11.so.6",
+    "so:libatk-1.0.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libepoxy.so.0",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libgtop-2.0.so.11",
+    "so:libintl.so.8",
+    "so:libstartup-notification-1.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libxfce4ui.airp",
+  "version": "4.20.1"
+}

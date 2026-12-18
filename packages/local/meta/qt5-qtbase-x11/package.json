@@ -1,0 +1,210 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "70850d49edd687db19fd8dff32c342f93d0ba80218739376672143a520d954d3",
+    "commit": "ba5442d4932d09139948f4e9d8d106c75c501cc7",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "15604f193c890e102370b40dcfdbecc99947e0278470964181e870f213740b78",
+    "format": "apk",
+    "origin": "qt5-qtbase",
+    "pkgver": "5.15.10_git20230714-r4",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtbase-x11-5.15.10_git20230714-r4.apk"
+  },
+  "description": "Qt5 GUI-related libraries",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://qt.io/developers/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtbase-x11",
+  "provides": [
+    "so:libqt5eglfsdeviceintegration.so.5",
+    "so:libqt5eglfskmssupport.so.5",
+    "so:libqt5gui.so.5",
+    "so:libqt5opengl.so.5",
+    "so:libqt5printsupport.so.5",
+    "so:libqt5widgets.so.5",
+    "so:libqt5xcbqpa.so.5"
+  ],
+  "provides_versioned": {
+    "so:libqt5eglfsdeviceintegration.so.5": "==5.15.10",
+    "so:libqt5eglfskmssupport.so.5": "==5.15.10",
+    "so:libqt5gui.so.5": "==5.15.10",
+    "so:libqt5opengl.so.5": "==5.15.10",
+    "so:libqt5printsupport.so.5": "==5.15.10",
+    "so:libqt5widgets.so.5": "==5.15.10",
+    "so:libqt5xcbqpa.so.5": "==5.15.10"
+  },
+  "release": 4,
+  "replaces": [],
+  "requires": {
+    "cups-libs": "",
+    "fontconfig": "",
+    "freetype": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "harfbuzz": "",
+    "hicolor-icon-theme": "",
+    "libdrm": "",
+    "libgcc": "",
+    "libice": "",
+    "libinput-libs": "",
+    "libjpeg-turbo": "",
+    "libpng": "",
+    "libsm": "",
+    "libstdc++": "",
+    "eudev-libs": "",
+    "libx11": "",
+    "libxcb": "",
+    "libxkbcommon": "",
+    "libxkbcommon-x11": "",
+    "mesa-egl": "",
+    "mesa-gbm": "",
+    "mesa-gl": "",
+    "mtdev": "",
+    "musl": "",
+    "pango": "",
+    "qt5-qtbase": "",
+    "xcb-util-image": "",
+    "xcb-util-keysyms": "",
+    "xcb-util-renderutil": "",
+    "xcb-util-wm": "",
+    "xdg-utils": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "214405da7100ee08a9fb2a4b9c9019d6bfc655a03818ec5c8eabc8963d1cc074",
+  "size": 16741511,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5EglFSDeviceIntegration.so.5",
+      "target": "libQt5EglFSDeviceIntegration.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5EglFSDeviceIntegration.so.5.15",
+      "target": "libQt5EglFSDeviceIntegration.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5EglFsKmsSupport.so.5",
+      "target": "libQt5EglFsKmsSupport.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5EglFsKmsSupport.so.5.15",
+      "target": "libQt5EglFsKmsSupport.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Gui.so.5",
+      "target": "libQt5Gui.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Gui.so.5.15",
+      "target": "libQt5Gui.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5OpenGL.so.5",
+      "target": "libQt5OpenGL.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5OpenGL.so.5.15",
+      "target": "libQt5OpenGL.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5PrintSupport.so.5",
+      "target": "libQt5PrintSupport.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5PrintSupport.so.5.15",
+      "target": "libQt5PrintSupport.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Widgets.so.5",
+      "target": "libQt5Widgets.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Widgets.so.5.15",
+      "target": "libQt5Widgets.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5XcbQpa.so.5",
+      "target": "libQt5XcbQpa.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5XcbQpa.so.5.15",
+      "target": "libQt5XcbQpa.so.5.15.10"
+    }
+  ],
+  "system_requires": [
+    "so:libEGL.so.1",
+    "so:libGL.so.1",
+    "so:libICE.so.6",
+    "so:libQt5Core.so.5",
+    "so:libQt5DBus.so.5",
+    "so:libQt5Network.so.5",
+    "so:libSM.so.6",
+    "so:libX11-xcb.so.1",
+    "so:libX11.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcups.so.2",
+    "so:libdrm.so.2",
+    "so:libfontconfig.so.1",
+    "so:libfreetype.so.6",
+    "so:libgbm.so.1",
+    "so:libgcc_s.so.1",
+    "so:libgdk-3.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libharfbuzz.so.0",
+    "so:libinput.so.10",
+    "so:libjpeg.so.8",
+    "so:libmtdev.so.1",
+    "so:libpango-1.0.so.0",
+    "so:libpng16.so.16",
+    "so:libstdc++.so.6",
+    "so:libudev.so.1",
+    "so:libxcb-glx.so.0",
+    "so:libxcb-icccm.so.4",
+    "so:libxcb-image.so.0",
+    "so:libxcb-keysyms.so.1",
+    "so:libxcb-randr.so.0",
+    "so:libxcb-render-util.so.0",
+    "so:libxcb-render.so.0",
+    "so:libxcb-shape.so.0",
+    "so:libxcb-shm.so.0",
+    "so:libxcb-sync.so.1",
+    "so:libxcb-xfixes.so.0",
+    "so:libxcb-xinerama.so.0",
+    "so:libxcb-xinput.so.0",
+    "so:libxcb-xkb.so.1",
+    "so:libxcb.so.1",
+    "so:libxkbcommon-x11.so.0",
+    "so:libxkbcommon.so.0",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtbase-x11.airp",
+  "version": "5.15.10.git20230714"
+}

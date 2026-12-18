@@ -1,0 +1,58 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "c00be4eae7087567b686ca879199f562cb6cf1f01d61de4a893daa29453b5bfb",
+    "commit": "614e9166706cec427fc3d907b8d981390a42e088",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "7c40642172631c2a6e2b97f81792326f932e341d7b6ef6d0bcc541a0a507fe39",
+    "format": "apk",
+    "origin": "libxpresent",
+    "pkgver": "1.0.1-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libxpresent-1.0.1-r3.apk"
+  },
+  "description": "A Xlib-compatible API for the Present extension",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xorg.freedesktop.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libxpresent",
+  "provides": [
+    "so:libxpresent.so.1"
+  ],
+  "provides_versioned": {
+    "so:libxpresent.so.1": "==1.0.0"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "libx11": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "e59c4c11bbb012b96bdd502be2e0d779b4fdec3e0eafbd9dd2fe872b9e449377",
+  "size": 9181,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libXpresent.so.1",
+      "target": "libXpresent.so.1.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libxpresent.airp",
+  "version": "1.0.1"
+}

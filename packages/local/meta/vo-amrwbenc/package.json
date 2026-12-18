@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f82caec3ad37ff9ba410256e66a8c4a92bc6b635e5ff9efcb26e9626a33aadc8",
+    "commit": "1e40ebb81e1bd430682f1e567f49def3e88314d0",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "1f1829f9e822d09df303b10dd7553ad1beddf50e6cebf666fd3371469f2a7da1",
+    "format": "apk",
+    "origin": "vo-amrwbenc",
+    "pkgver": "0.1.3-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "vo-amrwbenc-0.1.3-r3.apk"
+  },
+  "description": "VisualOn AMR-WB encoder from Android",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://sourceforge.net/projects/opencore-amr/",
+  "hooks": [],
+  "icon": "",
+  "license": "Apache-2.0",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "vo-amrwbenc",
+  "provides": [
+    "so:libvo-amrwbenc.so.0"
+  ],
+  "provides_versioned": {
+    "so:libvo-amrwbenc.so.0": "==0.0.4"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "04934228cddc9686d34164cf2f4ea609e760fd24a5962a71b5f6f6fce6a74d78",
+  "size": 110314,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libvo-amrwbenc.so.0",
+      "target": "libvo-amrwbenc.so.0.0.4"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/vo-amrwbenc.airp",
+  "version": "0.1.3"
+}

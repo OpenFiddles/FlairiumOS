@@ -1,0 +1,52 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "eb7122ffafa7b3b550511a6b597b773b9516d9023f429b4287b3a235d3fa92a3",
+    "commit": "8bac74716d06c84627ab02d101fd9d2bafd0a34c",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "3c4e0adcb201311dcb5c6ba38e5d11615a6ba127d47a8de9116e4788f0b36a5d",
+    "format": "apk",
+    "origin": "libsrtp",
+    "pkgver": "2.6.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libsrtp-2.6.0-r0.apk"
+  },
+  "description": "implementation of the Secure Real-time Transport Protocol (SRTP)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/cisco/libsrtp",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-3-Clause",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libsrtp",
+  "provides": [
+    "so:libsrtp2.so.1"
+  ],
+  "provides_versioned": {
+    "so:libsrtp2.so.1": "==1"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libcrypto3": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "d81513f609d6c538b3f776428850b5f2d8b163f49f0f132e0b19d14b1c48546e",
+  "size": 30889,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcrypto.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libsrtp.airp",
+  "version": "2.6.0"
+}

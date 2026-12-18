@@ -1,0 +1,63 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "f1d76086f8ccd4e721b8135747172748be56b3ec7b24d84c00d43f585341ca77",
+    "commit": "6313b174fa1e738932aebfc3caea2a24b0a5970e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "9bb4088dcf8c607d353f21e6c748ffd4fba82eae2fd8bad8e125e7cf0c27db07",
+    "format": "apk",
+    "origin": "libgtop",
+    "pkgver": "2.41.3-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libgtop-2.41.3-r1.apk"
+  },
+  "description": "GNOME top library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.gnome.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libgtop",
+  "provides": [
+    "so:libgtop-2.0.so.11"
+  ],
+  "provides_versioned": {
+    "so:libgtop-2.0.so.11": "==11.1.0"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libintl": "",
+    "libxau": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "c508c7bc55de52b80d2148eb9021862e719d5ee7d7ea97d5a6e66a94178275f4",
+  "size": 72444,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgtop-2.0.so.11",
+      "target": "libgtop-2.0.so.11.1.0"
+    }
+  ],
+  "system_requires": [
+    "so:libXau.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libgtop.airp",
+  "version": "2.41.3"
+}

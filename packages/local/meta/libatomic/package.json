@@ -1,0 +1,58 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "e9a884f8a63f614b722dd5191ede154a6b6b81d99457af610bc6f544a6d2d7bc",
+    "commit": "fbf60319be3bbaf6dd32ef55cc6fb7189e05c266",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "29cba6e6587f46c5326ab8c80ea55b005b6a30539958fdce7caf673510419dcd",
+    "format": "apk",
+    "origin": "gcc",
+    "pkgver": "14.2.0-r6",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libatomic-14.2.0-r6.apk"
+  },
+  "description": "GCC Atomic library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gcc.gnu.org",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+  "maintainer": "Ariadne Conill <ariadne@dereferenced.org>",
+  "name": "libatomic",
+  "provides": [
+    "so:libatomic.so.1"
+  ],
+  "provides_versioned": {
+    "so:libatomic.so.1": "==1.2.0"
+  },
+  "release": 6,
+  "replaces": [
+    "gcc"
+  ],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "f7df18c44c71fb0816ca992da8851d4479e7e59b6e50d4fc761cfb847fa16f80",
+  "size": 18106,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libatomic.so.1",
+      "target": "libatomic.so.1.2.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libatomic.airp",
+  "version": "14.2.0"
+}

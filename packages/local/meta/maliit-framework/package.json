@@ -1,0 +1,90 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "04b2556a82e75119798d3920a4f63cd243629ee3e0c55305717bacd64c07bae0",
+    "commit": "44ce39a091100c59a3bd90df6c0312d302be3171",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "fe7d6c56d870c1c8aca96105c0b7c22c4a35aa201c6f2300de02c0d536f02b07",
+    "format": "apk",
+    "origin": "maliit-framework",
+    "pkgver": "2.3.0-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "maliit-framework-2.3.0-r5.apk"
+  },
+  "description": "Core libraries of Maliit and server",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/maliit/framework",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "maliit-framework",
+  "provides": [
+    "so:libmaliit-glib.so.2",
+    "so:libmaliit-plugins.so.2",
+    "cmd:maliit-server"
+  ],
+  "provides_versioned": {
+    "cmd:maliit-server": "==2.3.0",
+    "so:libmaliit-glib.so.2": "==2.3.0",
+    "so:libmaliit-plugins.so.2": "==2.3.0"
+  },
+  "release": 5,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libgcc": "",
+    "libstdc++": "",
+    "eudev-libs": "",
+    "libxcb": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtbase-x11": "",
+    "qt5-qtdeclarative": "",
+    "qt5-qtwayland": "",
+    "wayland-libs-client": ""
+  },
+  "scope": "system",
+  "sha256": "0f452acaf6f39391c32535a2e870eafc80815d47df6646bfd158794fa513fc18",
+  "size": 628474,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libmaliit-glib.so.2",
+      "target": "libmaliit-glib.so.2.3.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libmaliit-plugins.so.2",
+      "target": "libmaliit-plugins.so.2.3.0"
+    }
+  ],
+  "system_requires": [
+    "so:libQt5Core.so.5",
+    "so:libQt5DBus.so.5",
+    "so:libQt5Gui.so.5",
+    "so:libQt5Qml.so.5",
+    "so:libQt5Quick.so.5",
+    "so:libQt5WaylandClient.so.5",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libstdc++.so.6",
+    "so:libudev.so.1",
+    "so:libwayland-client.so.0",
+    "so:libxcb-xfixes.so.0",
+    "so:libxcb.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/maliit-framework.airp",
+  "version": "2.3.0"
+}

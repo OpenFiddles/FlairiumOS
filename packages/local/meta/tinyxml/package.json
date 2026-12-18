@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "be1c26d733337c5b052416f350c459a76899691dac81a61f848d7cf5157f119f",
+    "commit": "e90d3fc7510252a0c93e838d2ce76a266b737fc2",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "1bfd1e795585f4255fdff2e150d738133473fdbe46e056494906a22006aa278e",
+    "format": "apk",
+    "origin": "tinyxml",
+    "pkgver": "2.6.2-r5",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "tinyxml-2.6.2-r5.apk"
+  },
+  "description": "A simple, small, C++ XML parser",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://sourceforge.net/projects/tinyxml/",
+  "hooks": [],
+  "icon": "",
+  "license": "Zlib",
+  "maintainer": "fossdd <fossdd@pwned.life>",
+  "name": "tinyxml",
+  "provides": [
+    "so:libtinyxml.so.0"
+  ],
+  "provides_versioned": {
+    "so:libtinyxml.so.0": "==0.2.6.2"
+  },
+  "release": 5,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "20d6f443771951b7e7e86f8856a4c5b53a21d3267293ac4ed8e3c727a0947e5c",
+  "size": 60100,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libtinyxml.so.0",
+      "target": "libtinyxml.so.0.2.6.2"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/tinyxml.airp",
+  "version": "2.6.2"
+}

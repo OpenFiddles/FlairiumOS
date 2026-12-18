@@ -1,0 +1,90 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [
+    "vlan"
+  ],
+  "converted_from": {
+    "apk_sha256": "3c9bcdf2fa59e8f27ae429809e9ed6c3f08aca7b1b9f3e7b3756b2e5d9ebec92",
+    "commit": "969e89a6a004de66a1d67babd247cb366a7811ec",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "419e492d498e4b5ce862ee189eb31bd67d40f9c403c8488e9955064459e0f4b8",
+    "format": "apk",
+    "origin": "ifupdown-ng",
+    "pkgver": "0.12.1-r7",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "ifupdown-ng-0.12.1-r7.apk"
+  },
+  "description": "tools for managing network configuration",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/ifupdown-ng/ifupdown-ng",
+  "hooks": [],
+  "icon": "",
+  "license": "ISC",
+  "maintainer": "Ariadne Conill <ariadne@dereferenced.org>",
+  "name": "ifupdown-ng",
+  "provides": [
+    "ifupdown-any",
+    "cmd:ifctrstat",
+    "cmd:ifdown",
+    "cmd:ifparse",
+    "cmd:ifquery",
+    "cmd:ifup",
+    "cmd:ifupdown"
+  ],
+  "provides_versioned": {
+    "cmd:ifctrstat": "==0.12.1",
+    "cmd:ifdown": "==0.12.1",
+    "cmd:ifparse": "==0.12.1",
+    "cmd:ifquery": "==0.12.1",
+    "cmd:ifup": "==0.12.1",
+    "cmd:ifupdown": "==0.12.1"
+  },
+  "release": 7,
+  "replaces": [],
+  "requires": {
+    "bridge": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "0c25c428d3e87e19d6904ced8ccd08599ca70beb0d1d8d71162336ce4d5a5341",
+  "size": 152934,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "sbin/ifctrstat",
+      "target": "/sbin/ifupdown"
+    },
+    {
+      "kind": "materialized",
+      "path": "sbin/ifdown",
+      "target": "/sbin/ifupdown"
+    },
+    {
+      "kind": "materialized",
+      "path": "sbin/ifparse",
+      "target": "/sbin/ifupdown"
+    },
+    {
+      "kind": "materialized",
+      "path": "sbin/ifquery",
+      "target": "/sbin/ifupdown"
+    },
+    {
+      "kind": "materialized",
+      "path": "sbin/ifup",
+      "target": "/sbin/ifupdown"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/ifupdown-ng.airp",
+  "version": "0.12.1"
+}

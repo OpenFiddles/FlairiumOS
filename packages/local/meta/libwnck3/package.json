@@ -1,0 +1,87 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "2712dad5861e0e607c0d97f30e2e83ad43732514a1cd2c8282476fd773c0d021",
+    "commit": "eb688285574fff0efced71e9e3f5e92fc6978212",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2591cf2be15f8ad019f9fa73ce46f12570b6c223f93b101a23bd4a26c52bdb02",
+    "format": "apk",
+    "origin": "libwnck3",
+    "pkgver": "43.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libwnck3-43.2-r0.apk"
+  },
+  "description": "Window Navigator Construction Kit",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/libwnck",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libwnck3",
+  "provides": [
+    "so:libwnck-3.so.0",
+    "cmd:wnck-urgency-monitor",
+    "cmd:wnckprop"
+  ],
+  "provides_versioned": {
+    "cmd:wnck-urgency-monitor": "==43.2",
+    "cmd:wnckprop": "==43.2",
+    "so:libwnck-3.so.0": "==0.3.0"
+  },
+  "release": 0,
+  "replaces": [
+    "libwnck"
+  ],
+  "requires": {
+    "cairo": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "libatk-1.0": "",
+    "libintl": "",
+    "libx11": "",
+    "libxrender": "",
+    "libxres": "",
+    "musl": "",
+    "pango": "",
+    "startup-notification": ""
+  },
+  "scope": "system",
+  "sha256": "a1e7f5c6ad3f190e7948ee136587d98a5078f9677cde76825d12f5dd0c164327",
+  "size": 212114,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libwnck-3.so.0",
+      "target": "libwnck-3.so.0.3.0"
+    }
+  ],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libXRes.so.1",
+    "so:libXrender.so.1",
+    "so:libatk-1.0.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libintl.so.8",
+    "so:libpango-1.0.so.0",
+    "so:libstartup-notification-1.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libwnck3.airp",
+  "version": "43.2"
+}

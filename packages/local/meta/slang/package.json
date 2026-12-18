@@ -1,0 +1,60 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/slsh.rc"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "59088450c4056b02bc6db49b3685b981d8f40b767fd9518f8cbd68d7c19745d7",
+    "commit": "37d693b12294d28fe8c91a6d6ea4ed81fa0c4d20",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2b3736f0fa1b66a240c2ba3dcafe8072a05792310edc693aa65c98d248566144",
+    "format": "apk",
+    "origin": "slang",
+    "pkgver": "2.3.3-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "slang-2.3.3-r3.apk"
+  },
+  "description": "Powerful interpreted language",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.jedsoft.org/slang",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "slang",
+  "provides": [
+    "so:libslang.so.2",
+    "cmd:slsh"
+  ],
+  "provides_versioned": {
+    "cmd:slsh": "==2.3.3",
+    "so:libslang.so.2": "==2.3.3"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "fd1e7bbfc57bdc099a4f83f405bdcd319fae5b4ec26fbd14cb63900490bbe6c1",
+  "size": 947866,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libslang.so.2",
+      "target": "libslang.so.2.3.3"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/slang.airp",
+  "version": "2.3.3"
+}

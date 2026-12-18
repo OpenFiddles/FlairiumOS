@@ -1,0 +1,134 @@
+#!/bin/sh
+# flarium-aircake-local -- install AirCake packages with the local .airp set
+# under /usr/share/flarium/aircake-local as a temporary signed localhost source.
+#
+#   flarium-aircake-local install <package>...
+#
+# The packages and their index metadata come from packages/local (fetched by
+# scripts/fetch-local-packages.sh at image build and copied into the image).
+# They are signed with a throwaway key for this install only, then the local
+# source, key, index cache and temporary files are removed. The public indexes
+# stay unchanged, so the installed packages remember where they came from and
+# no private signing key is needed.
+set -u
+
+DIR=${FLARIUM_LOCAL_PACKAGES_DIR:-/usr/share/flarium/aircake-local}
+AIRCAKE=${FLARIUM_AIRCAKE:-aircake}
+ROOT_PREFIX=${FLARIUM_ROOT:-}
+if [ -n "$ROOT_PREFIX" ]; then
+    export AIRCAKE_ROOT="$ROOT_PREFIX"
+fi
+SOURCES="$ROOT_PREFIX/etc/aircake/sources.json"
+TRUSTED_DIR="$ROOT_PREFIX/etc/aircake/trusted-keys"
+PUB_KEY="$TRUSTED_DIR/local.pub"
+CACHE="$ROOT_PREFIX/var/lib/aircake/index-cache.json"
+DB_DIR="$ROOT_PREFIX/var/lib/aircake"
+
+case ${1:-} in
+    install) shift ;;
+    *)
+        echo "usage: flarium-aircake-local install <package>..." >&2
+        exit 2
+        ;;
+esac
+[ $# -gt 0 ] || { echo "usage: flarium-aircake-local install <package>..." >&2; exit 2; }
+
+aircake_public_install() {
+    "$AIRCAKE" --refresh update >/dev/null 2>&1 || true
+    "$AIRCAKE" -y install "$@"
+}
+
+if [ ! -d "$DIR/files" ] || ! ls "$DIR"/files/*.airp >/dev/null 2>&1; then
+    echo "flarium-aircake-local: no local packages at $DIR; using the public indexes"
+    aircake_public_install "$@"
+    exit $?
+fi
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/flarium-aircake.XXXXXX") || exit 1
+HTTP_PID=""
+HAD_SOURCES=0
+BK="$WORK/sources.json.orig"
+
+cleanup() {
+    if [ -n "$HTTP_PID" ]; then
+        kill "$HTTP_PID" 2>/dev/null || true
+        wait "$HTTP_PID" 2>/dev/null || true
+    fi
+    if [ "$HAD_SOURCES" = 1 ]; then
+        cp "$BK" "$SOURCES" 2>/dev/null || true
+    fi
+    rm -f "$PUB_KEY" 2>/dev/null || true
+    rm -f "$CACHE" 2>/dev/null || true
+    rm -rf "$WORK" 2>/dev/null || true
+}
+trap cleanup EXIT HUP INT TERM
+
+mkdir -p "$WORK/repo/packages" "$TRUSTED_DIR" "$DB_DIR" || exit 1
+cp -a "$DIR/meta/." "$WORK/repo/packages" || exit 1
+cp "$DIR"/files/*.airp "$WORK/repo/" || exit 1
+
+PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()') || exit 1
+sed -i "s|127.0.0.1:18080|127.0.0.1:$PORT|g" "$WORK"/repo/packages/*/package.json || exit 1
+
+"$AIRCAKE" keygen --secret "$WORK/local.key" --public "$WORK/local.pub" --force >/dev/null || exit 1
+"$AIRCAKE" index --root "$WORK/repo" --sign --key "$WORK/local.key" >/dev/null || exit 1
+[ -s "$WORK/repo/index.json.minisig" ] || {
+    echo "flarium-aircake-local: local index was not signed" >&2
+    exit 1
+}
+cp "$WORK/local.pub" "$PUB_KEY" || exit 1
+
+if [ -f "$SOURCES" ]; then
+    cp "$SOURCES" "$BK" || exit 1
+    HAD_SOURCES=1
+fi
+python3 - "$SOURCES" "$PORT" <<'PY' || exit 1
+import json
+import sys
+
+path, port = sys.argv[1], sys.argv[2]
+try:
+    with open(path) as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict):
+        data = {}
+except Exception:
+    data = {}
+sources = data.get("sources")
+if not isinstance(sources, list):
+    sources = []
+sources = [s for s in sources
+           if not (isinstance(s, dict) and s.get("name") == "flairium-local")]
+sources.insert(0, {
+    "name": "flairium-local",
+    "spec": f"http://127.0.0.1:{port}/index.json",
+    "enabled": True,
+    "trusted_key": "/etc/aircake/trusted-keys/local.pub",
+})
+data["sources"] = sources
+with open(path, "w") as handle:
+    json.dump(data, handle, indent=2)
+    handle.write("\n")
+PY
+
+python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/repo" \
+    >"$WORK/http.log" 2>&1 &
+HTTP_PID=$!
+n=0
+while ! python3 -c "import socket; s=socket.create_connection(('127.0.0.1',$PORT),0.2); s.close()" 2>/dev/null; do
+    n=$((n + 1))
+    if [ "$n" -ge 50 ]; then
+        echo "flarium-aircake-local: local HTTP index did not start" >&2
+        cat "$WORK/http.log" >&2
+        exit 1
+    fi
+    sleep 0.1
+done
+
+if ! "$AIRCAKE" --refresh update >/dev/null; then
+    echo "flarium-aircake-local: AirCake index refresh failed" >&2
+    exit 1
+fi
+"$AIRCAKE" -y install "$@"
+rc=$?
+exit "$rc"

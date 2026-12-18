@@ -1,0 +1,85 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "079a0b4813456fe412b98076ddff857a09390d232ea2ee13ee43a9a6a41f195b",
+    "commit": "61e80b95c54beedcd136e0461fcc289159f7b1af",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "9bf40712be729cf5a42297717e9d2e69ed1fc9a343b0fb1235ca98a04924fb2b",
+    "format": "apk",
+    "origin": "qt5-qtquickcontrols2",
+    "pkgver": "5.15.10_git20230612-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtquickcontrols2-5.15.10_git20230612-r1.apk"
+  },
+  "description": "Qt5 - module with set of QtQuick controls for embedded",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.qt.io/developers/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtquickcontrols2",
+  "provides": [
+    "so:libqt5quickcontrols2.so.5",
+    "so:libqt5quicktemplates2.so.5"
+  ],
+  "provides_versioned": {
+    "so:libqt5quickcontrols2.so.5": "==5.15.10",
+    "so:libqt5quicktemplates2.so.5": "==5.15.10"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "libstdc++": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtbase-x11": "",
+    "qt5-qtdeclarative": "",
+    "qt5-qtgraphicaleffects": ""
+  },
+  "scope": "system",
+  "sha256": "f6aa4bf258b5a3f664cb21d56d86864692968aebb01e710161fd16ed5082c407",
+  "size": 3330885,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickControls2.so.5",
+      "target": "libQt5QuickControls2.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickControls2.so.5.15",
+      "target": "libQt5QuickControls2.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickTemplates2.so.5",
+      "target": "libQt5QuickTemplates2.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickTemplates2.so.5.15",
+      "target": "libQt5QuickTemplates2.so.5.15.10"
+    }
+  ],
+  "system_requires": [
+    "so:libQt5Core.so.5",
+    "so:libQt5Gui.so.5",
+    "so:libQt5Qml.so.5",
+    "so:libQt5QmlModels.so.5",
+    "so:libQt5Quick.so.5",
+    "so:libQt5Widgets.so.5",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtquickcontrols2.airp",
+  "version": "5.15.10.git20230612"
+}

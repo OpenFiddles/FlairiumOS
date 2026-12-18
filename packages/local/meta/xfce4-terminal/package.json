@@ -1,0 +1,81 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b0717dadfe5b84c9ab5437c19cf8b1c472b7859d092e29bf8f9f49085caf7a88",
+    "commit": "2ba80945d3a79d7ec424e6de2bced072d63020be",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "121da80ef57d59c23ac48daf948ab0e5d4b8b279886d55685abb148977ef0b67",
+    "format": "apk",
+    "origin": "xfce4-terminal",
+    "pkgver": "1.1.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xfce4-terminal-1.1.3-r0.apk"
+  },
+  "description": "A modern terminal emulator primarly for the Xfce desktop environment",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://docs.xfce.org/apps/xfce4-terminal/start",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xfce4-terminal",
+  "provides": [
+    "cmd:xfce4-terminal"
+  ],
+  "provides_versioned": {
+    "cmd:xfce4-terminal": "==1.1.3"
+  },
+  "release": 0,
+  "replaces": [
+    "terminal"
+  ],
+  "requires": {
+    "cairo": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "hicolor-icon-theme": "",
+    "libatk-1.0": "",
+    "libx11": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": "",
+    "pango": "",
+    "pcre2": "",
+    "vte3": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "1ef9e6e5667dbf459f84802aa993a7347947a0a771b224f440740fee5996c6a1",
+  "size": 138428,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libatk-1.0.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libpango-1.0.so.0",
+    "so:libpcre2-8.so.0",
+    "so:libvte-2.91.so.0",
+    "so:libxfce4kbd-private-3.so.0",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xfce4-terminal.airp",
+  "version": "1.1.3"
+}

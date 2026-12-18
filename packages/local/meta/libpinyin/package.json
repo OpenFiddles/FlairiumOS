@@ -1,0 +1,77 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "06e26e7a512bd6d0626cea5febcf948c80fe2de7916ba5ca54a3d9e5617c775f",
+    "commit": "c0175f2bdeac559f5aa539e5b057f37c4765e768",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2751ebddef456b57e74f1e8fb1cddefa571828d5a4782f02814c934995a0d53b",
+    "format": "apk",
+    "origin": "libpinyin",
+    "pkgver": "2.10.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libpinyin-2.10.2-r0.apk"
+  },
+  "description": "Library to deal with pinyin",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/libpinyin/libpinyin",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "libpinyin",
+  "provides": [
+    "so:libpinyin.so.15",
+    "so:libzhuyin.so.15",
+    "cmd:gen_binary_files",
+    "cmd:gen_unigram",
+    "cmd:import_interpolation"
+  ],
+  "provides_versioned": {
+    "cmd:gen_binary_files": "==2.10.2",
+    "cmd:gen_unigram": "==2.10.2",
+    "cmd:import_interpolation": "==2.10.2",
+    "so:libpinyin.so.15": "==15.0.0",
+    "so:libzhuyin.so.15": "==15.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "kyotocabinet": "",
+    "libgcc": "",
+    "libstdc++": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "3c5e4ab25cd6d59c57a7b6c88974ba1d79feb97c970cc2d58952bf552145b885",
+  "size": 14413652,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libpinyin.so.15",
+      "target": "libpinyin.so.15.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libzhuyin.so.15",
+      "target": "libzhuyin.so.15.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libkyotocabinet.so.16",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libpinyin.airp",
+  "version": "2.10.2"
+}

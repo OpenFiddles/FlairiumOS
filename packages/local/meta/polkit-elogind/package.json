@@ -1,0 +1,65 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "85aadf593db2822f63260ca4c996728dc82bfe116e2b064d5bd056c07081fbe0",
+    "commit": "77ce154b13a366a8f4ee9be915b72caf0e06a245",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "e53b1fc167bf596caf45a931421d0b372189ea446b7391521bd664cfe8fccb0f",
+    "format": "apk",
+    "origin": "polkit",
+    "pkgver": "126-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "polkit-elogind-126-r0.apk"
+  },
+  "description": "Polkit with elogind session tracking",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/polkit-org/polkit",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "polkit-elogind",
+  "provides": [
+    "polkit"
+  ],
+  "provides_versioned": {
+    "polkit": "==126"
+  },
+  "release": 0,
+  "replaces": [
+    "polkit"
+  ],
+  "requires": {
+    "duktape-libs": "",
+    "glib": "",
+    "libelogind": "",
+    "libexpat": "",
+    "musl": "",
+    "polkit-common": "==126",
+    "polkit-elogind-libs": ""
+  },
+  "scope": "system",
+  "sha256": "3188d698be908ee2d9cb62806f01efd82bffbea790c9e5063317495c6652c9d4",
+  "size": 42012,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libduktape.so.207",
+    "so:libelogind.so.0",
+    "so:libexpat.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libpolkit-gobject-1.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/polkit-elogind.airp",
+  "version": "126"
+}

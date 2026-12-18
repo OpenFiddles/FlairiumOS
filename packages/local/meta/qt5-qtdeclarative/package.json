@@ -1,0 +1,166 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "31642d5cb587da604df34a324bac6fbc2ca21594c89723c2b4eb6aec3fce7ecf",
+    "commit": "7c21bea562466f9d75a2d14e29f8ff115d43851a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4e29ae2228c18710dbc10b6c9540e0fc9de24b02f3caeb60073004d0a49afcd0",
+    "format": "apk",
+    "origin": "qt5-qtdeclarative",
+    "pkgver": "5.15.10_git20230629-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtdeclarative-5.15.10_git20230629-r0.apk"
+  },
+  "description": "Qt5 - QtDeclarative component",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.qt.io/developers/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtdeclarative",
+  "provides": [
+    "so:libqt5qml.so.5",
+    "so:libqt5qmlmodels.so.5",
+    "so:libqt5qmlworkerscript.so.5",
+    "so:libqt5quick.so.5",
+    "so:libqt5quickparticles.so.5",
+    "so:libqt5quickshapes.so.5",
+    "so:libqt5quicktest.so.5",
+    "so:libqt5quickwidgets.so.5",
+    "cmd:qmlscene-qt5"
+  ],
+  "provides_versioned": {
+    "cmd:qmlscene-qt5": "==5.15.10_git20230629",
+    "so:libqt5qml.so.5": "==5.15.10",
+    "so:libqt5qmlmodels.so.5": "==5.15.10",
+    "so:libqt5qmlworkerscript.so.5": "==5.15.10",
+    "so:libqt5quick.so.5": "==5.15.10",
+    "so:libqt5quickparticles.so.5": "==5.15.10",
+    "so:libqt5quickshapes.so.5": "==5.15.10",
+    "so:libqt5quicktest.so.5": "==5.15.10",
+    "so:libqt5quickwidgets.so.5": "==5.15.10"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "libgcc": "",
+    "libstdc++": "",
+    "mesa-gl": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtbase-x11": ""
+  },
+  "scope": "system",
+  "sha256": "e2fe3ccf69f6e6a5a289fbd4536c2e21185a571b2865400bcfb58f7c15a39b36",
+  "size": 15031602,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/qmlscene-qt5",
+      "target": "../lib/qt5/bin/qmlscene"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Qml.so.5",
+      "target": "libQt5Qml.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Qml.so.5.15",
+      "target": "libQt5Qml.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QmlModels.so.5",
+      "target": "libQt5QmlModels.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QmlModels.so.5.15",
+      "target": "libQt5QmlModels.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QmlWorkerScript.so.5",
+      "target": "libQt5QmlWorkerScript.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QmlWorkerScript.so.5.15",
+      "target": "libQt5QmlWorkerScript.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Quick.so.5",
+      "target": "libQt5Quick.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5Quick.so.5.15",
+      "target": "libQt5Quick.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickParticles.so.5",
+      "target": "libQt5QuickParticles.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickParticles.so.5.15",
+      "target": "libQt5QuickParticles.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickShapes.so.5",
+      "target": "libQt5QuickShapes.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickShapes.so.5.15",
+      "target": "libQt5QuickShapes.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickTest.so.5",
+      "target": "libQt5QuickTest.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickTest.so.5.15",
+      "target": "libQt5QuickTest.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickWidgets.so.5",
+      "target": "libQt5QuickWidgets.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5QuickWidgets.so.5.15",
+      "target": "libQt5QuickWidgets.so.5.15.10"
+    }
+  ],
+  "system_requires": [
+    "so:libGL.so.1",
+    "so:libQt5Core.so.5",
+    "so:libQt5Gui.so.5",
+    "so:libQt5Network.so.5",
+    "so:libQt5Sql.so.5",
+    "so:libQt5Test.so.5",
+    "so:libQt5Widgets.so.5",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcc_s.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtdeclarative.airp",
+  "version": "5.15.10.git20230629"
+}

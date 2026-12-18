@@ -1,0 +1,72 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "a59ff9de2dbc9fc0af8a24cad24518ee64c50d0b6fe9961b4ac35a1431d34b9a",
+    "commit": "5536791d2fe0a4f97655ba11804315932c87366d",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "8e71e06af58a47b1d6d1fd8bc703400659519a78521b053b55af5483941ba47c",
+    "format": "apk",
+    "origin": "libgsf",
+    "pkgver": "1.14.53-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libgsf-1.14.53-r1.apk"
+  },
+  "description": "Utility library for reading and writing structured file formats",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/libgsf",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libgsf",
+  "provides": [
+    "so:libgsf-1.so.114",
+    "cmd:gsf-vba-dump",
+    "cmd:gsf"
+  ],
+  "provides_versioned": {
+    "cmd:gsf": "==1.14.53",
+    "cmd:gsf-vba-dump": "==1.14.53",
+    "so:libgsf-1.so.114": "==114.0.53"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libbz2": "",
+    "libintl": "",
+    "libxml2": "",
+    "musl": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "9b50256c871edddf19d17abce3c728a22e53648d2fe862052c1911449e65fda7",
+  "size": 222623,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgsf-1.so.114",
+      "target": "libgsf-1.so.114.0.53"
+    }
+  ],
+  "system_requires": [
+    "so:libbz2.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libxml2.so.2",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libgsf.airp",
+  "version": "1.14.53"
+}

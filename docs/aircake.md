@@ -276,7 +276,13 @@ image also ships `/etc/aircake/sources.json` (from `aircake-sources.json`) with
 `flairium-packages` source for converted app packages. During the image build
 `scripts/kde-rootfs.sh` additionally serves `packages/local/` as a temporary
 signed localhost index for packages missing from the public indexes, then
-removes that source and key from the rootfs. Change the main mirror with:
+removes that source and key from the rootfs. The Issue #55 `.airp` files are
+fetched from the public `local-packages-v1` GitHub Release asset by
+`scripts/fetch-local-packages.sh` (checksums in `packages/local/checksums.txt`);
+the image keeps that local package set and installs
+`/usr/local/bin/flarium-aircake-local`, which creates the same temporary
+signed localhost index when a profile or runtime is installed later. Change
+the main mirror with:
 
 ```sh
 aircake change github:OpenFiddles/Flairium-KDE@main

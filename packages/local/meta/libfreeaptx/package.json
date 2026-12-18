@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "17e7615c0fae81460bc4183a4bf4c60c2fefef5b3a3ed2a323eec93dac1ebf82",
+    "commit": "dda0b5a100ff8cb4bd50d64de0fc75157b33ca48",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ccf1178572d6e216a0db31731d7888d0734886f9a33cd33135e1362221e2f500",
+    "format": "apk",
+    "origin": "libfreeaptx",
+    "pkgver": "0.2.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libfreeaptx-0.2.2-r0.apk"
+  },
+  "description": "Free implementation of Audio Processing Technology codec (aptX)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/iamthehorker/libfreeaptx",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Marian Buschsieweke <marian.buschsieweke@posteo.net>",
+  "name": "libfreeaptx",
+  "provides": [
+    "so:libfreeaptx.so.0"
+  ],
+  "provides_versioned": {
+    "so:libfreeaptx.so.0": "==0.2.2"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "ef118e7fc736d45427bdc6d0d8c0132dd6ebe4c322e4d84f22374361d9cdb024",
+  "size": 21069,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libfreeaptx.so.0",
+      "target": "libfreeaptx.so.0.2.2"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libfreeaptx.airp",
+  "version": "0.2.2"
+}

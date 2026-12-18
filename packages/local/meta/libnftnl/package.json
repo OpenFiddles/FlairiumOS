@@ -1,0 +1,62 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "bef674635aec00dca296b8206751245f7664ba10c416f31c01a563af596720ae",
+    "commit": "454d33629e8f46c9b43d5c0937ac65f93678a2a8",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "31613440a25fe9faadc7b5001e3355e7c8192c26da20bd00ca5871caf72e9e9e",
+    "format": "apk",
+    "origin": "libnftnl",
+    "pkgver": "1.2.9-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libnftnl-1.2.9-r0.apk"
+  },
+  "description": "Netfilter library providing interface to the nf_tables subsystem",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://netfilter.org/projects/libnftnl",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Jakub Jirutka <jakub@jirutka.cz>",
+  "name": "libnftnl",
+  "provides": [
+    "libnftnl-libs",
+    "so:libnftnl.so.11"
+  ],
+  "provides_versioned": {
+    "libnftnl-libs": "==1.2.9",
+    "so:libnftnl.so.11": "==11.6.0"
+  },
+  "release": 0,
+  "replaces": [
+    "libnftnl-libs"
+  ],
+  "requires": {
+    "libmnl": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "40213af4256514efed9668745bb45b323b18e3dac62971d5e0f220e92da07902",
+  "size": 129906,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libnftnl.so.11",
+      "target": "libnftnl.so.11.6.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libmnl.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libnftnl.airp",
+  "version": "1.2.9"
+}

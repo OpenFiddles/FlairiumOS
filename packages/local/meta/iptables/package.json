@@ -1,0 +1,348 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [],
+      "name": ".post-upgrade",
+      "sha256": "0f3a07d5ea94a6d7add9bd0d6b556decf2592ba5c981902bc2b725a8905799cf",
+      "status": "unclassified-allowed",
+      "unclassified": [
+        "ver_old=$2",
+        "cat >&2 <<-EOF",
+        "*",
+        "* the \"iptables\" commands now point to xtables-nft-multi",
+        "* instead of xtables-legacy-multi. this means that by default,",
+        "* the kernel nftables backend is used instead of the iptables one.",
+        "*",
+        "* note that to keep working with your current loaded ruleset (if you want to",
+        "* make changes before rebooting, or save your rules), you have to install",
+        "* iptables-legacy. to save the rules, use iptables-legacy-save/ip6tables-legacy-save",
+        "* from that package (to where the rules are normally saved, IPTABLES_SAVE from",
+        "* /etc/conf.d/iptables / /etc/conf.d/ip6tables)",
+        "*",
+        "* because mixing backends is not supported, you should reboot your system.",
+        "*",
+        "EOF"
+      ]
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/ethertypes"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "defe876173d08fe30b664b2d9f60d0237298a639e3a7d0e3f83ac637fd6519db",
+    "commit": "28277d5f4176c119ea7253e017491512095a4acf",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "1a9372fe35ed29743004d8d98137ae77a4b45c5e28599f4c486a27a072a82263",
+    "format": "apk",
+    "origin": "iptables",
+    "pkgver": "1.8.11-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "iptables-1.8.11-r1.apk"
+  },
+  "description": "Linux kernel firewall, NAT and packet mangling tools",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.netfilter.org/projects/iptables/index.html",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "iptables",
+  "provides": [
+    "ip6tables",
+    "ebtables",
+    "cmd:arptables-nft-restore",
+    "cmd:arptables-nft-save",
+    "cmd:arptables-nft",
+    "cmd:arptables-restore",
+    "cmd:arptables-save",
+    "cmd:arptables-translate",
+    "cmd:arptables",
+    "cmd:ebtables-nft-restore",
+    "cmd:ebtables-nft-save",
+    "cmd:ebtables-nft",
+    "cmd:ebtables-restore",
+    "cmd:ebtables-save",
+    "cmd:ebtables-translate",
+    "cmd:ebtables",
+    "cmd:ip6tables-apply",
+    "cmd:ip6tables-nft-restore",
+    "cmd:ip6tables-nft-save",
+    "cmd:ip6tables-nft",
+    "cmd:ip6tables-restore-translate",
+    "cmd:ip6tables-restore",
+    "cmd:ip6tables-save",
+    "cmd:ip6tables-translate",
+    "cmd:ip6tables",
+    "cmd:iptables-apply",
+    "cmd:iptables-nft-restore",
+    "cmd:iptables-nft-save",
+    "cmd:iptables-nft",
+    "cmd:iptables-restore-translate",
+    "cmd:iptables-restore",
+    "cmd:iptables-save",
+    "cmd:iptables-translate",
+    "cmd:iptables",
+    "cmd:xtables-monitor",
+    "cmd:xtables-nft-multi"
+  ],
+  "provides_versioned": {
+    "cmd:arptables": "==1.8.11",
+    "cmd:arptables-nft": "==1.8.11",
+    "cmd:arptables-nft-restore": "==1.8.11",
+    "cmd:arptables-nft-save": "==1.8.11",
+    "cmd:arptables-restore": "==1.8.11",
+    "cmd:arptables-save": "==1.8.11",
+    "cmd:arptables-translate": "==1.8.11",
+    "cmd:ebtables": "==1.8.11",
+    "cmd:ebtables-nft": "==1.8.11",
+    "cmd:ebtables-nft-restore": "==1.8.11",
+    "cmd:ebtables-nft-save": "==1.8.11",
+    "cmd:ebtables-restore": "==1.8.11",
+    "cmd:ebtables-save": "==1.8.11",
+    "cmd:ebtables-translate": "==1.8.11",
+    "cmd:ip6tables": "==1.8.11",
+    "cmd:ip6tables-apply": "==1.8.11",
+    "cmd:ip6tables-nft": "==1.8.11",
+    "cmd:ip6tables-nft-restore": "==1.8.11",
+    "cmd:ip6tables-nft-save": "==1.8.11",
+    "cmd:ip6tables-restore": "==1.8.11",
+    "cmd:ip6tables-restore-translate": "==1.8.11",
+    "cmd:ip6tables-save": "==1.8.11",
+    "cmd:ip6tables-translate": "==1.8.11",
+    "cmd:iptables": "==1.8.11",
+    "cmd:iptables-apply": "==1.8.11",
+    "cmd:iptables-nft": "==1.8.11",
+    "cmd:iptables-nft-restore": "==1.8.11",
+    "cmd:iptables-nft-save": "==1.8.11",
+    "cmd:iptables-restore": "==1.8.11",
+    "cmd:iptables-restore-translate": "==1.8.11",
+    "cmd:iptables-save": "==1.8.11",
+    "cmd:iptables-translate": "==1.8.11",
+    "cmd:xtables-monitor": "==1.8.11",
+    "cmd:xtables-nft-multi": "==1.8.11",
+    "ebtables": "==1.8.11",
+    "ip6tables": "==1.8.11"
+  },
+  "release": 1,
+  "replaces": [
+    "ip6tables",
+    "ebtables"
+  ],
+  "requires": {
+    "libmnl": "",
+    "libnftnl": "",
+    "libxtables": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "b46dcc9020d2779a3f66b6d48f90194521412dd0735a9ec21540b6b6151a00c8",
+  "size": 2965929,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_DNAT.so",
+      "target": "libxt_NAT.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_MASQUERADE.so",
+      "target": "libxt_NAT.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_NOTRACK.so",
+      "target": "libxt_CT.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_REDIRECT.so",
+      "target": "libxt_NAT.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_SNAT.so",
+      "target": "libxt_NAT.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/xtables/libxt_state.so",
+      "target": "libxt_conntrack.so"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-nft",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-nft-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-nft-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/arptables-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-nft",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-nft-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-nft-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ebtables-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-apply",
+      "target": "iptables-apply"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-nft",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-nft-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-nft-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-restore-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/ip6tables-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-nft",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-nft-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-nft-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-restore",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-restore-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-save",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/iptables-translate",
+      "target": "xtables-nft-multi"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/sbin/xtables-monitor",
+      "target": "xtables-nft-multi"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libc.musl-x86_64.so.1",
+    "so:libmnl.so.0",
+    "so:libnftnl.so.11",
+    "so:libxtables.so.12"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/iptables.airp",
+  "version": "1.8.11"
+}

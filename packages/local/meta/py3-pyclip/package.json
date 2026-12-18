@@ -1,0 +1,52 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b3eaa2be80f002b49c01ec65802b4647b2edd84e85fa6d42b835d52f77542207",
+    "commit": "3cceb552d68c4b68fa055baeabd67a4ab8046abf",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ae32ec394f56397c0e7e2bfb2c01107b5c6399785a0716c68c7a27d3ad40ef38",
+    "format": "apk",
+    "origin": "py3-pyclip",
+    "pkgver": "0.7.0-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "py3-pyclip-0.7.0-r2.apk"
+  },
+  "description": "Cross-platform clipboard utilities supporting both binary and text data",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/spyoungtech/pyclip",
+  "hooks": [],
+  "icon": "",
+  "license": "Apache-2.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "py3-pyclip",
+  "provides": [
+    "cmd:pyclip",
+    "py3.12:pyclip"
+  ],
+  "provides_versioned": {
+    "cmd:pyclip": "==0.7.0",
+    "py3.12:pyclip": "==0.7.0"
+  },
+  "release": 2,
+  "replaces": [],
+  "requires": {
+    "python3": ">=3.12"
+  },
+  "scope": "system",
+  "sha256": "8465779178cc5f4670ab11762510a210ef158da55396ffc922d14215edcce415",
+  "size": 17128,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "cmd:xclip"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/py3-pyclip.airp",
+  "version": "0.7.0"
+}

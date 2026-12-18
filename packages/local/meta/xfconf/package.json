@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "edaac4d2ce4a33f8166c649bc5ec69a42e3375f304aec79e9464523e4564a62b",
+    "commit": "cb27080ea17eaf81c85df58be14c8dfcff368bb3",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "97609dd4e4c01a9e050130bc6f0cdd2268b4623bb41a5bc4e6caf7c3c6281222",
+    "format": "apk",
+    "origin": "xfconf",
+    "pkgver": "4.20.0-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xfconf-4.20.0-r1.apk"
+  },
+  "description": "Hierarchical configuration system for Xfce",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xfconf",
+  "provides": [
+    "so:libxfconf-0.so.3",
+    "cmd:xfconf-query"
+  ],
+  "provides_versioned": {
+    "cmd:xfconf-query": "==4.20.0",
+    "so:libxfconf-0.so.3": "==3.0.0"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libxfce4util": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "7c51bc2835fe7f0ef12d471dfccd5ddf19b6f097ff3399d58ca833c96aad9222",
+  "size": 129105,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxfconf-0.so.3",
+      "target": "libxfconf-0.so.3.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libxfce4util.so.7"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xfconf.airp",
+  "version": "4.20.0"
+}

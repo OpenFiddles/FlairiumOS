@@ -1,0 +1,78 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/anthy-conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "ee223934c9727c7b9629f277b9457c1f0d99c78e4c36ceb6913db64b9043136a",
+    "commit": "37b33da6292a8f0c31b8f64ca00f754b880f35fb",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "38e58fc0f4301c22cd47d34155c5d7c367dff609e3b25679f0d9004b5486ce5d",
+    "format": "apk",
+    "origin": "anthy",
+    "pkgver": "9100h-r4",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "anthy-9100h-r4.apk"
+  },
+  "description": "Hiragana text to Kana Kanji mixed text Japanese input method",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://sourceforge.jp/projects/anthy/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Will Sinatra <wpsinatra@gmail.com>",
+  "name": "anthy",
+  "provides": [
+    "so:libanthy.so.0",
+    "so:libanthydic.so.0",
+    "so:libanthyinput.so.0",
+    "cmd:anthy-agent",
+    "cmd:anthy-dic-tool",
+    "cmd:anthy-morphological-analyzer"
+  ],
+  "provides_versioned": {
+    "cmd:anthy-agent": "==9100h",
+    "cmd:anthy-dic-tool": "==9100h",
+    "cmd:anthy-morphological-analyzer": "==9100h",
+    "so:libanthy.so.0": "==0.1.0",
+    "so:libanthydic.so.0": "==0.1.0",
+    "so:libanthyinput.so.0": "==0.0.0"
+  },
+  "release": 4,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "4ec9f3cba1498115a759d2342c7b6a4d5b23db87f3801901b261374f0c7057ba",
+  "size": 7396393,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libanthy.so.0",
+      "target": "libanthy.so.0.1.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libanthydic.so.0",
+      "target": "libanthydic.so.0.1.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libanthyinput.so.0",
+      "target": "libanthyinput.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/anthy.airp",
+  "version": "9100h"
+}

@@ -1,0 +1,66 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "c2da70a64b26491d223a9a38ef72028f320b6c43313721bfac65f41ea698b82b",
+    "commit": "6867e384dbfbd0b8efadbca989e9778190e89496",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4643e2aecadf73b317a046e0cf8951c06f03b8255a1c00b6c91062f2e3fb8457",
+    "format": "apk",
+    "origin": "libnice",
+    "pkgver": "0.1.22-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libnice-0.1.22-r0.apk"
+  },
+  "description": "GLib ICE implementation",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://libnice.freedesktop.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later AND MPL-1.1",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libnice",
+  "provides": [
+    "so:libnice.so.10",
+    "cmd:stunbdc",
+    "cmd:stund"
+  ],
+  "provides_versioned": {
+    "cmd:stunbdc": "==0.1.22",
+    "cmd:stund": "==0.1.22",
+    "so:libnice.so.10": "==10.14.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "gnutls": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "5d2433602fde843333849e7971edf0d8ecf77864eba6235c748c4d86a9f677a3",
+  "size": 302374,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libnice.so.10",
+      "target": "libnice.so.10.14.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgnutls.so.30",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libnice.airp",
+  "version": "0.1.22"
+}

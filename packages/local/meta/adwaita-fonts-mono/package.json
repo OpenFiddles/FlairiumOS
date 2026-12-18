@@ -1,0 +1,42 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "any"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "1af6c822a5da129910c0ad1776e9e63e55d14fc27c1f57e8d24b4f904c1dd8be",
+    "commit": "bf6ea79f41c977102e572d706c3cea67e47e35ff",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "a34e496ee77398e6b9c94baa7fb1e5843830a541c20e6bc9465bf5c9ea0e1b51",
+    "format": "apk",
+    "origin": "adwaita-fonts",
+    "pkgver": "48.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "adwaita-fonts-mono-48.2-r0.apk"
+  },
+  "description": "The typefaces for GNOME (Mono)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gitlab.gnome.org/GNOME/adwaita-fonts",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "fossdd <fossdd@pwned.life>",
+  "name": "adwaita-fonts-mono",
+  "provides": [],
+  "provides_versioned": {},
+  "release": 0,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "845c11ccc287e3a878bb0d217fafe8c214a790aa02a5d8fc2cdd2e8623e0f757",
+  "size": 2342174,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/adwaita-fonts-mono.airp",
+  "version": "48.2"
+}

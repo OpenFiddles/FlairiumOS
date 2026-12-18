@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3ef9a3da45f0782617af21a1a02cd82f756cb8c351d9a39e2e1f71b42467c5dc",
+    "commit": "7ae3c9a78e2484f2fd6f34a3b1bf608d54bd4c0e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "579bc3ceeec6172234e8c9e082f24182e386b11f281a7f15eb32675d76e06060",
+    "format": "apk",
+    "origin": "gtk-layer-shell",
+    "pkgver": "0.9.2-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gtk-layer-shell-0.9.2-r0.apk"
+  },
+  "description": "Create panels and other desktop components in Wayland using the Layer Shell protocol",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/wmww/gtk-layer-shell",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-3.0-or-later AND MIT",
+  "maintainer": "fossdd <fossdd@pwned.life>",
+  "name": "gtk-layer-shell",
+  "provides": [
+    "so:libgtk-layer-shell.so.0"
+  ],
+  "provides_versioned": {
+    "so:libgtk-layer-shell.so.0": "==0.9.2"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "gtk+3.0": "",
+    "musl": "",
+    "wayland-libs-client": ""
+  },
+  "scope": "system",
+  "sha256": "1a39811fb3246d0111e7ed9bc676788b1b6dcaf46938b7a2b49cbdc9e04bce6d",
+  "size": 121351,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgtk-layer-shell.so.0",
+      "target": "libgtk-layer-shell.so.0.9.2"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgdk-3.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libwayland-client.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/gtk-layer-shell.airp",
+  "version": "0.9.2"
+}

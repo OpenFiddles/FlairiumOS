@@ -1,0 +1,109 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "c22991a97033c86d89846055aba2be9ba10428d12e3ae8593fae4bc44482d6a9",
+    "commit": "05d66308030897845fdb9b9c83277b43632d1a5d",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "8b5d93f34bbf72c38b48362b3ffd38f5d7f1fdb1a4f176441043baa580723933",
+    "format": "apk",
+    "origin": "qt5-qtwayland",
+    "pkgver": "5.15.10_git20230714-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "qt5-qtwayland-5.15.10_git20230714-r1.apk"
+  },
+  "description": "Provides APIs for Wayland",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.qt.io/developers/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "qt5-qtwayland",
+  "provides": [
+    "so:libqt5waylandclient.so.5",
+    "so:libqt5waylandcompositor.so.5"
+  ],
+  "provides_versioned": {
+    "so:libqt5waylandclient.so.5": "==5.15.10",
+    "so:libqt5waylandcompositor.so.5": "==5.15.10"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "fontconfig": "",
+    "freetype": "",
+    "glib": "",
+    "libgcc": "",
+    "libstdc++": "",
+    "libx11": "",
+    "libxcomposite": "",
+    "libxkbcommon": "",
+    "mesa-egl": "",
+    "mesa-gl": "",
+    "musl": "",
+    "qt5-qtbase": "",
+    "qt5-qtbase-x11": "",
+    "qt5-qtdeclarative": "",
+    "wayland-libs-client": "",
+    "wayland-libs-cursor": "",
+    "wayland-libs-egl": "",
+    "wayland-libs-server": ""
+  },
+  "scope": "system",
+  "sha256": "57913489b319ddb60cd5dcc0a5b8d6c5f4233e55a255a3584cfe978f07b034e6",
+  "size": 2749470,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5WaylandClient.so.5",
+      "target": "libQt5WaylandClient.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5WaylandClient.so.5.15",
+      "target": "libQt5WaylandClient.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5WaylandCompositor.so.5",
+      "target": "libQt5WaylandCompositor.so.5.15.10"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libQt5WaylandCompositor.so.5.15",
+      "target": "libQt5WaylandCompositor.so.5.15.10"
+    }
+  ],
+  "system_requires": [
+    "so:libEGL.so.1",
+    "so:libGL.so.1",
+    "so:libQt5Core.so.5",
+    "so:libQt5DBus.so.5",
+    "so:libQt5Gui.so.5",
+    "so:libQt5Qml.so.5",
+    "so:libQt5Quick.so.5",
+    "so:libX11.so.6",
+    "so:libXcomposite.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libfontconfig.so.1",
+    "so:libfreetype.so.6",
+    "so:libgcc_s.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libstdc++.so.6",
+    "so:libwayland-client.so.0",
+    "so:libwayland-cursor.so.0",
+    "so:libwayland-egl.so.1",
+    "so:libwayland-server.so.0",
+    "so:libxkbcommon.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/qt5-qtwayland.airp",
+  "version": "5.15.10.git20230714"
+}

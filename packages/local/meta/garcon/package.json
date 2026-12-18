@@ -1,0 +1,80 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/xdg/menus/xfce-applications.menu"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "b892acb372dbfa5e964b6fcb10da4298c5c1d0439bf27db2c265510507a2cc96",
+    "commit": "55613be702fe8b3fac184c25616873bd6914c44e",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "9705a1c2e0b80fa11b527d6bcf4a07ccc99a3d7c2865f6be1eded7dbfdaa174a",
+    "format": "apk",
+    "origin": "garcon",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "garcon-4.20.0-r0.apk"
+  },
+  "description": "a freedesktop.org compliant menu implementation based on GLib and GIO",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "garcon",
+  "provides": [
+    "so:libgarcon-1.so.0",
+    "so:libgarcon-gtk3-1.so.0"
+  ],
+  "provides_versioned": {
+    "so:libgarcon-1.so.0": "==0.0.0",
+    "so:libgarcon-gtk3-1.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [
+    "xfdesktop"
+  ],
+  "requires": {
+    "glib": "",
+    "gtk+3.0": "",
+    "libintl": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "eb89f87430f046f9d521a8df71782f994d72ee54b3386198e1c7500894945444",
+  "size": 155846,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgarcon-1.so.0",
+      "target": "libgarcon-1.so.0.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgarcon-gtk3-1.so.0",
+      "target": "libgarcon-gtk3-1.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgdk-3.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libintl.so.8",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/garcon.airp",
+  "version": "4.20.0"
+}

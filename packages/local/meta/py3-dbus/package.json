@@ -1,0 +1,55 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "a906326382a11e251cd1e5fe6bbb03d1f3d92b035763e9259bba7257d7c2ac12",
+    "commit": "661c87bf05636b42f0d9c794bc58d64732159457",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "fd51286237b3a099f002e83df101856fb9cc4fe758efc599ad8ede76ef3a9c10",
+    "format": "apk",
+    "origin": "py3-dbus",
+    "pkgver": "1.4.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "py3-dbus-1.4.0-r0.apk"
+  },
+  "description": "Python3 bindings for DBUS",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.freedesktop.org/wiki/Software/DBusBindings",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "py3-dbus",
+  "provides": [
+    "py3.12:dbus"
+  ],
+  "provides_versioned": {
+    "py3.12:dbus": "==1.4.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "dbus-libs": "",
+    "glib": "",
+    "musl": "",
+    "python3": ">=3.12"
+  },
+  "scope": "system",
+  "sha256": "da640b730e39a2d4f94879432539cbe233c028d2578715957157ea765e2f68d0",
+  "size": 106116,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libdbus-1.so.3",
+    "so:libglib-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/py3-dbus.airp",
+  "version": "1.4.0"
+}

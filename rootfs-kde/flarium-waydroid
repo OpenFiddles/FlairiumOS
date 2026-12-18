@@ -146,12 +146,19 @@ cmd_install() {
     # helpers; waydroid-nftables carries the NAT rules for the container
     # network. waydroid-openrc is NOT installed: FlairiumOS has no OpenRC --
     # this script starts the container itself.
-    as_root aircake --refresh update >/dev/null 2>&1 ||
-        warn "could not refresh the AirCake index; trying the cached index"
-    as_root aircake -y install waydroid waydroid-nftables || {
-        warn "aircake install waydroid waydroid-nftables failed (offline or index missing?)"
-        return 1
-    }
+    if [ -x /usr/local/bin/flarium-aircake-local ]; then
+        as_root /usr/local/bin/flarium-aircake-local install waydroid waydroid-nftables || {
+            warn "aircake install waydroid waydroid-nftables failed (offline or index missing?)"
+            return 1
+        }
+    else
+        as_root aircake --refresh update >/dev/null 2>&1 ||
+            warn "could not refresh the AirCake index; trying the cached index"
+        as_root aircake -y install waydroid waydroid-nftables || {
+            warn "aircake install waydroid waydroid-nftables failed (offline or index missing?)"
+            return 1
+        }
+    fi
     say "Installed. Next: flarium-waydroid init"
 }
 

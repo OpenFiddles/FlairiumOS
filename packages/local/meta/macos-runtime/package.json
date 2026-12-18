@@ -1,0 +1,19 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "macOS runtime stub: Darling study (partial)",
+  "format": 2,
+  "license": "GPL-3.0-only",
+  "maintainer": "OpenFiddles",
+  "name": "macos-runtime",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "efabc4d2a04c67a8305d250555cd4369d50427e17c70b4af40f4edbdded77cde",
+  "size": 593,
+  "url": "http://127.0.0.1:18080/macos-runtime.airp",
+  "version": "0.1.0"
+}

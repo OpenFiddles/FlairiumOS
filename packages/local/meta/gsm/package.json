@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "73d50d5667994e49d53090b6f47ed299af85b98d9991a84b2725f5b187abde5b",
+    "commit": "8bac74716d06c84627ab02d101fd9d2bafd0a34c",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "3e387ac5b482390dbdcf143b267ab699900634baa18e2efffe0dc6058a22b1ea",
+    "format": "apk",
+    "origin": "gsm",
+    "pkgver": "1.0.22-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gsm-1.0.22-r3.apk"
+  },
+  "description": "Shared libraries for GSM speech compressor",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.quut.com/gsm/",
+  "hooks": [],
+  "icon": "",
+  "license": "TU-Berlin-2.0",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "gsm",
+  "provides": [
+    "so:libgsm.so.1"
+  ],
+  "provides_versioned": {
+    "so:libgsm.so.1": "==1.0.12"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "7a927640f4037e8bafb7702928e5c6805f87a14d1b38552a22a8f063d5a6bcad",
+  "size": 38193,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgsm.so.1",
+      "target": "libgsm.so.1.0.12"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/gsm.airp",
+  "version": "1.0.22"
+}

@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "8cf84593d4a89162469f17436c6d8e9c2cef886f1d68f3b07a026f5b5a99ab20",
+    "commit": "24404e5284f5f3b629e32591998437c91151c410",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "5a912eda196c19b61b33239cc2270fadb905408332710b305f4c30e1038546b5",
+    "format": "apk",
+    "origin": "libsecret",
+    "pkgver": "0.21.7-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libsecret-0.21.7-r0.apk"
+  },
+  "description": "Library for storing and retrieving passwords and other secrets",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gnome.pages.gitlab.gnome.org/libsecret",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libsecret",
+  "provides": [
+    "so:libsecret-1.so.0",
+    "cmd:secret-tool"
+  ],
+  "provides_versioned": {
+    "cmd:secret-tool": "==0.21.7",
+    "so:libsecret-1.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libgcrypt": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "6da85542271b0a1b41d14e471711559e00c32f29a5f79d228a2586f1cd498009",
+  "size": 249094,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsecret-1.so.0",
+      "target": "libsecret-1.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgcrypt.so.20",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libsecret.airp",
+  "version": "0.21.7"
+}

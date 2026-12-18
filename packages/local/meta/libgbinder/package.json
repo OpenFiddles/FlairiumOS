@@ -1,0 +1,66 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "68ef99676d54ddc979ee7fa358ffe9746c1d5df257e3567cdbf136f163a67743",
+    "commit": "2aa983109d484e0ee12f26be37a91990654ac050",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "8fe8729098bafaf3c99c6940b471a8b4d7197d7055d26228664e3e2802c59c20",
+    "format": "apk",
+    "origin": "libgbinder",
+    "pkgver": "1.1.42-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libgbinder-1.1.42-r0.apk"
+  },
+  "description": "GLib-style interface to binder",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/mer-hybris/libgbinder",
+  "hooks": [],
+  "icon": "",
+  "license": "BSD-3-Clause",
+  "maintainer": "Bart Ribbers <bribbers@disroot.org>",
+  "name": "libgbinder",
+  "provides": [
+    "so:libgbinder.so.1"
+  ],
+  "provides_versioned": {
+    "so:libgbinder.so.1": "==1.1.42"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libglibutil": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "9042286c6704ecad64573b312a1bc8e370fc40f90f0de282d8cda8e6f9f399d9",
+  "size": 119347,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "external",
+      "path": "usr/lib/libgbinder.so.1",
+      "target": "libgbinder.so.1.1"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libgbinder.so.1.1",
+      "target": "libgbinder.so.1.1.42"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libglibutil.so.1",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libgbinder.airp",
+  "version": "1.1.42"
+}

@@ -1,0 +1,64 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6ebd1cd8e5683e21551c7694be02c3aa336f6b009fed8fd61e0a0194d7b7e211",
+    "commit": "482a65a7331e3a97bc140293209bfb7dd8b8e8d7",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "2f5f9f7874406807934d0d9580321b7a5068b31771dd7129772d51b67f86ec6a",
+    "format": "apk",
+    "origin": "zbar",
+    "pkgver": "0.23.93-r1",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libzbar-0.23.93-r1.apk"
+  },
+  "description": "Port of ZBAR BAR CODE READER (library)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://zbar.sourceforge.net/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Diego Queiroz <diego.queiroz@gmail.com>",
+  "name": "libzbar",
+  "provides": [
+    "so:libzbar.so.0"
+  ],
+  "provides_versioned": {
+    "so:libzbar.so.0": "==0.3.0"
+  },
+  "release": 1,
+  "replaces": [],
+  "requires": {
+    "dbus-libs": "",
+    "libjpeg-turbo": "",
+    "libx11": "",
+    "libxv": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "5c16d820e1c1d695a8dc1ac11671b1ed234fcd3a879e04d31942e8fcd304e058",
+  "size": 199385,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libzbar.so.0",
+      "target": "libzbar.so.0.3.0"
+    }
+  ],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libXv.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libdbus-1.so.3",
+    "so:libjpeg.so.8"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libzbar.airp",
+  "version": "0.23.93"
+}

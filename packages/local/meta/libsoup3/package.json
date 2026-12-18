@@ -1,0 +1,75 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "66beb74779dd15ad24415bf8f3a1aa20b3249608c6bccbf44aa4010ba18c5761",
+    "commit": "5d098ce4a2c741ddb32d99283a08df8007ce0a42",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "0109edb1627a69d64d9068f67a2238d662104ae58f2a6b4ef718f6eed6932521",
+    "format": "apk",
+    "origin": "libsoup3",
+    "pkgver": "3.6.5-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libsoup3-3.6.5-r0.apk"
+  },
+  "description": "Gnome HTTP client/server Library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://wiki.gnome.org/Projects/libsoup",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Patrycja Rosa <alpine@ptrcnull.me>",
+  "name": "libsoup3",
+  "provides": [
+    "so:libsoup-3.0.so.0"
+  ],
+  "provides_versioned": {
+    "so:libsoup-3.0.so.0": "==0.7.4"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "brotli-libs": "",
+    "glib": "",
+    "glib-networking": "",
+    "gsettings-desktop-schemas": "",
+    "libintl": "",
+    "libpsl": "",
+    "musl": "",
+    "nghttp2-libs": "",
+    "sqlite-libs": "",
+    "zlib": ""
+  },
+  "scope": "system",
+  "sha256": "ce5d81e640c86c404f46ecc42e22bac4a5e1389e9d6e97d730dc76703063fba3",
+  "size": 457010,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libsoup-3.0.so.0",
+      "target": "libsoup-3.0.so.0.7.4"
+    }
+  ],
+  "system_requires": [
+    "so:libbrotlidec.so.1",
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgmodule-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libnghttp2.so.14",
+    "so:libpsl.so.5",
+    "so:libsqlite3.so.0",
+    "so:libz.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libsoup3.airp",
+  "version": "3.6.5"
+}

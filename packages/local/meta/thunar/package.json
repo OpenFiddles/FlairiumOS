@@ -1,0 +1,137 @@
+{
+  "apk_scripts": [
+    {
+      "hooks": [
+        {
+          "action": "desktop-database"
+        },
+        {
+          "action": "icon-cache"
+        }
+      ],
+      "name": ".post-install",
+      "sha256": "24cb7be0a2ef717177df00f1c77f14e3b0f869e5e034c0ecffcf2f7fc665f6b4",
+      "status": "classified",
+      "unclassified": []
+    }
+  ],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/xdg/Thunar/uca.xml"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "56dfa9af42830c0c3bf4a2363675b1f80578c4e967f8d99f0773454acb19b64b",
+    "commit": "bbf4343c7186784db5e011334b501f8bea2e0a85",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "3a18dce51f9ad778aaa89ce3d5c227a42368cf36dfc25b7ff7a77a6d89393e3f",
+    "format": "apk",
+    "origin": "thunar",
+    "pkgver": "4.20.3-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "thunar-4.20.3-r0.apk"
+  },
+  "description": "File manager for Xfce",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://docs.xfce.org/xfce/thunar/start",
+  "hooks": [
+    {
+      "action": "desktop-database"
+    },
+    {
+      "action": "icon-cache"
+    }
+  ],
+  "icon": "",
+  "license": "GPL-2.0-or-later LGPL-2.0-only",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "thunar",
+  "provides": [
+    "so:libthunarx-3.so.0",
+    "cmd:thunar",
+    "cmd:thunar-settings",
+    "cmd:thunar"
+  ],
+  "provides_versioned": {
+    "cmd:thunar": "==4.20.3",
+    "cmd:thunar-settings": "==4.20.3",
+    "so:libthunarx-3.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "cairo": "",
+    "desktop-file-utils": "",
+    "exo-libs": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "hicolor-icon-theme": "",
+    "libatk-1.0": "",
+    "libexif": "",
+    "libgudev": "",
+    "libice": "",
+    "libintl": "",
+    "libnotify": "",
+    "libsm": "",
+    "libx11": "",
+    "libxfce4panel": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": "",
+    "pango": "",
+    "pcre2": "",
+    "shared-mime-info": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "3675c82807154101d6543b6128ed610102681b254dc912b79b60b1d62fe8fcf7",
+  "size": 830585,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/Thunar",
+      "target": "thunar"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libthunarx-3.so.0",
+      "target": "libthunarx-3.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "/bin/sh",
+    "so:libICE.so.6",
+    "so:libSM.so.6",
+    "so:libX11.so.6",
+    "so:libatk-1.0.so.0",
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo.so.2",
+    "so:libexif.so.12",
+    "so:libexo-2.so.0",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgmodule-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libgudev-1.0.so.0",
+    "so:libintl.so.8",
+    "so:libnotify.so.4",
+    "so:libpango-1.0.so.0",
+    "so:libpcre2-8.so.0",
+    "so:libxfce4kbd-private-3.so.0",
+    "so:libxfce4panel-2.0.so.4",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/thunar.airp",
+  "version": "4.20.3"
+}

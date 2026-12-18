@@ -1,0 +1,62 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "d374d70b74f03d0a1ff53643cf2d0c5641ae7660e1979c67c6cf703e3fe0b8c4",
+    "commit": "c9247a23f6a64eefde9d75b2e6a7c7c7454d8c83",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "92ff2b7902eac7380e08212cbd5c2b58611522736072fa5e66fd06956a1f1076",
+    "format": "apk",
+    "origin": "harfbuzz",
+    "pkgver": "11.2.1-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "harfbuzz-icu-11.2.1-r0.apk"
+  },
+  "description": "Harfbuzz ICU support library",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://harfbuzz.github.io/",
+  "hooks": [],
+  "icon": "",
+  "license": "MIT",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "harfbuzz-icu",
+  "provides": [
+    "so:libharfbuzz-icu.so.0"
+  ],
+  "provides_versioned": {
+    "so:libharfbuzz-icu.so.0": "==0.61121.0"
+  },
+  "release": 0,
+  "replaces": [
+    "harfbuzz"
+  ],
+  "requires": {
+    "harfbuzz": "",
+    "icu-libs": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "7bd3aae5dadb562256a2f6df45433d9f6783864e9402adaa0960a0d7ebed1a76",
+  "size": 7028,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libharfbuzz-icu.so.0",
+      "target": "libharfbuzz-icu.so.0.61121.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libharfbuzz.so.0",
+    "so:libicuuc.so.76"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/harfbuzz-icu.airp",
+  "version": "11.2.1"
+}

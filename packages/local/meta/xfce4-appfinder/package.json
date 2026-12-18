@@ -1,0 +1,82 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "6edab657c13fd76f3d2edc45dfe26a8a72d1978e1874063faa6ca45ffa07f12e",
+    "commit": "5add03b41ce1184a93da7100c04090b9f893d2a9",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "95c6dd76530e0151f3f911a6e84f19d121b64c7d116a27960ca1059c2c4462b0",
+    "format": "apk",
+    "origin": "xfce4-appfinder",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xfce4-appfinder-4.20.0-r0.apk"
+  },
+  "description": "Xfce application finder",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://xfce.org/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xfce4-appfinder",
+  "provides": [
+    "cmd:xfce4-appfinder",
+    "cmd:xfrun4"
+  ],
+  "provides_versioned": {
+    "cmd:xfce4-appfinder": "==4.20.0",
+    "cmd:xfrun4": "==4.20.0"
+  },
+  "release": 0,
+  "replaces": [
+    "xfce-utils"
+  ],
+  "requires": {
+    "cairo": "",
+    "cairo-gobject": "",
+    "garcon": "",
+    "gdk-pixbuf": "",
+    "glib": "",
+    "gtk+3.0": "",
+    "hicolor-icon-theme": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "c0b690fb971ca687abb6854b048214785203b90bb78e9dc4976d1815652728d2",
+  "size": 126427,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/xfrun4",
+      "target": "xfce4-appfinder"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libcairo-gobject.so.2",
+    "so:libcairo.so.2",
+    "so:libgarcon-1.so.0",
+    "so:libgdk-3.so.0",
+    "so:libgdk_pixbuf-2.0.so.0",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xfce4-appfinder.airp",
+  "version": "4.20.0"
+}

@@ -1,0 +1,56 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "8a79389d7ebb116f72ae19db61bcbb375286a1fda7423eccefcea739a9ab2596",
+    "commit": "de8de479d6afadaebd300120df3af802c87bc193",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "e6e510501d8018b7609db89d5232af4f695aa1aee9734d9ba9dcf06533b48142",
+    "format": "apk",
+    "origin": "libexif",
+    "pkgver": "0.6.25-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libexif-0.6.25-r0.apk"
+  },
+  "description": "library to parse an EXIF file and read the data from those tags",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://sourceforge.net/projects/libexif/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libexif",
+  "provides": [
+    "so:libexif.so.12"
+  ],
+  "provides_versioned": {
+    "so:libexif.so.12": "==12.3.4"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "6c0402626a7f7a8cbaac279faf52968982960c9ef704c24e4e13be3ac394fc66",
+  "size": 137604,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libexif.so.12",
+      "target": "libexif.so.12.3.4"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libexif.airp",
+  "version": "0.6.25"
+}

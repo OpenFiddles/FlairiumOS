@@ -1,0 +1,71 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "85ffcd727179d10bf2bde2bd5bf89a462a75ed9bf70fe49db364f96a180c35e7",
+    "commit": "6867e384dbfbd0b8efadbca989e9778190e89496",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "53324929054637ad6f8a800d64797b3d4c76ea75bf501fc63c1206ee7f07fb97",
+    "format": "apk",
+    "origin": "thunar-volman",
+    "pkgver": "4.20.0-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "thunar-volman-4.20.0-r0.apk"
+  },
+  "description": "Thunar extension for volumes management",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://goodies.xfce.org/projects/thunar-plugins/thunar-volman",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "thunar-volman",
+  "provides": [
+    "cmd:thunar-volman-settings",
+    "cmd:thunar-volman"
+  ],
+  "provides_versioned": {
+    "cmd:thunar-volman": "==4.20.0",
+    "cmd:thunar-volman-settings": "==4.20.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "gtk+3.0": "",
+    "libgudev": "",
+    "libnotify": "",
+    "libxfce4ui": "",
+    "libxfce4util": "",
+    "musl": "",
+    "pango": "",
+    "thunar": "",
+    "xfconf": ""
+  },
+  "scope": "system",
+  "sha256": "98d4415943e25e09488f52292124fdc419bf38a8bc9826e0c9df3b9bbbfafe7f",
+  "size": 41563,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgtk-3.so.0",
+    "so:libgudev-1.0.so.0",
+    "so:libnotify.so.4",
+    "so:libpango-1.0.so.0",
+    "so:libxfce4ui-2.so.0",
+    "so:libxfce4util.so.7",
+    "so:libxfconf-0.so.3"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/thunar-volman.airp",
+  "version": "4.20.0"
+}

@@ -1,0 +1,71 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "01fba495b186455b485d6c5f42a2a763f382826fd212348c5cd7797de96972d4",
+    "commit": "33283848034c9885d984c8e8697c645c57324938",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4007295b3e7d916663b6403699767aca2e0eb6346dae9e83164fe7aa3734e6d1",
+    "format": "apk",
+    "origin": "libxklavier",
+    "pkgver": "5.4-r8",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "libxklavier-5.4-r8.apk"
+  },
+  "description": "High-level API for X Keyboard Extension",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://gswitchit.sourceforge.net/",
+  "hooks": [],
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "libxklavier",
+  "provides": [
+    "so:libxklavier.so.16"
+  ],
+  "provides_versioned": {
+    "so:libxklavier.so.16": "==16.4.0"
+  },
+  "release": 8,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "iso-codes": "",
+    "libintl": "",
+    "libx11": "",
+    "libxi": "",
+    "libxkbfile": "",
+    "libxml2": "",
+    "musl": "",
+    "xkeyboard-config": ""
+  },
+  "scope": "system",
+  "sha256": "1733bf6ccb42a291ea694889d19e77534a26b8ed95253d0f9c14ebddb8ce92d5",
+  "size": 85683,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libxklavier.so.16",
+      "target": "libxklavier.so.16.4.0"
+    }
+  ],
+  "system_requires": [
+    "so:libX11.so.6",
+    "so:libXi.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libintl.so.8",
+    "so:libxkbfile.so.1",
+    "so:libxml2.so.2"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/libxklavier.airp",
+  "version": "5.4"
+}

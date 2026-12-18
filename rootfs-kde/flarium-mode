@@ -310,9 +310,16 @@ install_mode() {  # install_mode <full|light|minimal|mobile> -> 0 when usable
         notify_error "aircake is not installed, so $_pkg cannot be fetched. Mode unchanged."
         return 1
     fi
-    "$AIRCAKE" --refresh update >/dev/null 2>&1 || true
-    # shellcheck disable=SC2086  # package list, split on purpose
-    if ! "$AIRCAKE" -y install $_pkgs; then
+    _install=0
+    if [ "$AIRCAKE" = aircake ] && [ -x /usr/local/bin/flarium-aircake-local ]; then
+        # shellcheck disable=SC2086  # package list, split on purpose
+        /usr/local/bin/flarium-aircake-local install $_pkgs || _install=$?
+    else
+        "$AIRCAKE" --refresh update >/dev/null 2>&1 || true
+        # shellcheck disable=SC2086  # package list, split on purpose
+        "$AIRCAKE" -y install $_pkgs || _install=$?
+    fi
+    if [ "$_install" != 0 ]; then
         # Some image files may already exist without an owner (baked shell
         # overrides); the session check below decides whether the mode works.
         if ! pkg_installed "$_pkg"; then

@@ -1,0 +1,68 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [
+    "/etc/UPower/UPower.conf"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "7bef8586ca31bd1d14407242a6e76572e3d975f37438b2cf15a7ce249b32c3a7",
+    "commit": "6cfe91b6b718bd9cd4cc3488ee400ad6bb33ff08",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "ec842ddce48e883cce6c6b806c124fe98a19ebd7f8b10da7b990bc83416c9533",
+    "format": "apk",
+    "origin": "upower",
+    "pkgver": "1.90.9-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "upower-1.90.9-r0.apk"
+  },
+  "description": "Power Management Services",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://upower.freedesktop.org",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "upower",
+  "provides": [
+    "so:libupower-glib.so.3",
+    "cmd:upower"
+  ],
+  "provides_versioned": {
+    "cmd:upower": "==1.90.9",
+    "so:libupower-glib.so.3": "==3.1.0"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "glib": "",
+    "libgudev": "",
+    "musl": "",
+    "polkit-elogind-libs": ""
+  },
+  "scope": "system",
+  "sha256": "b45a2cb60bf327f1e42d3e7aeacd5fa1d4a7093d871e9449ded48db51e4491f2",
+  "size": 156345,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libupower-glib.so.3",
+      "target": "libupower-glib.so.3.1.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0",
+    "so:libgudev-1.0.so.0",
+    "so:libpolkit-gobject-1.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/upower.airp",
+  "version": "1.90.9"
+}

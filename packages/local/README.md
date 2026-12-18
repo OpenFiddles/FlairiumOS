@@ -4,8 +4,42 @@ These packages are missing from the signed public OpenFiddles indexes
 (`github:OpenFiddles/Flairium-KDE` and `bitbucket:openfiddles/flairium-packages`),
 or the public index carries them with an underscore version (`6.5_p20250503`,
 `0.7_git20231028`, `0.18_git20231016`, `8.62_git20231124`, `4.2.1_p1`)
-that Rust AirCake rejects. They are installed through Rust AirCake from a
-temporary signed local index, together with the public indexes.
+that AirCake rejects. They are installed through AirCake from a temporary
+signed local index, together with the public indexes.
+
+## Where the packages live
+
+There are 170 `.airp` files and 170 `meta/<name>/package.json` folders:
+
+- **Issue #54 packages (34 `.airp` files, desktop base):** in Git under
+  `packages/local/files/`. Their `meta/` metadata is also in Git.
+- **Issue #55 packages (136 `.airp` files, profiles, Waydroid, Wine):** not in
+  Git because of GitHub's 100 MB file limit (`git.airp` is 225 MB and
+  `wine.airp` is 131 MB), and the whole set is 706 MB. All 136 `.airp` files
+  and all 170 `meta/` folders are published as one public GitHub Release asset
+  on `OpenFiddles/FlairiumOS`, release tag `local-packages-v1`:
+
+  ```text
+  https://github.com/OpenFiddles/FlairiumOS/releases/download/local-packages-v1/flairium-local-packages-170.tar.gz
+  ```
+
+  The asset carries `files/` (all 170 local `.airp` files; the 34 Issue #54
+  files are the same bytes as the ones in Git) and `meta/` (all 170 metadata
+  folders). `scripts/fetch-local-packages.sh` downloads it into
+  `cache/local-packages/`, checks its SHA-256 against
+  `packages/local/local-packages.tar.gz.sha256`, unpacks `files/` and `meta/`
+  into `packages/local/`, and checks every `.airp` against
+  `packages/local/checksums.txt`. `scripts/kde-rootfs.sh` calls that script
+  before it builds the local index. The Issue #55 `.airp` files and metadata
+  are fetched from the release asset, not from one build folder.
+
+  At image build, `scripts/kde-rootfs.sh` copies the local `.airp` files and
+  `meta/` into the rootfs at `/usr/share/flarium/aircake-local/` and installs
+  `/usr/local/bin/flarium-aircake-local`. That helper signs a temporary
+  localhost index with a throwaway key, downloads/installs the requested
+  packages together with the public indexes, and removes the local source,
+  key and index cache afterwards. `flarium-setup`, `flarium-mode`,
+  `flarium-runtimes` and `flarium-waydroid` use it when present.
 
 ## Issue #54 packages (desktop base)
 
@@ -26,12 +60,12 @@ temporary signed local index, together with the public indexes.
   `/usr/share/icu/76.1/icudt76l.dat`, so installing full as well fails the
   AirCake ownership check. The payload is unchanged and the ICU data file is
   installed by `icu-data-en`.
-- `libllvm20` was built with Rust AirP from `libLLVM.so.20.1` extracted
-  from Alpine `llvm20-libs` 20.1.8. The full package (4 files, 713 MB)
-  exceeds AirCake's safe-unpack limit, and Mesa's `libgallium-25.1.9.so`
-  (loaded by `libEGL.so.1`/`libGL.so.1`, which Qt6Gui needs) links against
-  this library. The 61 MB `.airp` carries only the shared library.
-- `libkf6breezeicons` was built with Rust AirP from the
+- `libllvm20` was built with AirP from `libLLVM.so.20.1` extracted from
+  Alpine `llvm20-libs` 20.1.8. The full package (4 files, 713 MB) exceeds
+  AirCake's safe-unpack limit, and Mesa's `libgallium-25.1.9.so` (loaded by
+  `libEGL.so.1`/`libGL.so.1`, which Qt6Gui needs) links against this library.
+  The 61 MB `.airp` carries only the shared library.
+- `libkf6breezeicons` was built with AirP from the
   `libKF6BreezeIcons.so.6` library extracted from Alpine `breeze-icons`
   6.13.0. The full `breeze-icons` package (31,667 files, 125 MB) exceeds
   AirCake's safe-unpack limit, so the desktop gets the library that
@@ -41,7 +75,8 @@ temporary signed local index, together with the public indexes.
 ## Issue #55 packages (profiles, Waydroid, Wine)
 
 The runtime tools no longer call `apk`; they install AirCake package lists.
-The packages those lists need that the public indexes do not carry are here:
+The Issue #55 packages are the 136 local `.airp` files published in the
+`local-packages-v1` release asset:
 
 - **Converted with `apk2airp`** from Alpine 3.22 (`main` and `community`,
   x86_64), 130 packages: Minimal tools (`tmux micro htop mc curl git` and
@@ -63,6 +98,16 @@ The packages those lists need that the public indexes do not carry are here:
   `qt5-qtbase-x11`, `qt5-qtwayland` `5.15.10_git20230714` →
   `5.15.10.git20230714`; `librtmp` `2.4_git20190330` → `2.4.git20190330`);
   the payload is unchanged.
+- **Rebuilt for this issue:** 20 converted packages were missing from the
+  original build output (`adwaita-fonts-mono`, `anthy`, `git`,
+  `gst-plugins-bad`, `iptables`, `kyotocabinet`, `libpinyin`, `librsvg`,
+  `mc`, `micro`, `plasma-mobile`, `presage`, `qt5-qtbase`,
+  `qt5-qtbase-x11`, `qt5-qtdeclarative`, `qt5-qtquickcontrols2`,
+  `qt5-qtwayland`, `webkit2gtk-4.1`, `wine`, `maliit-keyboard`). They were
+  rebuilt from the Alpine 3.22 x86_64 `.apk` files with `apk2airp 0.1.0`
+  (`fetch ... --allow-scripts`) and AirP (`airp make`), using the Issue #55
+  metadata (`requires`, normalized versions) and no `apk` tool. Each was
+  checked with `airp verify`.
 - **AirP meta/stub packages** with a marker file under
   `/usr/share/flarium/`:
   - `xfce4` 4.20 requires the Xfce Light stack packages (the Alpine `xfce4`
@@ -82,12 +127,16 @@ The packages those lists need that the public indexes do not carry are here:
   meta packages above.
 
 Publishing these in the signed public indexes is still open: it needs the
-production index signing key, which is not in the repository.
+production index signing key, which is not in the repository. The release
+asset is the public home for the package bytes until then.
 
-Every `.airp` was verified with `airp verify` and indexed/signed with
-`aircake index --root ... --sign`.
+Every `.airp` was verified with `airp verify`; `packages/local/checksums.txt`
+pins every `.airp` file and `packages/local/local-packages.tar.gz.sha256` pins
+the release bundle. The local index is signed at build time and at runtime
+with throwaway keys.
 
-`meta/<name>/package.json` is the package's `.airp` metadata with its `url`
-pointing at the local HTTP index; `scripts/kde-rootfs.sh` copies the files,
-replaces the port with a free local port, signs the index with a temporary
-key, and removes the local source and key after the install.
+`meta/<name>/package.json` is the package's metadata with its `url` pointing
+at the local HTTP index; `scripts/kde-rootfs.sh` and
+`/usr/local/bin/flarium-aircake-local` copy the files, replace the port with a
+free local port, sign the index with a temporary key, and remove the local
+source and key after the install.

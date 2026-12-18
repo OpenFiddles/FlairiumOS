@@ -1,0 +1,70 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "c742b06a77ffdce791d440386f22a943245b7c90472e8c473c9413c27b64d95d",
+    "commit": "77ce154b13a366a8f4ee9be915b72caf0e06a245",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "6f54dea5debe527e65d2f18c298fbf7bb62593d6e8bae063f4c8274ffe74541b",
+    "format": "apk",
+    "origin": "polkit",
+    "pkgver": "126-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "polkit-noelogind-libs-126-r0.apk"
+  },
+  "description": "Application development toolkit for controlling system-wide privileges (libraries)",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://github.com/polkit-org/polkit",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "polkit-noelogind-libs",
+  "provides": [
+    "polkit-libs",
+    "so:libpolkit-agent-1.so.0",
+    "so:libpolkit-gobject-1.so.0"
+  ],
+  "provides_versioned": {
+    "so:libpolkit-agent-1.so.0": "==0.0.0",
+    "so:libpolkit-gobject-1.so.0": "==0.0.0"
+  },
+  "release": 0,
+  "replaces": [
+    "polkit-elogind-libs"
+  ],
+  "requires": {
+    "glib": "",
+    "musl": ""
+  },
+  "scope": "system",
+  "sha256": "a07b9f50e42ae58b0e91ca003f988f1f332497d6c8fcdb804c4ee8e47f07eb9c",
+  "size": 104416,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libpolkit-agent-1.so.0",
+      "target": "libpolkit-agent-1.so.0.0.0"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/lib/libpolkit-gobject-1.so.0",
+      "target": "libpolkit-gobject-1.so.0.0.0"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:libgio-2.0.so.0",
+    "so:libglib-2.0.so.0",
+    "so:libgobject-2.0.so.0"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/polkit-noelogind-libs.airp",
+  "version": "126"
+}
