@@ -26,5 +26,6 @@ artifacts/grub-theme-bg.png
 *.key
 *flarium-mok*.pem
 
-# Rust userland build output.
+# Rust userland and Flarium app build output.
 userland/target/
+apps/*/target/

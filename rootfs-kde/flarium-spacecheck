@@ -17,6 +17,13 @@
 # reported, not treated as an error here.
 set -u
 
+# FlairiumOS's own default apps: prove each binary is present and starts, on
+# the serial port as well as the session log. flarium-session runs this at
+# boot, and the boot smoke reads these lines.
+if [ -x /usr/local/bin/flarium-apps-check ]; then
+    /usr/local/bin/flarium-apps-check 2>&1 || true
+fi
+
 path=${1:-/}
 
 # df is in BusyBox in this image. When it is missing, say so in one line
