@@ -1,18 +1,19 @@
 # FlairiumOS updates
 
-`flarium-update` is the system updater. It drives the two places
-FlairiumOS software comes from, in one command:
+`flarium-update` is the system updater. Every FlairiumOS package (system
+packages, Plasma/Xfce apps, profiles, `flarium-setup`, AirP, …) comes from
+the signed AirCake indexes, so there is one layer and one tool:
 
 | Layer | Source | Tool underneath |
 | --- | --- | --- |
-| System packages (Plasma/Xfce, apps, tools) | signed OpenFiddles AirCake indexes | `aircake update` + `aircake upgrade` in the new rootfs; `flarium-update` still has an `apk upgrade` branch from the old Alpine rootfs |
-| FlairiumOS packages (desktop profiles, `flarium-setup`, AirP, …) | public Flairium-KDE / flarium-packages repos | `aircake update` + `aircake upgrade` |
+| All packages (Plasma/Xfce, apps, tools, FlairiumOS layer) | signed OpenFiddles AirCake indexes + local `.airp` packages | `aircake update` + `aircake -y upgrade` |
 
-Note (issue #54): the desktop rootfs is now built on AirBase with no `apk`,
-`/etc/apk` or `/lib/apk`. `flarium-update`'s apk layer finds no `apk` on that
-rootfs and skips/reports it; converting the update script fully to AirCake is
-still open. The transcripts later in this file were recorded on the earlier
-Alpine rootfs and are kept as history.
+Issue #55 removed the old Alpine rootfs `apk` layer from `flarium-update`:
+no `apk update`, no `apk upgrade`, no `/etc/apk/world` backup, and
+`flarium-update-notify` parses only the AirCake section (`APK=0` stays in the
+state file for compatibility). The transcripts later in this file were
+recorded on the earlier Alpine rootfs and are kept as history. Proof for the
+AirCake-only updater is in `artifacts/` from the issue #55 QEMU run.
 
 AirP creates packages, AirCake manages them, `flarium-update` keeps the
 whole system current. (The repo-root `./flarium` command is the
@@ -35,10 +36,11 @@ terminal. A setup-screen hook (KWin QML / TUI) is planned; it will call
 `flarium-update check` / `apply` rather than reimplementing them.
 
 `check` reports the OS version (from `/etc/flarium-build`, written at
-image build time from `VERSION`), the desktop profile, how many apk
-packages can be upgraded (on the old Alpine rootfs), and which AirCake
-packages are outdated (including profile/setup packages). Offline is a clear
-report, not a crash: each layer is skipped with a note.
+image build time from `VERSION`), the desktop profile, and which AirCake
+packages are outdated (including profile/setup packages). It prints one
+section, `FlairiumOS packages (AirCake):`. Offline or no permission is a
+clear report, not a crash: the check is skipped with a note. The state file
+still carries `APK=0` beside `AIRCAKE=<n>` for older readers.
 
 ## Update notifications (issue #43)
 
@@ -53,13 +55,13 @@ program (`rootfs-kde/flarium-update-notify.rs`, built the same way as
   and writes `/run/flarium/update-notify.state`, mode 0644:
   `STATUS=ok|error`, `APK=<n>`, `AIRCAKE=<n>`, `REASON=...`,
   `CHECKED_AT=...`. Running the check as root is what lets it refresh the
-  apk and AirCake indexes; a normal user still cannot (issue #25). A second
+  AirCake index; a normal user still cannot (issue #25). A second
   daemon exits at once through the pidfile `/run/flarium/update-notify.pid`.
 - **Desktop watcher.** Inside the Plasma session (`flarium-x11`, in the
   desktop user's D-Bus session), `flarium-update-notify watch` reads that
-  result file. Only `STATUS=ok` with at least one apk or AirCake update
-  shows a Plasma notification, naming both counts: "`N` apk update(s) and
-  `M` AirCake update(s) are available. Click to open Software Update." It
+  result file. Only `STATUS=ok` with at least one AirCake update
+  shows a Plasma notification: "`N` AirCake update(s) are available. Click to
+  open Software Update." It
   is shown once per login session. Clicking the notification invokes the
   default action (`Open Software Update`) and opens the **Software Update**
   desktop entry (`kioclient exec
@@ -68,8 +70,8 @@ program (`rootfs-kde/flarium-update-notify.rs`, built the same way as
 - **Quiet cases.** Zero updates, an offline/failed check, or a result file
   that does not exist yet shows nothing at all. Failures are written to the
   session log, never popped up. The watcher logs one line saying what it
-  decided (`updates available`, `no updates ... nothing shown`, or
-  `check failed (...) ... staying quiet`).
+  decided (`updates available: aircake=N`, `no updates (aircake=0); nothing
+  shown`, or `check failed (...) ... staying quiet`).
 
 The daemon's log is `/var/log/flarium-update-notify.log`; the watcher logs
 into the normal session log. The daemon can be run by hand with
@@ -81,19 +83,19 @@ into the normal session log. The daemon can be run by hand with
 1. Refuses to run without root (`doas flarium-update apply`), and
    refuses to run twice at once (lock directory).
 2. Snapshots `/etc/flarium/`, the AirCake database
-   (`/var/lib/aircake/db.json`), the apk world file, and
-   `/etc/flarium-build` to `/var/lib/flarium/backups/<timestamp>/`.
-   The newest 5 backups are kept.
-3. `apk upgrade` for the Alpine base.
-4. `aircake update` (refresh the package index) and `aircake -y upgrade`.
-5. Logs everything to `/var/log/flarium-update.log` and records
+   (`/var/lib/aircake/db.json`), and `/etc/flarium-build` to
+   `/var/lib/flarium/backups/<timestamp>/`. The newest 5 backups are kept.
+3. `aircake update` (refresh the signed package index) and
+   `aircake -y upgrade`.
+4. Logs everything to `/var/log/flarium-update.log` and records
    `LAST_RUN` / `RESULT` in `/var/lib/flarium/update-state`
-   (`flarium-update status` reads it).
-6. **Never reboots.** If the kernel or Plasma changed, it says so and
+   (`flarium-update status` reads it). A failed upgrade records
+   `aircake-failed`.
+5. **Never reboots.** If the kernel or Plasma changed, it says so and
    leaves the reboot to you.
 
-`--dry-run` prints the plan, runs `apk upgrade --simulate` and
-`aircake outdated`, and changes nothing (no backup, no state file). It
+`--dry-run` prints the plan, runs `aircake outdated`, and changes nothing
+(no backup, no state file). It
 takes the lock and writes its log line, so it needs write access to
 `/var/lib/flarium` and `/var/log`; on this image that means root. Without
 it, the dry run names the path it could not write and exits 1.
@@ -105,10 +107,10 @@ AirCake database from a backup (snapshotting the current state first,
 so the restore is itself undoable). That covers "the update broke my
 desktop profile / package records".
 
-Rolling back the Alpine packages themselves is **not** promised in v1:
-apk has no transaction rollback, and pretending otherwise would be
-worse than saying so. The backed-up apk world file records what was
-installed, which is the starting point for manual recovery.
+Rolling back package files themselves is **not** promised in v1:
+pretending otherwise would be worse than saying so. The backed-up
+`/etc/flarium` and AirCake database are the starting point for recovery;
+AirCake's own install journal handles interrupted transactions.
 
 ## Channels
 
@@ -167,8 +169,7 @@ How they are fixed:
 
 - `check` tells a permission problem from a network problem. When a tool
   fails because this user cannot write the place it needs, `check` says so,
-  names that path (`/var/cache/apk` and `/lib/apk/db` for apk,
-  `/var/lib/aircake` for AirCake), and shows the tool's own error line. The
+  names that path (`/var/lib/aircake`), and shows the tool's own error line. The
   `(offline?)` wording now belongs only to a real failure to reach the
   repositories.
 - `apply` takes the lock before every step that can fail on permissions, and

@@ -1,0 +1,16 @@
+### CMD: stty -echo 2>/dev/null; echo READY -> READY:0
+### CMD: ip link set lo up; (python3 -m http.server 18080 --bind 127.0.0.1 --directory /opt/aircake-issue55 >/tmp/issue55-http.log 2>&1 &); sleep 2; modprobe virtio_net 2>&1; flarium-network up -> __M44143978__:0
+### CMD: echo "apk: $(command -v apk || echo not-present)"; aircake --refresh update 2>&1 | tail -2 -> __M57197723__:0
+### CMD: flarium-mode --dry-run light; flarium-mode --dry-run mobile -> __M69164837__:0
+### CMD: flarium-mode light --yes -> __M93902976__:0
+### CMD: aircake installed | grep -E "^(desktop-xfce|xfce4|xfwm4|thunar|xfce4-terminal) "; command -v xfce4-session xfce4-panel xfwm4 thunar xfce4-terminal -> __M55993521__:0
+### CMD: flarium-runtimes install windows -> __M68563341__:0
+### CMD: aircake installed | grep -E "^(wine|windows-runtime) "; command -v wine; wine --version -> __M18459821__:0
+### CMD: flarium-mode minimal --yes -> __M28311880__:0
+### CMD: aircake installed | grep -E "^(desktop-tui|tmux|micro|htop|mc|curl|git) "; command -v tmux micro htop mc curl git -> __M40202024__:0
+### CMD: grep -E "^(DESKTOP_PROFILE|MIRROR)=" /etc/flarium/setup.conf; grep "^index =" /etc/aircake.conf; ls /etc/apk 2>&1 -> __M49356505__:2
+### CMD: flarium-update check -> __M57209160__:0
+### CMD: flarium-update apply --dry-run -> __M69425932__:0
+### CMD: flarium-update-notify check; cat /run/flarium/update-notify.state -> __M79607202__:0
+### CMD: /sbin/poweroff -> (marker missing)
+QEMU exit 0

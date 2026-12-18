@@ -7,7 +7,7 @@ or the public index carries them with an underscore version (`6.5_p20250503`,
 that Rust AirCake rejects. They are installed through Rust AirCake from a
 temporary signed local index, together with the public indexes.
 
-Regeneration (Rust tools only for the package build/sign/install path):
+## Issue #54 packages (desktop base)
 
 - Source packages were fetched with `apk2airp fetch <name> --out <name>.airp
   --allow-scripts` from the Flairium package converter.
@@ -37,8 +37,55 @@ Regeneration (Rust tools only for the package build/sign/install path):
   AirCake's safe-unpack limit, so the desktop gets the library that
   `libKF6IconThemes.so.6` links against; the SVG icon theme payload is not
   included (Flairium's own theme and icons are installed by the KDE layer).
-- Every `.airp` was verified with `airp verify` and indexed/signed with
-  `aircake index --root ... --sign`.
+
+## Issue #55 packages (profiles, Waydroid, Wine)
+
+The runtime tools no longer call `apk`; they install AirCake package lists.
+The packages those lists need that the public indexes do not carry are here:
+
+- **Converted with `apk2airp`** from Alpine 3.22 (`main` and `community`,
+  x86_64), 130 packages: Minimal tools (`tmux micro htop mc curl git` and
+  their libraries), the Xfce/Light stack (Xfce, Thunar, Tumbler, WebKitGTK,
+  GStreamer plugins, librsvg, ...), Waydroid and its container/network/Python
+  dependencies, Wine and its libraries (`wine`, `libgphoto2`, `sane`,
+  `opencl`, `libexif`, ...), and the Plasma Mobile Qt5 stack (`plasma-mobile`,
+  `plasma-nano`, `plasma-settings`, `maliit-keyboard`, `maliit-framework`,
+  `presage`, `libpinyin`, `qt5-qtbase`, `qt5-qtwayland`, ...).
+- **Library requirements were restored.** Alpine `.apk` packages list shared
+  libraries as `so:*` requirements; `apk2airp` records them in `provides` but
+  not in `requires`. The 130 converted packages here were rebuilt with their
+  `package.json` `requires` extended with the provider package names (from the
+  Alpine APKINDEX) so AirCake resolves and installs every library provider when
+  a profile or runtime is installed. Tool-only entries (`cmd:`, `dbus:`) and
+  the base shell (`/bin/sh`) are not added as package requirements.
+- **Version normalization.** Four converted packages whose Alpine version
+  contained `_` were rebuilt with dots (`qt5-qtbase`,
+  `qt5-qtbase-x11`, `qt5-qtwayland` `5.15.10_git20230714` →
+  `5.15.10.git20230714`; `librtmp` `2.4_git20190330` → `2.4.git20190330`);
+  the payload is unchanged.
+- **AirP meta/stub packages** with a marker file under
+  `/usr/share/flarium/`:
+  - `xfce4` 4.20 requires the Xfce Light stack packages (the Alpine `xfce4`
+    meta package has an empty payload).
+  - `adwaita-fonts` 48.2 requires `adwaita-fonts-sans` and
+    `adwaita-fonts-mono` (the Alpine meta package has an empty payload).
+  - `breeze-icons` 6.13.0 requires `libkf6breezeicons`; it is a stub because
+    the full 31,667-file theme is over AirCake's 10,000-file unpack limit and
+    Flairium's icons come from the KDE layer.
+  - `windows-runtime` 1.0.0 requires `wine`; `android-runtime` 0.1.0 and
+    `macos-runtime` 0.1.0 are the stub runtime packages named by
+    `flarium-runtimes`.
+- **Not packaged:** `llvm19-libs` (4 files, 644 MB) exceeds AirCake's 512 MB
+  safe-unpack limit and no profile or runtime needs it (only the unused
+  `clang19-libs` would). `busybox-ifupdown` has an empty payload and is not
+  needed. `xfce4`/`adwaita-fonts`/`breeze-icons`/`*-runtime` are covered by the
+  meta packages above.
+
+Publishing these in the signed public indexes is still open: it needs the
+production index signing key, which is not in the repository.
+
+Every `.airp` was verified with `airp verify` and indexed/signed with
+`aircake index --root ... --sign`.
 
 `meta/<name>/package.json` is the package's `.airp` metadata with its `url`
 pointing at the local HTTP index; `scripts/kde-rootfs.sh` copies the files,

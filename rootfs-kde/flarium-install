@@ -252,7 +252,7 @@ def load_choices(path):
     c.setdefault("network", {"mode": "dhcp", "wifi_ssid": ""})
     c.setdefault("hostname", "flarium")
     c.setdefault("timezone", "America/Chicago")
-    c.setdefault("mirror", "https://dl-cdn.alpinelinux.org/alpine/v3.22")
+    c.setdefault("mirror", "github:OpenFiddles/Flairium-KDE@main")
     c.setdefault("partition", "guided-whole-disk")
     c.setdefault("root_password", "")
     c.setdefault("software", [])
@@ -285,8 +285,10 @@ def load_choices(path):
     if not isinstance(c["software"], list) or \
             not all(re.match(r"^[a-z0-9][a-z0-9+._-]*$", x) for x in c["software"]):
         die("software must be a list of package names")
-    if not str(c["mirror"]).startswith(("https://", "http://")):
-        die("mirror must be an http(s) URL")
+    if not str(c["mirror"]).startswith(("https://", "http://", "github:",
+                                         "gitlab:", "bitbucket:", "file:")):
+        die("mirror must be an AirCake index (github:, gitlab:, bitbucket:, file:) "
+            "or an http(s) URL")
     bad = set(c["runtimes"]) - set(RUNTIMES)
     if bad:
         die(f"unknown runtimes: {', '.join(sorted(bad))}")
@@ -348,7 +350,7 @@ def plan_lines(c, target, size_bytes):
                                       if size_bytes else ""),
         "layout        GPT: 1 MiB BIOS boot + 512 MiB EFI (FAT32) + "
         "rest ext4 LABEL=flarium",
-        "copy          base system (EmberKen + Alpine + cage + AirCake)",
+        "copy          base system (EmberKen + AirBase userland + cage + AirCake)",
         f"user          {c['username']} ({c['display_name']}), wheel+doas, {pw}",
         f"desktop       {c['desktop']}  -> payload {DESKTOPS[c['desktop']]}",
         "runtimes      airpacket (always)" + "".join(
@@ -590,10 +592,17 @@ def stage(c, source: Path, stage_dir: Path):
         if localtime.exists() or localtime.is_symlink():
             localtime.unlink()
         localtime.symlink_to("/usr/share/zoneinfo/" + c["timezone"])
-    (stage_dir / "etc/apk").mkdir(parents=True, exist_ok=True)
-    (stage_dir / "etc/apk/repositories").write_text(
-        c["mirror"].rstrip("/") + "/main\n" +
-        c["mirror"].rstrip("/") + "/community\n")
+    # The package source is an AirCake index, not an Alpine mirror. Keep any
+    # trusted keys and source settings already in /etc/aircake.conf; only the
+    # main index line changes.
+    ac_conf = stage_dir / "etc/aircake.conf"
+    ac_conf.parent.mkdir(parents=True, exist_ok=True)
+    kept = []
+    if ac_conf.exists():
+        kept = [ln for ln in ac_conf.read_text().splitlines()
+                if not re.match(r"^\s*index\s*=", ln)]
+    kept.append("index = " + str(c["mirror"]).strip())
+    ac_conf.write_text("\n".join(kept) + "\n")
     net = c["network"]
     (stage_dir / "etc/network").mkdir(parents=True, exist_ok=True)
     (stage_dir / "etc/network/interfaces").write_text(

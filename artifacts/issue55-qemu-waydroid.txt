@@ -1,0 +1,2636 @@
+[    0.000000] Linux version 6.12.121-flarium-ember (runner@runnervmdxvd2) (gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT_DYNAMIC Sat Dec 12 17:53:10 UTC 2026
+
+[    0.000000] Command line: console=ttyS0,115200 console=tty1 root=flarium rootfstype=9p rootflags=trans=virtio,version=9p2000.L,msize=104857600 rw panic=10
+
+[    0.000000] BIOS-provided physical RAM map:
+
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000003ffdffff] usable
+
+[    0.000000] BIOS-e820: [mem 0x000000003ffe0000-0x000000003fffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000feffc000-0x00000000feffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+
+[    0.000000] NX (Execute Disable) protection: active
+
+[    0.000000] APIC: Static calls initialized
+
+[    0.000000] SMBIOS 3.0.0 present.
+
+[    0.000000] DMI: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+
+[    0.000000] DMI: Memory slots populated: 1/1
+
+[    0.000000] Hypervisor detected: KVM
+
+[    0.000000] last_pfn = 0x3ffe0 max_arch_pfn = 0x400000000
+
+[    0.000000] kvm-clock: Using msrs 4b564d01 and 4b564d00
+
+[    0.000001] kvm-clock: using sched offset of 600612891 cycles
+
+[    0.000003] clocksource: kvm-clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+
+[    0.000006] tsc: Detected 2794.750 MHz processor
+
+[    0.002547] last_pfn = 0x3ffe0 max_arch_pfn = 0x400000000
+
+[    0.002836] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+
+[    0.002847] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+
+[    0.005700] found SMP MP-table at [mem 0x000f5470-0x000f547f]
+
+[    0.005712] Using GB pages for direct mapping
+
+[    0.005909] RAMDISK: [mem 0x3f5aa000-0x3ffdffff]
+
+[    0.005948] ACPI: Early table checksum verification disabled
+
+[    0.005951] ACPI: RSDP 0x00000000000F52A0 000014 (v00 BOCHS )
+
+[    0.005955] ACPI: RSDT 0x000000003FFE1CA1 000034 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005960] ACPI: FACP 0x000000003FFE1B4D 000074 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005964] ACPI: DSDT 0x000000003FFE0040 001B0D (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005966] ACPI: FACS 0x000000003FFE0000 000040
+
+[    0.005968] ACPI: APIC 0x000000003FFE1BC1 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005971] ACPI: HPET 0x000000003FFE1C41 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005973] ACPI: WAET 0x000000003FFE1C79 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005975] ACPI: Reserving FACP table memory at [mem 0x3ffe1b4d-0x3ffe1bc0]
+
+[    0.005976] ACPI: Reserving DSDT table memory at [mem 0x3ffe0040-0x3ffe1b4c]
+
+[    0.005977] ACPI: Reserving FACS table memory at [mem 0x3ffe0000-0x3ffe003f]
+
+[    0.005978] ACPI: Reserving APIC table memory at [mem 0x3ffe1bc1-0x3ffe1c40]
+
+[    0.005979] ACPI: Reserving HPET table memory at [mem 0x3ffe1c41-0x3ffe1c78]
+
+[    0.005987] ACPI: Reserving WAET table memory at [mem 0x3ffe1c79-0x3ffe1ca0]
+
+[    0.006912] No NUMA configuration found
+
+[    0.006913] Faking a node at [mem 0x0000000000000000-0x000000003ffdffff]
+
+[    0.006917] NODE_DATA(0) allocated [mem 0x3f5a4e80-0x3f5a9fff]
+
+[    0.006947] Zone ranges:
+
+[    0.006947]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+
+[    0.006949]   DMA32    [mem 0x0000000001000000-0x000000003ffdffff]
+
+[    0.006950]   Normal   empty
+
+[    0.006951]   Device   empty
+
+[    0.006952] Movable zone start for each node
+
+[    0.006953] Early memory node ranges
+
+[    0.006953]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+
+[    0.006955]   node   0: [mem 0x0000000000100000-0x000000003ffdffff]
+
+[    0.006956] Initmem setup node 0 [mem 0x0000000000001000-0x000000003ffdffff]
+
+[    0.010044] On node 0, zone DMA: 1 pages in unavailable ranges
+
+[    0.010095] On node 0, zone DMA: 97 pages in unavailable ranges
+
+[    0.040750] On node 0, zone DMA32: 32 pages in unavailable ranges
+
+[    0.042106] ACPI: PM-Timer IO Port: 0x608
+
+[    0.042145] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+
+[    0.042290] IOAPIC[0]: apic_id 0, version 17, address 0xfec00000, GSI 0-23
+
+[    0.042294] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+
+[    0.042295] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+
+[    0.042297] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+
+[    0.042298] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+
+[    0.042299] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+
+[    0.042303] ACPI: Using ACPI (MADT) for SMP configuration information
+
+[    0.042304] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+
+[    0.042311] TSC deadline timer available
+
+[    0.042316] CPU topo: Max. logical packages:   1
+
+[    0.042317] CPU topo: Max. logical dies:       1
+
+[    0.042317] CPU topo: Max. dies per package:   1
+
+[    0.042322] CPU topo: Max. threads per core:   1
+
+[    0.042322] CPU topo: Num. cores per package:     2
+
+[    0.042323] CPU topo: Num. threads per package:   2
+
+[    0.042324] CPU topo: Allowing 2 present CPUs plus 0 hotplug CPUs
+
+[    0.042369] kvm-guest: APIC: eoi() replaced with kvm_guest_apic_eoi_write()
+
+[    0.042416] kvm-guest: KVM setup pv remote TLB flush
+
+[    0.042443] kvm-guest: setup PV sched yield
+
+[    0.042454] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+
+[    0.042456] PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+
+[    0.042457] [mem 0x40000000-0xfeffbfff] available for PCI devices
+
+[    0.042459] Booting paravirtualized kernel on KVM
+
+[    0.042461] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+
+[    0.048395] setup_percpu: NR_CPUS:256 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+
+[    0.051978] percpu: Embedded 61 pages/cpu s210328 r8192 d31336 u1048576
+
+[    0.052094] Kernel command line: console=ttyS0,115200 console=tty1 root=flarium rootfstype=9p rootflags=trans=virtio,version=9p2000.L,msize=104857600 rw panic=10
+
+[    0.052160] random: crng init done
+
+[    0.052460] Dentry cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+
+[    0.052605] Inode-cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+
+[    0.052694] Fallback order for Node 0: 0 
+
+[    0.052697] Built 1 zonelists, mobility grouping on.  Total pages: 262014
+
+[    0.052698] Policy zone: DMA32
+
+[    0.056159] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+
+[    0.061852] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+
+[    0.061857] kmemleak: Kernel memory leak detector disabled
+
+[    0.070288] ftrace: allocating 49692 entries in 196 pages
+
+[    0.070290] ftrace: allocated 196 pages with 3 groups
+
+[    0.071218] Dynamic Preempt: voluntary
+
+[    0.074360] rcu: Preemptible hierarchical RCU implementation.
+
+[    0.074361] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=2.
+
+[    0.074362] 	Trampoline variant of Tasks RCU enabled.
+
+[    0.074363] 	Rude variant of Tasks RCU enabled.
+
+[    0.074363] 	Tracing variant of Tasks RCU enabled.
+
+[    0.074364] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+
+[    0.074365] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+
+[    0.074370] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.074372] RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.074373] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.083650] NR_IRQS: 16640, nr_irqs: 440, preallocated irqs: 16
+
+[    0.084040] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+
+[    0.084057] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+
+[    0.084223] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+
+[    0.120590] Console: colour VGA+ 80x25
+
+[    0.120594] printk: legacy console [tty1] enabled
+
+[    0.260415] printk: legacy console [ttyS0] enabled
+
+[    0.545072] ACPI: Core revision 20240827
+
+[    0.547907] clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+
+[    0.553318] APIC: Switch to symmetric I/O mode setup
+
+[    0.557587] x2apic enabled
+
+[    0.560705] APIC: Switched APIC routing to: physical x2apic
+
+[    0.564086] kvm-guest: APIC: send_IPI_mask() replaced with kvm_send_ipi_mask()
+
+[    0.568418] kvm-guest: APIC: send_IPI_mask_allbutself() replaced with kvm_send_ipi_mask_allbutself()
+
+[    0.573751] kvm-guest: setup PV IPIs
+
+[    0.581356] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+
+[    0.584911] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x2848e100549, max_idle_ns: 440795215505 ns
+
+[    0.590876] Calibrating delay loop (skipped) preset value.. 5589.50 BogoMIPS (lpj=2794750)
+
+[    0.594110] x86/cpu: User Mode Instruction Prevention (UMIP) activated
+
+[    0.596456] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+
+[    0.597875] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+
+[    0.599907] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+
+[    0.601876] Spectre V2 : Mitigation: Retpolines
+
+[    0.603874] Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+
+[    0.605875] Spectre V2 : Enabling Speculation Barrier for firmware calls
+
+[    0.607875] active return thunk: retbleed_return_thunk
+
+[    0.609875] RETBleed: Mitigation: untrained return thunk
+
+[    0.611877] Spectre V2 : mitigation: Enabling conditional Indirect Branch Prediction Barrier
+
+[    0.613875] Speculative Store Bypass: Mitigation: Speculative Store Bypass disabled via prctl
+
+[    0.615875] Speculative Return Stack Overflow: IBPB-extending microcode not applied!
+
+[    0.617875] Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+
+[    0.617876] active return thunk: srso_return_thunk
+
+[    0.621875] Speculative Return Stack Overflow: Vulnerable: Safe RET, no microcode
+
+[    0.623965] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+
+[    0.625875] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+
+[    0.627875] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+
+[    0.629875] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+
+[    0.631875] x86/fpu: Enabled xstate features 0x7, context size is 832 bytes, using 'compacted' format.
+
+[    0.664530] Freeing SMP alternatives memory: 52K
+
+[    0.665877] pid_max: default: 32768 minimum: 301
+
+[    0.667925] LSM: initializing lsm=lockdown,capability,landlock,yama
+
+[    0.669957] landlock: Up and running.
+
+[    0.671875] Yama: becoming mindful.
+
+[    0.673923] VFS: Disk quotas dquot_6.6.0
+
+[    0.675882] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+
+[    0.677900] Mount-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+
+[    0.679878] Mountpoint-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+
+[    0.682437] smpboot: CPU0: AMD Ryzen 7 3800X 8-Core Processor (family: 0x17, model: 0x71, stepping: 0x0)
+
+[    0.684344] Performance Events: Fam17h+ core perfctr, AMD PMU driver.
+
+[    0.685896] ... version:                0
+
+[    0.686885] ... bit width:              48
+
+[    0.687884] ... generic registers:      6
+
+[    0.688885] ... value mask:             0000ffffffffffff
+
+[    0.690884] ... max period:             00007fffffffffff
+
+[    0.692884] ... fixed-purpose events:   0
+
+[    0.693885] ... event mask:             000000000000003f
+
+[    0.696540] signal: max sigframe size: 1776
+
+[    0.697944] rcu: Hierarchical SRCU implementation.
+
+[    0.699885] rcu: 	Max phase no-delay instances is 400.
+
+[    0.701983] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+
+[    0.710238] smp: Bringing up secondary CPUs ...
+
+[    0.712236] smpboot: x86: Booting SMP configuration:
+
+[    0.713884] .... node  #0, CPUs:      #1
+
+[    0.715999] smp: Brought up 1 node, 2 CPUs
+
+[    0.718885] smpboot: Total of 2 processors activated (11179.00 BogoMIPS)
+
+[    0.721826] Memory: 963944K/1048056K available (18432K kernel code, 2390K rwdata, 12084K rodata, 3636K init, 5072K bss, 79016K reserved, 0K cma-reserved)
+
+[    0.727969] devtmpfs: initialized
+
+[    0.729930] x86/mm: Memory block size: 128MB
+
+[    0.731420] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+
+[    0.734996] pinctrl core: initialized pinctrl subsystem
+
+[    0.743744] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+
+[    0.748070] audit: initializing netlink subsys (disabled)
+
+[    0.750927] audit: type=2000 audit(1797599327.541:1): state=initialized audit_enabled=0 res=1
+
+[    0.751068] thermal_sys: Registered thermal governor 'fair_share'
+
+[    0.752891] thermal_sys: Registered thermal governor 'bang_bang'
+
+[    0.755886] thermal_sys: Registered thermal governor 'step_wise'
+
+[    0.758885] thermal_sys: Registered thermal governor 'user_space'
+
+[    0.762910] cpuidle: using governor ladder
+
+[    0.768901] cpuidle: using governor menu
+
+[    0.774069] acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+
+[    0.781177] PCI: Using configuration type 1 for base access
+
+[    0.783886] PCI: Using configuration type 1 for extended access
+
+[    0.787943] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+
+[    0.822361] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+
+[    0.823886] HugeTLB: 16380 KiB vmemmap can be freed for a 1.00 GiB page
+
+[    0.825885] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+
+[    0.827885] HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+
+[    0.846883] raid6: avx2x4   gen() 29966 MB/s
+
+[    0.864882] raid6: avx2x2   gen() 30445 MB/s
+
+[    0.882883] raid6: avx2x1   gen() 25675 MB/s
+
+[    0.883884] raid6: using algorithm avx2x2 gen() 30445 MB/s
+
+[    0.902883] raid6: .... xor() 19680 MB/s, rmw enabled
+
+[    0.904885] raid6: using avx2x2 recovery algorithm
+
+[    0.907121] ACPI: Added _OSI(Module Device)
+
+[    0.912902] ACPI: Added _OSI(Processor Device)
+
+[    0.918903] ACPI: Added _OSI(Processor Aggregator Device)
+
+[    0.928005] ACPI: 1 ACPI AML tables successfully acquired and loaded
+
+[    0.936130] ACPI: Interpreter enabled
+
+[    0.937901] ACPI: PM: (supports S0 S3 S4 S5)
+
+[    0.938885] ACPI: Using IOAPIC for interrupt routing
+
+[    0.940951] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+
+[    0.954895] PCI: Using E820 reservations for host bridge windows
+
+[    0.961205] ACPI: Enabled 2 GPEs in block 00 to 0F
+
+[    0.974134] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+
+[    0.977891] acpi PNP0A03:00: _OSC: OS supports [ExtendedConfig ASPM ClockPM Segments MSI HPX-Type3]
+
+[    0.984605] acpiphp: Slot [3] registered
+
+[    0.987939] acpiphp: Slot [4] registered
+
+[    0.989937] acpiphp: Slot [5] registered
+
+[    0.992936] acpiphp: Slot [6] registered
+
+[    0.995935] acpiphp: Slot [7] registered
+
+[    0.998935] acpiphp: Slot [8] registered
+
+[    1.001962] acpiphp: Slot [9] registered
+
+[    1.009950] acpiphp: Slot [10] registered
+
+[    1.012948] acpiphp: Slot [11] registered
+
+[    1.015943] acpiphp: Slot [12] registered
+
+[    1.019938] acpiphp: Slot [13] registered
+
+[    1.021934] acpiphp: Slot [14] registered
+
+[    1.024934] acpiphp: Slot [15] registered
+
+[    1.027934] acpiphp: Slot [16] registered
+
+[    1.030935] acpiphp: Slot [17] registered
+
+[    1.032937] acpiphp: Slot [18] registered
+
+[    1.035934] acpiphp: Slot [19] registered
+
+[    1.038934] acpiphp: Slot [20] registered
+
+[    1.041941] acpiphp: Slot [21] registered
+
+[    1.044940] acpiphp: Slot [22] registered
+
+[    1.048945] acpiphp: Slot [23] registered
+
+[    1.051935] acpiphp: Slot [24] registered
+
+[    1.054940] acpiphp: Slot [25] registered
+
+[    1.057938] acpiphp: Slot [26] registered
+
+[    1.059946] acpiphp: Slot [27] registered
+
+[    1.062934] acpiphp: Slot [28] registered
+
+[    1.065938] acpiphp: Slot [29] registered
+
+[    1.068936] acpiphp: Slot [30] registered
+
+[    1.070935] acpiphp: Slot [31] registered
+
+[    1.073927] PCI host bridge to bus 0000:00
+
+[    1.076892] pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+
+[    1.080886] pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+
+[    1.085886] pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+
+[    1.089887] pci_bus 0000:00: root bus resource [mem 0x40000000-0xfebfffff window]
+
+[    1.094888] pci_bus 0000:00: root bus resource [mem 0x100000000-0x17fffffff window]
+
+[    1.099891] pci_bus 0000:00: root bus resource [bus 00-ff]
+
+[    1.104662] pci 0000:00:00.0: [8086:1237] type 00 class 0x060000 conventional PCI endpoint
+
+[    1.111651] pci 0000:00:01.0: [8086:7000] type 00 class 0x060100 conventional PCI endpoint
+
+[    1.119293] pci 0000:00:01.1: [8086:7010] type 00 class 0x010180 conventional PCI endpoint
+
+[    1.127884] pci 0000:00:01.1: BAR 4 [io  0xc060-0xc06f]
+
+[    1.133206] pci 0000:00:01.1: BAR 0 [io  0x01f0-0x01f7]: legacy IDE quirk
+
+[    1.137886] pci 0000:00:01.1: BAR 1 [io  0x03f6]: legacy IDE quirk
+
+[    1.141885] pci 0000:00:01.1: BAR 2 [io  0x0170-0x0177]: legacy IDE quirk
+
+[    1.145899] pci 0000:00:01.1: BAR 3 [io  0x0376]: legacy IDE quirk
+
+[    1.150618] pci 0000:00:01.3: [8086:7113] type 00 class 0x068000 conventional PCI endpoint
+
+[    1.157699] pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+
+[    1.161922] pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+
+[    1.168443] pci 0000:00:02.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+
+[    1.175871] pci 0000:00:02.0: BAR 0 [mem 0xfd000000-0xfdffffff pref]
+
+[    1.182767] pci 0000:00:02.0: BAR 2 [mem 0xfeb90000-0xfeb90fff]
+
+[    1.191669] pci 0000:00:02.0: ROM [mem 0xfeb80000-0xfeb8ffff pref]
+
+[    1.196311] pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+
+[    1.202277] pci 0000:00:03.0: [1af4:1009] type 00 class 0x000200 conventional PCI endpoint
+
+[    1.208885] pci 0000:00:03.0: BAR 0 [io  0xc000-0xc03f]
+
+[    1.213885] pci 0000:00:03.0: BAR 1 [mem 0xfeb91000-0xfeb91fff]
+
+[    1.220724] pci 0000:00:03.0: BAR 4 [mem 0xfe000000-0xfe003fff 64bit pref]
+
+[    1.231174] pci 0000:00:04.0: [1af4:1000] type 00 class 0x020000 conventional PCI endpoint
+
+[    1.236819] pci 0000:00:04.0: BAR 0 [io  0xc040-0xc05f]
+
+[    1.240590] pci 0000:00:04.0: BAR 1 [mem 0xfeb92000-0xfeb92fff]
+
+[    1.248885] pci 0000:00:04.0: BAR 4 [mem 0xfe004000-0xfe007fff 64bit pref]
+
+[    1.253621] pci 0000:00:04.0: ROM [mem 0xfeb00000-0xfeb7ffff pref]
+
+[    1.265226] ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+
+[    1.269122] ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+
+[    1.273121] ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+
+[    1.277099] ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+
+[    1.280997] ACPI: PCI: Interrupt link LNKS configured for IRQ 9
+
+[    1.285679] iommu: Default domain type: Translated
+
+[    1.288888] iommu: DMA domain TLB invalidation policy: lazy mode
+
+[    1.292201] pps_core: LinuxPPS API ver. 1 registered
+
+[    1.295884] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+
+[    1.301892] PTP clock support registered
+
+[    1.305155] EDAC MC: Ver: 3.0.0
+
+[    1.308902] PCI: Using ACPI for IRQ routing
+
+[    1.313155] pci 0000:00:02.0: vgaarb: setting as boot VGA device
+
+[    1.313871] pci 0000:00:02.0: vgaarb: bridge control possible
+
+[    1.313871] pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+
+[    1.324886] vgaarb: loaded
+
+[    1.328304] hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+
+[    1.329901] hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+
+[    1.334979] clocksource: Switched to clocksource kvm-clock
+
+[    1.339211] pnp: PnP ACPI init
+
+[    1.342320] pnp: PnP ACPI: found 6 devices
+
+[    1.360437] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+
+[    1.369428] NET: Registered PF_INET protocol family
+
+[    1.372929] IP idents hash table entries: 16384 (order: 5, 131072 bytes, linear)
+
+[    1.407033] tcp_listen_portaddr_hash hash table entries: 512 (order: 1, 8192 bytes, linear)
+
+[    1.412736] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+
+[    1.417989] TCP established hash table entries: 8192 (order: 4, 65536 bytes, linear)
+
+[    1.426384] TCP bind hash table entries: 8192 (order: 6, 262144 bytes, linear)
+
+[    1.433760] TCP: Hash tables configured (established 8192 bind 8192)
+
+[    1.440420] MPTCP token hash table entries: 1024 (order: 3, 24576 bytes, linear)
+
+[    1.470593] UDP hash table entries: 512 (order: 2, 16384 bytes, linear)
+
+[    1.475054] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes, linear)
+
+[    1.480169] NET: Registered PF_UNIX/PF_LOCAL protocol family
+
+[    1.485579] NET: Registered PF_XDP protocol family
+
+[    1.489271] pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+
+[    1.494045] pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+
+[    1.500110] pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+
+[    1.505068] pci_bus 0000:00: resource 7 [mem 0x40000000-0xfebfffff window]
+
+[    1.509600] pci_bus 0000:00: resource 8 [mem 0x100000000-0x17fffffff window]
+
+[    1.514406] pci 0000:00:01.0: PIIX3: Enabling Passive Release
+
+[    1.518330] pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+
+[    1.522552] PCI: CLS 0 bytes, default 64
+
+[    1.525869] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x2848e100549, max_idle_ns: 440795215505 ns
+
+[    1.525882] Trying to unpack rootfs image as initramfs...
+
+[    1.528548] Initialise system trusted keyrings
+
+[    1.542906] workingset: timestamp_bits=40 max_order=18 bucket_order=0
+
+[    1.547666] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+
+[    1.573944] xor: automatically using best checksumming function   avx       
+
+[    1.578755] Key type asymmetric registered
+
+[    1.581700] Asymmetric key parser 'x509' registered
+
+[    1.585265] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+
+[    1.591425] io scheduler mq-deadline registered
+
+[    1.594688] io scheduler kyber registered
+
+[    1.597618] io scheduler bfq registered
+
+[    1.601160] shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+
+[    1.607100] ERST DBG: ERST support is disabled.
+
+[    1.651622] ACPI: \_SB_.LNKC: Enabled at IRQ 11
+
+[    1.699359] ACPI: \_SB_.LNKD: Enabled at IRQ 10
+
+[    1.700285] Freeing initrd memory: 10456K
+
+[    1.707898] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+
+[    1.713422] 00:04: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+
+[    1.719737] Linux agpgart interface v0.103
+
+[    1.722675] ACPI: bus type drm_connector registered
+
+[    1.735028] brd: module loaded
+
+[    1.738086] zram: Added device: zram0
+
+[    1.745285] i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+
+[    1.753869] serio: i8042 KBD port at 0x60,0x64 irq 1
+
+[    1.757875] serio: i8042 AUX port at 0x60,0x64 irq 12
+
+[    1.763415] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+
+[    1.765886] rtc_cmos 00:05: RTC can wake from S4
+
+[    1.774525] rtc_cmos 00:05: registered as rtc0
+
+[    1.777971] rtc_cmos 00:05: setting system clock to 2026-12-18T13:08:48 UTC (1797599328)
+
+[    1.783499] rtc_cmos 00:05: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+
+[    1.788557] amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+
+[    1.793970] gre: GRE over IPv4 demultiplexor driver
+
+[    1.797978] NET: Registered PF_INET6 protocol family
+
+[    1.802611] Segment Routing with IPv6
+
+[    1.805302] In-situ OAM (IOAM) with IPv6
+
+[    1.808112] can: controller area network core
+
+[    1.811160] NET: Registered PF_CAN protocol family
+
+[    1.814553] Key type dns_resolver registered
+
+[    1.818258] IPI shorthand broadcast: enabled
+
+[    1.833787] sched_clock: Marking stable (1341020318, 491814928)->(2016806311, -183971065)
+
+[    1.839516] registered taskstats version 1
+
+[    1.843082] Loading compiled-in X.509 certificates
+
+[    1.847325] Loaded X.509 cert 'Build time autogenerated kernel key: 56e7e4d121e8a40d27e39f6796ad0a9758bc4f1b'
+
+[    1.857093] Demotion targets for Node 0: null
+
+[    1.860465] Key type .fscrypt registered
+
+[    1.863314] Key type fscrypt-provisioning registered
+
+[    1.873523] Btrfs loaded, zoned=no, fsverity=yes
+
+[    1.884866] clk: Disabling unused clocks
+
+[    1.887706] PM: genpd: Disabling unused power domains
+
+[    1.894361] Freeing unused kernel image (initmem) memory: 3636K
+
+[    1.898401] Write protecting the kernel read-only data: 30720k
+
+[    1.903087] Freeing unused kernel image (rodata/data gap) memory: 204K
+
+[    1.907433] Run /init as init process
+
+[    1.966114] netfs: FS-Cache loaded
+
+[    1.981283] 9pnet: Installing 9P2000 support
+
+[    1.995179] 9p: Installing v9fs 9p2000 file system support
+
+[    2.013384] bochs-drm 0000:00:02.0: vgaarb: deactivate vga console
+
+[    2.027563] Console: switching to colour dummy device 80x25
+
+[    2.035487] [drm] Found bochs VGA, ID 0xb0c5.
+
+[    2.040087] [drm] Framebuffer size 16384 kB @ 0xfd000000, mmio @ 0xfeb90000.
+
+[    2.050640] [drm] Found EDID data blob.
+
+[    2.052798] [drm] Initialized bochs-drm 1.0.0 for 0000:00:02.0 on minor 0
+
+[    2.062564] fbcon: bochs-drmdrmfb (fb0) is primary device
+
+[    2.183421] Console: switching to colour frame buffer device 160x50
+
+[    2.196909] bochs-drm 0000:00:02.0: [drm] fb0: bochs-drmdrmfb frame buffer device
+
+[    2.235754] fuse: init (API version 7.41)
+
+[    2.239357] 9pnet: Limiting 'msize' to 512000 as this is the maximum supported by transport virtio
+
+FLARIUM-INIT: flarium-init 0.1.0 PID 1 (Rust), inittab=yes
+
+
+  FLARIUM SETUP
+  --------------
+  A few questions, then this machine starts its desktop.
+  Enter takes the default shown in [brackets].
+
+  Steps and their output are logged in /var/log/flarium-setup.log
+
+  Language
+    1 English      2 Deutsch       3 Francais    4 Espanol
+    5 Italiano     6 Portugues     7 Nederlands  8 Polski
+    9 Russian     10 Japanese     11 Chinese
+  Language [1]: 
+
+sh-0.6# 78sh-0.6# stty -echo 2>/dev/null; echo READY; echo READY:$?78
+
+READY
+
+READY:0
+
+
+
+sh-0.6# 78
+
+
+
+sh-0.6# ip link set lo up; (python3 -m http.server 18055 --bind 127.0.0.1 --directory /opt/aircake-issue55 >/tmp/issue55-http.log 2>&1 &); sleep 3; modprobe virtio_net 2>&1; flarium-network up; echo __M40952735__:$?78
+
+network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+
+__M40952735__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# echo "apk: $(command -v apk || echo not-present)"; echo "aircake: $(command -v aircake)"; echo __M54340461__:$?78
+
+apk: not-present
+
+aircake: /usr/local/bin/aircake
+
+__M54340461__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# flarium-mode --dry-run light; flarium-mode --dry-run mobile; echo __M61352064__:$?78
+
+  dry run: would switch Full -> Light
+
+  dry run: would aircake -y install xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce
+
+  dry run: would set DESKTOP_PROFILE=light in /etc/flarium/setup.conf (other keys kept)
+
+  dry run: would offer to restart the session now, or apply at next boot
+
+  dry run: nothing changed
+
+  dry run: would switch Full -> Mobile
+
+  dry run: would aircake -y install plasma-mobile firefox flarium-kde-mobile
+
+  dry run: would set DESKTOP_PROFILE=mobile in /etc/flarium/setup.conf (other keys kept)
+
+  dry run: would offer to restart the session now, or apply at next boot
+
+  dry run: nothing changed
+
+__M61352064__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-mode light --yes; echo __M72612347__:$?78
+
+  installing Light: aircake -y install xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce
+
+  this needs the network, once
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching libatk-1.0 2.56.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libatk-1.0-2.56.5.airp
+
+[AirCake] Installed libatk-1.0 2.56.5 (3 files, 6ab9d3c)
+
+[AirCake] Fetching libepoxy 1.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libepoxy-1.5.10.airp
+
+
+
+[AirCake] Installed libepoxy 1.5.10 (2 files, 9a74860)
+
+[AirCake] Fetching libgtop 2.41.3 from http://127.0.0.1:18055/libgtop.airp
+
+[AirCake] Installed libgtop 2.41.3 (3 files, c508c7b)
+
+[AirCake] Fetching libice 1.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libice-1.1.2.airp
+
+[AirCake] Installed libice 1.1.2 (2 files, 65b5634)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libsm 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libsm-1.2.5.airp
+
+[AirCake] Installed libsm 1.2.5 (2 files, c7f31e4)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching startup-notification 0.12 from http://127.0.0.1:18055/startup-notification.airp
+
+[AirCake] Installed startup-notification 0.12 (2 files, 3d274ed)
+
+[AirCake] Fetching xfconf 4.20.0 from http://127.0.0.1:18055/xfconf.airp
+
+[AirCake] Installed xfconf 4.20.0 (7 files, 7c51bc2)
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching exo 4.20.0 from http://127.0.0.1:18055/exo.airp
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching exo-libs 4.20.0 from http://127.0.0.1:18055/exo-libs.airp
+
+[AirCake] Installed exo-libs 4.20.0 (2 files, dd02860)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching hicolor-icon-theme 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/hicolor-icon-theme-0.18.airp
+
+[AirCake] Installed hicolor-icon-theme 0.18 (2 files, 97c93df)
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed exo 4.20.0 (3 files, 842ded7)
+
+[AirCake] Fetching garcon 4.20.0 from http://127.0.0.1:18055/garcon.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed garcon 4.20.0 (24 files, eb89f87)
+
+[AirCake] Fetching libxres 1.2.2 from http://127.0.0.1:18055/libxres.airp
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxext 1.3.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxext-1.3.6.airp
+
+[AirCake] Installed libxext 1.3.6 (2 files, e178444)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libxres 1.2.2 (2 files, 78e266b)
+
+[AirCake] Fetching libwnck3 43.2 from http://127.0.0.1:18055/libwnck3.airp
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching libatk-1.0 2.56.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libatk-1.0-2.56.5.airp
+
+[AirCake] Installed libatk-1.0 2.56.5 (3 files, 6ab9d3c)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxrender 0.9.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxrender-0.9.12.airp
+
+[AirCake] Installed libxrender 0.9.12 (2 files, 772cad3)
+
+[AirCake] Fetching libxres 1.2.2 from http://127.0.0.1:18055/libxres.airp
+
+[AirCake] Installed libxres 1.2.2 (2 files, 78e266b)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Fetching startup-notification 0.12 from http://127.0.0.1:18055/startup-notification.airp
+
+[AirCake] Installed startup-notification 0.12 (2 files, 3d274ed)
+
+[AirCake] Installed libwnck3 43.2 (5 files, a1e7f5c)
+
+[AirCake] Fetching libxfce4windowing 4.20.3 from http://127.0.0.1:18055/libxfce4windowing.airp
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching libdisplay-info 0.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libdisplay-info-0.2.0.airp
+
+[AirCake] Installed libdisplay-info 0.2.0 (2 files, b9e9e31)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libwnck3 43.2 from http://127.0.0.1:18055/libwnck3.airp
+
+[AirCake] Installed libwnck3 43.2 (5 files, a1e7f5c)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxrandr 1.5.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxrandr-1.5.4.airp
+
+[AirCake] Installed libxrandr 1.5.4 (2 files, 02f29f0)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Fetching wayland-libs-client 1.23.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/wayland-libs-client-1.23.1.airp
+
+[AirCake] Installed wayland-libs-client 1.23.1 (2 files, e0ef397)
+
+[AirCake] Installed libxfce4windowing 4.20.3 (6 files, 886a769)
+
+[AirCake] Fetching desktop-file-utils 0.28 from http://127.0.0.1:18055/desktop-file-utils.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed desktop-file-utils 0.28 (4 files, 202aa7e)
+
+[AirCake] Fetching libexif 0.6.25 from http://127.0.0.1:18055/libexif.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libexif 0.6.25 (2 files, 6c04026)
+
+[AirCake] Fetching gtk-layer-shell 0.9.2 from http://127.0.0.1:18055/gtk-layer-shell.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching wayland-libs-client 1.23.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/wayland-libs-client-1.23.1.airp
+
+[AirCake] Installed wayland-libs-client 1.23.1 (2 files, e0ef397)
+
+[AirCake] Installed gtk-layer-shell 0.9.2 (3 files, 1a39811)
+
+[AirCake] Fetching libxfce4panel 4.20.4 from http://127.0.0.1:18055/libxfce4panel.airp
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching gtk-layer-shell 0.9.2 from http://127.0.0.1:18055/gtk-layer-shell.airp
+
+[AirCake] Installed gtk-layer-shell 0.9.2 (3 files, 1a39811)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libxfce4panel 4.20.4 (2 files, b5a6b33)
+
+[AirCake] Fetching thunar 4.20.3 from http://127.0.0.1:18055/thunar.airp
+
+
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching desktop-file-utils 0.28 from http://127.0.0.1:18055/desktop-file-utils.airp
+
+[AirCake] Installed desktop-file-utils 0.28 (4 files, 202aa7e)
+
+[AirCake] Fetching exo-libs 4.20.0 from http://127.0.0.1:18055/exo-libs.airp
+
+[AirCake] Installed exo-libs 4.20.0 (2 files, dd02860)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching hicolor-icon-theme 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/hicolor-icon-theme-0.18.airp
+
+[AirCake] Installed hicolor-icon-theme 0.18 (2 files, 97c93df)
+
+[AirCake] Fetching libatk-1.0 2.56.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libatk-1.0-2.56.5.airp
+
+[AirCake] Installed libatk-1.0 2.56.5 (3 files, 6ab9d3c)
+
+[AirCake] Fetching libexif 0.6.25 from http://127.0.0.1:18055/libexif.airp
+
+[AirCake] Installed libexif 0.6.25 (2 files, 6c04026)
+
+[AirCake] Fetching libgudev 238 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgudev-238.airp
+
+[AirCake] Installed libgudev 238 (3 files, 7d8eac6)
+
+[AirCake] Fetching libice 1.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libice-1.1.2.airp
+
+[AirCake] Installed libice 1.1.2 (2 files, 65b5634)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libnotify 0.8.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libnotify-0.8.6.airp
+
+[AirCake] Installed libnotify 0.8.6 (4 files, 5429737)
+
+[AirCake] Fetching libsm 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libsm-1.2.5.airp
+
+[AirCake] Installed libsm 1.2.5 (2 files, c7f31e4)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxfce4panel 4.20.4 from http://127.0.0.1:18055/libxfce4panel.airp
+
+[AirCake] Installed libxfce4panel 4.20.4 (2 files, b5a6b33)
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Fetching pcre2 10.46 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pcre2-10.46.airp
+
+
+
+[AirCake] Installed pcre2 10.46 (4 files, 13648e8)
+
+[AirCake] Fetching shared-mime-info 2.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/shared-mime-info-2.4.airp
+
+
+
+[AirCake] Installed shared-mime-info 2.4 (5 files, fcd5c62)
+
+[AirCake] Fetching xfconf 4.20.0 from http://127.0.0.1:18055/xfconf.airp
+
+[AirCake] Installed xfconf 4.20.0 (7 files, 7c51bc2)
+
+[AirCake] Installed thunar 4.20.3 (33 files, 3675c82)
+
+[AirCake] Fetching thunar-volman 4.20.0 from http://127.0.0.1:18055/thunar-volman.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching libgudev 238 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgudev-238.airp
+
+[AirCake] Installed libgudev 238 (3 files, 7d8eac6)
+
+[AirCake] Fetching libnotify 0.8.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libnotify-0.8.6.airp
+
+[AirCake] Installed libnotify 0.8.6 (4 files, 5429737)
+
+[AirCake] Fetching libxfce4ui 4.20.1 from http://127.0.0.1:18055/libxfce4ui.airp
+
+[AirCake] Installed libxfce4ui 4.20.1 (17 files, 7e129dd)
+
+[AirCake] Fetching libxfce4util 4.20.0 from http://127.0.0.1:18055/libxfce4util.airp
+
+[AirCake] Installed libxfce4util 4.20.0 (4 files, 8889dc2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Fetching thunar 4.20.3 from http://127.0.0.1:18055/thunar.airp
+
+
+
+[AirCake] Installed thunar 4.20.3 (33 files, 3675c82)
+
+[AirCake] Fetching xfconf 4.20.0 from http://127.0.0.1:18055/xfconf.airp
+
+[AirCake] Installed xfconf 4.20.0 (7 files, 7c51bc2)
+
+[AirCake] Installed thunar-volman 4.20.0 (11 files, 98d4415)
+
+[AirCake] Fetching ffmpegthumbnailer 2.2.3 from http://127.0.0.1:18055/ffmpegthumbnailer.airp
+
+[AirCake] Fetching ffmpeg-libavcodec 6.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/ffmpeg-libavcodec-6.1.2.airp
+
+
+
+[AirCake] Installed ffmpeg-libavcodec 6.1.2 (2 files, e358d20)
+
+[AirCake] Fetching ffmpeg-libavfilter 6.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/ffmpeg-libavfilter-6.1.2.airp
+
+
+
+[AirCake] Installed ffmpeg-libavfilter 6.1.2 (2 files, dd31163)
+
+[AirCake] Fetching ffmpeg-libavformat 6.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/ffmpeg-libavformat-6.1.2.airp
+
+
+
+[AirCake] Installed ffmpeg-libavformat 6.1.2 (2 files, 3c1be57)
+
+[AirCake] Fetching ffmpeg-libavutil 6.1.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/ffmpeg-libavutil-6.1.2.airp
+
+
+
+[AirCake] Installed ffmpeg-libavutil 6.1.2 (2 files, d199009)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libjpeg-turbo 3.1.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libjpeg-turbo-3.1.0.airp
+
+
+
+[AirCake] Installed libjpeg-turbo 3.1.0 (2 files, db50324)
+
+[AirCake] Fetching libpng 1.6.59 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libpng-1.6.59.airp
+
+[AirCake] Installed libpng 1.6.59 (2 files, 09dee85)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed ffmpegthumbnailer 2.2.3 (4 files, 7739327)
+
+[AirCake] Fetching enchant2-libs 2.8.10 from http://127.0.0.1:18055/enchant2-libs.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed enchant2-libs 2.8.10 (2 files, bec1756)
+
+[AirCake] Fetching directfb 1.7.7 from http://127.0.0.1:18055/directfb.airp
+
+
+
+[AirCake] Fetching freetype 2.13.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/freetype-2.13.3.airp
+
+
+
+[AirCake] Installed freetype 2.13.3 (2 files, 89fc294)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libpng 1.6.59 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libpng-1.6.59.airp
+
+[AirCake] Installed libpng 1.6.59 (2 files, 09dee85)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching tslib 1.23 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/tslib-1.23.airp
+
+[AirCake] Installed tslib 1.23 (29 files, 0f8b767)
+
+[AirCake] Installed directfb 1.7.7 (54 files, 24ae110)
+
+[AirCake] Fetching faac 1.31.1 from http://127.0.0.1:18055/faac.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed faac 1.31.1 (5 files, d90b7fa)
+
+[AirCake] Fetching fdk-aac 2.0.2 from http://127.0.0.1:18055/fdk-aac.airp
+
+
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed fdk-aac 2.0.2 (2 files, d900227)
+
+[AirCake] Fetching gsm 1.0.22 from http://127.0.0.1:18055/gsm.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed gsm 1.0.22 (2 files, 7a92764)
+
+[AirCake] Fetching libraw1394 2.1.2 from http://127.0.0.1:18055/libraw1394.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libraw1394 2.1.2 (2 files, 9895911)
+
+[AirCake] Fetching libdc1394 2.2.7 from http://127.0.0.1:18055/libdc1394.airp
+
+[AirCake] Fetching libraw1394 2.1.2 from http://127.0.0.1:18055/libraw1394.airp
+
+[AirCake] Installed libraw1394 2.1.2 (2 files, 9895911)
+
+[AirCake] Fetching libusb 1.0.28 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libusb-1.0.28.airp
+
+[AirCake] Installed libusb 1.0.28 (2 files, af154c7)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libdc1394 2.2.7 (3 files, d74ad64)
+
+[AirCake] Fetching libfreeaptx 0.2.2 from http://127.0.0.1:18055/libfreeaptx.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libfreeaptx 0.2.2 (2 files, ef118e7)
+
+[AirCake] Fetching libldac 2.0.2.3 from http://127.0.0.1:18055/libldac.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libldac 2.0.2.3 (4 files, cc86216)
+
+[AirCake] Fetching libmodplug 0.8.9.0 from http://127.0.0.1:18055/libmodplug.airp
+
+
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libmodplug 0.8.9.0 (2 files, 54fba2b)
+
+[AirCake] Fetching libnice 0.1.22 from http://127.0.0.1:18055/libnice.airp
+
+
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gnutls 3.8.14 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gnutls-3.8.14.airp
+
+
+
+[AirCake] Installed gnutls 3.8.14 (2 files, dbbef2b)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libnice 0.1.22 (5 files, 5d24336)
+
+[AirCake] Fetching librsvg 2.60.0 from http://127.0.0.1:18055/librsvg.airp
+
+
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching gdk-pixbuf 2.42.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gdk-pixbuf-2.42.12.airp
+
+[AirCake] Installed gdk-pixbuf 2.42.12 (20 files, b37085e)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching libdav1d 1.5.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libdav1d-1.5.1.airp
+
+
+
+[AirCake] Installed libdav1d 1.5.1 (2 files, 3169349)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libxml2 2.13.9 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxml2-2.13.9.airp
+
+
+
+[AirCake] Installed libxml2 2.13.9 (2 files, b255af4)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Installed librsvg 2.60.0 (5 files, d77d574)
+
+[AirCake] Fetching librtmp 2.4.git20190330 from http://127.0.0.1:18055/librtmp.airp
+
+[AirCake] Fetching gmp 6.3.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gmp-6.3.0.airp
+
+
+
+[AirCake] Installed gmp 6.3.0 (2 files, d84331c)
+
+[AirCake] Fetching gnutls 3.8.14 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gnutls-3.8.14.airp
+
+
+
+[AirCake] Installed gnutls 3.8.14 (2 files, dbbef2b)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching nettle 3.10.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/nettle-3.10.2.airp
+
+
+
+[AirCake] Installed nettle 3.10.2 (4 files, 3e3e602)
+
+[AirCake] Fetching zlib 1.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/zlib-1.4.airp
+
+[AirCake] Installed zlib 1.4 (2 files, 817a940)
+
+[AirCake] Installed librtmp 2.4.git20190330 (1 file, 74e2ca3)
+
+[AirCake] Fetching libsrtp 2.6.0 from http://127.0.0.1:18055/libsrtp.airp
+
+[AirCake] Fetching libcrypto3 3.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcrypto3-3.5.10.airp
+
+
+
+[AirCake] Installed libcrypto3 3.5.10 (10 files, 04e254a)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libsrtp 2.6.0 (1 file, d81513f)
+
+[AirCake] Fetching libzbar 0.23.93 from http://127.0.0.1:18055/libzbar.airp
+
+[AirCake] Fetching dbus-libs 1.16.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/dbus-libs-1.16.6.airp
+
+
+
+[AirCake] Installed dbus-libs 1.16.6 (2 files, bd60a7a)
+
+[AirCake] Fetching libjpeg-turbo 3.1.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libjpeg-turbo-3.1.0.airp
+
+
+
+[AirCake] Installed libjpeg-turbo 3.1.0 (2 files, db50324)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxv 1.0.13 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxv-1.0.13.airp
+
+[AirCake] Installed libxv 1.0.13 (2 files, 9eb4ede)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libzbar 0.23.93 (2 files, 5c16d82)
+
+[AirCake] Fetching neon 0.33.0 from http://127.0.0.1:18055/neon.airp
+
+
+
+[AirCake] Installed ca-certificates 20261020 (122 files, b9f768a)
+
+[AirCake] Fetching libcrypto3 3.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcrypto3-3.5.10.airp
+
+
+
+[AirCake] Installed libcrypto3 3.5.10 (10 files, 04e254a)
+
+[AirCake] Fetching libexpat 2.11.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libexpat-2.11.0.airp
+
+[AirCake] Installed libexpat 2.11.0 (2 files, 8c66577)
+
+[AirCake] Fetching libssl3 3.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libssl3-3.5.10.airp
+
+
+
+[AirCake] Installed libssl3 3.5.10 (1 file, b574076)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching zlib 1.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/zlib-1.4.airp
+
+[AirCake] Installed zlib 1.4 (2 files, 817a940)
+
+[AirCake] Installed neon 0.33.0 (2 files, 9402707)
+
+[AirCake] Fetching openal-soft-libs 1.24.2 from http://127.0.0.1:18055/openal-soft-libs.airp
+
+
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed openal-soft-libs 1.24.2 (2 files, 27ae044)
+
+[AirCake] Fetching openh264 2.6.0 from http://127.0.0.1:18055/openh264.airp
+
+
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed openh264 2.6.0 (2 files, a4759f2)
+
+[AirCake] Fetching sbc 2.0 from http://127.0.0.1:18055/sbc.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed sbc 2.0 (2 files, bbc2b16)
+
+[AirCake] Fetching soundtouch 2.3.3 from http://127.0.0.1:18055/soundtouch.airp
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libgomp 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgomp-14.2.0.airp
+
+
+
+[AirCake] Installed libgomp 14.2.0 (2 files, ea9c524)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed soundtouch 2.3.3 (3 files, 258920b)
+
+[AirCake] Fetching spandsp 0.0.6 from http://127.0.0.1:18055/spandsp.airp
+
+
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching tiff 4.7.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/tiff-4.7.2.airp
+
+
+
+[AirCake] Installed tiff 4.7.2 (2 files, eb2eb15)
+
+[AirCake] Installed spandsp 0.0.6 (2 files, aba0935)
+
+[AirCake] Fetching vo-aacenc 0.1.3 from http://127.0.0.1:18055/vo-aacenc.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed vo-aacenc 0.1.3 (2 files, 766f688)
+
+[AirCake] Fetching vo-amrwbenc 0.1.3 from http://127.0.0.1:18055/vo-amrwbenc.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed vo-amrwbenc 0.1.3 (2 files, 0493422)
+
+[AirCake] Fetching gst-plugins-bad 1.26.3 from http://127.0.0.1:18055/gst-plugins-bad.airp
+
+
+
+[AirCake] Fetching aom-libs 3.12.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/aom-libs-3.12.1.airp
+
+
+
+[AirCake] Installed aom-libs 3.12.1 (2 files, b4a83ed)
+
+[AirCake] Fetching cairo 1.18.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/cairo-1.18.4.airp
+
+
+
+[AirCake] Installed cairo 1.18.4 (5 files, 2c1046b)
+
+[AirCake] Fetching directfb 1.7.7 from http://127.0.0.1:18055/directfb.airp
+
+
+
+[AirCake] Installed directfb 1.7.7 (54 files, 24ae110)
+
+[AirCake] Fetching faac 1.31.1 from http://127.0.0.1:18055/faac.airp
+
+[AirCake] Installed faac 1.31.1 (5 files, d90b7fa)
+
+[AirCake] Fetching fdk-aac 2.0.2 from http://127.0.0.1:18055/fdk-aac.airp
+
+
+
+[AirCake] Installed fdk-aac 2.0.2 (2 files, d900227)
+
+[AirCake] Fetching flite 2.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/flite-2.2.airp
+
+
+
+[AirCake] Installed flite 2.2 (34 files, a3bb7a0)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching gsm 1.0.22 from http://127.0.0.1:18055/gsm.airp
+
+[AirCake] Installed gsm 1.0.22 (2 files, 7a92764)
+
+[AirCake] Fetching gst-plugins-base 1.26.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gst-plugins-base-1.26.3.airp
+
+
+
+[AirCake] Installed gst-plugins-base 1.26.3 (74 files, 53a5fe2)
+
+[AirCake] Fetching gstreamer 1.26.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gstreamer-1.26.3.airp
+
+
+
+[AirCake] Installed gstreamer 1.26.3 (18 files, 3f4d545)
+
+[AirCake] Fetching gtk+3.0 3.24.50 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gtk+3.0-3.24.50.airp
+
+
+
+[AirCake] Installed gtk+3.0 3.24.50 (37 files, b0f7082)
+
+[AirCake] Fetching imath 3.1.12 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/imath-3.1.12.airp
+
+[AirCake] Installed imath 3.1.12 (2 files, c20f8cc)
+
+[AirCake] Fetching lcms2 2.19 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/lcms2-2.19.airp
+
+
+
+[AirCake] Installed lcms2 2.19 (2 files, 7a49470)
+
+[AirCake] Fetching libass 0.17.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libass-0.17.3.airp
+
+[AirCake] Installed libass 0.17.3 (2 files, cb1b46c)
+
+[AirCake] Fetching libbz2 1.0.8 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libbz2-1.0.8.airp
+
+[AirCake] Installed libbz2 1.0.8 (2 files, 10a4cca)
+
+[AirCake] Fetching libcrypto3 3.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcrypto3-3.5.10.airp
+
+
+
+[AirCake] Installed libcrypto3 3.5.10 (10 files, 04e254a)
+
+[AirCake] Fetching libcurl 8.14.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcurl-8.14.1.airp
+
+
+
+[AirCake] Installed libcurl 8.14.1 (2 files, bafc788)
+
+[AirCake] Fetching libdc1394 2.2.7 from http://127.0.0.1:18055/libdc1394.airp
+
+[AirCake] Installed libdc1394 2.2.7 (3 files, d74ad64)
+
+[AirCake] Fetching libde265 1.0.15 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libde265-1.0.15.airp
+
+
+
+[AirCake] Installed libde265 1.0.15 (2 files, 64142cf)
+
+[AirCake] Fetching libdrm 2.4.124 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libdrm-2.4.124.airp
+
+
+
+[AirCake] Installed libdrm 2.4.124 (21 files, f9c3326)
+
+[AirCake] Fetching libfreeaptx 0.2.2 from http://127.0.0.1:18055/libfreeaptx.airp
+
+[AirCake] Installed libfreeaptx 0.2.2 (2 files, ef118e7)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libgudev 238 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgudev-238.airp
+
+[AirCake] Installed libgudev 238 (3 files, 7d8eac6)
+
+[AirCake] Fetching libintl 0.24.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libintl-0.24.1.airp
+
+[AirCake] Installed libintl 0.24.1 (2 files, b72094b)
+
+[AirCake] Fetching libldac 2.0.2.3 from http://127.0.0.1:18055/libldac.airp
+
+[AirCake] Installed libldac 2.0.2.3 (4 files, cc86216)
+
+[AirCake] Fetching libmodplug 0.8.9.0 from http://127.0.0.1:18055/libmodplug.airp
+
+
+
+[AirCake] Installed libmodplug 0.8.9.0 (2 files, 54fba2b)
+
+[AirCake] Fetching libnice 0.1.22 from http://127.0.0.1:18055/libnice.airp
+
+
+
+[AirCake] Installed libnice 0.1.22 (5 files, 5d24336)
+
+[AirCake] Fetching librsvg 2.60.0 from http://127.0.0.1:18055/librsvg.airp
+
+
+
+[AirCake] Installed librsvg 2.60.0 (5 files, d77d574)
+
+[AirCake] Fetching librtmp 2.4.git20190330 from http://127.0.0.1:18055/librtmp.airp
+
+[AirCake] Installed librtmp 2.4.git20190330 (1 file, 74e2ca3)
+
+[AirCake] Fetching libsndfile 1.2.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libsndfile-1.2.2.airp
+
+
+
+[AirCake] Installed libsndfile 1.2.2 (12 files, b8b3be9)
+
+[AirCake] Fetching libsrt 1.5.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libsrt-1.5.3.airp
+
+
+
+[AirCake] Installed libsrt 1.5.3 (2 files, 198589c)
+
+[AirCake] Fetching libsrtp 2.6.0 from http://127.0.0.1:18055/libsrtp.airp
+
+[AirCake] Installed libsrtp 2.6.0 (1 file, d81513f)
+
+[AirCake] Fetching libssl3 3.5.10 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libssl3-3.5.10.airp
+
+
+
+[AirCake] Installed libssl3 3.5.10 (1 file, b574076)
+
+[AirCake] Fetching libstdc++ 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libstdc++-14.2.0.airp
+
+
+
+[AirCake] Installed libstdc++ 14.2.0 (2 files, 40b194d)
+
+[AirCake] Fetching libusb 1.0.28 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libusb-1.0.28.airp
+
+[AirCake] Installed libusb 1.0.28 (2 files, af154c7)
+
+[AirCake] Fetching libva 2.22.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libva-2.22.0.airp
+
+[AirCake] Installed libva 2.22.0 (8 files, 17e9326)
+
+[AirCake] Fetching libwebp 1.5.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libwebp-1.5.0.airp
+
+
+
+[AirCake] Installed libwebp 1.5.0 (2 files, dd36409)
+
+[AirCake] Fetching libwebpmux 1.5.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libwebpmux-1.5.0.airp
+
+[AirCake] Installed libwebpmux 1.5.0 (2 files, cca9cda)
+
+[AirCake] Fetching libx11 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libx11-1.8.11.airp
+
+
+
+[AirCake] Installed libx11 1.8.11 (195 files, 4d91914)
+
+[AirCake] Fetching libxcb 1.17.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxcb-1.17.0.airp
+
+
+
+[AirCake] Installed libxcb 1.17.0 (50 files, 371e474)
+
+[AirCake] Fetching libxkbcommon 1.8.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxkbcommon-1.8.1.airp
+
+
+
+[AirCake] Installed libxkbcommon 1.8.1 (4 files, 3e6baa2)
+
+[AirCake] Fetching libxkbcommon-x11 1.8.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxkbcommon-x11-1.8.1.airp
+
+[AirCake] Installed libxkbcommon-x11 1.8.1 (2 files, 30e6315)
+
+[AirCake] Fetching libxml2 2.13.9 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxml2-2.13.9.airp
+
+
+
+[AirCake] Installed libxml2 2.13.9 (2 files, b255af4)
+
+[AirCake] Fetching libzbar 0.23.93 from http://127.0.0.1:18055/libzbar.airp
+
+[AirCake] Installed libzbar 0.23.93 (2 files, 5c16d82)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching neon 0.33.0 from http://127.0.0.1:18055/neon.airp
+
+[AirCake] Installed neon 0.33.0 (2 files, 9402707)
+
+[AirCake] Fetching nettle 3.10.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/nettle-3.10.2.airp
+
+
+
+[AirCake] Installed nettle 3.10.2 (4 files, 3e3e602)
+
+[AirCake] Fetching openal-soft-libs 1.24.2 from http://127.0.0.1:18055/openal-soft-libs.airp
+
+
+
+[AirCake] Installed openal-soft-libs 1.24.2 (2 files, 27ae044)
+
+[AirCake] Fetching openexr-libiex 3.3.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/openexr-libiex-3.3.11.airp
+
+[AirCake] Installed openexr-libiex 3.3.11 (2 files, b4080f9)
+
+[AirCake] Fetching openexr-libopenexr 3.3.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/openexr-libopenexr-3.3.11.airp
+
+
+
+[AirCake] Installed openexr-libopenexr 3.3.11 (2 files, bccd2bb)
+
+[AirCake] Fetching openh264 2.6.0 from http://127.0.0.1:18055/openh264.airp
+
+
+
+[AirCake] Installed openh264 2.6.0 (2 files, a4759f2)
+
+[AirCake] Fetching openjpeg 2.5.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/openjpeg-2.5.4.airp
+
+
+
+[AirCake] Installed openjpeg 2.5.4 (2 files, 5b5f7e9)
+
+[AirCake] Fetching opus 1.5.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/opus-1.5.2.airp
+
+
+
+[AirCake] Installed opus 1.5.2 (2 files, fc51447)
+
+[AirCake] Fetching orc 0.4.40 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/orc-0.4.40.airp
+
+
+
+[AirCake] Installed orc 0.4.40 (2 files, e008c90)
+
+[AirCake] Fetching pango 1.56.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/pango-1.56.3.airp
+
+
+
+[AirCake] Installed pango 1.56.3 (14 files, 40b9172)
+
+[AirCake] Fetching sbc 2.0 from http://127.0.0.1:18055/sbc.airp
+
+[AirCake] Installed sbc 2.0 (2 files, bbc2b16)
+
+[AirCake] Fetching soundtouch 2.3.3 from http://127.0.0.1:18055/soundtouch.airp
+
+[AirCake] Installed soundtouch 2.3.3 (3 files, 258920b)
+
+[AirCake] Fetching spandsp 0.0.6 from http://127.0.0.1:18055/spandsp.airp
+
+
+
+[AirCake] Installed spandsp 0.0.6 (2 files, aba0935)
+
+[AirCake] Fetching vo-aacenc 0.1.3 from http://127.0.0.1:18055/vo-aacenc.airp
+
+[AirCake] Installed vo-aacenc 0.1.3 (2 files, 766f688)
+
+[AirCake] Fetching vo-amrwbenc 0.1.3 from http://127.0.0.1:18055/vo-amrwbenc.airp
+
+[AirCake] Installed vo-amrwbenc 0.1.3 (2 files, 0493422)
+
+[AirCake] Fetching vulkan-loader 1.4.313.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/vulkan-loader-1.4.313.0.airp
+
+
+
+[AirCake] Installed vulkan-loader 1.4.313.0 (2 files, 5be00f1)
+
+[AirCake] Fetching wayland-libs-client 1.23.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/wayland-libs-client-1.23.1.airp
+
+[AirCake] Installed wayland-libs-client 1.23.1 (2 files, e0ef397)
+
+[AirCake] Installed gst-plugins-bad 1.26.3 (205 files, 2109a08)
+
+[AirCake] Fetching harfbuzz-icu 11.2.1 from http://127.0.0.1:18055/harfbuzz-icu.airp
+
+[AirCake] Fetching harfbuzz 11.2.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/harfbuzz-11.2.1.airp
+
+
+
+[AirCake] Installed harfbuzz 11.2.1 (3 files, 88e9d9c)
+
+[AirCake] Fetching icu-libs 76.1 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/icu-libs-76.1.airp
+
+
+
+[AirCake] Installed icu-libs 76.1 (8 files, 9426b5a)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed harfbuzz-icu 11.2.1 (2 files, 7bd3aae)
+
+[AirCake] Fetching hyphen 2.8.8 from http://127.0.0.1:18055/hyphen.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed hyphen 2.8.8 (2 files, ea759fe)
+
+[AirCake] Fetching libatomic 14.2.0 from http://127.0.0.1:18055/libatomic.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libatomic 14.2.0 (2 files, f7df18c)
+
+[AirCake] Fetching libudev-zero 1.0.3 from http://127.0.0.1:18055/libudev-zero.airp
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+Error: /usr/lib/libudev.so.1 is already owned by eudev-libs; refusing to overwrite
+
+flarium-mode: aircake install xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce failed. Mode unchanged: still Full.
+
+__M72612347__:1
+
+
+
+sh-0.6# 78
+
+
+
+sh-0.6# aircake installed | grep -E "^(desktop-xfce|xfce4|xfwm4|thunar|xfce4-terminal) "; command -v xfce4-session xfce4-panel xfwm4 thunar xfce4-terminal; echo __M72596429__:$?78
+
+thunar             4.20.3    dependency
+
+/usr/bin/thunar
+
+__M72596429__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-waydroid install; echo __M75735962__:$?78
+
+[AirCake] Fetching dnsmasq-common 2.91 from http://127.0.0.1:18055/dnsmasq-common.airp
+
+[AirCake] Installed dnsmasq-common 2.91 (2 files, 4444d24)
+
+[AirCake] Fetching dnsmasq-dnssec 2.91 from http://127.0.0.1:18055/dnsmasq-dnssec.airp
+
+[AirCake] Fetching dnsmasq-common 2.91 from http://127.0.0.1:18055/dnsmasq-common.airp
+
+[AirCake] Installed dnsmasq-common 2.91 (2 files, 4444d24)
+
+[AirCake] Fetching gmp 6.3.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gmp-6.3.0.airp
+
+
+
+[AirCake] Installed gmp 6.3.0 (2 files, d84331c)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching nettle 3.10.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/nettle-3.10.2.airp
+
+
+
+[AirCake] Installed nettle 3.10.2 (4 files, 3e3e602)
+
+[AirCake] Installed dnsmasq-dnssec 2.91 (1 file, 779cad7)
+
+[AirCake] Fetching libglibutil 1.0.80 from http://127.0.0.1:18055/libglibutil.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libglibutil 1.0.80 (2 files, 5e9eb87)
+
+[AirCake] Fetching libgbinder 1.1.42 from http://127.0.0.1:18055/libgbinder.airp
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching libglibutil 1.0.80 from http://127.0.0.1:18055/libglibutil.airp
+
+[AirCake] Installed libglibutil 1.0.80 (2 files, 5e9eb87)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libgbinder 1.1.42 (2 files, 9042286)
+
+[AirCake] Fetching gbinder-python 1.1.2 from http://127.0.0.1:18055/gbinder-python.airp
+
+[AirCake] Fetching libgbinder 1.1.42 from http://127.0.0.1:18055/libgbinder.airp
+
+[AirCake] Installed libgbinder 1.1.42 (2 files, 9042286)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching python3 3.12.16 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/python3-3.12.16.airp
+
+
+
+[AirCake] Installed python3 3.12.16 (722 files, afffab2)
+
+[AirCake] Installed gbinder-python 1.1.2 (5 files, df77923)
+
+[AirCake] Fetching libnftnl 1.2.9 from http://127.0.0.1:18055/libnftnl.airp
+
+[AirCake] Fetching libmnl 1.0.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libmnl-1.0.5.airp
+
+[AirCake] Installed libmnl 1.0.5 (2 files, f7073d2)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed libnftnl 1.2.9 (2 files, 40213af)
+
+[AirCake] Fetching iptables 1.8.11 from http://127.0.0.1:18055/iptables.airp
+
+
+
+[AirCake] Fetching libmnl 1.0.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libmnl-1.0.5.airp
+
+[AirCake] Installed libmnl 1.0.5 (2 files, f7073d2)
+
+[AirCake] Fetching libnftnl 1.2.9 from http://127.0.0.1:18055/libnftnl.airp
+
+[AirCake] Installed libnftnl 1.2.9 (2 files, 40213af)
+
+[AirCake] Fetching libxtables 1.8.11 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libxtables-1.8.11.airp
+
+[AirCake] Installed libxtables 1.8.11 (2 files, 4e4434d)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed iptables 1.8.11 (157 files, 2bc998a)
+
+[AirCake] Fetching lxc-libs 6.0.4 from http://127.0.0.1:18055/lxc-libs.airp
+
+
+
+[AirCake] Fetching dbus-libs 1.16.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/dbus-libs-1.16.6.airp
+
+
+
+[AirCake] Installed dbus-libs 1.16.6 (2 files, bd60a7a)
+
+[AirCake] Fetching libcap2 2.78 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcap2-2.78.airp
+
+[AirCake] Installed libcap2 2.78 (4 files, 4a08fc6)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libseccomp 2.6.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libseccomp-2.6.2.airp
+
+[AirCake] Installed libseccomp 2.6.2 (3 files, 919d760)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed lxc-libs 6.0.4 (2 files, e34d6bd)
+
+[AirCake] Fetching lxc 6.0.4 from http://127.0.0.1:18055/lxc.airp
+
+
+
+[AirCake] Fetching libcap2 2.78 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libcap2-2.78.airp
+
+[AirCake] Installed libcap2 2.78 (4 files, 4a08fc6)
+
+[AirCake] Fetching libgcc 14.2.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libgcc-14.2.0.airp
+
+[AirCake] Installed libgcc 14.2.0 (1 file, a9c4bcf)
+
+[AirCake] Fetching libseccomp 2.6.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/libseccomp-2.6.2.airp
+
+[AirCake] Installed libseccomp 2.6.2 (3 files, 919d760)
+
+[AirCake] Fetching lxc-libs 6.0.4 from http://127.0.0.1:18055/lxc-libs.airp
+
+
+
+[AirCake] Installed lxc-libs 6.0.4 (2 files, e34d6bd)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Installed lxc 6.0.4 (58 files, c94ac4f)
+
+[AirCake] Fetching py3-dbus 1.4.0 from http://127.0.0.1:18055/py3-dbus.airp
+
+[AirCake] Fetching dbus-libs 1.16.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/dbus-libs-1.16.6.airp
+
+
+
+[AirCake] Installed dbus-libs 1.16.6 (2 files, bd60a7a)
+
+[AirCake] Fetching glib 2.84.4 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/glib-2.84.4.airp
+
+
+
+[AirCake] Installed glib 2.84.4 (29 files, c4d6fdc)
+
+[AirCake] Fetching musl 1.2.5 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/musl-1.2.5.airp
+
+
+
+[AirCake] Installed musl 1.2.5 (2 files, 93ec6c6)
+
+[AirCake] Fetching python3 3.12.16 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/python3-3.12.16.airp
+
+
+
+[AirCake] Installed python3 3.12.16 (722 files, afffab2)
+
+[AirCake] Installed py3-dbus 1.4.0 (23 files, da640b7)
+
+[AirCake] Fetching py3-pyclip 0.7.0 from http://127.0.0.1:18055/py3-pyclip.airp
+
+[AirCake] Fetching python3 3.12.16 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/python3-3.12.16.airp
+
+
+
+[AirCake] Installed python3 3.12.16 (722 files, afffab2)
+
+[AirCake] Installed py3-pyclip 0.7.0 (16 files, 8465779)
+
+[AirCake] Fetching waydroid 1.5.2 from http://127.0.0.1:18055/waydroid.airp
+
+[AirCake] Fetching dnsmasq-dnssec 2.91 from http://127.0.0.1:18055/dnsmasq-dnssec.airp
+
+[AirCake] Installed dnsmasq-dnssec 2.91 (1 file, 779cad7)
+
+[AirCake] Fetching gbinder-python 1.1.2 from http://127.0.0.1:18055/gbinder-python.airp
+
+[AirCake] Installed gbinder-python 1.1.2 (5 files, df77923)
+
+[AirCake] Fetching iptables 1.8.11 from http://127.0.0.1:18055/iptables.airp
+
+
+
+[AirCake] Installed iptables 1.8.11 (157 files, 2bc998a)
+
+[AirCake] Fetching kmod 34.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/kmod-34.2.airp
+
+
+
+[AirCake] Installed kmod 34.2 (7 files, 39ab9bc)
+
+[AirCake] Fetching lxc 6.0.4 from http://127.0.0.1:18055/lxc.airp
+
+
+
+[AirCake] Installed lxc 6.0.4 (58 files, c94ac4f)
+
+[AirCake] Fetching py3-dbus 1.4.0 from http://127.0.0.1:18055/py3-dbus.airp
+
+[AirCake] Installed py3-dbus 1.4.0 (23 files, da640b7)
+
+[AirCake] Fetching py3-gobject3 3.52.3 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/py3-gobject3-3.52.3.airp
+
+[AirCake] Installed py3-gobject3 3.52.3 (31 files, 640bdf5)
+
+[AirCake] Fetching py3-pyclip 0.7.0 from http://127.0.0.1:18055/py3-pyclip.airp
+
+[AirCake] Installed py3-pyclip 0.7.0 (16 files, 8465779)
+
+[AirCake] Fetching python3 3.12.16 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/python3-3.12.16.airp
+
+
+
+[AirCake] Installed python3 3.12.16 (722 files, afffab2)
+
+[AirCake] Installed waydroid 1.5.2 (60 files, d91eaee)
+
+[AirCake] Fetching waydroid-nftables 1.5.2 from http://127.0.0.1:18055/waydroid-nftables.airp
+
+[AirCake] Installed waydroid-nftables 1.5.2 (1 file, 2e11fc3)
+
+Installed. Next: flarium-waydroid init
+
+__M75735962__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# aircake installed | grep -E "^(waydroid|waydroid-nftables|lxc|iptables) "; command -v waydroid; echo __M15346260__:$?78
+
+iptables           1.8.11    dependency
+
+lxc                6.0.4     dependency
+
+waydroid           1.5.2     explicit
+
+waydroid-nftables  1.5.2     explicit
+
+/usr/bin/waydroid
+
+__M15346260__:0
+
+
+

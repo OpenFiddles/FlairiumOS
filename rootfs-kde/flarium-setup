@@ -48,9 +48,9 @@ start_desktop() {
 # OpenFiddles/Flairium-KDE carries flarium-kde-desktop (Full) and
 # flarium-kde-mobile (Mobile), and the Bitbucket flarium-packages repo
 # carries desktop-xfce (Light) and desktop-tui (Minimal). Choosing a profile
-# apk-adds its Alpine system packages and aircake-installs its desktop
-# package here at setup. No network, or any failure, falls back to
-# Full/Plasma with a clear message -- a profile must never leave a machine
+# aircake-installs its desktop tools and session package here at setup, from
+# the signed AirCake indexes (no apk). No network, or any failure, falls back
+# to Full/Plasma with a clear message -- a profile must never leave a machine
 # without a desktop.
 # Plasma keys verified against the shipped Plasma 6 (kwin.kcfg, libKF6Baloo).
 ini_set() {  # ini_set <file> <group> <key> <value>
@@ -114,9 +114,10 @@ apply_profile() {  # apply_profile <full|light|minimal|mobile> <home>
     esac
 }
 
-# install_profile <light|minimal|mobile> -> 0 when the profile is usable.
-# Alpine names verified in the 3.22 rootfs (xfce4 4.20 metapackage pulls
-# xfwm4/xfdesktop/xfce4-panel/xfce4-session/xfce4-settings/thunar).
+# install_profile <full|light|minimal|mobile> -> 0 when the profile is usable.
+# Every package is an AirCake package from the signed indexes: no apk. The
+# desktop tool packages come first; the profile package carries the Flarium
+# session body and owns the session files checked below.
 install_profile() {
     # The image installs aircake in /usr/local/bin, and setup itself may run
     # with a PATH that does not have it: look there first, so a profile that
@@ -125,44 +126,34 @@ install_profile() {
     export PATH
     case $1 in
         # Setup downloads everything (Alyshia): even Full/Plasma + apps
-        # are apk/AirCake downloads, not baked into the small image.
-        # Already-baked full images just see apk no-op.
-        full)    _apk="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=flarium-kde-desktop ;;
-        light)   _apk="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs" _pkg=desktop-xfce ;;
-        minimal) _apk="tmux micro htop mc curl git" _pkg=desktop-tui ;;
-        mobile)  _apk="plasma-mobile firefox" _pkg=flarium-kde-mobile ;;
+        # are AirCake downloads, not baked into the small image. An already
+        # baked full image just sees AirCake find the packages installed.
+        full)    _pkgs="desktop-plasma flarium-kde-desktop" ;;
+        light)   _pkgs="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce" ;;
+        minimal) _pkgs="tmux micro htop mc curl git desktop-tui" ;;
+        mobile)  _pkgs="plasma-mobile firefox flarium-kde-mobile" ;;
         *) return 0 ;;
     esac
-    out "  profile: installing $1 (apk: $_apk; aircake: $_pkg)"
+    out "  profile: installing $1 (aircake: $_pkgs)"
     out "  profile: setup downloads everything; this needs the network"
-    log "install_profile $1: apk add --no-cache $_apk"
-    # The package list is meant to split into arguments.
-    # shellcheck disable=SC2086
-    if ! step apk add --no-cache $_apk; then
-        out "  profile: apk add failed; will retry on next boot"
-        out "  profile: the output is in $LOG"
-        return 1
-    fi
-    if command -v aircake >/dev/null 2>&1; then
-        # aircake --refresh update used to go to /dev/null, and its error is the
-        # reason the install below fails: keep it in the log.
-        if ! step aircake --refresh update; then
-            log "aircake --refresh update failed; the index may be stale, install will say why"
-        fi
-        if aircake installed 2>/dev/null | grep -q "^$_pkg "; then
-            out "  profile: $_pkg already installed"
-        elif step aircake -y install "$_pkg"; then
-            :
-        else
-            # A full image already carries the session body and Flarium files
-            # (for example the Mobile shell overrides); AirCake refuses to
-            # overwrite files no package owns. The session file check below
-            # is the real test: if they are already there, the profile works.
-            out "  profile: aircake install $_pkg did not replace existing image files; checking the session files"
-        fi
-    else
+    log "install_profile $1: aircake -y install $_pkgs"
+    if ! command -v aircake >/dev/null 2>&1; then
         out "  profile: aircake is not installed; will retry on next boot"
         return 1
+    fi
+    # aircake --refresh update used to go to /dev/null, and its error is the
+    # reason the install below fails: keep it in the log.
+    if ! step aircake --refresh update; then
+        log "aircake --refresh update failed; the index may be stale, install will say why"
+    fi
+    # The package list is meant to split into arguments.
+    # shellcheck disable=SC2086
+    if ! step aircake -y install $_pkgs; then
+        # A full image already carries some session files (for example the
+        # Mobile shell overrides); AirCake refuses to overwrite files no
+        # package owns. The session file check below is the real test: if
+        # they are already there, the profile works.
+        out "  profile: aircake install did not replace every existing image file; checking the session files"
     fi
     # The session body must actually be there, or the fallback is a lie.
     case $1 in
@@ -632,8 +623,8 @@ KXKB
             [ -e "$USER_HOME/.config/$(basename "$f")" ] || cp "$f" "$USER_HOME/.config/" 2>/dev/null || true
         done
     done
-    # Each desktop profile is an aircake package: install the chosen one now
-    # (apk deps + aircake payload). Failure rewrites the recorded profile to
+    # Each desktop profile is an aircake package: install it now from the
+    # signed indexes (no apk). Failure rewrites the recorded profile to
     # full, so setup.conf never promises a desktop that is not there.
     # The profile download needs an address, and nothing before this
     # step brings the wired network up: flarium-session does it, but only after

@@ -6,11 +6,11 @@ notify-send and a fake Software Update opener. No root, no network, no QEMU.
 The real boots are proved separately (see docs/update-system.md).
 
 Checks:
-  * check parses both counts and writes the result file;
-  * up-to-date parses as ok apk=0 aircake=0;
+  * check parses the AirCake count and writes the result file (APK stays 0);
+  * up-to-date parses as ok aircake=0;
   * offline and permission failures parse as STATUS=error;
-  * watch shows one notification naming both counts, with the default action,
-    and opens Software Update when the action is returned;
+  * watch shows one notification naming the AirCake count, with the default
+    action, and opens Software Update when the action is returned;
   * watch stays quiet for zero updates and for a failed check (no notify-send);
   * daemon writes the result file on start and refuses a second instance.
 """
@@ -51,11 +51,6 @@ FlairiumOS 0.1 (Ember)
   build commit: abc1234
   desktop profile: full
 
-Alpine base system (apk):
-  8 package(s) can be upgraded:
-    Installed:                                Available:
-    apk-tools-2.14.13-r0                    < 2.14.14-r0
-
 FlairiumOS packages (AirCake):
   flarium-theme      1.0.0 -> 1.1.0
   desktop-xfce       1.0.0 -> 1.0.1
@@ -69,9 +64,6 @@ cat <<'OUT'
 FlairiumOS 0.1 (Ember)
   desktop profile: full
 
-Alpine base system (apk):
-  up to date
-
 FlairiumOS packages (AirCake):
   Everything is up to date.
 OUT
@@ -82,11 +74,8 @@ cat <<'OUT'
 FlairiumOS 0.1 (Ember)
   desktop profile: full
 
-Alpine base system (apk):
-  could not reach the Alpine repositories (offline?) -- skipped
-
 FlairiumOS packages (AirCake):
-  Everything is up to date.
+  could not check the AirCake index (offline?) -- skipped
 OUT
 """
 
@@ -95,11 +84,8 @@ cat <<'OUT'
 FlairiumOS 0.1 (Ember)
   desktop profile: full
 
-Alpine base system (apk):
-  not checked: this user cannot write the apk indexes and database.
-
 FlairiumOS packages (AirCake):
-  Everything is up to date.
+  not checked: this user cannot refresh the AirCake index.
 OUT
 """
 
@@ -138,9 +124,9 @@ def test_checks(tmp: Path, updater: Path) -> None:
     data = read_state(state)
     ok = (result.returncode == 0
           and data.get("STATUS") == "ok"
-          and data.get("APK") == "8"
+          and data.get("APK") == "0"
           and data.get("AIRCAKE") == "2"
-          and "check: status=ok apk=8 aircake=2" in result.stdout
+          and "check: status=ok aircake=2" in result.stdout
           and stat.S_IMODE(state.stat().st_mode) == 0o644)
     report(ok, "check-updates",
            f"status={data.get('STATUS')} apk={data.get('APK')} "
@@ -168,7 +154,7 @@ def test_checks(tmp: Path, updater: Path) -> None:
           and data.get("STATUS") == "error"
           and data.get("APK") == "0"
           and data.get("AIRCAKE") == "0"
-          and "offline" in data.get("REASON", ""))
+          and "could not check" in data.get("REASON", ""))
     report(ok, "check-offline",
            f"status={data.get('STATUS')} reason={data.get('REASON', '')[:60]}")
 
@@ -215,7 +201,7 @@ def make_fake_tools(tmp: Path, action: str, name: str) -> tuple[Path, Path, Path
 def test_watch_updates(tmp: Path) -> None:
     bindir, notify_log, open_log, opener = make_fake_tools(tmp, "default", "updates")
     state = tmp / "watch-updates.state"
-    state.write_text("STATUS=ok\nAPK=8\nAIRCAKE=2\nREASON=\nCHECKED_AT=1\n")
+    state.write_text("STATUS=ok\nAPK=0\nAIRCAKE=2\nREASON=\nCHECKED_AT=1\n")
     env = env_for(tmp, PATH=f"{bindir}:{os.environ.get('PATH', '')}",
                   FLARIUM_UPDATE_NOTIFY_STATE=str(state),
                   FLARIUM_UPDATE_NOTIFY_OPEN_CMD=str(opener),
@@ -228,8 +214,8 @@ def test_watch_updates(tmp: Path) -> None:
           and len(calls) == 1
           and "--wait" in args
           and "--action=default=Open Software Update" in args
-          and "8 apk updates" in args
           and "2 AirCake updates" in args
+          and "apk update" not in args
           and "notification action 'default' received" in result.stdout
           and open_log.exists())
     report(ok, "watch-updates",
@@ -306,7 +292,7 @@ def main() -> int:
         test_watch_updates(tmp)
         test_watch_quiet(tmp, "watch-zero.state",
                          "STATUS=ok\nAPK=0\nAIRCAKE=0\nREASON=\nCHECKED_AT=1\n",
-                         "no updates (apk=0 aircake=0); nothing shown")
+                         "no updates (aircake=0); nothing shown")
         test_watch_quiet(tmp, "watch-error.state",
                          "STATUS=error\nAPK=0\nAIRCAKE=0\nREASON=offline\nCHECKED_AT=1\n",
                          "staying quiet")

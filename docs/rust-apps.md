@@ -43,8 +43,8 @@ std-only, small stripped binaries, no crates.io needed):
   later app copies.
 - AirCake is now Rust and builds the desktop rootfs from signed indexes
   ([replacing-apk.md](replacing-apk.md)); the runtime `aircake.py` copy is still
-  installed in the image. `flarium-update` is shell and still has apk paths
-  from the old Alpine rootfs.
+  installed in the image. `flarium-update` is shell and now updates through
+  AirCake only (issue #55 removed its apk paths).
 
 So the pattern is not hypothetical. This document generalises it.
 

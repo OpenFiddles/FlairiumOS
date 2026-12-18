@@ -26,15 +26,31 @@ no `apk`:
   indexes are converted `.airp` files under `packages/local/`, signed into a
   temporary localhost index and removed from the rootfs source list after the
   install.
-- **Residual runtime apk calls still need conversion.** The setup/profile
-  scripts (`rootfs-kde/flarium-setup`, `rootfs-kde/flarium-mode`),
-  `flarium-update`, `flarium-waydroid`, `flarium-runtimes`, `flarium`,
-  `flarium-install` and the installer QML/Rust mirror path
-  (`flarium-installer.qml`, `flarium-install.rs`) still have `apk` or Alpine
-  mirror branches from the old Alpine rootfs. On the new rootfs `apk` is
-  absent; those paths need AirCake profile/runtime packages before profile
-  switching, apk updates, Waydroid or Wine installs, or the Alpine-mirror
-  installer fallback can work there (see [update-system.md](update-system.md)).
+- **Runtime apk calls are converted (issue #55).** `flarium-setup` and
+  `flarium-mode` install full profiles as AirCake package lists;
+  `flarium-update` refreshes and upgrades with `aircake update` +
+  `aircake upgrade` only (no apk check, backup world file or upgrade step);
+  `flarium-waydroid` installs `waydroid waydroid-nftables` with AirCake;
+  `flarium-runtimes` installs `wine` + `windows-runtime` with AirCake;
+  `flarium` reads package versions from `/var/lib/aircake/db.json`; and
+  `flarium-install` (Python and Rust), `flarium-installer` and
+  `flarium-installer.qml` default to the signed AirCake index
+  `github:OpenFiddles/Flairium-KDE@main` and write `/etc/aircake.conf`
+  (`index = ...`), not `/etc/apk/repositories`. No Alpine mirror default and
+  no `apk` call remain in those paths.
+- **Packages missing from the public signed indexes are local `.airp` files.**
+  Issue #55 converted the Light, Minimal, Waydroid and Wine dependency sets
+  with `apk2airp` and built meta packages with AirP (`xfce4`,
+  `adwaita-fonts`, `windows-runtime`, `android-runtime`, `macos-runtime`, and
+  the `breeze-icons` stub). They live under `packages/local/`, are signed
+  into the temporary localhost index during `scripts/kde-rootfs.sh`, and the
+  converted packages declare their shared-library provider packages in
+  `requires` so AirCake resolves them. Publishing them in the public signed
+  indexes still needs the OpenFiddles index signing key. `breeze-icons` is a
+  library-only stub because the full 31,667-file theme exceeds AirCake's
+  10,000-file unpack limit; `llvm19-libs` (644 MB) exceeds the 512 MB limit
+  and is not needed by any profile (only by the unused `clang19-libs`).
+  See [packages/local/README.md](../packages/local/README.md).
 - **Runtime library providers are explicit.** The converted index packages
   record their shared libraries in `provides` (`so:*`) but not as package
   requirements, so `scripts/kde-runtime-libs.txt` lists the provider packages

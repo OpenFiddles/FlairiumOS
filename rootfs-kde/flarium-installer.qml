@@ -39,7 +39,7 @@ Window {
     property string password: ""
     property string rootPassword: ""
     property string timezone: bootData.user ? bootData.user.timezone : "America/Chicago"
-    property string mirror: bootData.user ? bootData.user.mirror : "https://dl-cdn.alpinelinux.org/alpine/v3.22"
+    property string mirror: bootData.user ? bootData.user.mirror : "github:OpenFiddles/Flairium-KDE@main"
     property string partition: "guided-whole-disk"
     property string bootloader: "grub-efi"
     property var driverSel: ({})
@@ -206,9 +206,9 @@ Window {
                    desc: "Automatic address, DNS and clock. The easy path." }
             Card { title: "Wi-Fi"
                    desc: "Pick a network; password goes straight to wpa_supplicant (0600), never into setup files." }
-            Field { width: 830; label: "Package mirror"
-                    value: "https://dl-cdn.alpinelinux.org/alpine/v3.22"
-                    hint: "Alpine main + community. AirCake payloads come from the medium first." }
+            Field { width: 830; label: "Package index (AirCake)"
+                    value: "github:OpenFiddles/Flairium-KDE@main"
+                    hint: "Signed AirCake index: github:, bitbucket:, gitlab: or an http(s) URL. Payloads come from the medium first." }
         } }
     Component { id: preparePage
         Column { spacing: 16

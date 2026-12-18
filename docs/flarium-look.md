@@ -115,7 +115,7 @@ xfdesktop), and xfconf seeds for theme/icons/wallpaper/panel/terminal.
 The panel is one bottom ink bar: Whisker menu labelled "Flarium" with
 the ember icon (stock applications menu if Whisker is absent),
 terminal/files/Firefox/settings launchers, tasklist, tray, clock.
-Setup apk-adds `xfce4-whiskermenu-plugin` with the rest of Light.
+Setup AirCake-installs `xfce4-whiskermenu-plugin` with the rest of Light.
 
 `flarium-xfce-seed` applies the seeds once per home
 (`~/.config/flarium/xfce-seeded-v1` marker; user changes stick after),

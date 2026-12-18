@@ -167,9 +167,11 @@ The Alpine v3.22 community packages (x86_64) these are converted from:
 Not baked into the base image (Android image alone is several
 hundred MB, and most installs may never want it): installed on
 demand, same pattern as the Light/Minimal/Mobile profile packages.
-`flarium-waydroid install` still calls `apk add`; the desktop rootfs built
-since issue #54 has no `apk`, so Waydroid packages still need conversion to
-AirCake `.airp` packages before this install path works there (see
+`flarium-waydroid install` installs `waydroid waydroid-nftables` with
+AirCake from the signed indexes (`aircake --refresh update`, then
+`aircake -y install waydroid waydroid-nftables`); there is no `apk` call.
+The converted Waydroid packages and their library providers are under
+`packages/local/` and declare each other in `requires` (see
 `docs/replacing-apk.md`).
 
 ### Session ⚠️ the real constraint
@@ -196,7 +198,7 @@ Waydroid talks Wayland only. Per profile:
 
 ```sh
 flarium-waydroid check     # readiness report, changes nothing
-flarium-waydroid install   # currently apk add waydroid + nftables rules; AirCake conversion still open (root via doas)
+flarium-waydroid install   # AirCake-install waydroid + nftables rules from the signed index (root via doas)
 flarium-waydroid init      # download Android image, VANILLA (open) default
 flarium-waydroid init --gapps   # ...or with Google services (proprietary)
 flarium-waydroid start     # container (root) + session (user); returns when running

@@ -1084,7 +1084,7 @@ def not_found(name: str, index: dict) -> ValueError:
     hint = f" Did you mean: {', '.join(close)}?" if close else ""
     return ValueError(f"Package '{name}' not found in any enabled source.{hint}")
 
-def resolve(names: list, index: dict, installed: dict) -> list:
+def resolve(names: list, index: dict, installed: dict, top_explicit: bool = True) -> list:
     """Dependency order (deps first) for names, against the merged index.
 
     Checks arch, version ranges, conflicts and cycles. A dependency that is
@@ -1130,7 +1130,7 @@ def resolve(names: list, index: dict, installed: dict) -> list:
         plan.append(entry)
 
     for name in names:
-        visit(name.lower(), "", explicit=True)
+        visit(name.lower(), "", explicit=top_explicit)
     return plan
 
 # -------------------------------------------------------------- safe unpack
@@ -1710,7 +1710,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                     "Refusing to install.")
         if depth == 0 and meta["requires"]:
             # Direct-spec installs learn their dependencies from the tree.
-            for dep_entry in resolve(list(meta["requires"]), index, load_db()):
+            for dep_entry in resolve(list(meta["requires"]), index, load_db(), top_explicit=False):
                 if dep_entry["name"] != name:
                     install_entry(client, dep_entry, "dependency", index, depth + 1)
         payload = payload_files(stage, meta)

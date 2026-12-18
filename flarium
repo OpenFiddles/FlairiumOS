@@ -537,7 +537,8 @@ usage: ./flarium report [--tar] [--out DIR] [--serial [PATH]]
 
 The bundle is a folder flarium-report-<date>-<commit>. It holds: the output of
 `flarium version`; uname -a; /etc/os-release; the Plasma and Qt versions as the
-apk package database records them; the dmesg of this boot; the init state
+AirCake package database records them (the apk database only on old images); the
+dmesg of this boot; the init state
 (BusyBox init, OpenRC or systemd); the Plasma session log; the setup log
 (/var/log/flarium-setup.log, or /tmp/flarium-setup.log when that was the
 fallback); the graphics side of the machine; which desktop this machine runs
@@ -551,8 +552,39 @@ Exit 0 means the bundle holds the version block and uname.
 EOF
 }
 
-# The version of one installed package, from the apk database. The records are
-# separated by a blank line and hold P:<name> and V:<version>.
+# The version of one installed package, from the AirCake ownership database
+# (/var/lib/aircake/db.json, format 2, packages.<name>.version).
+aircake_version() {
+    [ -r /var/lib/aircake/db.json ] || return 0
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$1" <<'PY' 2>/dev/null
+import json, sys
+try:
+    with open("/var/lib/aircake/db.json") as fh:
+        db = json.load(fh)
+    rec = db.get("packages", {}).get(sys.argv[1], {})
+    print(rec.get("version", ""))
+except Exception:
+    pass
+PY
+    else
+        awk -v want="$1" '
+            $0 ~ "\"" want "\"[[:space:]]*:[[:space:]]*\\{" { inside = 1; next }
+            inside && /"version"/ {
+                line = $0
+                sub(/^.*"version"[[:space:]]*:[[:space:]]*"/, "", line)
+                sub(/".*$/, "", line)
+                print line
+                exit
+            }
+            inside && /^    \}/ { inside = 0 }
+        ' /var/lib/aircake/db.json 2>/dev/null
+    fi
+}
+
+# The version of one installed package, from the old apk database. The records
+# are separated by a blank line and hold P:<name> and V:<version>. Kept only
+# as a fallback for images built before the Alpine-free rootfs.
 apk_version() {
     awk -v want="$1" '
         BEGIN { RS = ""; FS = "\n" }
@@ -708,15 +740,25 @@ report() {
         echo "os-release: /etc/os-release not found" >> "$notes"
     fi
 
-    # 4. Plasma and Qt, from the apk package database. The package version is
-    #    the version that is installed; qmake6 is used when it is there.
+    # 4. Plasma and Qt, from the AirCake package database (the old apk database
+    #    is a fallback for pre-AirBase images). The package version is the
+    #    version that is installed; qmake6 is used when it is there.
     {
         echo "# Plasma and Qt as installed on this system."
-        echo "# Read from /lib/apk/db/installed, the record apk keeps of the packages"
-        echo "# that are installed: one block per package, with P:<name> and V:<version>."
-        if [ ! -r /lib/apk/db/installed ]; then
-            echo "/lib/apk/db/installed: not readable on this system, so no package version is listed"
-        else
+        if [ -r /var/lib/aircake/db.json ]; then
+            echo "# Read from /var/lib/aircake/db.json, the package ownership database"
+            echo "# AirCake keeps: packages.<name>.version for every installed package."
+            for pkg in plasma-desktop plasma-workspace kwin qt6-qtbase; do
+                version=$(aircake_version "$pkg")
+                if [ -n "$version" ]; then
+                    echo "$pkg $version"
+                else
+                    echo "$pkg: not installed (no record in /var/lib/aircake/db.json)"
+                fi
+            done
+        elif [ -r /lib/apk/db/installed ]; then
+            echo "# Read from /lib/apk/db/installed, the old apk package database"
+            echo "# that Alpine-based images keep: P:<name> and V:<version> per block."
             for pkg in plasma-desktop plasma-workspace kwin qt6-qtbase; do
                 version=$(apk_version "$pkg")
                 if [ -n "$version" ]; then
@@ -725,6 +767,8 @@ report() {
                     echo "$pkg: not installed (no record in /lib/apk/db/installed)"
                 fi
             done
+        else
+            echo "/var/lib/aircake/db.json: not readable on this system, so no package version is listed"
         fi
         if command -v qmake6 >/dev/null 2>&1; then
             echo "qmake6 -query QT_VERSION: $(qmake6 -query QT_VERSION 2>&1)"
@@ -732,7 +776,9 @@ report() {
             echo "qmake6: not installed; the Qt version above is the qt6-qtbase package version"
         fi
     } > "$dir/packages.txt" 2>&1
-    [ -r /lib/apk/db/installed ] || echo "packages: /lib/apk/db/installed not readable" >> "$notes"
+    if [ ! -r /var/lib/aircake/db.json ] && [ ! -r /lib/apk/db/installed ]; then
+        echo "packages: no AirCake or apk package database readable" >> "$notes"
+    fi
 
     # 5. the boot messages: the kernel ring buffer of this boot.
     # A user without CAP_SYSLOG may not call dmesg (the kernel answers

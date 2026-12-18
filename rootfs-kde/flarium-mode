@@ -12,8 +12,9 @@
 # Modes are the setup profiles: Full is KDE Plasma from the image, Light is
 # Xfce and Minimal is the text TUI, both aircake packages from the public
 # repo (desktop-xfce, desktop-tui, flarium-kde-desktop, flarium-kde-mobile). Switching
-# installs the target profile first (apk system packages + aircake payload,
-# the same steps flarium-setup takes), and only then records
+# installs the target profile first from the signed AirCake indexes (desktop
+# tools + profile session package, the same steps flarium-setup takes), and
+# only then records
 # DESKTOP_PROFILE in /etc/flarium/setup.conf, preserving its other keys.
 # Any failure keeps the old mode: setup.conf never promises a desktop that
 # is not there. Nothing is uninstalled by switching.
@@ -139,12 +140,12 @@ mode_pkg() {
     esac
 }
 
-mode_apk() {
+mode_pkgs() {  # every AirCake package a mode needs; no apk
     case $1 in
-        full)    echo "plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xorg-server xf86-input-libinput firefox kate gwenview ark okular spectacle xdg-user-dirs" ;;
-        light)   echo "xfce4 xfce4-terminal" ;;
-        minimal) echo "tmux micro htop mc curl git" ;;
-        mobile)  echo "plasma-mobile" ;;
+        full)    echo "desktop-plasma flarium-kde-desktop" ;;
+        light)   echo "xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce" ;;
+        minimal) echo "tmux micro htop mc curl git desktop-tui" ;;
+        mobile)  echo "plasma-mobile firefox flarium-kde-mobile" ;;
         *)       echo "" ;;
     esac
 }
@@ -271,7 +272,7 @@ self_path() {
     esac
 }
 
-# Root is needed to apk/aircake-install and to write setup.conf. Elevate
+# Root is needed to aircake-install and to write setup.conf. Elevate
 # through doas/sudo when present (the setup user is in wheel; doas ships
 # configured for it), re-running this script for the chosen mode. The
 # confirmation already happened, so the elevated run takes --yes; the
@@ -296,28 +297,26 @@ elevate() {  # elevate <mode>
     return 1
 }
 
-install_mode() {  # install_mode <light|minimal> -> 0 when usable
+install_mode() {  # install_mode <full|light|minimal|mobile> -> 0 when usable
     _pkg=$(mode_pkg "$1")
-    _apk=$(mode_apk "$1")
+    _pkgs=$(mode_pkgs "$1")
     if pkg_installed "$_pkg" && session_present "$1"; then
         say "  $(mode_label "$1") is already installed ($_pkg)"
         return 0
     fi
-    say "  installing $(mode_label "$1"): apk add $_apk, then aircake install $_pkg"
+    say "  installing $(mode_label "$1"): aircake -y install $_pkgs"
     say "  this needs the network, once"
-    # shellcheck disable=SC2086  # package list, split on purpose
-    if ! apk add --no-cache $_apk; then
-        notify_error "apk failed (offline?). Mode unchanged: still $(mode_label "$(current_mode)")."
-        return 1
-    fi
     if ! command -v "$AIRCAKE" >/dev/null 2>&1; then
         notify_error "aircake is not installed, so $_pkg cannot be fetched. Mode unchanged."
         return 1
     fi
     "$AIRCAKE" --refresh update >/dev/null 2>&1 || true
-    if ! pkg_installed "$_pkg"; then
-        if ! "$AIRCAKE" -y install "$_pkg"; then
-            notify_error "aircake install $_pkg failed. Mode unchanged: still $(mode_label "$(current_mode)")."
+    # shellcheck disable=SC2086  # package list, split on purpose
+    if ! "$AIRCAKE" -y install $_pkgs; then
+        # Some image files may already exist without an owner (baked shell
+        # overrides); the session check below decides whether the mode works.
+        if ! pkg_installed "$_pkg"; then
+            notify_error "aircake install $_pkgs failed. Mode unchanged: still $(mode_label "$(current_mode)")."
             return 1
         fi
     fi
@@ -406,8 +405,7 @@ switch_mode() {  # switch_mode <mode>
         if pkg_installed "$(mode_pkg "$_target")" && session_present "$_target"; then
             say "  dry run: $(mode_pkg "$_target") already installed, no download needed"
         else
-            say "  dry run: would apk add $(mode_apk "$_target")"
-            say "  dry run: would aircake -y install $(mode_pkg "$_target")"
+            say "  dry run: would aircake -y install $(mode_pkgs "$_target")"
         fi
         say "  dry run: would set DESKTOP_PROFILE=$_target in $CONF (other keys kept)"
         say "  dry run: would offer to restart the session now, or apply at next boot"

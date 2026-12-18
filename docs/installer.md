@@ -9,8 +9,11 @@ plain ISO is cage installer + EmberKen only, no Plasma/Firefox baked;
 setup installs the chosen desktop+apps and payloads/runtimes during install.
 Network required. `--full` is the secondary baked variant. The small rootfs is
 AirBase (AirLibc/Rust, no Alpine), and the desktop packages come from signed
-AirCake indexes; the old `apk add` branches in the profile scripts still need
-conversion to AirCake.
+AirCake indexes. Profile scripts, updates, Waydroid and Wine use AirCake only
+(issue #55); there is no `apk` call. The installer's package source field is
+an AirCake index spec, default `github:OpenFiddles/Flairium-KDE@main`, written
+to `/etc/aircake.conf` (`index = ...`) and `MIRROR=` in `/etc/flarium/setup.conf`,
+not to `/etc/apk/repositories`.
 
 Status: **engine installs the bootloader and boots installed disks** — real QEMU UEFI (OVMF) and BIOS/CSM (SeaBIOS) installs from the release ISO boot their target disks with the CD detached. `flarium-install` writes Flybuc/GRUB into the MBR and BIOS boot partition and writes `/EFI/BOOT/BOOTX64.EFI` + `/EFI/FLYBUC/FLYBUC.EFI` onto the FAT32 ESP, plus a UEFI NVRAM entry when efivarfs is available; the target `/boot/grub/grub.cfg` boots the installed `/boot/vmlinuz-ember` and `/boot/flarium-initramfs.gz` with `LABEL=flarium`.
 Issue #39 adds `scripts/boot-installed.py`: it installs with `flarium-install` from the built image's rootfs using a known `choices.json` (`minimal`, `emberbox`, `alyshia`), boots the installed disk twice with no ISO, proves the guest's hostname and profile from its serial log, writes a guest marker, shuts down cleanly, and proves the marker survives the second boot. Its logs are `artifacts/flarium-boot-installed-first.log`, `artifacts/flarium-boot-installed-second.log` and the combined `artifacts/flarium-boot-installed.log`; failures print `NO BOOT:`, `WRONG PROFILE:` or `LOST STATE:`. It runs from the normal `smoke` run and from `ci-check.sh` when an image and QEMU are present (CI skips it with a clear line).

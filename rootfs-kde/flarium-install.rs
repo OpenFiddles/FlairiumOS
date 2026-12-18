@@ -130,7 +130,7 @@ impl Choices {
             language: g("language", "en_US.UTF-8"), keyboard: g("keyboard", "us"),
             hostname: g("hostname", "flarium"),
             timezone: g("timezone", "America/Chicago"),
-            mirror: g("mirror", "https://dl-cdn.alpinelinux.org/alpine/v3.22"),
+            mirror: g("mirror", "github:OpenFiddles/Flairium-KDE@main"),
             partition: g("partition", "guided-whole-disk"),
             bootloader: g("bootloader", "grub-efi"),
             software: jarr(&j, "software"),
@@ -162,8 +162,11 @@ impl Choices {
         if !["grub-efi", "grub-bios", "none"].contains(&self.bootloader.as_str()) {
             die("bootloader must be grub-efi, grub-bios or none");
         }
-        if !(self.mirror.starts_with("https://") || self.mirror.starts_with("http://")) {
-            die("mirror must be an http(s) URL");
+        let m = self.mirror.as_str();
+        if !(m.starts_with("https://") || m.starts_with("http://")
+             || m.starts_with("github:") || m.starts_with("gitlab:")
+             || m.starts_with("bitbucket:") || m.starts_with("file:")) {
+            die("mirror must be an AirCake index (github:, gitlab:, bitbucket:, file:) or an http(s) URL");
         }
     }
     fn payloads(&self) -> Vec<String> {
@@ -185,7 +188,7 @@ impl Choices {
         format!(
 "target        {target}  ({:.1} GiB)\n\
 layout        GPT: 1 MiB BIOS boot + 512 MiB EFI (FAT32) + rest ext4 LABEL=flarium\n\
-copy          base system (EmberKen + Alpine + cage + AirCake)\n\
+copy          base system (EmberKen + AirBase userland + cage + AirCake)\n\
 user          {} ({}), wheel+doas, {pw}\n\
 desktop       {}  -> payload {}\n\
 runtimes      airpacket (always){}\n\
@@ -376,7 +379,7 @@ fn stage(c: &Choices, source: &Path, dir: &Path) {
             copy_tree(&e.path(), &dir.join(e.file_name()));
         }
     }
-    for d in ["proc", "sys", "dev", "run", "tmp", "etc/flarium", "etc/apk",
+    for d in ["proc", "sys", "dev", "run", "tmp", "etc/flarium", "etc/aircake",
               "etc/network", "var/lib/flarium", "boot/efi"] {
         fs::create_dir_all(dir.join(d)).unwrap();
     }
@@ -430,8 +433,17 @@ fn stage(c: &Choices, source: &Path, dir: &Path) {
         let _ = std::os::unix::fs::symlink(
             format!("/usr/share/zoneinfo/{}", c.timezone), &lt);
     }
-    w("etc/apk/repositories", format!("{0}/main\n{0}/community\n",
-                                      c.mirror.trim_end_matches('/')));
+    // The package source is an AirCake index, not an Alpine mirror. Keep any
+    // trusted keys and source settings already in /etc/aircake.conf; only the
+    // main index line changes.
+    let ac = dir.join("etc/aircake.conf");
+    let mut ac_lines: Vec<String> = fs::read_to_string(&ac).unwrap_or_default()
+        .lines().map(|l| l.to_string())
+        .filter(|l| !l.trim_start().starts_with("index =")
+                 && !l.trim_start().starts_with("index="))
+        .collect();
+    ac_lines.push(format!("index = {}", c.mirror.trim()));
+    w("etc/aircake.conf", ac_lines.join("\n") + "\n");
     w("etc/network/interfaces", format!(
         "auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet {}\n",
         if c.net_mode == "static" { "static" } else { "dhcp" }));

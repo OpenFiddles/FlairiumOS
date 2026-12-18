@@ -1,0 +1,1290 @@
+[    0.000000] Linux version 6.12.121-flarium-ember (runner@runnervmdxvd2) (gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT_DYNAMIC Sat Dec 12 17:53:10 UTC 2026
+
+[    0.000000] Command line: console=ttyS0,115200 console=tty1 root=flarium rootfstype=9p rootflags=trans=virtio,version=9p2000.L,msize=104857600 rw panic=10
+
+[    0.000000] BIOS-provided physical RAM map:
+
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000003ffdffff] usable
+
+[    0.000000] BIOS-e820: [mem 0x000000003ffe0000-0x000000003fffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000feffc000-0x00000000feffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+
+[    0.000000] NX (Execute Disable) protection: active
+
+[    0.000000] APIC: Static calls initialized
+
+[    0.000000] SMBIOS 3.0.0 present.
+
+[    0.000000] DMI: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+
+[    0.000000] DMI: Memory slots populated: 1/1
+
+[    0.000000] Hypervisor detected: KVM
+
+[    0.000000] last_pfn = 0x3ffe0 max_arch_pfn = 0x400000000
+
+[    0.000000] kvm-clock: Using msrs 4b564d01 and 4b564d00
+
+[    0.000001] kvm-clock: using sched offset of 616567996 cycles
+
+[    0.000003] clocksource: kvm-clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+
+[    0.000007] tsc: Detected 2794.750 MHz processor
+
+[    0.002556] last_pfn = 0x3ffe0 max_arch_pfn = 0x400000000
+
+[    0.002845] MTRR map: 4 entries (3 fixed + 1 variable; max 19), built from 8 variable MTRRs
+
+[    0.002857] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+
+[    0.005712] found SMP MP-table at [mem 0x000f5470-0x000f547f]
+
+[    0.005726] Using GB pages for direct mapping
+
+[    0.005873] RAMDISK: [mem 0x3f5aa000-0x3ffdffff]
+
+[    0.005908] ACPI: Early table checksum verification disabled
+
+[    0.005911] ACPI: RSDP 0x00000000000F52A0 000014 (v00 BOCHS )
+
+[    0.005915] ACPI: RSDT 0x000000003FFE1CA1 000034 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005920] ACPI: FACP 0x000000003FFE1B4D 000074 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005924] ACPI: DSDT 0x000000003FFE0040 001B0D (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005927] ACPI: FACS 0x000000003FFE0000 000040
+
+[    0.005929] ACPI: APIC 0x000000003FFE1BC1 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005931] ACPI: HPET 0x000000003FFE1C41 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005933] ACPI: WAET 0x000000003FFE1C79 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+
+[    0.005935] ACPI: Reserving FACP table memory at [mem 0x3ffe1b4d-0x3ffe1bc0]
+
+[    0.005937] ACPI: Reserving DSDT table memory at [mem 0x3ffe0040-0x3ffe1b4c]
+
+[    0.005938] ACPI: Reserving FACS table memory at [mem 0x3ffe0000-0x3ffe003f]
+
+[    0.005938] ACPI: Reserving APIC table memory at [mem 0x3ffe1bc1-0x3ffe1c40]
+
+[    0.005939] ACPI: Reserving HPET table memory at [mem 0x3ffe1c41-0x3ffe1c78]
+
+[    0.005940] ACPI: Reserving WAET table memory at [mem 0x3ffe1c79-0x3ffe1ca0]
+
+[    0.006868] No NUMA configuration found
+
+[    0.006869] Faking a node at [mem 0x0000000000000000-0x000000003ffdffff]
+
+[    0.006873] NODE_DATA(0) allocated [mem 0x3f5a4e80-0x3f5a9fff]
+
+[    0.006904] Zone ranges:
+
+[    0.006905]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+
+[    0.006907]   DMA32    [mem 0x0000000001000000-0x000000003ffdffff]
+
+[    0.006908]   Normal   empty
+
+[    0.006909]   Device   empty
+
+[    0.006910] Movable zone start for each node
+
+[    0.006911] Early memory node ranges
+
+[    0.006911]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+
+[    0.006912]   node   0: [mem 0x0000000000100000-0x000000003ffdffff]
+
+[    0.006913] Initmem setup node 0 [mem 0x0000000000001000-0x000000003ffdffff]
+
+[    0.009771] On node 0, zone DMA: 1 pages in unavailable ranges
+
+[    0.009826] On node 0, zone DMA: 97 pages in unavailable ranges
+
+[    0.032779] On node 0, zone DMA32: 32 pages in unavailable ranges
+
+[    0.034134] ACPI: PM-Timer IO Port: 0x608
+
+[    0.034197] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+
+[    0.034334] IOAPIC[0]: apic_id 0, version 17, address 0xfec00000, GSI 0-23
+
+[    0.034338] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+
+[    0.034340] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+
+[    0.034342] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+
+[    0.034343] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+
+[    0.034344] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+
+[    0.034347] ACPI: Using ACPI (MADT) for SMP configuration information
+
+[    0.034348] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+
+[    0.034356] TSC deadline timer available
+
+[    0.034360] CPU topo: Max. logical packages:   1
+
+[    0.034361] CPU topo: Max. logical dies:       1
+
+[    0.034362] CPU topo: Max. dies per package:   1
+
+[    0.034366] CPU topo: Max. threads per core:   1
+
+[    0.034367] CPU topo: Num. cores per package:     2
+
+[    0.034367] CPU topo: Num. threads per package:   2
+
+[    0.034368] CPU topo: Allowing 2 present CPUs plus 0 hotplug CPUs
+
+[    0.034414] kvm-guest: APIC: eoi() replaced with kvm_guest_apic_eoi_write()
+
+[    0.034461] kvm-guest: KVM setup pv remote TLB flush
+
+[    0.034489] kvm-guest: setup PV sched yield
+
+[    0.034500] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+
+[    0.034502] PM: hibernation: Registered nosave memory: [mem 0x0009f000-0x000fffff]
+
+[    0.034503] [mem 0x40000000-0xfeffbfff] available for PCI devices
+
+[    0.034505] Booting paravirtualized kernel on KVM
+
+[    0.034507] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+
+[    0.040464] setup_percpu: NR_CPUS:256 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+
+[    0.044385] percpu: Embedded 61 pages/cpu s210328 r8192 d31336 u1048576
+
+[    0.044489] Kernel command line: console=ttyS0,115200 console=tty1 root=flarium rootfstype=9p rootflags=trans=virtio,version=9p2000.L,msize=104857600 rw panic=10
+
+[    0.044558] random: crng init done
+
+[    0.044845] Dentry cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+
+[    0.044990] Inode-cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+
+[    0.045082] Fallback order for Node 0: 0 
+
+[    0.045085] Built 1 zonelists, mobility grouping on.  Total pages: 262014
+
+[    0.045086] Policy zone: DMA32
+
+[    0.048803] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+
+[    0.054438] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+
+[    0.054442] kmemleak: Kernel memory leak detector disabled
+
+[    0.063048] ftrace: allocating 49692 entries in 196 pages
+
+[    0.063051] ftrace: allocated 196 pages with 3 groups
+
+[    0.063990] Dynamic Preempt: voluntary
+
+[    0.067224] rcu: Preemptible hierarchical RCU implementation.
+
+[    0.067225] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=2.
+
+[    0.067227] 	Trampoline variant of Tasks RCU enabled.
+
+[    0.067227] 	Rude variant of Tasks RCU enabled.
+
+[    0.067227] 	Tracing variant of Tasks RCU enabled.
+
+[    0.067228] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+
+[    0.067229] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+
+[    0.067234] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.067236] RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.067237] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+
+[    0.074127] NR_IRQS: 16640, nr_irqs: 440, preallocated irqs: 16
+
+[    0.074541] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+
+[    0.074558] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+
+[    0.074697] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+
+[    0.111269] Console: colour VGA+ 80x25
+
+[    0.111272] printk: legacy console [tty1] enabled
+
+[    0.250955] printk: legacy console [ttyS0] enabled
+
+[    0.563697] ACPI: Core revision 20240827
+
+[    0.567123] clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+
+[    0.573651] APIC: Switch to symmetric I/O mode setup
+
+[    0.579055] x2apic enabled
+
+[    0.583053] APIC: Switched APIC routing to: physical x2apic
+
+[    0.586496] kvm-guest: APIC: send_IPI_mask() replaced with kvm_send_ipi_mask()
+
+[    0.590842] kvm-guest: APIC: send_IPI_mask_allbutself() replaced with kvm_send_ipi_mask_allbutself()
+
+[    0.596297] kvm-guest: setup PV IPIs
+
+[    0.604013] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+
+[    0.607662] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x2848e100549, max_idle_ns: 440795215505 ns
+
+[    0.613845] Calibrating delay loop (skipped) preset value.. 5589.50 BogoMIPS (lpj=2794750)
+
+[    0.616865] x86/cpu: User Mode Instruction Prevention (UMIP) activated
+
+[    0.620448] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+
+[    0.621844] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+
+[    0.623877] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+
+[    0.625845] Spectre V2 : Mitigation: Retpolines
+
+[    0.627844] Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+
+[    0.629844] Spectre V2 : Enabling Speculation Barrier for firmware calls
+
+[    0.631844] active return thunk: retbleed_return_thunk
+
+[    0.633844] RETBleed: Mitigation: untrained return thunk
+
+[    0.635846] Spectre V2 : mitigation: Enabling conditional Indirect Branch Prediction Barrier
+
+[    0.637845] Speculative Store Bypass: Mitigation: Speculative Store Bypass disabled via prctl
+
+[    0.639845] Speculative Return Stack Overflow: IBPB-extending microcode not applied!
+
+[    0.641845] Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+
+[    0.641846] active return thunk: srso_return_thunk
+
+[    0.645845] Speculative Return Stack Overflow: Vulnerable: Safe RET, no microcode
+
+[    0.648881] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+
+[    0.650854] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+
+[    0.652849] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+
+[    0.654846] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+
+[    0.657845] x86/fpu: Enabled xstate features 0x7, context size is 832 bytes, using 'compacted' format.
+
+[    0.691595] Freeing SMP alternatives memory: 52K
+
+[    0.692850] pid_max: default: 32768 minimum: 301
+
+[    0.694907] LSM: initializing lsm=lockdown,capability,landlock,yama
+
+[    0.696975] landlock: Up and running.
+
+[    0.698845] Yama: becoming mindful.
+
+[    0.699920] VFS: Disk quotas dquot_6.6.0
+
+[    0.701858] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+
+[    0.703908] Mount-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+
+[    0.705854] Mountpoint-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+
+[    0.709147] smpboot: CPU0: AMD Ryzen 7 3800X 8-Core Processor (family: 0x17, model: 0x71, stepping: 0x0)
+
+[    0.711383] Performance Events: Fam17h+ core perfctr, AMD PMU driver.
+
+[    0.712875] ... version:                0
+
+[    0.713858] ... bit width:              48
+
+[    0.714857] ... generic registers:      6
+
+[    0.715857] ... value mask:             0000ffffffffffff
+
+[    0.717857] ... max period:             00007fffffffffff
+
+[    0.719858] ... fixed-purpose events:   0
+
+[    0.720856] ... event mask:             000000000000003f
+
+[    0.723553] signal: max sigframe size: 1776
+
+[    0.725006] rcu: Hierarchical SRCU implementation.
+
+[    0.726857] rcu: 	Max phase no-delay instances is 400.
+
+[    0.728991] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+
+[    0.737433] smp: Bringing up secondary CPUs ...
+
+[    0.739229] smpboot: x86: Booting SMP configuration:
+
+[    0.740854] .... node  #0, CPUs:      #1
+
+[    0.742976] smp: Brought up 1 node, 2 CPUs
+
+[    0.745855] smpboot: Total of 2 processors activated (11179.00 BogoMIPS)
+
+[    0.749042] Memory: 963944K/1048056K available (18432K kernel code, 2390K rwdata, 12084K rodata, 3636K init, 5072K bss, 79016K reserved, 0K cma-reserved)
+
+[    0.753948] devtmpfs: initialized
+
+[    0.755915] x86/mm: Memory block size: 128MB
+
+[    0.758445] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+
+[    0.763002] pinctrl core: initialized pinctrl subsystem
+
+[    0.770877] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+
+[    0.775133] audit: initializing netlink subsys (disabled)
+
+[    0.778934] audit: type=2000 audit(1797601923.962:1): state=initialized audit_enabled=0 res=1
+
+[    0.780103] thermal_sys: Registered thermal governor 'fair_share'
+
+[    0.781864] thermal_sys: Registered thermal governor 'bang_bang'
+
+[    0.785859] thermal_sys: Registered thermal governor 'step_wise'
+
+[    0.789858] thermal_sys: Registered thermal governor 'user_space'
+
+[    0.793906] cpuidle: using governor ladder
+
+[    0.800884] cpuidle: using governor menu
+
+[    0.806414] acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+
+[    0.814253] PCI: Using configuration type 1 for base access
+
+[    0.817855] PCI: Using configuration type 1 for extended access
+
+[    0.822155] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+
+[    0.861920] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+
+[    0.866859] HugeTLB: 16380 KiB vmemmap can be freed for a 1.00 GiB page
+
+[    0.871860] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+
+[    0.876864] HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+
+[    0.899230] raid6: avx2x4   gen() 27342 MB/s
+
+[    0.918965] raid6: avx2x2   gen() 29733 MB/s
+
+[    0.939059] raid6: avx2x1   gen() 25111 MB/s
+
+[    0.942855] raid6: using algorithm avx2x2 gen() 29733 MB/s
+
+[    0.962344] raid6: .... xor() 19403 MB/s, rmw enabled
+
+[    0.965857] raid6: using avx2x2 recovery algorithm
+
+[    0.969074] ACPI: Added _OSI(Module Device)
+
+[    0.971857] ACPI: Added _OSI(Processor Device)
+
+[    0.975857] ACPI: Added _OSI(Processor Aggregator Device)
+
+[    0.980154] ACPI: 1 ACPI AML tables successfully acquired and loaded
+
+[    0.987114] ACPI: Interpreter enabled
+
+[    0.989875] ACPI: PM: (supports S0 S3 S4 S5)
+
+[    0.992856] ACPI: Using IOAPIC for interrupt routing
+
+[    0.995898] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+
+[    1.001859] PCI: Using E820 reservations for host bridge windows
+
+[    1.006147] ACPI: Enabled 2 GPEs in block 00 to 0F
+
+[    1.014819] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+
+[    1.018863] acpi PNP0A03:00: _OSC: OS supports [ExtendedConfig ASPM ClockPM Segments MSI HPX-Type3]
+
+[    1.025719] acpiphp: Slot [3] registered
+
+[    1.028911] acpiphp: Slot [4] registered
+
+[    1.030930] acpiphp: Slot [5] registered
+
+[    1.033908] acpiphp: Slot [6] registered
+
+[    1.036955] acpiphp: Slot [7] registered
+
+[    1.039943] acpiphp: Slot [8] registered
+
+[    1.042953] acpiphp: Slot [9] registered
+
+[    1.045911] acpiphp: Slot [10] registered
+
+[    1.048913] acpiphp: Slot [11] registered
+
+[    1.051915] acpiphp: Slot [12] registered
+
+[    1.054913] acpiphp: Slot [13] registered
+
+[    1.057909] acpiphp: Slot [14] registered
+
+[    1.060923] acpiphp: Slot [15] registered
+
+[    1.063917] acpiphp: Slot [16] registered
+
+[    1.066918] acpiphp: Slot [17] registered
+
+[    1.069914] acpiphp: Slot [18] registered
+
+[    1.072909] acpiphp: Slot [19] registered
+
+[    1.075951] acpiphp: Slot [20] registered
+
+[    1.078913] acpiphp: Slot [21] registered
+
+[    1.081929] acpiphp: Slot [22] registered
+
+[    1.083927] acpiphp: Slot [23] registered
+
+[    1.086928] acpiphp: Slot [24] registered
+
+[    1.089928] acpiphp: Slot [25] registered
+
+[    1.092915] acpiphp: Slot [26] registered
+
+[    1.095909] acpiphp: Slot [27] registered
+
+[    1.098909] acpiphp: Slot [28] registered
+
+[    1.101911] acpiphp: Slot [29] registered
+
+[    1.104916] acpiphp: Slot [30] registered
+
+[    1.107907] acpiphp: Slot [31] registered
+
+[    1.110906] PCI host bridge to bus 0000:00
+
+[    1.113868] pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+
+[    1.118860] pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+
+[    1.122861] pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+
+[    1.127877] pci_bus 0000:00: root bus resource [mem 0x40000000-0xfebfffff window]
+
+[    1.132862] pci_bus 0000:00: root bus resource [mem 0x100000000-0x17fffffff window]
+
+[    1.137868] pci_bus 0000:00: root bus resource [bus 00-ff]
+
+[    1.142594] pci 0000:00:00.0: [8086:1237] type 00 class 0x060000 conventional PCI endpoint
+
+[    1.150620] pci 0000:00:01.0: [8086:7000] type 00 class 0x060100 conventional PCI endpoint
+
+[    1.158279] pci 0000:00:01.1: [8086:7010] type 00 class 0x010180 conventional PCI endpoint
+
+[    1.167241] pci 0000:00:01.1: BAR 4 [io  0xc060-0xc06f]
+
+[    1.172350] pci 0000:00:01.1: BAR 0 [io  0x01f0-0x01f7]: legacy IDE quirk
+
+[    1.177859] pci 0000:00:01.1: BAR 1 [io  0x03f6]: legacy IDE quirk
+
+[    1.181858] pci 0000:00:01.1: BAR 2 [io  0x0170-0x0177]: legacy IDE quirk
+
+[    1.185860] pci 0000:00:01.1: BAR 3 [io  0x0376]: legacy IDE quirk
+
+[    1.190500] pci 0000:00:01.3: [8086:7113] type 00 class 0x068000 conventional PCI endpoint
+
+[    1.197727] pci 0000:00:01.3: quirk: [io  0x0600-0x063f] claimed by PIIX4 ACPI
+
+[    1.202902] pci 0000:00:01.3: quirk: [io  0x0700-0x070f] claimed by PIIX4 SMB
+
+[    1.207737] pci 0000:00:02.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+
+[    1.215841] pci 0000:00:02.0: BAR 0 [mem 0xfd000000-0xfdffffff pref]
+
+[    1.222769] pci 0000:00:02.0: BAR 2 [mem 0xfeb90000-0xfeb90fff]
+
+[    1.232694] pci 0000:00:02.0: ROM [mem 0xfeb80000-0xfeb8ffff pref]
+
+[    1.237734] pci 0000:00:02.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+
+[    1.244338] pci 0000:00:03.0: [1af4:1009] type 00 class 0x000200 conventional PCI endpoint
+
+[    1.251857] pci 0000:00:03.0: BAR 0 [io  0xc000-0xc03f]
+
+[    1.256857] pci 0000:00:03.0: BAR 1 [mem 0xfeb91000-0xfeb91fff]
+
+[    1.263815] pci 0000:00:03.0: BAR 4 [mem 0xfe000000-0xfe003fff 64bit pref]
+
+[    1.274570] pci 0000:00:04.0: [1af4:1000] type 00 class 0x020000 conventional PCI endpoint
+
+[    1.280856] pci 0000:00:04.0: BAR 0 [io  0xc040-0xc05f]
+
+[    1.285680] pci 0000:00:04.0: BAR 1 [mem 0xfeb92000-0xfeb92fff]
+
+[    1.292443] pci 0000:00:04.0: BAR 4 [mem 0xfe004000-0xfe007fff 64bit pref]
+
+[    1.297856] pci 0000:00:04.0: ROM [mem 0xfeb00000-0xfeb7ffff pref]
+
+[    1.312029] ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+
+[    1.316088] ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+
+[    1.320125] ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+
+[    1.325089] ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+
+[    1.329035] ACPI: PCI: Interrupt link LNKS configured for IRQ 9
+
+[    1.333806] iommu: Default domain type: Translated
+
+[    1.336855] iommu: DMA domain TLB invalidation policy: lazy mode
+
+[    1.341291] pps_core: LinuxPPS API ver. 1 registered
+
+[    1.344855] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+
+[    1.350876] PTP clock support registered
+
+[    1.354913] EDAC MC: Ver: 3.0.0
+
+[    1.358386] PCI: Using ACPI for IRQ routing
+
+[    1.362449] pci 0000:00:02.0: vgaarb: setting as boot VGA device
+
+[    1.362841] pci 0000:00:02.0: vgaarb: bridge control possible
+
+[    1.362841] pci 0000:00:02.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+
+[    1.375861] vgaarb: loaded
+
+[    1.378080] hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+
+[    1.381854] hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+
+[    1.390048] clocksource: Switched to clocksource kvm-clock
+
+[    1.396086] pnp: PnP ACPI init
+
+[    1.399534] pnp: PnP ACPI: found 6 devices
+
+[    1.413769] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+
+[    1.419968] NET: Registered PF_INET protocol family
+
+[    1.423563] IP idents hash table entries: 16384 (order: 5, 131072 bytes, linear)
+
+[    1.455485] tcp_listen_portaddr_hash hash table entries: 512 (order: 1, 8192 bytes, linear)
+
+[    1.460686] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+
+[    1.465533] TCP established hash table entries: 8192 (order: 4, 65536 bytes, linear)
+
+[    1.470920] TCP bind hash table entries: 8192 (order: 6, 262144 bytes, linear)
+
+[    1.475924] TCP: Hash tables configured (established 8192 bind 8192)
+
+[    1.480457] MPTCP token hash table entries: 1024 (order: 3, 24576 bytes, linear)
+
+[    1.500204] UDP hash table entries: 512 (order: 2, 16384 bytes, linear)
+
+[    1.504818] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes, linear)
+
+[    1.510070] NET: Registered PF_UNIX/PF_LOCAL protocol family
+
+[    1.513727] NET: Registered PF_XDP protocol family
+
+[    1.516843] pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+
+[    1.520590] pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+
+[    1.524386] pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+
+[    1.528530] pci_bus 0000:00: resource 7 [mem 0x40000000-0xfebfffff window]
+
+[    1.532671] pci_bus 0000:00: resource 8 [mem 0x100000000-0x17fffffff window]
+
+[    1.537069] pci 0000:00:01.0: PIIX3: Enabling Passive Release
+
+[    1.540702] pci 0000:00:00.0: Limiting direct PCI/PCI transfers
+
+[    1.544598] PCI: CLS 0 bytes, default 64
+
+[    1.547660] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x2848e100549, max_idle_ns: 440795215505 ns
+
+[    1.547674] Trying to unpack rootfs image as initramfs...
+
+[    1.550416] Initialise system trusted keyrings
+
+[    1.567226] workingset: timestamp_bits=40 max_order=18 bucket_order=0
+
+[    1.572211] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+
+[    1.602658] xor: automatically using best checksumming function   avx       
+
+[    1.607714] Key type asymmetric registered
+
+[    1.610858] Asymmetric key parser 'x509' registered
+
+[    1.614653] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+
+[    1.621388] io scheduler mq-deadline registered
+
+[    1.624851] io scheduler kyber registered
+
+[    1.628040] io scheduler bfq registered
+
+[    1.632069] shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+
+[    1.639461] ERST DBG: ERST support is disabled.
+
+[    1.696237] ACPI: \_SB_.LNKC: Enabled at IRQ 11
+
+[    1.755741] Freeing initrd memory: 10456K
+
+[    1.756200] ACPI: \_SB_.LNKD: Enabled at IRQ 10
+
+[    1.765223] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+
+[    1.770517] 00:04: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+
+[    1.777448] Linux agpgart interface v0.103
+
+[    1.780977] ACPI: bus type drm_connector registered
+
+[    1.789379] brd: module loaded
+
+[    1.792479] zram: Added device: zram0
+
+[    1.800756] i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+
+[    1.809752] serio: i8042 KBD port at 0x60,0x64 irq 1
+
+[    1.813341] serio: i8042 AUX port at 0x60,0x64 irq 12
+
+[    1.817341] rtc_cmos 00:05: RTC can wake from S4
+
+[    1.822403] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+
+[    1.823167] rtc_cmos 00:05: registered as rtc0
+
+[    1.834201] rtc_cmos 00:05: setting system clock to 2026-12-18T13:52:05 UTC (1797601925)
+
+[    1.840345] rtc_cmos 00:05: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
+
+[    1.845862] amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+
+[    1.851655] gre: GRE over IPv4 demultiplexor driver
+
+[    1.856270] NET: Registered PF_INET6 protocol family
+
+[    1.861125] Segment Routing with IPv6
+
+[    1.864502] In-situ OAM (IOAM) with IPv6
+
+[    1.868403] can: controller area network core
+
+[    1.872572] NET: Registered PF_CAN protocol family
+
+[    1.877268] Key type dns_resolver registered
+
+[    1.881273] IPI shorthand broadcast: enabled
+
+[    1.894071] sched_clock: Marking stable (1369019081, 524283757)->(2062666690, -169363852)
+
+[    1.901419] registered taskstats version 1
+
+[    1.905368] Loading compiled-in X.509 certificates
+
+[    1.910391] Loaded X.509 cert 'Build time autogenerated kernel key: 56e7e4d121e8a40d27e39f6796ad0a9758bc4f1b'
+
+[    1.924593] Demotion targets for Node 0: null
+
+[    1.928365] Key type .fscrypt registered
+
+[    1.931413] Key type fscrypt-provisioning registered
+
+[    1.947187] Btrfs loaded, zoned=no, fsverity=yes
+
+[    1.958811] clk: Disabling unused clocks
+
+[    1.961916] PM: genpd: Disabling unused power domains
+
+[    1.968864] Freeing unused kernel image (initmem) memory: 3636K
+
+[    1.973172] Write protecting the kernel read-only data: 30720k
+
+[    1.978163] Freeing unused kernel image (rodata/data gap) memory: 204K
+
+[    1.982816] Run /init as init process
+
+[    2.040698] netfs: FS-Cache loaded
+
+[    2.057133] 9pnet: Installing 9P2000 support
+
+[    2.071997] 9p: Installing v9fs 9p2000 file system support
+
+[    2.090069] bochs-drm 0000:00:02.0: vgaarb: deactivate vga console
+
+[    2.102915] Console: switching to colour dummy device 80x25
+
+[    2.108893] [drm] Found bochs VGA, ID 0xb0c5.
+
+[    2.112960] [drm] Framebuffer size 16384 kB @ 0xfd000000, mmio @ 0xfeb90000.
+
+[    2.123984] [drm] Found EDID data blob.
+
+[    2.126673] [drm] Initialized bochs-drm 1.0.0 for 0000:00:02.0 on minor 0
+
+[    2.131604] fbcon: bochs-drmdrmfb (fb0) is primary device
+
+[    2.242964] Console: switching to colour frame buffer device 160x50
+
+[    2.253335] bochs-drm 0000:00:02.0: [drm] fb0: bochs-drmdrmfb frame buffer device
+
+[    2.277490] fuse: init (API version 7.41)
+
+[    2.281006] 9pnet: Limiting 'msize' to 512000 as this is the maximum supported by transport virtio
+
+FLARIUM-INIT: flarium-init 0.1.0 PID 1 (Rust), inittab=yes
+
+
+  FLARIUM SETUP
+  --------------
+  A few questions, then this machine starts its desktop.
+  Enter takes the default shown in [brackets].
+
+  Steps and their output are logged in /var/log/flarium-setup.log
+
+  Language
+    1 English      2 Deutsch       3 Francais    4 Espanol
+    5 Italiano     6 Portugues     7 Nederlands  8 Polski
+    9 Russian     10 Japanese     11 Chinese
+  Language [1]: 
+
+sh-0.6# 78sh-0.6# stty -echo 2>/dev/null; echo READY; echo READY:$?78
+
+READY
+
+READY:0
+
+
+
+sh-0.6# 78
+
+
+
+sh-0.6# ip link set lo up; (python3 -m http.server 18080 --bind 127.0.0.1 --directory /opt/aircake-issue55 >/tmp/issue55-http.log 2>&1 &); sleep 2; modprobe virtio_net 2>&1; flarium-network up; echo __M44143978__:$?78
+
+network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+
+__M44143978__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# echo "apk: $(command -v apk || echo not-present)"; aircake --refresh update 2>&1 | tail -2; echo __M57197723__:$?78
+
+apk: not-present
+
+[AirCake] Index updated: 785 package(s) from 2 source(s).
+
+__M57197723__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# flarium-mode --dry-run light; flarium-mode --dry-run mobile; echo __M69164837__:$?78
+
+  dry run: would switch Minimal -> Light
+
+  dry run: would aircake -y install xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce
+
+  dry run: would set DESKTOP_PROFILE=light in /etc/flarium/setup.conf (other keys kept)
+
+  dry run: would offer to restart the session now, or apply at next boot
+
+  dry run: nothing changed
+
+  dry run: would switch Minimal -> Mobile
+
+  dry run: would aircake -y install plasma-mobile firefox flarium-kde-mobile
+
+  dry run: would set DESKTOP_PROFILE=mobile in /etc/flarium/setup.conf (other keys kept)
+
+  dry run: would offer to restart the session now, or apply at next boot
+
+  dry run: nothing changed
+
+__M69164837__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-mode light --yes; echo __M93902976__:$?78
+
+  installing Light: aircake -y install xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark okular spectacle xdg-user-dirs desktop-xfce
+
+  this needs the network, once
+
+[AirCake] Fetching hidapi 0.14.0 from http://127.0.0.1:18080/hidapi.airp
+
+[AirCake] Installed hidapi 0.14.0 (4 files, 8dd5ac5)
+
+[AirCake] Fetching libmanette 0.2.12 from http://127.0.0.1:18080/libmanette.airp
+
+[AirCake] Installed libmanette 0.2.12 (3 files, f787283)
+
+[AirCake] Fetching libsecret 0.21.7 from http://127.0.0.1:18080/libsecret.airp
+
+[AirCake] Installed libsecret 0.21.7 (4 files, 6da8554)
+
+[AirCake] Fetching glib-networking 2.80.1 from http://127.0.0.1:18080/glib-networking.airp
+
+[AirCake] Installed glib-networking 2.80.1 (5 files, 9eb9f3d)
+
+[AirCake] Fetching libsoup3 3.6.5 from http://127.0.0.1:18080/libsoup3.airp
+
+
+
+[AirCake] Installed libsoup3 3.6.5 (3 files, ce5d81e)
+
+[AirCake] Fetching libwoff2common 1.0.2 from http://127.0.0.1:18080/libwoff2common.airp
+
+[AirCake] Installed libwoff2common 1.0.2 (1 file, 07c1c7b)
+
+[AirCake] Fetching libwoff2enc 1.0.2 from http://127.0.0.1:18080/libwoff2enc.airp
+
+[AirCake] Installed libwoff2enc 1.0.2 (1 file, 27d1925)
+
+[AirCake] Fetching xdg-dbus-proxy 0.1.6 from http://127.0.0.1:18080/xdg-dbus-proxy.airp
+
+[AirCake] Installed xdg-dbus-proxy 0.1.6 (1 file, 551b2bd)
+
+[AirCake] Fetching webkit2gtk-4.1 2.48.1 from http://127.0.0.1:18080/webkit2gtk-4.1.airp
+
+
+
+[AirCake] Installed webkit2gtk-4.1 2.48.1 (14 files, 0ffa7c2)
+
+[AirCake] Fetching libgepub 0.7.1 from http://127.0.0.1:18080/libgepub.airp
+
+[AirCake] Installed libgepub 0.7.1 (3 files, 1ab2156)
+
+[AirCake] Fetching libgsf 1.14.53 from http://127.0.0.1:18080/libgsf.airp
+
+[AirCake] Installed libgsf 1.14.53 (5 files, 9b50256)
+
+[AirCake] Fetching libopenraw 0.3.7 from http://127.0.0.1:18080/libopenraw.airp
+
+
+
+[AirCake] Installed libopenraw 0.3.7 (4 files, 22c3865)
+
+[AirCake] Fetching poppler-glib 25.04.0 from http://127.0.0.1:18080/poppler-glib.airp
+
+
+
+[AirCake] Installed poppler-glib 25.04.0 (3 files, caca6e0)
+
+[AirCake] Fetching tumbler 4.20.0 from http://127.0.0.1:18080/tumbler.airp
+
+[AirCake] Installed tumbler 4.20.0 (22 files, a993cde)
+
+[AirCake] Fetching xfce4-appfinder 4.20.0 from http://127.0.0.1:18080/xfce4-appfinder.airp
+
+[AirCake] Installed xfce4-appfinder 4.20.0 (11 files, c0b690f)
+
+[AirCake] Fetching xfce4-panel 4.20.4 from http://127.0.0.1:18080/xfce4-panel.airp
+
+
+
+[AirCake] Installed xfce4-panel 4.20.4 (128 files, 30eef11)
+
+[AirCake] Fetching polkit-common 126 from http://127.0.0.1:18080/polkit-common.airp
+
+[AirCake] Installed polkit-common 126 (15 files, 73e5036)
+
+[AirCake] Fetching polkit-elogind 126 from http://127.0.0.1:18080/polkit-elogind.airp
+
+[AirCake] Installed polkit-elogind 126 (1 file, 3188d69)
+
+[AirCake] Fetching upower 1.90.9 from http://127.0.0.1:18080/upower.airp
+
+[AirCake] Installed upower 1.90.9 (17 files, b45a2cb)
+
+[AirCake] Fetching xfce4-power-manager 4.20.0 from http://127.0.0.1:18080/xfce4-power-manager.airp
+
+
+
+[AirCake] Installed xfce4-power-manager 4.20.0 (80 files, 92de352)
+
+[AirCake] Fetching dbus-x11 1.16.6 from http://127.0.0.1:18080/dbus-x11.airp
+
+[AirCake] Installed dbus-x11 1.16.6 (1 file, 995f9db)
+
+[AirCake] Fetching iceauth 1.0.10 from http://127.0.0.1:18080/iceauth.airp
+
+[AirCake] Installed iceauth 1.0.10 (1 file, e7a5b13)
+
+[AirCake] Fetching xfce4-session 4.20.2 from http://127.0.0.1:18080/xfce4-session.airp
+
+[AirCake] Installed xfce4-session 4.20.2 (47 files, 09937df)
+
+[AirCake] Fetching libxklavier 5.4 from http://127.0.0.1:18080/libxklavier.airp
+
+[AirCake] Installed libxklavier 5.4 (3 files, 1733bf6)
+
+[AirCake] Fetching xfce4-settings 4.20.1 from http://127.0.0.1:18080/xfce4-settings.airp
+
+
+
+[AirCake] Installed xfce4-settings 4.20.1 (180 files, 435318f)
+
+[AirCake] Fetching xfdesktop 4.20.1 from http://127.0.0.1:18080/xfdesktop.airp
+
+
+
+[AirCake] Installed xfdesktop 4.20.1 (26 files, ddd8e10)
+
+[AirCake] Fetching libxpresent 1.0.1 from http://127.0.0.1:18080/libxpresent.airp
+
+[AirCake] Installed libxpresent 1.0.1 (2 files, e59c4c1)
+
+[AirCake] Fetching xfwm4 4.20.0 from http://127.0.0.1:18080/xfwm4.airp
+
+
+
+[AirCake] Installed xfwm4 4.20.0 (755 files, 5841753)
+
+[AirCake] Fetching xfce4 4.20 from http://127.0.0.1:18080/xfce4.airp
+
+[AirCake] Installed xfce4 4.20 (1 file, 0ee358d)
+
+[AirCake] Fetching adwaita-fonts-mono 48.2 from http://127.0.0.1:18080/adwaita-fonts-mono.airp
+
+
+
+[AirCake] Installed adwaita-fonts-mono 48.2 (4 files, 845c11c)
+
+[AirCake] Fetching adwaita-fonts-sans 48.2 from http://127.0.0.1:18080/adwaita-fonts-sans.airp
+
+
+
+[AirCake] Installed adwaita-fonts-sans 48.2 (2 files, eb85503)
+
+[AirCake] Fetching adwaita-fonts 48.2 from http://127.0.0.1:18080/adwaita-fonts.airp
+
+[AirCake] Installed adwaita-fonts 48.2 (1 file, bb31d0d)
+
+[AirCake] Fetching vte3-profile 0.80.4 from http://127.0.0.1:18080/vte3-profile.airp
+
+[AirCake] Installed vte3-profile 0.80.4 (2 files, 01499e3)
+
+[AirCake] Fetching vte3 0.80.4 from http://127.0.0.1:18080/vte3.airp
+
+
+
+[AirCake] Installed vte3 0.80.4 (6 files, c609025)
+
+[AirCake] Fetching xfce4-terminal 1.1.3 from http://127.0.0.1:18080/xfce4-terminal.airp
+
+[AirCake] Installed xfce4-terminal 1.1.3 (27 files, 1ef9e6e)
+
+[AirCake] Fetching libaccountsservice 23.13.9 from http://127.0.0.1:18080/libaccountsservice.airp
+
+[AirCake] Installed libaccountsservice 23.13.9 (2 files, 2e1af32)
+
+[AirCake] Fetching xfce4-whiskermenu-plugin 2.8.3 from http://127.0.0.1:18080/xfce4-whiskermenu-plugin.airp
+
+[AirCake] Installed xfce4-whiskermenu-plugin 2.8.3 (12 files, a6d7fe5)
+
+[AirCake] Fetching firefox 142.0 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/firefox-142.0.airp
+
+
+
+[  311.368363] clocksource: Long readout interval, skipping watchdog check: cs_nsec: 1752919800 wd_nsec: 1752919604
+
+[AirCake] Installed firefox 142.0 (49 files, 2fa692a)
+
+[AirCake] Fetching kate 25.04.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/kate-25.04.2.airp
+
+
+
+[AirCake] Installed kate 25.04.2 (28 files, 2a96770)
+
+[AirCake] Fetching gwenview 25.04.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/gwenview-25.04.2.airp
+
+
+
+[AirCake] Installed gwenview 25.04.2 (27 files, 4f70b35)
+
+[AirCake] Fetching ark 25.04.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/ark-25.04.2.airp
+
+
+
+[AirCake] Installed ark 25.04.2 (26 files, 1a47cc1)
+
+[AirCake] Fetching okular 25.04.2 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/okular-25.04.2.airp
+
+[AirCake] Installed okular 25.04.2 (16 files, ecea2ce)
+
+[AirCake] Fetching spectacle 6.3.6 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/spectacle-6.3.6.airp
+
+
+
+[AirCake] Installed spectacle 6.3.6 (17 files, ec7be53)
+
+[AirCake] Fetching xdg-user-dirs 0.18 from https://raw.githubusercontent.com/OpenFiddles/flairium-packages/main/releases/xdg-user-dirs-0.18.airp
+
+[AirCake] Installed xdg-user-dirs 0.18 (5 files, 1bcbef3)
+
+
+
+[AirCake] Installed desktop-xfce 1.1.1 (111 files, b9f768a)
+
+  Light desktop installed
+
+xfce-seed: Flarium Light branded (menu=whiskermenu)
+
+  desktop mode: Minimal -> Light
+
+  note: first-boot setup has not run yet, so it will still
+
+  ask its questions (including the profile) on the next boot
+
+  Light starts at the next boot / session
+
+  (log out, or run: flarium-mode light --restart)
+
+__M93902976__:0
+
+
+
+sh-0.6# 78
+
+
+
+sh-0.6# aircake installed | grep -E "^(desktop-xfce|xfce4|xfwm4|thunar|xfce4-terminal) "; command -v xfce4-session xfce4-panel xfwm4 thunar xfce4-terminal; echo __M55993521__:$?78
+
+desktop-xfce       1.1.1     explicit
+
+thunar             4.20.3    dependency
+
+xfce4              4.20      explicit
+
+xfce4-terminal     1.1.3     explicit
+
+xfwm4              4.20.0    dependency
+
+/usr/bin/xfce4-session
+
+/usr/bin/xfce4-panel
+
+/usr/bin/xfwm4
+
+/usr/bin/thunar
+
+/usr/bin/xfce4-terminal
+
+__M55993521__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-runtimes install windows; echo __M68563341__:$?78
+
+windows: installing Wine (Windows API, mature) + windows-runtime
+
+[AirCake] Fetching wine 10.7 from http://127.0.0.1:18080/wine.airp
+
+
+
+[AirCake] Installed wine 10.7 (1748 files, 2c8492c)
+
+[AirCake] Fetching windows-runtime 1.0.0 from http://127.0.0.1:18080/windows-runtime.airp
+
+[AirCake] Installed windows-runtime 1.0.0 (1 file, b03c3ea)
+
+runtimes recorded: airpacket,windows
+
+__M68563341__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# aircake installed | grep -E "^(wine|windows-runtime) "; command -v wine; wine --version; echo __M18459821__:$?78
+
+windows-runtime    1.0.0     explicit
+
+wine               10.7      explicit
+
+/usr/bin/wine
+
+wine-10.7
+
+__M18459821__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-mode minimal --yes; echo __M28311880__:$?78
+
+  Minimal is already installed (desktop-tui)
+
+  desktop mode: Light -> Minimal
+
+  note: first-boot setup has not run yet, so it will still
+
+  ask its questions (including the profile) on the next boot
+
+  Minimal starts at the next boot / session
+
+  (log out, or run: flarium-mode minimal --restart)
+
+__M28311880__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# aircake installed | grep -E "^(desktop-tui|tmux|micro|htop|mc|curl|git) "; command -v tmux micro htop mc curl git; echo __M40202024__:$?78
+
+curl               8.14.1    explicit
+
+desktop-tui        1.0.0     explicit
+
+git                2.49.1    explicit
+
+htop               3.4.1     explicit
+
+mc                 4.8.33    explicit
+
+micro              2.0.14    explicit
+
+tmux               3.5a      explicit
+
+/usr/bin/tmux
+
+/usr/bin/micro
+
+/usr/bin/htop
+
+/usr/bin/mc
+
+/usr/bin/curl
+
+/usr/bin/git
+
+__M40202024__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# grep -E "^(DESKTOP_PROFILE|MIRROR)=" /etc/flarium/setup.conf; grep "^index =" /etc/aircake.conf; ls /etc/apk 2>&1; echo __M49356505__:$?78
+
+DESKTOP_PROFILE=minimal
+
+index = http://127.0.0.1:18080/index.json
+
+ls: cannot access '/etc/apk': No such file or directory
+
+__M49356505__:2
+
+
+
+sh-0.6# 78sh-0.6# flarium-update check; echo __M57209160__:$?78
+
+FlairiumOS 0.1.0 (Ember)
+
+  build commit: 7639d1b
+
+  desktop profile: minimal
+
+
+
+FlairiumOS packages (AirCake):
+
+  Everything is up to date.
+
+  profile/setup packages installed:
+
+    desktop-tui        1.0.0     explicit
+
+    desktop-xfce       1.1.1     explicit
+
+__M57209160__:0
+
+
+
+sh-0.6# 78sh-0.6# flarium-update apply --dry-run; echo __M69425932__:$?78
+
+=== flarium-update apply 2026-12-18 14:03:02 (dry-run=1) ===
+
+FlairiumOS 0.1.0 (Ember), profile: minimal
+
+[dry-run] would back up config to /var/lib/flarium/backups/<timestamp>/
+
+[dry-run] aircake outdated:
+
+Everything is up to date.
+
+[dry-run] nothing was changed.
+
+=== done: ok ===
+
+__M69425932__:0
+
+
+
+sh-0.6# 78
+
+sh-0.6# flarium-update-notify check; cat /run/flarium/update-notify.state; echo __M79607202__:$?78
+
+update-notify: check: status=ok aircake=0
+
+STATUS=ok
+
+APK=0
+
+AIRCAKE=0
+
+REASON=
+
+CHECKED_AT=1797602590
+
+__M79607202__:0
+
+
+
+sh-0.6# 78sh-0.6# /sbin/poweroff; echo __M93893699__:$?78
+
+[  670.678109] ACPI: PM: Preparing to enter system sleep state S5
+
+[  670.682580] reboot: Power down
+

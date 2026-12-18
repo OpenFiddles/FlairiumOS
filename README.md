@@ -386,7 +386,7 @@ when the command runs:
 | `version.txt` | `flarium version`: name, version, commit, branch, date |
 | `uname.txt` | `uname -a` |
 | `os-release.txt` | `/etc/os-release` |
-| `packages.txt` | the versions of `plasma-desktop`, `plasma-workspace`, `kwin` and `qt6-qtbase` from `/lib/apk/db/installed`, the apk database; `qmake6 -query QT_VERSION` when that command exists |
+| `packages.txt` | the versions of `plasma-desktop`, `plasma-workspace`, `kwin` and `qt6-qtbase` from `/var/lib/aircake/db.json`, the AirCake package database (the old `/lib/apk/db/installed` is read only on pre-AirBase images); `qmake6 -query QT_VERSION` when that command exists |
 | `dmesg.txt` | the boot messages of this boot, the kernel ring buffer: `/var/log/flarium-dmesg.log`, written by `flarium-session` at boot and readable by every user, or `dmesg` when that file is absent (the kernel may refuse `dmesg` to a user without CAP_SYSLOG) |
 | `init.txt` | `systemctl --failed` when systemd is running, `rc-status` when OpenRC is, and "BusyBox init" for the Flarium image itself |
 | `session-log.txt` | the last 200 lines of each Plasma or session log that exists under `/var/log` and `/root` |

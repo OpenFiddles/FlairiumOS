@@ -12,7 +12,7 @@
 #
 # Commands:
 #   check            report readiness, change nothing
-#   install          apk-add waydroid (+ nftables rules) [root]
+#   install          AirCake-install waydroid (+ nftables rules) [root]
 #   init [--gapps]   download the Android image (VANILLA default) [root]
 #   start            start container (root) + session (user)
 #   stop             stop session + container
@@ -139,13 +139,19 @@ cmd_check() {
 }
 
 cmd_install() {
-    command -v apk >/dev/null 2>&1 || { warn "apk not found"; return 1; }
-    # Alpine 3.22 community: waydroid 1.5.2-r0 (x86_64/aarch64),
-    # deps pull lxc, iptables, dnsmasq, gbinder-python. The nftables
-    # subpackage carries the NAT rules for the container network.
-    # waydroid-openrc is NOT installed: FlairiumOS has no OpenRC --
+    command -v aircake >/dev/null 2>&1 || { warn "aircake not found"; return 1; }
+    # Both packages come from the signed AirCake index (converted from
+    # Alpine 3.22 community waydroid 1.5.2-r0, x86_64/aarch64). The waydroid
+    # package requires lxc, iptables, dnsmasq, gbinder-python and the Python
+    # helpers; waydroid-nftables carries the NAT rules for the container
+    # network. waydroid-openrc is NOT installed: FlairiumOS has no OpenRC --
     # this script starts the container itself.
-    as_root apk add --no-cache waydroid waydroid-nftables || return 1
+    as_root aircake --refresh update >/dev/null 2>&1 ||
+        warn "could not refresh the AirCake index; trying the cached index"
+    as_root aircake -y install waydroid waydroid-nftables || {
+        warn "aircake install waydroid waydroid-nftables failed (offline or index missing?)"
+        return 1
+    }
     say "Installed. Next: flarium-waydroid init"
 }
 

@@ -29,7 +29,7 @@ install_one() {
             ;;
         windows)
             echo "windows: installing Wine (Windows API, mature) + windows-runtime"
-            apk add --no-cache wine || echo "windows: apk wine failed (offline?); retry later: flarium-runtimes install windows"
+            aircake_install wine windows
             aircake_install windows-runtime
             ;;
         android)
@@ -45,7 +45,8 @@ install_one() {
     esac
 }
 
-aircake_install() {
+aircake_install() {  # aircake_install <package> [runtime name for retry hint]
+    _retry=${2:-${1%-runtime}}
     if ! command -v aircake >/dev/null 2>&1; then
         echo "  aircake missing; cannot install $1 yet"
         return 0
@@ -53,7 +54,7 @@ aircake_install() {
     if pkg_installed "$1"; then
         echo "  $1 already installed"
     elif ! aircake -y install "$1"; then
-        echo "  $1 not installed (offline or not published yet); choice recorded, retry: flarium-runtimes install ${1%-runtime}"
+        echo "  $1 not installed (offline or not published yet); choice recorded, retry: flarium-runtimes install $_retry"
     fi
     return 0
 }
@@ -81,6 +82,9 @@ EOF
     install)
         shift
         [ $# -gt 0 ] || { echo "usage: flarium-runtimes install <runtime>..." >&2; exit 1; }
+        if command -v aircake >/dev/null 2>&1; then
+            aircake --refresh update >/dev/null 2>&1 || true
+        fi
         csv="airpacket"
         for r in "$@"; do
             install_one "$r" || true

@@ -1,8 +1,8 @@
 // flarium-update-notify.rs -- update notification for FlairiumOS (issue #43).
 //
 // FlairiumOS has no cron, no OpenRC and no systemd, and a normal user cannot
-// run `flarium-update check` because apk and AirCake need root to refresh their
-// indexes (issue #25). This one std-only Rust program has both halves:
+// run `flarium-update check` because AirCake needs root to refresh its index
+// (issue #25). This one std-only Rust program has both halves:
 //
 //   flarium-update-notify check     run `flarium-update check` as root, parse
 //                                   the two counts and leave a world-readable
@@ -120,58 +120,19 @@ struct State {
     checked_at: String,
 }
 
-// Parse the human report `flarium-update check` prints. The two section
-// headers are its stable contract; inside them the count lines are the same
-// ones a person reads. Anything that is not a completed check -- a permission
-// message, an offline skip, a missing tool, an unknown shape -- becomes an
-// error result and therefore stays quiet.
+// Parse the human report `flarium-update check` prints. FlairiumOS has one
+// package layer now, so the AirCake section header is the stable contract;
+// inside it the count lines are the same ones a person reads. Anything that
+// is not a completed check -- a permission message, an offline skip, a missing
+// tool, an unknown shape -- becomes an error result and therefore stays quiet.
+// The APK count in the state file stays for compatibility and is always 0.
 fn parse_check_output(output: &str) -> Check {
-    let apk_marker = "Alpine base system (apk):";
     let aircake_marker = "FlairiumOS packages (AirCake):";
-    let apk_at = match output.find(apk_marker) {
-        Some(i) => i + apk_marker.len(),
-        None => return Check::error("the updater output had no Alpine base (apk) section".to_string()),
-    };
     let aircake_at = match output.find(aircake_marker) {
         Some(i) => i + aircake_marker.len(),
         None => return Check::error("the updater output had no AirCake section".to_string()),
     };
-    if aircake_at < apk_at {
-        return Check::error("the updater output put the AirCake section before the apk section".to_string());
-    }
-    let apk_section = &output[apk_at..aircake_at];
     let aircake_section = &output[aircake_at..];
-
-    let apk_lines: Vec<&str> = apk_section.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
-    for line in &apk_lines {
-        if line.contains("not checked:")
-            || line.contains("could not reach")
-            || line.contains("apk not found")
-        {
-            return Check::error(format!("apk: {line}"));
-        }
-    }
-    let mut apk_count: Option<u32> = None;
-    for line in &apk_lines {
-        if line.contains("package(s) can be upgraded") {
-            let n = line
-                .split_whitespace()
-                .find_map(|word| word.parse::<u32>().ok());
-            match n {
-                Some(n) => apk_count = Some(n),
-                None => return Check::error(format!("apk: could not read the count from '{line}'")),
-            }
-            break;
-        }
-        if *line == "up to date" || line.ends_with(" up to date") {
-            apk_count = Some(0);
-            break;
-        }
-    }
-    let apk = match apk_count {
-        Some(n) => n,
-        None => return Check::error("apk: the output did not say whether packages can be upgraded".to_string()),
-    };
 
     let aircake_lines: Vec<&str> = aircake_section.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
     for line in &aircake_lines {
@@ -192,7 +153,7 @@ fn parse_check_output(output: &str) -> Check {
         n as u32
     };
 
-    Check { ok: true, apk, aircake, reason: String::new() }
+    Check { ok: true, apk: 0, aircake, reason: String::new() }
 }
 
 fn run_updater_check() -> Check {
@@ -318,9 +279,9 @@ fn read_state(path: &Path) -> Option<State> {
 
 fn report_check(check: &Check) {
     if check.ok {
-        logln(&format!("check: status=ok apk={} aircake={}", check.apk, check.aircake));
+        logln(&format!("check: status=ok aircake={}", check.aircake));
     } else {
-        logln(&format!("check: status=error apk=0 aircake=0 reason={}", one_line(&check.reason, 240)));
+        logln(&format!("check: status=error aircake=0 reason={}", one_line(&check.reason, 240)));
     }
 }
 
@@ -380,12 +341,11 @@ enum NotifyResult {
 }
 
 fn show_notification(state: &State) -> NotifyResult {
-    let apk_label = if state.apk == 1 { "apk update" } else { "apk updates" };
     let aircake_label = if state.aircake == 1 { "AirCake update" } else { "AirCake updates" };
     let title = "FlairiumOS updates available";
     let body = format!(
-        "{} {} and {} {} are available. Click to open Software Update.",
-        state.apk, apk_label, state.aircake, aircake_label
+        "{} {} are available. Click to open Software Update.",
+        state.aircake, aircake_label
     );
     let output = Command::new("notify-send")
         .args([
@@ -474,10 +434,9 @@ fn cmd_watch() {
     let mut last_logged = String::new();
     loop {
         if let Some(state) = read_state(&path) {
-            if state.status == "ok" && (state.apk > 0 || state.aircake > 0) {
+            if state.status == "ok" && state.aircake > 0 {
                 logln(&format!(
-                    "updates available: apk={} aircake={} (from {})",
-                    state.apk,
+                    "updates available: aircake={} (from {})",
                     state.aircake,
                     path.display()
                 ));
@@ -510,7 +469,7 @@ fn cmd_watch() {
             let signature = format!("{}|{}|{}|{}", state.status, state.apk, state.aircake, state.reason);
             if signature != last_logged {
                 if state.status == "ok" {
-                    logln("no updates (apk=0 aircake=0); nothing shown");
+                    logln("no updates (aircake=0); nothing shown");
                 } else {
                     logln(&format!(
                         "check failed ({}); staying quiet",

@@ -36,13 +36,16 @@ Plasma and the Flairium-KDE layers. The desktop packages are:
   Bitbucket source.
 
 Choosing Light, Minimal or Mobile at setup therefore needs the network once.
-`flarium-setup` and `flarium-mode` still call `apk add` for the old profile
-package lists (`xfce4 xfce4-terminal`, `tmux micro htop mc curl git`, or
-`plasma-mobile`) and then `aircake install desktop-xfce` / `desktop-tui` /
-`flarium-kde-mobile` for the session payload. The new Alpine-free rootfs has no
-`apk`, so converting those profile system packages to AirCake packages is still
-open; until then a profile switch on that rootfs falls back with the error
-shown by setup. A profile must never leave a machine without a desktop.
+`flarium-setup` and `flarium-mode` install every profile package through
+AirCake from the signed indexes: Full `desktop-plasma flarium-kde-desktop`,
+Light `xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox kate gwenview ark
+okular spectacle xdg-user-dirs desktop-xfce`, Minimal `tmux micro htop mc curl
+git desktop-tui`, and Mobile `plasma-mobile firefox flarium-kde-mobile`. The
+missing Light/Minimal/Mobile packages come from `packages/local/` (signed into
+the local index at rootfs build); converted packages declare their library
+provider packages in `requires`. There is no `apk` call and no Alpine mirror.
+If an install fails (offline or index missing), setup reports the error and
+falls back as before. A profile must never leave a machine without a desktop.
 The same fallback exists at boot: if the recorded profile's session files are
 missing, `flarium-session` logs it and starts Plasma.
 
@@ -96,9 +99,10 @@ and falls back to its own console questions without it.
 deleting `/etc/flarium/setup.conf` and rebooting.
 
 By hand it still works too: edit `DESKTOP_PROFILE` in
-`/etc/flarium/setup.conf` (install the profile first:
-`aircake install desktop-xfce`, or the TUI equivalent; the old `apk add`
-profile step still needs conversion), or re-run `flarium-setup --force`.
+`/etc/flarium/setup.conf` (or use `flarium-mode <profile>`, which AirCake-installs
+the profile's package list first; `aircake -y install desktop-xfce` alone is
+not enough because the Xfce tools are separate packages), or re-run
+`flarium-setup --force`.
 Nothing is uninstalled by switching; Plasma stays in the image either way.
 
 Offline checks: `flarium-setup --apply-profile light <home>` writes the
@@ -110,9 +114,10 @@ Mobile notes: Plasma Mobile is Wayland-only (`startplasmamobile` →
 needs a real DRM device (`/dev/dri/card0`). In QEMU/Xvfb previews, or
 if the package is missing, `flarium-session` logs it and falls back to
 Plasma — a recorded Mobile profile never leaves a black screen.
-The old `apk add` path names `plasma-mobile` (not `plasma-mobile-meta`)
+The Mobile package list names `plasma-mobile` (not `plasma-mobile-meta`)
 on purpose: the meta package drags in telephony/sensor/tinydm pieces a first
-profile switch does not need. That path still needs an AirCake equivalent.
+profile switch does not need. It installs through the same AirCake list as the
+other profiles (`plasma-mobile firefox flarium-kde-mobile`).
 
 Mobile first boot is seeded, never blank: choosing Mobile (and, as a
 backstop, every `flarium-mobile` start) runs the once-only Ember

@@ -173,7 +173,7 @@ data = {
     "user": {"username": "flarium", "display_name": "Flarium",
              "hostname": "flarium", "language": "en_US.UTF-8",
              "keyboard": "us", "timezone": "America/Chicago",
-             "mirror": "https://dl-cdn.alpinelinux.org/alpine/v3.22"},
+             "mirror": "github:OpenFiddles/Flairium-KDE@main"},
 }
 with open(out, "w") as fh:
     json.dump(data, fh, indent=2)
