@@ -67,6 +67,12 @@ mkdir -p "$WORK/repo/packages" "$TRUSTED_DIR" "$DB_DIR" || exit 1
 cp -a "$DIR/meta/." "$WORK/repo/packages" || exit 1
 cp "$DIR"/files/*.airp "$WORK/repo/" || exit 1
 
+# The AirBase image can have the loopback interface down; the temporary index
+# listens on 127.0.0.1 only, so bring it up before starting the server.
+if command -v ip >/dev/null 2>&1; then
+    ip link set lo up 2>/dev/null || true
+fi
+
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()') || exit 1
 sed -i "s|127.0.0.1:18080|127.0.0.1:$PORT|g" "$WORK"/repo/packages/*/package.json || exit 1
 
