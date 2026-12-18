@@ -35,6 +35,7 @@ qt6-qtdeclarative
 qt6-qml-runner
 qt6-qtwayland
 mesa-egl
+mesa-gbm
 font-dejavu
 plymouth
 plymouth-drm

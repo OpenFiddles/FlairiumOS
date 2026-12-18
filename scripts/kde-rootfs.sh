@@ -49,6 +49,10 @@ PACKAGES_LIBS="alsa-lib avahi-libs dbus-libs fftw-single-libs glib libcrypto3 li
 # resolves package `requires`, not `system_requires`, so these providers are
 # listed explicitly (Qt6, KF6, Plasma libs, X/XCB, GStreamer, ...).
 PACKAGES_LIBS="$PACKAGES_LIBS $(grep -v '^#' "$ROOT/scripts/kde-runtime-libs.txt" | tr '\n' ' ')"
+# The small installer only needs the provider libraries for its own package
+# set (Cage, Qt 6 QML wizard, NetworkManager, Xvfb/x11vnc), not the full
+# Plasma desktop dependency stack.
+PACKAGES_SMALL_LIBS="$(grep -v '^#' "$ROOT/scripts/small-runtime-libs.txt" | tr '\n' ' ')"
 PACKAGES_NETWORK="networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb dhcpcd iproute2"
 PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
 # The Flarium KDE layers (full desktop look + mobile look) live in the signed
@@ -374,7 +378,7 @@ cmd_small() {
     pkgs=$(grep -v '^#' "$ROOT/scripts/small-base-packages.txt" | grep -v '^$' | tr '\n' ' ')
     seed_aircake
     # shellcheck disable=SC2086  # package names are a word list on purpose
-    aircake_install $pkgs $PACKAGES_KDE $PACKAGES_LIBS
+    aircake_install $pkgs $PACKAGES_SMALL_LIBS
     sanitise_rootfs
     install_userland
     install_desktop_overlay
