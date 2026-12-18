@@ -59,8 +59,8 @@
     "zstd-libs": ""
   },
   "scope": "system",
-  "sha256": "b63160c53f0fe17c6438ae3264ff01c8280802fa5afc256017a4c60bfe9af979",
-  "size": 8966815,
+  "sha256": "e7b3945917f0040592415834deaa9ef1d06626f49bac0deabe670eb541a6deb1",
+  "size": 8966804,
   "special_modes": {},
   "symlinks": [
     {

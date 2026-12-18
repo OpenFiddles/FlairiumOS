@@ -102,7 +102,8 @@ The Issue #55 packages are the 136 local `.airp` files published in the
 - **`qt5-qtbase` ICU requirement removed.** Its metadata no longer requires
   `icu-data-full`: `icu-libs` already pulls `icu-data-en`, and both packages
   own `/usr/share/icu/76.1/icudt76l.dat`, so the full data package fails
-  AirCake's ownership check on Mobile. The payload is unchanged.
+  AirCake's ownership check on Mobile. The `.airp` was rebuilt with AirP
+  to embed the corrected `package.json`; the payload files are unchanged.
 - **Rebuilt for this issue:** 20 converted packages were missing from the
   original build output (`adwaita-fonts-mono`, `anthy`, `git`,
   `gst-plugins-bad`, `iptables`, `kyotocabinet`, `libpinyin`, `librsvg`,
