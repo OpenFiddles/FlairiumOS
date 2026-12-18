@@ -9,9 +9,10 @@ PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
 
 out() {
-	for c in /dev/ttyS0 /dev/tty1 /dev/console; do
+	for c in /dev/ttyS0 /dev/tty1; do
 		[ -w "$c" ] && printf '%s\n' "$*" >"$c" 2>/dev/null
 	done
+	[ -c /dev/ttyS0 ] || printf '%s\n' "$*" >/dev/console 2>/dev/null || true
 	return 0
 }
 
@@ -27,21 +28,43 @@ check() {
 	fi
 }
 
+check_os_release() { while IFS== read -r k v; do [ "$k" = ID ] && [ "$v" = flarium ] && return 0; done < /etc/os-release; return 1; }
+
+check_mount() {
+	_mnt=$1
+	_fs=$2
+	while read -r _dev _dir _type _rest; do
+		[ "$_dir" = "$_mnt" ] && [ "$_type" = "$_fs" ] && return 0
+	done < /proc/mounts
+	return 1
+}
+
 out "FLARIUM SELFTEST: begin"
 out "FLARIUM SELFTEST: release=$(head -2 /etc/os-release | tail -1)"
 
 check "pid 1 is flarium init"        test -x /init
-check "os-release says flarium"      grep -q '^ID=flarium$' /etc/os-release
+check "os-release says flarium"      check_os_release
 check "kernel reports x86_64"        test "$(uname -m)" = "x86_64"
 check "hostname is flarium"          test "$(hostname)" = "flarium"
-check "/proc is mounted"             grep -q ' /proc proc ' /proc/mounts
-check "/sys is mounted"              grep -q ' /sys sysfs ' /proc/mounts
+check "/proc is mounted"             check_mount /proc proc
+check "/sys is mounted"              check_mount /sys sysfs
 check "/dev is populated"            test -c /dev/null
-check "shell is executable"          test -x /bin/sh
-check "busybox responds"             busybox true
+check "flarium-init responds"        flarium-init --version
+check "shell is brush (Rust)"        brush --version
+check "coreutils responds (Rust)"    coreutils true
+check "no BusyBox in the demo image" test ! -e /bin/busybox
 check "flarium version works"        flarium version
 check "writable /run"                test -w /run
 check "modules list readable"        test -r /proc/modules
+case "$(flarium info 2>&1)" in
+	*"userland rust "*)
+		out "  ok    flarium info reports the Rust userland"
+		;;
+	*)
+		out "  FAIL  flarium info reports the Rust userland"
+		FAILS=$((FAILS + 1))
+		;;
+esac
 
 out ""
 if [ "$FAILS" -eq 0 ]; then

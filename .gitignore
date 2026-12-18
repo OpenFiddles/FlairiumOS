@@ -25,3 +25,6 @@ artifacts/grub-theme-bg.png
 # Secure Boot private keys: NEVER commit (docs/secure-boot.md).
 *.key
 *flarium-mok*.pem
+
+# Rust userland build output.
+userland/target/

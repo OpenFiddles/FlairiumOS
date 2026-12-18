@@ -16,15 +16,15 @@
 # to a few seconds per interface: about 1.5 s for the link, then 3 tries of 1 s
 # for the lease.
 #
-# udhcpc is the DHCP client in the BusyBox this image ships. When it is not
-# there, the step says so in one line and no package is added for it.
+# flarium-dhcp is the Rust DHCP client in this image (the udhcpc replacement).
+# When it is not there, the step says so in one line and no package is added
+# for it.
 #
 # flarium-session runs `up` at boot, after udev has loaded the NIC drivers, and
 # `flarium report` puts `status` in network.txt.
 set -u
 
 RESOLV_SNAPSHOT=/var/log/flarium-resolv.conf
-UDHCPC_SCRIPT=/usr/share/udhcpc/default.script
 
 # A wired interface is real hardware the kernel has a driver bound to, with no
 # wireless phy. Loopback, bridges and veth pairs are not wired interfaces.
@@ -44,15 +44,15 @@ interfaces() {
     done
 }
 
-# The nameservers /etc/resolv.conf holds, on one line. udhcpc's script writes
+# The nameservers /etc/resolv.conf holds, on one line. flarium-dhcp writes
 # them from the lease, so after a lease this is what DHCP handed out.
 dns_line() {
     awk '$1 == "nameserver" { printf "%s ", $2 }' "$1" 2>/dev/null | sed 's/ *$//'
 }
 
 up() {
-    if ! command -v udhcpc >/dev/null 2>&1; then
-        echo "network: udhcpc is not installed in this image, so no DHCP lease was asked for"
+    if ! command -v flarium-dhcp >/dev/null 2>&1; then
+        echo "network: flarium-dhcp is not installed in this image, so no DHCP lease was asked for"
         return 0
     fi
 
@@ -79,13 +79,9 @@ up() {
             continue
         fi
 
-        # -f keeps udhcpc in the foreground, so this line waits for the answer
-        # and the boot goes on; -n gives up after -t tries of -T seconds.
-        if [ -x "$UDHCPC_SCRIPT" ]; then
-            udhcpc -i "$if" -f -q -n -t 3 -T 1 -s "$UDHCPC_SCRIPT" >/dev/null 2>&1 || true
-        else
-            udhcpc -i "$if" -f -q -n -t 3 -T 1 >/dev/null 2>&1 || true
-        fi
+        # -q is quiet, -n gives up after -t tries of -T seconds. This waits
+        # for the answer, so the boot goes on with one line per interface.
+        flarium-dhcp -i "$if" -f -q -n -t 3 -T 1 >/dev/null 2>&1 || true
 
         addr=$(ip -4 -o addr show dev "$if" scope global 2>/dev/null | awk 'NR == 1 { print $4 }')
         gw=$(ip -4 route show default dev "$if" 2>/dev/null | awk 'NR == 1 { print $3 }')
@@ -98,7 +94,7 @@ up() {
         fi
     done
 
-    # What the boot saw, for `flarium report`: the file udhcpc's script wrote.
+    # What the boot saw, for `flarium report`: the file flarium-dhcp wrote.
     if [ -r /etc/resolv.conf ]; then
         if cp /etc/resolv.conf "$RESOLV_SNAPSHOT" 2>/dev/null; then
             chmod 0644 "$RESOLV_SNAPSHOT" 2>/dev/null || true

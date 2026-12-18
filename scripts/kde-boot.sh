@@ -43,7 +43,7 @@ PORT="${FLARIUM_PREVIEW_PORT:-3000}"
 [ -d "$R/etc" ] || { echo "no Plasma rootfs: run scripts/kde-rootfs.sh base packages" >&2; exit 1; }
 [ -x "$QEMU" ] || { echo "host toolchain missing: run scripts/setup-host.sh" >&2; exit 1; }
 
-echo "== [0/3] session launcher + inittab =="
+echo "== [0/3] session launcher + Rust userland + inittab =="
 install -m 0755 rootfs-kde/flarium-session "$R/usr/local/bin/flarium-session"
 install -m 0755 rootfs-kde/flarium-login   "$R/usr/local/bin/flarium-login"
 install -m 0755 rootfs-kde/flarium-setup   "$R/usr/local/bin/flarium-setup"
@@ -59,6 +59,9 @@ install -m 0755 rootfs-kde/flarium-audio      "$R/usr/local/bin/flarium-audio"
 install -m 0755 rootfs-kde/flarium-runtimes   "$R/usr/local/bin/flarium-runtimes"
 install -m 0755 rootfs-kde/flarium-waydroid   "$R/usr/local/bin/flarium-waydroid"
 mkdir -p "$R/etc/flarium"
+# Rust userland: flarium-init as /sbin/init, brush as /bin/sh, uutils
+# coreutils, and the OpenFiddles login/user/DHCP/NTP tools.
+scripts/install-userland.sh "$R"
 # Package sources: the GitHub Flairium-KDE main index and the Bitbucket
 # flarium-packages converted-app source in aircake-sources.json.
 install -m 0644 packages.conf "$R/etc/aircake.conf"
@@ -113,6 +116,11 @@ if ! grep -q 'flarium-setup' "$R/etc/inittab"; then
     sed -i 's|^tty1::respawn:.*|tty1::respawn:/usr/local/bin/flarium-setup|' "$R/etc/inittab"
 fi
 grep -q 'flarium-setup' "$R/etc/inittab" || echo "tty1::respawn:/usr/local/bin/flarium-setup" >> "$R/etc/inittab"
+# Serial login on ttyS0 for headless boots (disk-image.sh does the same).
+if ! grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" 2>/dev/null; then
+    sed -i 's|^#\?ttyS0::respawn:.*|ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100|' "$R/etc/inittab"
+fi
+grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" || echo "ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100" >> "$R/etc/inittab"
 echo "  tty1 -> $(grep '^tty1' "$R/etc/inittab")"
 
 mkdir -p "$R/home/flarium"
@@ -126,7 +134,7 @@ echo UTC > "$R/etc/timezone"
 # directories exist before 9p is mounted over them.
 mkdir -p "$R/run/dbus" "$R/run/user" "$R/dev/shm" "$R/var/log"
 
-echo "== [1/3] initramfs (busybox + 9p + drm modules) =="
+echo "== [1/3] initramfs (Rust flarium-initrd + 9p + drm modules) =="
 KVER=""
 for d in "$R"/lib/modules/*/; do
     [ -d "$d" ] || continue
@@ -141,36 +149,31 @@ fi
 echo "  module tree: $KVER"
 
 rm -rf "$I"
-mkdir -p "$I/bin" "$I/sbin" "$I/lib/modules" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
-# Static busybox from the original Flarium build: Alpine's /bin/busybox is
-# musl-dynamic and cannot run before the real root filesystem exists.
-install -m 0755 "$ROOT/cache/busybox" "$I/bin/busybox"
-for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod gzip mkdir chmod; do ln -sf /bin/busybox "$I/bin/$a"; done
-ln -sf /bin/busybox "$I/sbin/modprobe"
-ln -sf /bin/busybox "$I/sbin/insmod"
-ln -sf /bin/busybox "$I/sbin/switch_root"
-
-# Only what the handoff needs, not 109 MB of modules.
 MD="$R/lib/modules/$KVER"
-if [ -f "$MD/modules.dep" ]; then
-    cp "$MD/modules.dep" "$I/lib/modules/$KVER/modules.dep" 2>/dev/null || true
-fi
-# Flat, predictable paths: the initramfs BusyBox does not reliably search a
-# deep module tree, and there are only four modules that matter here.
+mkdir -p "$I/bin" "$I/sbin" "$I/usr/bin" "$I/lib/modules" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
+# Rust initramfs: flarium-initrd (static musl), with a brush + coreutils
+# rescue shell if the 9p mount fails.
+install -m 0755 "$ROOT/cache/userland/bin/flarium-initrd" "$I/init"
+chmod +x "$I/init"
+install -m 0755 "$ROOT/cache/userland/bin/brush" "$I/bin/brush"
+ln -sfn /bin/brush "$I/bin/sh"
+install -m 0755 "$ROOT/cache/userland/bin/coreutils" "$I/usr/bin/coreutils"
+for a in $("$ROOT/cache/userland/bin/coreutils" --list); do ln -sfn /usr/bin/coreutils "$I/bin/$a"; done
+install -m 0755 "$ROOT/cache/userland/bin/flarium-power" "$I/usr/bin/flarium-power"
+for n in poweroff reboot halt; do ln -sfn /usr/bin/flarium-power "$I/bin/$n"; done
 mkdir -p "$I/lib/modules/$KVER/flarium"
-for name in virtio_ring virtio virtio_pci_legacy_dev virtio_pci_modern_dev virtio_pci netfs 9pnet 9pnet_virtio 9p \
-            ttm drm_ttm_helper drm_vram_helper bochs fuse; do
+# virtio_pci/virtio_ring/virtio are built into EmberKen, so only these modules
+# are needed in the initramfs.
+for name in netfs 9pnet 9pnet_virtio 9p ttm drm_ttm_helper drm_vram_helper bochs fuse; do
     f=$(find "$MD" -name "$name.ko*" -print -quit 2>/dev/null)
     [ -n "$f" ] || { echo "  ! module not found: $name" >&2; continue; }
     out="$I/lib/modules/$KVER/flarium/$name.ko"
     case "$f" in
-        *.gz) gunzip -c "$f" > "$out" ;;   # BusyBox insmod cannot read .ko.gz
+        *.gz) gunzip -c "$f" > "$out" ;;   # flarium-initrd loads uncompressed .ko
         *)    cp "$f" "$out" ;;
     esac
     echo "  module: $name ($(stat -c%s "$out") bytes)"
 done
-cp rootfs-kde/init "$I/init"
-chmod +x "$I/init"
 
 mkdir -p dist
 INITRD="dist/flarium-kde-amd64-initrd.gz"
@@ -184,7 +187,7 @@ KERNEL="$R/boot/vmlinuz-ember"
 KVM_ARGS=(-enable-kvm -cpu host)
 [ -r /dev/kvm ] || KVM_ARGS=()
 
-"$ROOT/cache/busybox" mkdir -p run
+mkdir -p run
 if [ "$MODE" = "headless" ]; then
     APPEND="console=ttyS0,115200 console=tty1 root=flarium rootfstype=9p rootflags=trans=virtio,version=9p2000.L,msize=104857600 rw panic=10"
     echo "== [2/3] boot (headless, 512 MiB) =="

@@ -11,9 +11,14 @@ case "${1:-help}" in
 		echo "$PRETTY_NAME"
 		echo "kernel   $(uname -r) $(uname -m)"
 		echo "hostname $(hostname)"
-		echo "uptime   $(cut -d' ' -f1 /proc/uptime)s"
-		grep -E '^(MemTotal|MemAvailable)' /proc/meminfo | sed 's/^/memory   /'
-		echo "userland busybox $(busybox 2>&1 | head -1 | cut -d' ' -f2)"
+		_uptime=; IFS=" " read -r _uptime _rest < /proc/uptime || true
+		echo "uptime   ${_uptime}s"
+		while read -r _key _val _unit _rest; do
+			case "$_key" in
+				MemTotal:|MemAvailable:) echo "memory   $_key $_val $_unit" ;;
+			esac
+		done < /proc/meminfo
+		echo "userland rust $(flarium-init --version) / $(brush --version | head -1) / $(coreutils --version | head -1)"
 		;;
 	poweroff)
 		echo "Flarium: powering off"
@@ -32,7 +37,7 @@ Flarium $VERSION -- commands
   flarium poweroff   power the machine off
   flarium reboot     reboot
 
-BusyBox applets are on PATH: ls, cat, mount, ps, free, top, vi, ...
+Rust userland on PATH: brush shell, uutils coreutils (ls, cat, cp, ...).
 EOF
 		;;
 	*)

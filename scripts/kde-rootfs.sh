@@ -77,10 +77,22 @@ APK_ADD="apk add --no-cache --no-chown"
 # this after every step that writes /bin/busybox. chmod works as the build user,
 # and scripts/disk-image.sh records the owner as root under `unshare -r`, so the
 # bit means root in the image.
+# BusyBox is no longer the setuid helper: flarium-su (Rust) is setuid root,
+# and BusyBox stays at 0755 for the leftover applets only. Run this after every
+# step that writes /bin/busybox or installs packages.
 fix_busybox_suid() {
     [ -f "$R/bin/busybox" ] || return 0
-    chmod 4755 "$R/bin/busybox"
+    chmod 0755 "$R/bin/busybox"
     echo "  busybox:    $(stat -c '%A' "$R/bin/busybox") ($(stat -c '%a' "$R/bin/busybox"))"
+}
+
+# Install the Rust userland (flarium-init, brush shell, uutils coreutils,
+# flarium-su/-useradd/-addgroup/-passwd/-chpasswd/-auth, flarium-dhcp,
+# flarium-ntpd, flarium-power) into the rootfs. scripts/install-userland.sh
+# fetches the pinned releases and builds the OpenFiddles tools when needed.
+install_userland() {
+    [ -d "$R/usr" ] || return 0
+    scripts/install-userland.sh "$R"
 }
 
 # The minirootfs ships Alpine's /etc/inittab, which is written for openrc:
@@ -96,8 +108,8 @@ fix_inittab() {
     [ -f "$f" ] || return 0
     grep -q '/sbin/openrc' "$f" || return 0
     sed -i '/\/sbin\/openrc/d' "$f"
-    sed -i '1a # BusyBox init is PID 1 (/sbin/init -> /bin/busybox) and runs this file.\n# There is no service manager: the initramfs mounts /proc, /sys, /dev, /run,\n# /tmp and /dev/shm before switch_root, and flarium-session starts dbus and\n# elogind. openrc is not installed, so nothing calls it.' "$f"
-    echo "  inittab:    BusyBox init, no openrc lines"
+    sed -i '1a # flarium-init (Rust, /sbin/init -> /usr/bin/flarium-init) runs this file.\n# There is no service manager: the initramfs mounts /proc, /sys, /dev, /run,\n# /tmp and /dev/shm before switch_root, and flarium-session starts dbus and\n# elogind. openrc is not installed, so nothing calls it.' "$f"
+    echo "  inittab:    flarium-init, no openrc lines"
 }
 
 pin() { grep -m1 "^$1 " "$LOCK" 2>/dev/null | awk '{print $2}' || true; }
@@ -196,9 +208,11 @@ cmd_packages() {
     echo "== display (Xvfb + x11vnc) =="
     in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
 
-    # apk may replace /bin/busybox and reset the mode; set the bit again last.
+    # apk may replace /bin/busybox and reset the mode; fix the leftovers and
+    # install the Rust userland last so it wins over BusyBox applets.
     fix_inittab
     fix_busybox_suid
+    install_userland
     cmd_status
 }
 
@@ -222,6 +236,7 @@ cmd_small() {
     install_qml_runner
     fix_inittab
     fix_busybox_suid
+    install_userland
     cmd_status
 }
 
@@ -230,6 +245,7 @@ cmd_display() {
     echo "== display packages =="
     in_rootfs "$APK_ADD $PACKAGES_DISPLAY"
     fix_busybox_suid
+    install_userland
     cmd_status
 }
 

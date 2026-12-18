@@ -173,9 +173,9 @@ def extract_rootfs(image: str, dest: Path) -> None:
         raise RuntimeError(
             "rdump produced no usable root tree: "
             + (dump.stderr or dump.stdout).strip()[-300:])
-    busybox = dest / "bin" / "busybox"
-    if busybox.exists():
-        os.chmod(busybox, 0o4755)
+    for helper in (dest / "usr" / "bin" / "flarium-su",):
+        if helper.exists():
+            os.chmod(helper, 0o4755)
     try:
         part.unlink()
     except OSError:

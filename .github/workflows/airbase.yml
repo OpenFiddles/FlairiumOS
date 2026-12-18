@@ -5,34 +5,66 @@ on:
     branches: [main]
     paths:
       - "airbase/**"
+      - "userland/**"
       - "scripts/build-airbase.sh"
+      - "scripts/build-userland.sh"
+      - "scripts/airbase-rootfs.sh"
+      - "scripts/airlibc-link.sh"
       - "scripts/make-airbase-cpio.py"
       - "scripts/test-airbase-boot.sh"
+      - "scripts/test-airbase-rootfs.sh"
+      - "scripts/airbase-desktop-rootfs.sh"
+      - "scripts/test-airbase-desktop-rootfs.sh"
       - ".github/workflows/airbase.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-and-boot:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install QEMU and gcc
+      - name: Install QEMU, gcc and binutils
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc libc6-dev
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc libc6-dev binutils
       - name: Build AirBase rootfs (EmberKen + AirLibc + Rust init/shell)
         run: bash scripts/build-airbase.sh
-      - name: Boot in QEMU and verify real serial output
+      - name: Boot AirBase initramfs in QEMU and verify serial output
         run: bash scripts/test-airbase-boot.sh
-      - name: Upload serial boot log
+      - name: Build Alpine-free AirBase rootfs with AirLibc userland and AirCake .airp
+        run: |
+          set +e
+          bash scripts/airbase-rootfs.sh > /tmp/rootfs.log 2>&1
+          rc=$?
+          tail -n 120 /tmp/rootfs.log
+          if [ $rc -ne 0 ]; then
+            { echo "exit=$rc"; cat /tmp/rootfs.log; } > docs/ci-airbase-failure.log
+            git config user.name "OpenFiddles Bot"
+            git config user.email "bot@openfiddles.local"
+            git checkout -B main
+            git add docs/ci-airbase-failure.log
+            git commit -m "Record AirBase CI failure log" || true
+            git push origin main || true
+          fi
+          exit $rc
+      - name: Boot AirBase rootfs in QEMU and verify real serial output
+        run: bash scripts/test-airbase-rootfs.sh
+      - name: Build AirBase desktop base rootfs with AirCake desktop config package
+        run: bash scripts/airbase-desktop-rootfs.sh
+      - name: Boot AirBase desktop rootfs in QEMU and verify real serial output
+        run: bash scripts/test-airbase-desktop-rootfs.sh
+      - name: Upload serial boot logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: airbase-boot-log
-          path: run/airbase-serial.log
+          path: |
+            run/airbase-serial.log
+            run/airbase-rootfs-serial.log
+            run/airbase-desktop-rootfs-serial.log
           if-no-files-found: ignore

@@ -72,14 +72,14 @@ export FLARIUM_KWIN_ENV
 # emulator: QEMU's -vnc already carries this framebuffer to the browser.
 if [ "$EMULATED" != 1 ] && command -v x11vnc >/dev/null 2>&1 && [ "${FLARIUM_VNC:-1}" != 0 ]; then
     set -- -forever -shared -noxdamage -nolookup -rfbport 5901 -bg \
-           -o /var/log/x11vnc.log
+           -o "$XDG_RUNTIME_DIR/x11vnc.log"
     if [ -s /root/.vnc/pass.txt ]; then
         set -- "$@" -passwd "$(head -1 /root/.vnc/pass.txt)"
     fi
     if x11vnc -display "$DISPLAY" "$@"; then
         echo "  x11vnc serving $DISPLAY on port 5901"
     else
-        echo "  x11vnc failed, see /var/log/x11vnc.log"
+        echo "  x11vnc failed, see $XDG_RUNTIME_DIR/x11vnc.log"
     fi
 fi
 

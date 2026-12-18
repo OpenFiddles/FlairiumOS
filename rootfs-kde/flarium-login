@@ -78,25 +78,9 @@ decide_for() {
 verify_password() {
     _user=$1
     _pass=$2
-    _hash=$(shadow_hash "$_user")
-    [ -n "$_hash" ] || return 1
-    case "$_hash" in
-        '!'*|'*'*) return 1 ;;
-    esac
-    printf '%s\n%s\n' "$_hash" "$_pass" | python3 -W ignore -c '
-import sys
-try:
-    import crypt
-except Exception:
-    raise SystemExit(2)
-stored = sys.stdin.readline().rstrip("\n")
-password = sys.stdin.readline().rstrip("\n")
-try:
-    ok = crypt.crypt(password, stored) == stored
-except Exception:
-    ok = False
-raise SystemExit(0 if ok else 1)
-'
+    # flarium-auth is the Rust userland password tool: it reads /etc/shadow
+    # (or FLARIUM_LOGIN_SHADOW) and checks the SHA-512 crypt hash.
+    printf '%s\n' "$_pass" | flarium-auth --verify "$_user" >/dev/null 2>&1
 }
 
 case "${1:-}" in
@@ -188,8 +172,8 @@ if [ "$STATE" = no-password ]; then
     exec "$SESSION"
 fi
 
-if ! command -v python3 >/dev/null 2>&1; then
-    out "LOGIN REFUSED: python3 is not installed, so the password cannot be checked"
+if ! command -v flarium-auth >/dev/null 2>&1; then
+    out "LOGIN REFUSED: flarium-auth is not installed, so the password cannot be checked"
     out "flarium-login: the desktop did not start"
     sleep 5
     exit 1

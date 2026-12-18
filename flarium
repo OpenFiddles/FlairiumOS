@@ -453,20 +453,25 @@ doctor() {
                 "$fix_rootfs"
         fi
 
-        # 6b. /bin/busybox, the file that su and the other applets run as.
-        bb="$rootfs/bin/busybox"
-        if [ ! -e "$bb" ]; then
-            fail busybox "/bin/busybox is missing" "$fix_rootfs"
-        elif [ ! -u "$bb" ]; then
-            fail busybox "/bin/busybox is mode $(stat -c %a "$bb"), without setuid: a user cannot su" \
-                "$fix_rootfs"
+        # 6b. the Rust userland: /sbin/init is flarium-init, /bin/sh is
+        #     brush and uutils coreutils is present. BusyBox stays only for
+        #     leftover applets and is not setuid any more.
+        init_link=$(readlink "$rootfs/sbin/init" 2>/dev/null || true)
+        sh_link=$(readlink "$rootfs/bin/sh" 2>/dev/null || true)
+        missing_rust=""
+        [ "$init_link" = /usr/bin/flarium-init ] && [ -x "$rootfs/usr/bin/flarium-init" ] || missing_rust="$missing_rust init"
+        [ "$sh_link" = /bin/brush ] && [ -x "$rootfs/bin/brush" ] || missing_rust="$missing_rust shell"
+        [ -x "$rootfs/usr/bin/coreutils" ] || missing_rust="$missing_rust coreutils"
+        [ -u "$rootfs/usr/bin/flarium-su" ] || missing_rust="$missing_rust flarium-su"
+        if [ -z "$missing_rust" ]; then
+            pass userland "Rust userland: /sbin/init -> $init_link, /bin/sh -> $sh_link, uutils coreutils, setuid flarium-su"
         else
-            pass busybox "/bin/busybox is setuid (mode $(stat -c %a "$bb")), root in the image"
+            fail userland "Rust userland is missing or not wired:$missing_rust" "$fix_rootfs"
         fi
 
-        # 6c. /bin/su, usually a link to busybox: it must resolve and be
-        #     setuid. The link is read inside the rootfs: an absolute target
-        #     like /bin/busybox means that file in the image, not on this host.
+        # 6c. /bin/su (a link to flarium-su): it must resolve and be setuid.
+        #     The link is read inside the rootfs: an absolute target like
+        #     /usr/bin/flarium-su means that file in the image, not this host.
         su_path="$rootfs/bin/su"
         hops=0
         while [ -L "$su_path" ] && [ "$hops" -lt 8 ]; do
@@ -793,17 +798,16 @@ report() {
                 done
                 echo "#   $(basename "$lvl"):$names"
             done
-        elif [ "$(cat /proc/1/comm 2>/dev/null)" = init ] \
-             && [ -L /sbin/init ] \
-             && readlink /sbin/init 2>/dev/null | grep -q busybox; then
-            # The Flarium image as it is built: BusyBox init is PID 1, there is
-            # no rc-status and no service manager. dbus and elogind are started
-            # by flarium-session, not by init.
-            init_found="BusyBox init"
-            echo "# init: BusyBox init (PID 1 is /sbin/init -> $(readlink /sbin/init 2>/dev/null))"
+        elif [ -L /sbin/init ] \
+             && readlink /sbin/init 2>/dev/null | grep -q flarium-init; then
+            # The Flarium image as it is built: flarium-init (Rust) is PID 1,
+            # there is no rc-status and no service manager. dbus and elogind
+            # are started by flarium-session, not by init.
+            init_found="flarium-init (Rust)"
+            echo "# init: flarium-init (Rust, PID 1 is /sbin/init -> $(readlink /sbin/init 2>/dev/null))"
             echo "# no service manager: flarium-session starts dbus and elogind"
         else
-            echo "# init: not identified: no systemctl, no rc-status, no /sbin/openrc and /sbin/init is not BusyBox init"
+            echo "# init: not identified: no systemctl, no rc-status, no /sbin/openrc and /sbin/init is not flarium-init"
         fi
     } > "$dir/init.txt" 2>&1
 

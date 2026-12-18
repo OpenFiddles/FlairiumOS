@@ -1,0 +1,60 @@
+[package]
+name = "flarium-userland"
+version = "0.1.0"
+edition = "2021"
+description = "FlariumOS Rust userland: init, login/user tools, DHCP and NTP"
+license = "MIT"
+
+[dependencies]
+libc = "0.2"
+sha-crypt = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"
+
+[[bin]]
+name = "flarium-init"
+path = "src/bin/flarium-init.rs"
+
+[[bin]]
+name = "flarium-initrd"
+path = "src/bin/flarium-initrd.rs"
+
+[[bin]]
+name = "flarium-useradd"
+path = "src/bin/flarium-useradd.rs"
+
+[[bin]]
+name = "flarium-addgroup"
+path = "src/bin/flarium-addgroup.rs"
+
+[[bin]]
+name = "flarium-passwd"
+path = "src/bin/flarium-passwd.rs"
+
+[[bin]]
+name = "flarium-chpasswd"
+path = "src/bin/flarium-chpasswd.rs"
+
+[[bin]]
+name = "flarium-auth"
+path = "src/bin/flarium-auth.rs"
+
+[[bin]]
+name = "flarium-su"
+path = "src/bin/flarium-su.rs"
+
+[[bin]]
+name = "flarium-dhcp"
+path = "src/bin/flarium-dhcp.rs"
+
+[[bin]]
+name = "flarium-ntpd"
+path = "src/bin/flarium-ntpd.rs"
+
+[[bin]]
+name = "flarium-power"
+path = "src/bin/flarium-power.rs"

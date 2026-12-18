@@ -192,7 +192,7 @@ fi
 # afterwards, instead of leaving one summary line and nothing to read.
 LOG=/var/log/flarium-setup.log
 mkdir -p /var/log 2>/dev/null || true
-# touch, not ': >>file': busybox sh abandons the whole script when the
+# touch, not ': >>file': a shell can abandon the whole script when the
 # redirection of a special builtin fails, and a read-only /var -- the root of a
 # release CD, mounted from a read-only loop device -- is a normal case here.
 if ! touch "$LOG" 2>/dev/null; then
@@ -557,46 +557,47 @@ printf 'LANG=%s.UTF-8\n' "$LANG_CODE" > /etc/locale.conf
 if id "$USER_NAME" >/dev/null 2>&1; then
     out "  user $USER_NAME exists, keeping it"
 else
-    # busybox's own message is the reason (a full disk, a read-only root, a bad
-    # entry in /etc/passwd), so it goes in the log before the console line.
-    if ! step adduser -D -s /bin/sh "$USER_NAME"; then
+    # flarium-useradd's own message is the reason (a full disk, a read-only
+    # root, a bad entry in /etc/passwd), so it goes in the log before the
+    # console line.
+    if ! step flarium-useradd -D -s /bin/sh "$USER_NAME"; then
         out "  FATAL: could not create user $USER_NAME"
         out "  the reason is in $LOG"
         exec sh -i <&3 >&3 2>&3
     fi
 fi
 for g in wheel audio video input tty dialout; do
-    step addgroup "$USER_NAME" "$g" || true
+    step flarium-addgroup "$USER_NAME" "$g" || true
 done
 
 set_password() {  # set_password <user> <password>
     # The password itself is never logged: the command and its exit code are.
-    printf '%s:%s\n' "$1" "$2" | chpasswd 2>>"$LOG" && return 0
-    # No chpasswd on this image: busybox passwd reads the password twice.
-    printf '%s\n%s\n' "$2" "$2" | passwd "$1" >>"$LOG" 2>&1
+    # flarium-chpasswd hashes with SHA-512 crypt in Rust and updates /etc/shadow.
+    printf '%s:%s\n' "$1" "$2" | flarium-chpasswd 2>>"$LOG" && return 0
+    printf '%s\n' "$2" | flarium-passwd --set "$1" >>"$LOG" 2>&1
 }
 
 if [ -n "$USER_PASS" ]; then
     if set_password "$USER_NAME" "$USER_PASS"; then
-        log "chpasswd $USER_NAME: exit 0"
+        log "flarium-chpasswd $USER_NAME: exit 0"
     else
-        log "chpasswd $USER_NAME: exit $?"
+        log "flarium-chpasswd $USER_NAME: exit $?"
         out "  WARNING: the user password was not set"
         out "  the reason is in $LOG"
     fi
 else
-    step passwd -l "$USER_NAME" || true
+    step flarium-passwd -l "$USER_NAME" || true
 fi
 if [ -n "$ROOT_PASS" ]; then
     if set_password root "$ROOT_PASS"; then
-        log "chpasswd root: exit 0"
+        log "flarium-chpasswd root: exit 0"
     else
-        log "chpasswd root: exit $?"
+        log "flarium-chpasswd root: exit $?"
         out "  WARNING: the root password was not set"
         out "  the reason is in $LOG"
     fi
 else
-    step passwd -l root || true
+    step flarium-passwd -l root || true
 fi
 
 # Plasma's own language settings for this user. KDE reads these from the user's

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build Flarium: assemble the rootfs around the pinned EmberKen kernel and
-# statically linked BusyBox, then pack it into a bootable initramfs.
+# Build Flarium: assemble the rootfs around the pinned EmberKen kernel and the
+# Rust userland (flarium-init, brush shell, uutils coreutils), then pack it into
+# a bootable initramfs. BusyBox is not used in this console image.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
@@ -13,8 +14,11 @@ echo "== [1/3] target =="
 echo "  $FLARIUM_ARCH -- Flarium $FLARIUM_VERSION_ID ($FLARIUM_VERSION_NAME)"
 
 echo "== [2/3] sources =="
-if [ ! -x cache/busybox ]; then
-    scripts/fetch-sources.sh
+if [ ! -x cache/userland/bin/coreutils ] || [ ! -x cache/userland/bin/brush ]; then
+    scripts/fetch-userland.sh
+fi
+if [ ! -x cache/userland/bin/flarium-init ]; then
+    scripts/build-userland.sh
 fi
 # The kernel is the pinned EmberKen release, the same one the disk image uses.
 # The pin is EMBERKEN_VERSION and scripts/fetch-emberken.sh verifies the release
@@ -26,8 +30,10 @@ EMBER_DIR="cache/emberken/${EMBERKEN_RELEASE_TAG}"
 scripts/fetch-emberken.sh --out "$EMBER_DIR" | sed 's/^/  /'
 EMBER_KERNEL="$EMBER_DIR/vmlinuz-$EMBER_REL"
 [ -s "$EMBER_KERNEL" ] || { echo "build: FATAL: no EmberKen kernel at $EMBER_KERNEL" >&2; exit 1; }
-echo "  kernel  $(stat -c%s "$EMBER_KERNEL") bytes -- EmberKen $EMBER_REL"
-echo "  busybox $(cache/busybox | head -1)"
+echo "  kernel    $(stat -c%s "$EMBER_KERNEL") bytes -- EmberKen $EMBER_REL"
+echo "  coreutils $(cache/userland/bin/coreutils --version | head -1)"
+echo "  brush     $(cache/userland/bin/brush --version | head -1)"
+echo "  init      $(cache/userland/bin/flarium-init --version)"
 
 echo "== [3/3] rootfs + initramfs =="
 R=.build/rootfs
@@ -38,26 +44,19 @@ mkdir -p "$R/bin" "$R/sbin" "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib/flarium" \
          "$R/etc" "$R/tmp" "$R/root" "$R/run" "$R/var/log" "$R/dev" "$R/proc" "$R/sys"
 chmod 1777 "$R/tmp"
 
-# The one binary that makes this whole thing an operating system.
-install -m 0755 cache/busybox "$R/bin/busybox"
-applets=0
-for a in $(cache/busybox --list); do
-    if [ ! -e "$R/bin/$a" ]; then
-        ln -sf /bin/busybox "$R/bin/$a"
-        applets=$((applets + 1))
-    fi
-done
-chmod +x "$R/init" "$R/usr/bin/flarium" "$R/usr/lib/flarium/selftest"
+# The Rust userland: brush as /bin/sh, uutils coreutils, flarium-init.
+scripts/install-userland.sh "$R"
+install -m 0755 cache/userland/bin/flarium-init "$R/init"
+chmod +x "$R/usr/bin/flarium" "$R/usr/lib/flarium/selftest"
 
 mkdir -p dist
 KVER="${FLARIUM_VERSION_ID}"
 INITRD="dist/flarium-${KVER}-${FLARIUM_ARCH}-initrd.gz"
-( cd "$R" && find . -print | "$ROOT/cache/busybox" cpio -o -H newc ) \
-    | gzip -9 > "$INITRD.part"
+python3 scripts/mkcpio.py "$R" | gzip -9 > "$INITRD.part"
 mv "$INITRD.part" "$INITRD"
 cp "$EMBER_KERNEL" dist/vmlinuz-ember
 
-echo "  applets linked: $applets"
+echo "  userland: flarium-init, brush, uutils coreutils (no BusyBox)"
 printf '  %s  %s bytes\n' "$INITRD" "$(stat -c%s "$INITRD")"
 printf '  %s  %s bytes (EmberKen %s)\n' dist/vmlinuz-ember "$(stat -c%s dist/vmlinuz-ember)" "$EMBER_REL"
 echo "== build ok =="

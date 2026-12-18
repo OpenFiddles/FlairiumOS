@@ -109,6 +109,10 @@ else
     echo "Secure Boot: unsigned image (fallback; set FLARIUM_SB_* to sign, docs/secure-boot.md)"
 fi
 
+# Make sure the rootfs carries the Rust userland (idempotent; build/fetch if
+# the cache is empty) before the root tree is staged.
+scripts/install-userland.sh "$R"
+
 echo "== [1/6] stage the root filesystem =="
 # Fresh rootfs may not have /usr/local/bin yet; install(1) without -D
 # fails instantly on a missing destination directory.
@@ -220,18 +224,20 @@ fi
 grep -q '^ttyS0::respawn:.*getty' "$R/etc/inittab" || echo "ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100" >> "$R/etc/inittab"
 echo "  ttyS0 -> $(grep '^ttyS0' "$R/etc/inittab")"
 
-echo "== [2/6] initramfs (busybox + storage drivers) =="
+echo "== [2/6] initramfs (Rust flarium-initrd + storage drivers) =="
 I="$WORK/initramfs"
 rm -rf "$I"
-mkdir -p "$I/bin" "$I/sbin" "$I/lib/modules/$KVER" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
-install -m 0755 "$ROOT/cache/busybox" "$I/bin/busybox"
-# losetup is for the release CD: the Flarium root there is a partition of the
-# optical device, which Linux only exposes through a loop device with -P.
-for a in sh mount umount switch_root cat ls sleep cut tr head grep insmod modprobe mkdir chmod sed mknod uname chroot pgrep losetup; do
-    ln -sf /bin/busybox "$I/bin/$a"
+mkdir -p "$I/bin" "$I/sbin" "$I/usr/bin" "$I/lib/modules/$KVER" "$I/proc" "$I/sys" "$I/dev" "$I/newroot"
+# Rust initramfs PID 1 and a usable rescue shell (brush + uutils coreutils).
+install -m 0755 "$ROOT/cache/userland/bin/flarium-initrd" "$I/init"
+install -m 0755 "$ROOT/cache/userland/bin/brush" "$I/bin/brush"
+ln -sfn /bin/brush "$I/bin/sh"
+install -m 0755 "$ROOT/cache/userland/bin/coreutils" "$I/usr/bin/coreutils"
+for a in $("$ROOT/cache/userland/bin/coreutils" --list); do
+    ln -sfn /usr/bin/coreutils "$I/bin/$a"
 done
-ln -sf /bin/busybox "$I/sbin/modprobe"
-ln -sf /bin/busybox "$I/sbin/switch_root"
+install -m 0755 "$ROOT/cache/userland/bin/flarium-power" "$I/usr/bin/flarium-power"
+for n in poweroff reboot halt; do ln -sfn /usr/bin/flarium-power "$I/bin/$n"; done
 
 # Every driver a disk or a USB stick needs before the real root exists, with
 # its dependency closure taken from the rootfs's own module tree.
@@ -242,8 +248,7 @@ ln -sf /bin/busybox "$I/sbin/switch_root"
 # simpledrm is the framebuffer the firmware hands over.
 # cdrom, sr_mod, loop and isofs are for the release ISO: booted from a CD the
 # Flarium root is a partition of the optical device, which Linux exposes only
-# through a loop device with partition scanning (see the CD branch in
-# rootfs-disk/init).
+# through a loop device with partition scanning.
 modules="ext4 virtio_blk virtio_pci virtio_pci_legacy_dev virtio_pci_modern_dev \
          ahci ata_piix sd_mod cdrom sr_mod loop isofs nvme usb-storage uas xhci-hcd ehci-pci ohci-pci uhci-hcd \
          drm drm_kms_helper simpledrm bochs virtio-gpu"
@@ -266,7 +271,6 @@ done
 depmod -b "$I" "$KVER" 2>/dev/null || true
 echo "  $copied modules ($KVER), modules.dep $(stat -c%s "$I/lib/modules/$KVER/modules.dep") bytes"
 
-install -m 0755 rootfs-disk/init "$I/init"
 mkdir -p dist
 INITRD="$WORK/flarium-initramfs.gz"
 python3 scripts/mkcpio.py "$I" | gzip -9 > "$INITRD"

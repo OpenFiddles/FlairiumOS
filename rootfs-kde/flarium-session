@@ -175,6 +175,15 @@ W=${SCREEN%x*}
 exec >/dev/tty1 2>&1
 clear 2>/dev/null
 
+# flarium-session runs as root. Use the non-setuid copy of su for switching
+# to the desktop user: on a 9p preview the rootfs files belong to the host
+# user, and the setuid bit on /bin/su would drop root before it could setuid
+# to the desktop user. /bin/su stays setuid for normal users.
+SU=su
+if [ "$(id -u)" = 0 ] && [ -x /usr/lib/flarium/flarium-su ]; then
+    SU=/usr/lib/flarium/flarium-su
+fi
+
 DESKTOP_PROFILE=$(conf DESKTOP_PROFILE)
 # GRUB profile entries pass flarium.profile= for this boot only; it does not
 # rewrite setup.conf, so the next plain boot returns to the chosen profile.
@@ -266,7 +275,7 @@ if [ "$(cmdline flarium.emulated)" = 1 ]; then
     say "  net:    the address for flarium.emulated=1 is set from the kernel command line, so no DHCP lease was asked for"
 elif [ -x /usr/local/bin/flarium-network ]; then
     # NetworkManager owns ethernet+wifi when present (plasma-nm talks to
-    # it); udhcpc wired DHCP is only the fallback when NM is absent, so
+    # it); flarium-dhcp wired DHCP is only the fallback when NM is absent, so
     # the two never fight over a lease.
     /usr/local/bin/flarium-network daemon | while IFS= read -r line; do
         say "  $line"
@@ -361,7 +370,7 @@ if [ "$DESKTOP_UID" != 0 ]; then
 fi
 say "  user:   $DESKTOP_USER (uid $DESKTOP_UID), $DESKTOP_HOME"
 if [ "$DESKTOP_UID" != 0 ]; then
-    LOGIN_ID=$(su -l "$DESKTOP_USER" -c 'id -un' 2>/dev/null || true)
+    LOGIN_ID=$("$SU" -l "$DESKTOP_USER" -c 'id -un' 2>/dev/null || true)
 else
     LOGIN_ID=$(id -un 2>/dev/null || true)
 fi
@@ -376,7 +385,7 @@ say "  login:  id -un: ${LOGIN_ID:-unknown}"
 AUDIO_RUNTIME="/run/user/$DESKTOP_UID"
 if [ -x /usr/local/bin/flarium-audio ]; then
     if [ "$DESKTOP_UID" != 0 ]; then
-        su -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio start" 2>&1 \
+        "$SU" -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio start" 2>&1 \
             | while IFS= read -r line; do say "$line"; done
     else
         XDG_RUNTIME_DIR="$AUDIO_RUNTIME" /usr/local/bin/flarium-audio start 2>&1 \
@@ -388,7 +397,7 @@ if [ -x /usr/local/bin/flarium-audio ]; then
             if grep -q '^[[:space:]]*0[[:space:]]*\[' /proc/asound/cards 2>/dev/null; then
                 _audio_out=/tmp/flarium-audio-check.out
                 if [ "$DESKTOP_UID" != 0 ]; then
-                    su -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio check" > "$_audio_out" 2>&1
+                    "$SU" -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio check" > "$_audio_out" 2>&1
                 else
                     XDG_RUNTIME_DIR="$AUDIO_RUNTIME" /usr/local/bin/flarium-audio check > "$_audio_out" 2>&1
                 fi
@@ -420,7 +429,7 @@ if [ "$PROFILE_SESSION" = tui ]; then
     if [ -x /usr/local/bin/flarium-tui ]; then
         say "  session: minimal TUI desktop (flarium-tui), no X"
         if [ "$DESKTOP_UID" != 0 ]; then
-            exec su -l "$DESKTOP_USER" -c 'exec /usr/local/bin/flarium-tui'
+            exec "$SU" -l "$DESKTOP_USER" -c 'exec /usr/local/bin/flarium-tui'
         else
             exec /usr/local/bin/flarium-tui
         fi
@@ -462,7 +471,7 @@ if [ "$PROFILE_SESSION" = mobile ]; then
             mkdir -p "/run/user/$DESKTOP_UID"
             chown "$DESKTOP_UID:$DESKTOP_UID" "/run/user/$DESKTOP_UID" 2>/dev/null || true
             chmod 700 "/run/user/$DESKTOP_UID"
-            ( su -l "$DESKTOP_USER" -c "export LIBSEAT_BACKEND=$_libseat WLR_RENDERER=pixman; exec $MOBILE_BODY" ) 2>&1 \
+            ( "$SU" -l "$DESKTOP_USER" -c "export LIBSEAT_BACKEND=$_libseat WLR_RENDERER=pixman; exec $MOBILE_BODY" ) 2>&1 \
                 | tee -a "$LOG" /dev/ttyS0
         else
             ( LIBSEAT_BACKEND=$_libseat WLR_RENDERER=pixman "$MOBILE_BODY" ) 2>&1 \
@@ -493,7 +502,7 @@ SERVER_CMD=""
 if [ "$SESSION" = "wayland" ] && [ "$PROFILE_SESSION" = plasma ]; then
     say "  session: wayland"
     if [ "$DESKTOP_UID" != 0 ]; then
-        ( su -l "$DESKTOP_USER" -c 'dbus-run-session -- startplasma-wayland' ) 2>&1 \
+        ( "$SU" -l "$DESKTOP_USER" -c 'dbus-run-session -- startplasma-wayland' ) 2>&1 \
             | tee -a "$LOG" /dev/ttyS0
     else
         ( dbus-run-session -- startplasma-wayland ) 2>&1 | tee -a "$LOG" /dev/ttyS0
@@ -568,7 +577,7 @@ if [ -n "$SERVER_CMD" ]; then
         if [ "$DESKTOP_UID" != 0 ]; then
             # DISPLAY is set inside the target user's shell: su -l starts a
             # clean environment, so it cannot be exported from here.
-            ( su -l "$DESKTOP_USER" -c "DISPLAY=:0 exec $SESSION_BODY" ) 2>&1 \
+            ( "$SU" -l "$DESKTOP_USER" -c "DISPLAY=:0 exec $SESSION_BODY" ) 2>&1 \
                 | tee -a "$LOG" /dev/ttyS0
         else
             ( DISPLAY=:0 exec "$SESSION_BODY" ) 2>&1 \

@@ -14,10 +14,10 @@
 # is bounded: `timeout` ends the client after a few seconds even when the
 # server never answers.
 #
-# The tool is the BusyBox this image already ships: `ntpd -q -n -p SERVER`
-# sends one query, keeps one reply, sets the clock and quits. No package is
-# added for this. When BusyBox has no ntpd applet, the step says so in one line
-# and nothing is installed.
+# The tool is flarium-ntpd, the Rust one-shot NTP client in this image
+# (`flarium-ntpd -q -n -p SERVER`): it sends one query, keeps one reply, sets
+# the clock and quits. When it is not installed, the step says so in one line
+# and the boot goes on.
 #
 # The server is pool.ntp.org. A boot can name another one with
 # flarium.ntp=<host>[:<port>] on the kernel command line.
@@ -35,7 +35,7 @@ SERVER=$(cmdline flarium.ntp)
 ATTEMPT=${FLARIUM_CLOCK_ATTEMPT:-8}
 LARGE=${FLARIUM_CLOCK_LARGE:-60}
 
-# The offset in seconds that the client printed. BusyBox ntpd says it twice:
+# The offset in seconds that the client printed. flarium-ntpd says it twice:
 #   ntpd: reply from 1.2.3.4: offset:+0.007903 delay:0.017133 status:0x0 ...
 #   ntpd: setting time to 2026-12-12 04:31:07.123456 (offset +0.007903s)
 offset_of() {
@@ -45,7 +45,7 @@ offset_of() {
 }
 
 set_clock() {
-    if ! command -v ntpd >/dev/null 2>&1; then
+    if ! command -v flarium-ntpd >/dev/null 2>&1; then
         echo "clock: this image has no NTP tool, so the clock was not set"
         return 0
     fi
@@ -59,7 +59,7 @@ set_clock() {
 
     before=$(date -u '+%Y-%m-%d %H:%M:%S')
     before_epoch=$(date +%s)
-    out=$(timeout "$ATTEMPT" ntpd -q -n -p "$SERVER" 2>&1) || true
+    out=$(timeout "$ATTEMPT" flarium-ntpd -q -n -p "$SERVER" 2>&1) || true
     offset=$(offset_of "$out")
 
     # The clock as the machine holds it now, and how far it moved. This is
