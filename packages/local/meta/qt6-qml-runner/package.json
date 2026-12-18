@@ -1,0 +1,46 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3b0d65d6583e4d1c00475e504d5346dcd8d3a9a9cc54f24b3f1f99f9a64b23d2",
+    "format": "apk",
+    "origin": "qt6-qtdeclarative-dev",
+    "pkgver": "6.8.3-r0",
+    "source": "qt6-qtdeclarative-dev-6.8.3-r0.apk"
+  },
+  "description": "Qt 6 QML runtime tool (qml) taken from Alpine qt6-qtdeclarative-dev 6.8.3-r0; the full -dev package exceeds AirCake's safe-unpack limit",
+  "format": 2,
+  "hardware": {},
+  "homepage": "https://qt.io",
+  "icon": "",
+  "kind": "app",
+  "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+  "maintainer": "OpenFiddles",
+  "name": "qt6-qml-runner",
+  "provides": [
+    "cmd:qml"
+  ],
+  "release": 0,
+  "requires": {
+    "libstdc++": "",
+    "qt6-qtbase": ">=6.8.3",
+    "qt6-qtdeclarative": ">=6.8.3"
+  },
+  "scope": "system",
+  "sha256": "f28437f679ecc7e7953c6ca3d9bdb4724d14544256972994dadbb14a38bdfd47",
+  "size": 34009,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libQt6Core.so.6",
+    "so:libQt6Gui.so.6",
+    "so:libQt6Qml.so.6",
+    "so:libQt6Widgets.so.6",
+    "so:libc.musl-x86_64.so.1",
+    "so:libstdc++.so.6"
+  ],
+  "url": "http://127.0.0.1:18080/qt6-qml-runner.airp",
+  "version": "6.8.3"
+}

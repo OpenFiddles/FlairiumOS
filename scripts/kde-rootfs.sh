@@ -77,7 +77,7 @@ PACKAGES_BOOT="plymouth plymouth-drm plymouth-themes"
 # wizard QML with nothing behind it; e2fsprogs/dosfstools/parted are
 # the install engine's format tools. Without these the installer
 # session silently falls back to the tty wizard.
-PACKAGES_INSTALLER="cage seatd qt6-qtdeclarative e2fsprogs dosfstools parted"
+PACKAGES_INSTALLER="cage seatd qt6-qtdeclarative qt6-qml-runner e2fsprogs dosfstools parted"
 PACKAGES_XORG="xorg-server xf86-input-libinput"
 # A DRM-less machine (QEMU) has no framebuffer KWin can composite into, so the
 # screen is rendered by Xvfb and served by x11vnc instead of driven by Xorg.

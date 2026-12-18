@@ -30,6 +30,9 @@ udev-init-scripts
 cage
 seatd
 qt6-qtdeclarative
+# /usr/lib/qt6/bin/qml, shipped separately because qt6-qtdeclarative-dev is
+# over AirCake's safe-unpack limit.
+qt6-qml-runner
 qt6-qtwayland
 mesa-egl
 font-dejavu

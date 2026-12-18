@@ -9,10 +9,15 @@ signed local index, together with the public indexes.
 
 ## Where the packages live
 
-There are 170 `.airp` files and 170 `meta/<name>/package.json` folders:
+There are 171 `.airp` files and 171 `meta/<name>/package.json` folders:
 
 - **Issue #54 packages (34 `.airp` files, desktop base):** in Git under
   `packages/local/files/`. Their `meta/` metadata is also in Git.
+- **QML runner (`qt6-qml-runner.airp`):** in Git under `packages/local/files/`
+  with its `meta/` folder. It carries only `/usr/lib/qt6/bin/qml` from Alpine
+  `qt6-qtdeclarative-dev` 6.8.3-r0, because the full -dev package is over
+  AirCake's safe-unpack limit. It is not part of the 170-package release
+  bundle.
 - **Issue #55 packages (136 `.airp` files, profiles, Waydroid, Wine):** not in
   Git because of GitHub's 100 MB file limit (`git.airp` is 225 MB and
   `wine.airp` is 131 MB), and the whole set is 706 MB. All 136 `.airp` files
