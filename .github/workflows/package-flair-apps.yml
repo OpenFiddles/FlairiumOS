@@ -1,0 +1,57 @@
+name: Package Flair apps
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Rust with musl target
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add x86_64-unknown-linux-musl
+      - name: Apply text changes and build .airp packages
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          : > .flair58.gz
+          for p in .flair58.0 .flair58.1 .flair58.2 .flair58.3; do
+            tr -d '\n' < "$p" | base64 -d >> .flair58.gz
+          done
+          gzip -dc .flair58.gz > .flair58.patch
+          git apply .flair58.patch
+          rm -f .flair58.patch .flair58.gz .flair58.0 .flair58.1 .flair58.2 .flair58.3
+          chmod +x scripts/package-flarium-apps.sh scripts/flarium-apps-check.sh \
+            scripts/build-all.sh scripts/kde-rootfs.sh scripts/kde-packages.sh \
+            scripts/install-userland.sh rootfs-kde/flarium-setup \
+            rootfs-kde/flarium-mode rootfs-kde/flarium-installer
+          bash scripts/package-flarium-apps.sh
+      - name: Commit packages to main
+        run: |
+          set -euo pipefail
+          git config user.name "Aly"
+          git config user.email "ronreacusadams12@gmail.com"
+          for f in scripts/package-flarium-apps.sh scripts/flarium-apps-check.sh \
+                   scripts/build-all.sh scripts/kde-rootfs.sh scripts/kde-packages.sh \
+                   scripts/install-userland.sh rootfs-kde/flarium-setup \
+                   rootfs-kde/flarium-mode rootfs-kde/flarium-installer; do
+            chmod +x "$f"
+            git update-index --chmod=+x "$f"
+          done
+          git rm -q .github/workflows/package-flair-apps.yml
+          git add -A
+          git status --short
+          git commit -m "Package Flair apps as .airp and make them the text, screenshot and archive defaults [skip ci]"
+          git push origin HEAD:main
