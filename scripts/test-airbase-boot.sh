@@ -26,6 +26,11 @@ mkdir -p "$(dirname "$LOG")"
 : > "$LOG"
 
 # Feed the shell over the serial console: run the checks, then power off.
+QEMU_ARGS=()
+if [ -n "${QEMU_EXTRA_ARGS:-}" ]; then
+    read -r -a QEMU_ARGS <<< "$QEMU_EXTRA_ARGS"
+fi
+
 set +e
 (
     sleep 7
@@ -34,13 +39,17 @@ set +e
     echo "ls /"
     echo "cat /etc/os-release"
     echo "airhello"
+    echo "airhello_dyn"
+    echo "airrust_dyn"
+    echo "airjson_dyn"
+    echo "ls /lib"
     echo "ls /usr/lib/airlibc"
     echo "cat /proc/version"
     echo "poweroff"
     sleep 3
 ) | timeout "$QEMU_TIMEOUT" "$QEMU" \
     -m 512 -smp 1 -no-reboot \
-    ${QEMU_EXTRA_ARGS:-} \
+    "${QEMU_ARGS[@]}" \
     -kernel "$KERNEL" \
     -initrd "$INITRD" \
     -append "console=ttyS0 rdinit=/sbin/airinit panic=1" \
@@ -66,7 +75,19 @@ check "uname from airsh"            "Linux flairium 6.12.121-flarium-ember"
 check "os-release is FlairiumOS"    'PRETTY_NAME="FlairiumOS AirBase"'
 check "AirLibc C program ran"       "airhello: hello from AirLibc"
 check "AirLibc printf/malloc math"  "sum of squares 1..10 = 385"
+check "dynamic linker in /lib"      "ld-airlibc.so"
+check "shared libairlibc.so in rootfs" "libairlibc.so"
 check "AirLibc library in rootfs"   "libairlibc.a"
+check "dynamic C program ran"       "airhello_dyn: dynamic C program ran on AirLibc"
+check "dynamic C malloc/stdio"      "malloc ok strlen=7"
+check "shared library ctor+TLS"     "airhello_dyn: hello flairium from shared lib, tls=42"
+check "shared library ifunc"        "shared add=42 ifunc=777"
+check "versioned symbols V1/V2"     "versions default=2 v1=1"
+check "dynamic dlopen/dlsym/dlclose" "dlopen/dlsym add=7"
+check "shared library destructor"   "airsample: dtor ran"
+check "dynamic Rust std program ran" "airrust_dyn: Rust std program ran on AirLibc (sum=55, len=10)"
+check "dynamic Rust dlopen shared lib" "airrust_dyn: shared lib add=42"
+check "upstream cJSON dynamic shared lib" "airjson_dyn: upstream cJSON shared lib ok name=FlairiumOS version=2 roundtrip=1"
 check "no Alpine apk database"      "AirBase: rootfs is an initramfs built from scratch"
 check "clean ACPI poweroff"         "reboot: Power down"
 

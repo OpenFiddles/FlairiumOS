@@ -13,8 +13,10 @@ EmberKen kernel with a root filesystem built from scratch:
   (`help`, `version`, `echo`, `cat`, `ls`, `uname`, `hostname`, `mounts`,
   `airhello`, `poweroff`, `reboot`, `exit`). No BusyBox, no musl.
 - **C runtime**: AirLibc (`OpenFiddles/AirLibc`, MIT). `/usr/lib/airlibc`
-  ships `libairlibc.a` and `crt1.o`; `/usr/include` ships its headers.
-  `/usr/bin/airhello` is a C program compiled and linked against AirLibc that
+  ships the static `libairlibc.a` + `crt1.o`, the shared `libairlibc.so` +
+  `crt1_dyn.o` + `libairsample.so`, and `/lib/ld-airlibc.so` is the Rust ELF
+  dynamic linker (`PT_INTERP`). `/usr/include` ships its headers.
+  `/usr/bin/airhello` is a statically linked C program on AirLibc that
   runs inside the VM (printf, snprintf, malloc/free, uname).
 - **Base config**: our own `/etc/os-release` (`ID=flairium`), `/etc/motd`,
   `/etc/passwd`, `/etc/group`, `/etc/hostname`.
@@ -26,7 +28,7 @@ musl. `scripts/build-airbase.sh` checks the staged tree for Alpine traces.
 ## Build and boot
 
 ```sh
-scripts/build-airbase.sh      # builds AirLibc, airbase, AirLibc test C program, initramfs
+scripts/build-airbase.sh      # builds AirLibc (static + dynamic linker + .so), airbase, C/Rust test programs, initramfs
 scripts/test-airbase-boot.sh  # boots in QEMU, drives airsh, checks the serial log
 ```
 
@@ -50,6 +52,14 @@ serial log:
 - `uname` from `airsh` reports `Linux flairium 6.12.121-flarium-ember`
 - `/etc/os-release` is FlairiumOS AirBase
 - the AirLibc-linked `airhello` ran (printf/malloc/uname)
+- `/lib/ld-airlibc.so` and `/usr/lib/airlibc/libairlibc.so` are in the rootfs
+- `airhello_dyn` (C, linked against `libairlibc.so` + `libairsample.so`) ran:
+  malloc/stdio, shared library constructor/TLS/ifunc, versioned symbols,
+  dtor, and dlopen/dlsym/dlclose
+- `airrust_dyn` (Rust `std`, linked against `libairlibc.so`) ran: malloc/stdio
+  via Rust std and dlopen/dlsym into the shared library
+- `airjson_dyn` linked against upstream cJSON v1.7.18 built as `libcjson.so`
+  on `libairlibc.so`: parse, print and round-trip compare passed
 - `libairlibc.a` is present in `/usr/lib/airlibc`
 - no kernel panic, no crash marker
 - `poweroff` reaches ACPI power down; QEMU exits 0
