@@ -21,7 +21,10 @@ jobs:
           mkdir -p bundle dist
           curl -fL --retry 3 -o old.tar.gz "https://github.com/OpenFiddles/FlairiumOS/releases/download/local-packages-v1/flairium-local-packages-170.tar.gz"
           tar -xzf old.tar.gz -C bundle
-          curl -fL --retry 3 -o bundle/files/qt5-qtbase.airp "https://tmpfiles.org/dl/wfA7BSHWncvJ/qt5-qtbase.airp"
+          page=$(curl -fsSL "https://tmpfiles.org/wfA7BSHWncvJ/qt5-qtbase.airp")
+          url=$(printf '%s' "$page" | grep -o 'https://tmpfiles.org/dl/[^"]*qt5-qtbase.airp' | head -1)
+          test -n "$url"
+          curl -fL --retry 3 -o bundle/files/qt5-qtbase.airp "$url"
           echo "e7b3945917f0040592415834deaa9ef1d06626f49bac0deabe670eb541a6deb1  bundle/files/qt5-qtbase.airp" | sha256sum -c -
           python3 - <<'PY'
           import hashlib, json, pathlib
