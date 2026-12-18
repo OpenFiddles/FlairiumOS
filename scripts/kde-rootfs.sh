@@ -357,6 +357,7 @@ cmd_packages() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== packages from signed OpenFiddles indexes (Rust AirCake) =="
     seed_aircake
+    # shellcheck disable=SC2086  # package names are a word list on purpose
     aircake_install $PACKAGES_CORE $PACKAGES_LIBS $PACKAGES_NETWORK $PACKAGES_PLASMA $PACKAGES_KDE \
         $PACKAGES_AUDIO $PACKAGES_APPS $PACKAGES_BOOT $PACKAGES_INSTALLER \
         $PACKAGES_XORG $PACKAGES_DISPLAY
@@ -385,6 +386,7 @@ cmd_display() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== display packages =="
     seed_aircake
+    # shellcheck disable=SC2086  # package names are a word list on purpose
     aircake_install $PACKAGES_DISPLAY
     sanitise_rootfs
     install_userland
