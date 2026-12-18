@@ -29,6 +29,19 @@ U="$ROOT/cache/userland/bin"
 
 mkdir -p "$R/bin" "$R/sbin" "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib/flarium" "$R/usr/local/bin" "$R/usr/local/sbin"
 
+# Standard groups the sessions and setup expect (seatd -g wheel, doas wheel,
+# and the wheel/audio/video/input/tty/dialout memberships added for the user).
+# The minimal AirBase /etc/group only carries root.
+if [ -f "$R/etc/group" ]; then
+    for entry in wheel:10 tty:5 audio:18 dialout:20 video:29 input:63; do
+        group=${entry%%:*}
+        gid=${entry##*:}
+        if ! grep -q "^$group:" "$R/etc/group"; then
+            printf '%s:x:%s:\n' "$group" "$gid" >> "$R/etc/group"
+        fi
+    done
+fi
+
 # --- coreutils -------------------------------------------------------------
 install -m 0755 "$U/coreutils" "$R/usr/bin/coreutils"
 applets=$("$U/coreutils" --list)
