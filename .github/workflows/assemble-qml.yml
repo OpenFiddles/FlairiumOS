@@ -1,0 +1,133 @@
+name: Assemble qt6-qml-runner package (temporary)
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    name: Assemble local package binary
+    if: github.repository == 'OpenFiddles/FlairiumOS'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble qt6-qml-runner.airp and finish the fix commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat packages/local/files/qt6-qml-runner.airp.b64.* | base64 -d > packages/local/files/qt6-qml-runner.airp
+          echo "f28437f679ecc7e7953c6ca3d9bdb4724d14544256972994dadbb14a38bdfd47  packages/local/files/qt6-qml-runner.airp" | sha256sum -c -
+          rm -f packages/local/files/qt6-qml-runner.airp.b64.*
+          rm -f .github/workflows/assemble-qml.yml
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path('.')
+
+          # 1. Small installer package list: add qt6-qml-runner.
+          path = root / 'scripts/small-base-packages.txt'
+          text = path.read_text()
+          old = 'qt6-qtdeclarative\nqt6-qtwayland\n'
+          new = ('qt6-qtdeclarative\n'
+                 '# /usr/lib/qt6/bin/qml, shipped separately because qt6-qtdeclarative-dev is\n'
+                 '# over AirCake\'s safe-unpack limit.\n'
+                 'qt6-qml-runner\n'
+                 'qt6-qtwayland\n')
+          assert old in text, 'small-base-packages.txt anchor missing'
+          path.write_text(text.replace(old, new, 1))
+
+          # 2. Checksums: pin the new .airp file hash.
+          path = root / 'packages/local/checksums.txt'
+          text = path.read_text()
+          anchor = '49b5a4863e0d54f4674c6f61edd23f6eb5c534b0a07497f67e8e3372432e05e7  qt6-qt5compat.airp\n'
+          assert anchor in text, 'checksums.txt anchor missing'
+          assert 'qt6-qml-runner.airp' not in text
+          path.write_text(text.replace(anchor, 'f28437f679ecc7e7953c6ca3d9bdb4724d14544256972994dadbb14a38bdfd47  qt6-qml-runner.airp\n' + anchor, 1))
+
+          # 3. Local package metadata.
+          meta = {
+              "arch": ["x86_64"],
+              "conflicts": [],
+              "converted_from": {
+                  "apk_sha256": "3b0d65d6583e4d1c00475e504d5346dcd8d3a9a9cc54f24b3f1f99f9a64b23d2",
+                  "format": "apk",
+                  "origin": "qt6-qtdeclarative-dev",
+                  "pkgver": "6.8.3-r0",
+                  "source": "qt6-qtdeclarative-dev-6.8.3-r0.apk",
+              },
+              "description": "Qt 6 QML runtime tool (qml) taken from Alpine qt6-qtdeclarative-dev 6.8.3-r0; the full -dev package exceeds AirCake's safe-unpack limit",
+              "format": 2,
+              "hardware": {},
+              "homepage": "https://qt.io",
+              "icon": "",
+              "kind": "app",
+              "license": "LGPL-2.1-only AND LGPL-3.0-only AND GPL-3.0-only AND Qt-GPL-exception-1.0",
+              "maintainer": "OpenFiddles",
+              "name": "qt6-qml-runner",
+              "provides": ["cmd:qml"],
+              "release": 0,
+              "requires": {
+                  "libstdc++": "",
+                  "qt6-qtbase": ">=6.8.3",
+                  "qt6-qtdeclarative": ">=6.8.3",
+              },
+              "scope": "system",
+              "sha256": "f28437f679ecc7e7953c6ca3d9bdb4724d14544256972994dadbb14a38bdfd47",
+              "size": 34009,
+              "special_modes": {},
+              "symlinks": [],
+              "system_requires": [
+                  "so:libQt6Core.so.6",
+                  "so:libQt6Gui.so.6",
+                  "so:libQt6Qml.so.6",
+                  "so:libQt6Widgets.so.6",
+                  "so:libc.musl-x86_64.so.1",
+                  "so:libstdc++.so.6",
+              ],
+              "url": "http://127.0.0.1:18080/qt6-qml-runner.airp",
+              "version": "6.8.3",
+          }
+          meta_dir = root / 'packages/local/meta/qt6-qml-runner'
+          meta_dir.mkdir(parents=True, exist_ok=True)
+          (meta_dir / 'package.json').write_text(json.dumps(meta, indent=2, sort_keys=True) + '\n')
+
+          # 4. packages/local README.
+          path = root / 'packages/local/README.md'
+          text = path.read_text()
+          old = ('There are 170 `.airp` files and 170 `meta/<name>/package.json` folders:\n'
+                 '\n'
+                 '- **Issue #54 packages (34 `.airp` files, desktop base):** in Git under\n'
+                 '  `packages/local/files/`. Their `meta/` metadata is also in Git.\n')
+          new = ('There are 171 `.airp` files and 171 `meta/<name>/package.json` folders:\n'
+                 '\n'
+                 '- **Issue #54 packages (34 `.airp` files, desktop base):** in Git under\n'
+                 '  `packages/local/files/`. Their `meta/` metadata is also in Git.\n'
+                 '- **QML runner (`qt6-qml-runner.airp`):** in Git under `packages/local/files/`\n'
+                 '  with its `meta/` folder. It carries only `/usr/lib/qt6/bin/qml` from Alpine\n'
+                 '  `qt6-qtdeclarative-dev` 6.8.3-r0, because the full -dev package is over\n'
+                 '  AirCake\'s safe-unpack limit. It is not part of the 170-package release\n'
+                 '  bundle.\n')
+          assert old in text, 'packages/local/README.md anchor missing'
+          path.write_text(text.replace(old, new, 1))
+
+          # 5. Desktop installer package list gets qml runner too.
+          path = root / 'scripts/kde-rootfs.sh'
+          text = path.read_text()
+          old = 'PACKAGES_INSTALLER="cage seatd qt6-qtdeclarative e2fsprogs dosfstools parted"'
+          new = 'PACKAGES_INSTALLER="cage seatd qt6-qtdeclarative qt6-qml-runner e2fsprogs dosfstools parted"'
+          assert old in text, 'kde-rootfs.sh anchor missing'
+          path.write_text(text.replace(old, new, 1))
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add qt6-qml-runner local package for the Qt 6 QML runtime"
+          git push origin HEAD:refs/heads/main
