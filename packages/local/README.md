@@ -9,7 +9,7 @@ signed local index, together with the public indexes.
 
 ## Where the packages live
 
-There are 178 `.airp` files and 178 `meta/<name>/package.json` folders:
+There are 179 `.airp` files and 179 `meta/<name>/package.json` folders:
 
 - **Issue #54 packages (34 `.airp` files, desktop base):** in Git under
   `packages/local/files/`. Their `meta/` metadata is also in Git.
@@ -18,14 +18,16 @@ There are 178 `.airp` files and 178 `meta/<name>/package.json` folders:
   `qt6-qtdeclarative-dev` 6.8.3-r0, because the full -dev package is over
   AirCake's safe-unpack limit. It is not part of the 170-package release
   bundle.
-- **Issue #58 packages (seven `.airp` files, Flair apps):** in Git under
-  `packages/local/files/` with their `meta/` folders. The five FlairiumOS
+- **Issue #58 packages (eight `.airp` files, Flair apps):** in Git under `packages/local/files/` with their `meta/` folders. The five FlairiumOS
   apps (`flarium-notes`, `flarium-store`, `flarium-settings`, `flarium-shot`,
   `flarium-archive` 0.2.0), `flarium-apps-defaults` 0.2.0 and the local
   `desktop-plasma-flair` 1.0.0 profile meta package (Plasma without kate, ark
   or spectacle) are built with `scripts/package-flarium-apps.sh` using AirP.
+  `xdg-desktop-portal-kde` 6.3.6 is converted from the Alpine v3.22 package
+  with AirP so Flair Shot's Wayland screenshot portal works on a fresh image
+  (the public index's `xdg-desktop-portal-gtk` 1.15 has no Screenshot backend).
   The image build installs the apps and defaults with AirCake from the signed
-  local index; all seven also travel in `/usr/share/flarium/aircake-local/`.
+  local index; all eight also travel in `/usr/share/flarium/aircake-local/`.
   They are not in the 170-package release bundle.
 - **Issue #55 packages (136 `.airp` files, profiles, Waydroid, Wine):** not in
   Git because of GitHub's 100 MB file limit (`git.airp` is 225 MB and

@@ -33,11 +33,12 @@
     "plasma-pa": "",
     "plasma-workspace": "",
     "systemsettings": "",
+    "xdg-desktop-portal-kde": "",
     "xdg-user-dirs": ""
   },
   "scope": "system",
-  "sha256": "89293ba4e1a23c38ca8f17bd8b41fdcf192ea88a9aa4f82ac458b2d8f4c04d81",
-  "size": 879,
+  "sha256": "b2a8fb638aae388922cbf5e12f8c548d44b4049b1feddbbf995f7a69787d78ba",
+  "size": 889,
   "url": "http://127.0.0.1:18080/desktop-plasma-flair.airp",
   "version": "1.0.0"
 }

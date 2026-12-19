@@ -89,8 +89,8 @@ and editing config files without fear.
 ### Spectacle → Flarium Shot
 
 Small and bounded, which is why it goes early. Backend does capture: on
-Wayland via the screenshot portal / KWin's DBus interface, on X11 via the
-tools the image already carries (`xwd` and friends). Modes: full screen,
+Wayland via the xdg-desktop-portal Screenshot API over D-Bus, on X11
+directly over the X11 wire protocol from Rust (no external tool). Modes: full screen,
 window, region; delay timer; save to `~/Pictures/Screenshots` with a sane
 name; copy to clipboard. QML is the picker overlay and a small
 preview/annotate step (crop, arrow, blur — only if cheap). PrintScreen key

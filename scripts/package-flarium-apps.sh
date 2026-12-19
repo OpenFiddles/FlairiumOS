@@ -261,7 +261,8 @@ cat > "$dir/package.json" <<EOF
     "flarium-settings": "",
     "flarium-shot": "",
     "flarium-archive": "",
-    "flarium-apps-defaults": ""
+    "flarium-apps-defaults": "",
+    "xdg-desktop-portal-kde": ""
   },
   "conflicts": [],
   "provides": []

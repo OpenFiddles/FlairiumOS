@@ -132,7 +132,7 @@ install_profile() {
         full)    _pkgs="desktop-plasma-flair flarium-kde-desktop $_flair" ;;
         light)   _pkgs="xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular xdg-user-dirs desktop-xfce $_flair" ;;
         minimal) _pkgs="tmux micro htop mc curl git desktop-tui $_flair" ;;
-        mobile)  _pkgs="plasma-mobile firefox flarium-kde-mobile $_flair" ;;
+        mobile)  _pkgs="plasma-mobile firefox flarium-kde-mobile xdg-desktop-portal-kde $_flair" ;;
         *) return 0 ;;
     esac
     out "  profile: installing $1 (aircake: $_pkgs)"

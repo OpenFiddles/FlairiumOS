@@ -62,11 +62,32 @@ transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
 
 Camera viewfinder window: mode dial, shutter, filmstrip. Screenshots:
 full screen, active window, region, 3s delayed, plus recent shots.
-Capture engine is grim on Wayland; on X11 Shot calls spectacle when it is
-present. The image no longer ships spectacle (issue #58), so X11 capture
-in a fresh image needs a packaged capture backend. Shot owns UX, naming
-(`~/Pictures/Screenshots/shot-<epoch>.png`), and the recent list.
+Shot has no external screenshot tool and does not call spectacle, grim,
+slurp or xwd.
+
+- **X11** (Plasma on X11, Light/Xfce): Shot speaks the X11 wire protocol
+  directly from Rust (std-only Unix socket to the local X server, with
+  `~/.Xauthority` cookie auth when the server needs it). Full screen uses
+  `GetImage` on the root window. Window reads `_NET_ACTIVE_WINDOW` from the
+  root window (`GetProperty`), falls back to a pointer click pick, and
+  captures that window's rectangle. Region is a pointer drag pick, or the
+  `x,y,w,h` rectangle in `FLARIUM_SHOT_REGION` for scripts. Shot writes the
+  PNG with its own encoder (8-bit RGB, zlib stored blocks).
+- **Wayland** (Plasma Wayland, Plasma Mobile): Shot calls the
+  `org.freedesktop.portal.Screenshot` Screenshot API over the session D-Bus.
+  Full screen requests a non-interactive capture; window and region request
+  an interactive capture so the portal chooses the window or area. The image already carries
+  `xdg-desktop-portal`, but the public index's `xdg-desktop-portal-gtk`
+  backend does not implement Screenshot. So the local package set carries
+  `xdg-desktop-portal-kde` 6.3.6 (converted from Alpine v3.22), and the Full
+  and Mobile profiles install it; the KDE portal provides the screenshot
+  picker on Plasma Wayland and Plasma Mobile.
+
+Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
+recent list.
 CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`.
+On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
+selection.
 
 ## Flair Archive 0.2.0
 

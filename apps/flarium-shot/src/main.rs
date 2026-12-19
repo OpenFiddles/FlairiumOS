@@ -1,5 +1,9 @@
 //! flarium-shot -- Flair Shot, screenshots on FlairiumOS.
-//! Uses spectacle on X11 and grim on Wayland. Std-only Rust + QML window.
+//! Captures X11 directly over the X11 wire protocol and Wayland through the
+//! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
+mod png;
+mod portal;
+mod x11;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -29,15 +33,6 @@ fn on_wayland() -> bool {
     env::var("WAYLAND_DISPLAY").map(|v| !v.is_empty()).unwrap_or(false)
 }
 
-fn run(bin: &str, args: &[&str]) -> Result<(), std::io::Error> {
-    let status = Command::new(bin).args(args).status()?;
-    if status.success() { Ok(()) } else { Err(std::io::Error::new(std::io::ErrorKind::Other, format!("{bin} exited {}", status))) }
-}
-
-fn has_cmd(bin: &str) -> bool {
-    env::var_os("PATH").map(|paths| env::split_paths(&paths).any(|p| p.join(bin).is_file())).unwrap_or(false)
-}
-
 fn ensure_parent(path: &PathBuf) -> Result<(), std::io::Error> {
     if let Some(p) = path.parent() { fs::create_dir_all(p)?; }
     Ok(())
@@ -45,36 +40,37 @@ fn ensure_parent(path: &PathBuf) -> Result<(), std::io::Error> {
 
 fn capture(mode: &str, out: &PathBuf) -> i32 {
     ensure_parent(out).ok();
-    let out_s = out.display().to_string();
-    let result: Result<(), std::io::Error> = match mode {
+    let result: Result<(), String> = match mode {
+        // Wayland: xdg-desktop-portal Screenshot. "full" takes the screen
+        // directly; "window" and "region" let the portal's picker choose.
+        // X11: Flair Shot's own protocol capture.
         "full" => {
-            if on_wayland() && has_cmd("grim") {
-                run("grim", &[&out_s]).or_else(|_| run("spectacle", &["-b", "-n", "-f", "-o", &out_s]))
+            if on_wayland() {
+                portal::capture(out, false)
             } else {
-                run("spectacle", &["-b", "-n", "-f", "-o", &out_s])
+                x11::capture_full(out)
             }
         }
-        "window" => run("spectacle", &["-b", "-n", "-a", "-o", &out_s]),
-        "region" => {
-            if on_wayland() && has_cmd("grim") && has_cmd("slurp") {
-                let geom = Command::new("slurp").output();
-                match geom {
-                    Ok(g) if g.status.success() => {
-                        let g = String::from_utf8_lossy(&g.stdout).trim().to_string();
-                        run("grim", &["-g", &g, &out_s])
-                    }
-                    _ => run("spectacle", &["-b", "-n", "-r", "-o", &out_s]),
-                }
+        "window" => {
+            if on_wayland() {
+                portal::capture(out, true)
             } else {
-                run("spectacle", &["-b", "-n", "-r", "-o", &out_s])
+                x11::capture_window(out)
+            }
+        }
+        "region" => {
+            if on_wayland() {
+                portal::capture(out, true)
+            } else {
+                x11::capture_region(out)
             }
         }
         "delayed" => {
             thread::sleep(Duration::from_secs(3));
-            if on_wayland() && has_cmd("grim") {
-                run("grim", &[&out_s]).or_else(|_| run("spectacle", &["-b", "-n", "-f", "-o", &out_s]))
+            if on_wayland() {
+                portal::capture(out, false)
             } else {
-                run("spectacle", &["-b", "-n", "-f", "-o", &out_s])
+                x11::capture_full(out)
             }
         }
         _ => {
@@ -109,7 +105,9 @@ usage: flarium-shot [--window]\n\
        flarium-shot region [out.png]\n\
        flarium-shot delayed [secs] [out.png]\n\
        flarium-shot list\n\
-       flarium-shot --version");
+       flarium-shot --version\n\
+X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
+Wayland: uses the xdg-desktop-portal Screenshot dialog.");
 }
 
 fn json_escape(s: &str) -> String {

@@ -146,7 +146,7 @@ mode_pkgs() {  # every AirCake package a mode needs; no apk
         full)    echo "desktop-plasma-flair flarium-kde-desktop $_flair" ;;
         light)   echo "xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular xdg-user-dirs desktop-xfce $_flair" ;;
         minimal) echo "tmux micro htop mc curl git desktop-tui $_flair" ;;
-        mobile)  echo "plasma-mobile firefox flarium-kde-mobile $_flair" ;;
+        mobile)  echo "plasma-mobile firefox flarium-kde-mobile xdg-desktop-portal-kde $_flair" ;;
         *)       echo "" ;;
     esac
 }

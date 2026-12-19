@@ -42,8 +42,10 @@ AirCake from the signed indexes: Full `desktop-plasma-flair flarium-kde-desktop`
 and spectacle are not installed; the Flair apps are included),
 Light `xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular
 xdg-user-dirs desktop-xfce`, Minimal `tmux micro htop mc curl git desktop-tui`,
-and Mobile `plasma-mobile firefox flarium-kde-mobile`, each plus the five Flair
-apps and `flarium-apps-defaults`. The missing Light/Minimal/Mobile packages
+and Mobile `plasma-mobile firefox flarium-kde-mobile xdg-desktop-portal-kde`,
+each plus the five Flair apps and `flarium-apps-defaults`. Full installs
+`xdg-desktop-portal-kde` through `desktop-plasma-flair`; the local package
+provides the Screenshot portal backend Flair Shot uses on Wayland. The missing Light/Minimal/Mobile packages
 come from `packages/local/` (signed into the local index at rootfs build);
 converted packages declare their library provider packages in `requires`.
 There is no `apk` call and no Alpine mirror.
@@ -120,7 +122,8 @@ Plasma — a recorded Mobile profile never leaves a black screen.
 The Mobile package list names `plasma-mobile` (not `plasma-mobile-meta`)
 on purpose: the meta package drags in telephony/sensor/tinydm pieces a first
 profile switch does not need. It installs through the same AirCake list as the
-other profiles (`plasma-mobile firefox flarium-kde-mobile`).
+other profiles (`plasma-mobile firefox flarium-kde-mobile
+xdg-desktop-portal-kde`).
 
 Mobile first boot is seeded, never blank: choosing Mobile (and, as a
 backstop, every `flarium-mobile` start) runs the once-only Ember

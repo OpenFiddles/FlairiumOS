@@ -54,7 +54,7 @@ PACKAGES_LIBS="$PACKAGES_LIBS $(grep -v '^#' "$ROOT/scripts/kde-runtime-libs.txt
 # Plasma desktop dependency stack.
 PACKAGES_SMALL_LIBS="$(grep -v '^#' "$ROOT/scripts/small-runtime-libs.txt" | tr '\n' ' ')"
 PACKAGES_NETWORK="networkmanager networkmanager-cli networkmanager-wifi wpa_supplicant wireless-regdb dhcpcd iproute2"
-PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog"
+PACKAGES_PLASMA="plasma-desktop plasma-workspace kwin plasma-integration plasma-nm plasma-pa konsole dolphin systemsettings kdialog xdg-desktop-portal-kde"
 # The Flarium KDE layers (full desktop look + mobile look) live in the signed
 # GitHub Flairium-KDE index. flarium-kde-desktop pulls the theme, motion and
 # about packages that flarium-x11 and the session scripts use.
