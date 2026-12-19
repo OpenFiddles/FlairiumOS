@@ -678,10 +678,18 @@ struct Running {
     captured: Option<Arc<Mutex<Vec<String>>>>,
 }
 
-fn launch(desktop: &Desktop, app: &str, store_pw_file: Option<&Path>) -> Result<Running, String> {
+fn launch(
+    desktop: &Desktop,
+    app: &str,
+    store_pw_file: Option<&Path>,
+    envs: &[(String, String)],
+) -> Result<Running, String> {
     let mut cmd = Command::new(&desktop.exec[0]);
     cmd.args(&desktop.exec[1..]);
     cmd.stdin(Stdio::null());
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
     let mut captured = None;
     if app == "flarium-store" {
         cmd.env("FLARIUM_STORE_AUTOTEST", "1");
@@ -692,6 +700,8 @@ fn launch(desktop: &Desktop, app: &str, store_pw_file: Option<&Path>) -> Result<
             cmd.env("FLARIUM_STORE_AUTOTEST_PASSWORD_FILE", pw);
             cmd.env("FLARIUM_STORE_PASSWORD_FILE", pw);
         }
+    }
+    if app == "flarium-store" || app == "flarium-settings" {
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
         let sink = Arc::new(Mutex::new(Vec::new()));
         captured = Some(sink.clone());
@@ -737,11 +747,11 @@ fn signal_tree(root_pid: i32, sig: i32) {
     }
 }
 
-fn close_app(
+fn close_labeled(
     x: &mut X11,
     running: &mut Running,
     win_id: u32,
-    app: &str,
+    label: &str,
     say: &mut Sayer,
 ) -> bool {
     let root_pid = running.child.id() as i32;
@@ -776,26 +786,46 @@ fn close_app(
     }
     if gone {
         say.say(&format!(
-            "apps: window {app} closed ok (window 0x{win_id:x} no longer in _NET_CLIENT_LIST)"
+            "{label} closed ok (window 0x{win_id:x} no longer in _NET_CLIENT_LIST)"
         ));
     } else {
         say.say(&format!(
-            "apps: window {app} close FAILED (window 0x{win_id:x} still in _NET_CLIENT_LIST)"
+            "{label} close FAILED (window 0x{win_id:x} still in _NET_CLIENT_LIST)"
         ));
     }
     gone
+}
+
+fn close_app(
+    x: &mut X11,
+    running: &mut Running,
+    win_id: u32,
+    app: &str,
+    say: &mut Sayer,
+) -> bool {
+    close_labeled(x, running, win_id, &format!("apps: window {app}"), say)
 }
 
 struct Options {
     store_password: Option<String>,
     hold: Duration,
     store_only: bool,
+    settings_change: Option<(String, String)>,
+    settings_check: bool,
+    settings_fail: Option<(String, String)>,
+    settings_cli_fail: bool,
+    apply_tool: Option<String>,
 }
 
 fn parse_args() -> Result<Options, String> {
     let mut password = env::var("FLARIUM_STORE_PASSWORD").ok().filter(|s| !s.is_empty());
     let mut hold = 10.0f64;
     let mut store_only = false;
+    let mut settings_change = None;
+    let mut settings_check = false;
+    let mut settings_fail = None;
+    let mut settings_cli_fail = false;
+    let mut apply_tool = None;
     let args: Vec<String> = env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
@@ -809,6 +839,32 @@ fn parse_args() -> Result<Options, String> {
                     return Err("--store-password needs a value".into());
                 }
                 password = Some(args[i].clone());
+            }
+            "--settings-change" | "--settings-fail" => {
+                let fail = args[i] == "--settings-fail";
+                if i + 2 >= args.len() {
+                    return Err(format!("{} needs a kind and a value", args[i]));
+                }
+                let pair = (args[i + 1].clone(), args[i + 2].clone());
+                if fail {
+                    settings_fail = Some(pair);
+                } else {
+                    settings_change = Some(pair);
+                }
+                i += 2;
+            }
+            "--settings-check" => {
+                settings_check = true;
+            }
+            "--settings-cli-fail" => {
+                settings_cli_fail = true;
+            }
+            "--apply-tool" => {
+                i += 1;
+                if i >= args.len() {
+                    return Err("--apply-tool needs a value".into());
+                }
+                apply_tool = Some(args[i].clone());
             }
             "--hold" => {
                 i += 1;
@@ -830,6 +886,11 @@ fn parse_args() -> Result<Options, String> {
         store_password: password,
         hold: Duration::from_secs_f64(hold),
         store_only,
+        settings_change,
+        settings_check,
+        settings_fail,
+        settings_cli_fail,
+        apply_tool,
     })
 }
 
@@ -846,6 +907,564 @@ fn write_password_file(pw: &str) -> Result<TempFile, String> {
         .map_err(|e| format!("cannot write password file {}: {e}", path.display()))?;
     let _ = file.sync_all();
     Ok(TempFile(path))
+}
+
+// --- Flair Settings proof helpers -----------------------------------------
+
+fn home_path(rel: &str) -> PathBuf {
+    let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    PathBuf::from(home).join(rel)
+}
+
+fn read_conf_key(path: &Path, key: &str) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    for line in text.lines() {
+        if let Some(rest) = line.trim().strip_prefix(&format!("{key}=")) {
+            return Some(rest.trim().trim_matches('"').to_string());
+        }
+    }
+    None
+}
+
+fn read_ini_key(path: &Path, group: &str, key: &str) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let mut section = String::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            section = t[1..t.len() - 1].to_string();
+        } else if section == group {
+            if let Some(rest) = t.strip_prefix(&format!("{key}=")) {
+                return Some(rest.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn json_field(raw: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{}\"", key);
+    let mut rest = raw.find(&needle)? + needle.len();
+    let b = raw.as_bytes();
+    while rest < b.len() && (b[rest] == b' ' || b[rest] == b':' || b[rest] == b'\t') { rest += 1; }
+    if rest >= b.len() || b[rest] != b'"' { return None; }
+    rest += 1;
+    let mut out = String::new();
+    let mut chars = raw[rest..].chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'), 'r' => out.push('\r'), 't' => out.push('\t'),
+                '"' => out.push('"'), '\\' => out.push('\\'), '/' => out.push('/'),
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+fn json_bool(raw: &str, key: &str) -> Option<bool> {
+    let needle = format!("\"{}\"", key);
+    let mut rest = raw.find(&needle)? + needle.len();
+    let b = raw.as_bytes();
+    while rest < b.len() && (b[rest] == b' ' || b[rest] == b':' || b[rest] == b'\t') { rest += 1; }
+    if raw[rest..].starts_with("true") { Some(true) }
+    else if raw[rest..].starts_with("false") { Some(false) }
+    else { None }
+}
+
+fn state_lines(captured: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+    let Ok(guard) = captured.lock() else { return Vec::new(); };
+    guard.iter().filter_map(|line| {
+        line.find("FLARIUM_SETTINGS_STATE ")
+            .map(|at| line[at + "FLARIUM_SETTINGS_STATE ".len()..].trim().to_string())
+    }).collect()
+}
+
+struct KWinProps {
+    enabled: Option<bool>,
+    running: Option<bool>,
+    mode: Option<u32>,
+    current: Option<u32>,
+    target: Option<u32>,
+}
+
+fn kwin_props() -> Result<KWinProps, String> {
+    let out = Command::new("busctl")
+        .args([
+            "--user", "get-property", "org.kde.KWin", "/org/kde/KWin/NightLight",
+            "org.kde.KWin.NightLight", "enabled", "running", "mode",
+            "currentTemperature", "targetTemperature",
+        ])
+        .output()
+        .map_err(|e| format!("cannot run busctl: {e}"))?;
+    let raw = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(format!("busctl get-property failed: {}", clean_text(raw.trim())));
+    }
+    let mut props = KWinProps { enabled: None, running: None, mode: None, current: None, target: None };
+    for line in raw.lines() {
+        let mut parts = line.split_whitespace();
+        match (parts.next(), parts.next()) {
+            (Some("b"), Some("true")) => {
+                if props.enabled.is_none() { props.enabled = Some(true); } else if props.running.is_none() { props.running = Some(true); }
+            }
+            (Some("b"), Some("false")) => {
+                if props.enabled.is_none() { props.enabled = Some(false); } else if props.running.is_none() { props.running = Some(false); }
+            }
+            (Some("u"), Some(v)) | (Some("i"), Some(v)) | (Some("t"), Some(v)) => {
+                if let Ok(n) = v.parse::<u32>() {
+                    if props.mode.is_none() { props.mode = Some(n); }
+                    else if props.current.is_none() { props.current = Some(n); }
+                    else if props.target.is_none() { props.target = Some(n); }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(props)
+}
+
+fn opt_bool(v: Option<bool>) -> String {
+    v.map(|b| b.to_string()).unwrap_or_else(|| "unknown".into())
+}
+fn opt_u32(v: Option<u32>) -> String {
+    v.map(|n| n.to_string()).unwrap_or_else(|| "unknown".into())
+}
+
+fn qml_json_string(text: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{}\":\"", key);
+    let at = text.find(&needle)? + needle.len();
+    let rest = &text[at..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn settle_settings_window(x: &mut X11, mut info: WinInfo) -> WinInfo {
+    thread::sleep(Duration::from_millis(900));
+    if let Some(cur) = x.info_for(info.id) { info = cur; }
+    let mut last = (info.x, info.y, info.w, info.h);
+    let mut stable = 0;
+    let settle_end = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < settle_end {
+        if let Some(cur) = x.info_for(info.id) { info = cur; }
+        let now = (info.x, info.y, info.w, info.h);
+        if now == last && now.2 >= 150 && now.3 >= 120 {
+            stable += 1;
+            if stable >= 2 { break; }
+        } else {
+            stable = 0;
+            last = now;
+        }
+        thread::sleep(Duration::from_millis(350));
+    }
+    info
+}
+
+fn open_settings(
+    x: &mut X11,
+    desktop: &Desktop,
+    envs: &[(String, String)],
+    say: &mut Sayer,
+) -> Result<(Running, WinInfo, Arc<Mutex<Vec<String>>>), String> {
+    let before: HashSet<u32> = x.client_list().unwrap_or_default().into_iter().collect();
+    let running = launch(desktop, "flarium-settings", None, envs)?;
+    let root_pid = running.child.id() as i32;
+    let info = match wait_new_window(x, &before, root_pid, &desktop.name, Duration::from_secs(25)) {
+        Some(i) => i,
+        None => {
+            return Err(format!(
+                "no Flair Settings X window mapped within 25s for desktop entry {} ({})",
+                desktop.path.display(),
+                desktop.name
+            ));
+        }
+    };
+    let info = settle_settings_window(x, info);
+    if info.w < 150 || info.h < 120 || !x.is_listed(info.id) {
+        return Err(format!("Settings window 0x{:x} vanished or is too small: {}x{}", info.id, info.w, info.h));
+    }
+    let pid_text = info.pid.map(|p| p.to_string()).unwrap_or_else(|| "unknown".into());
+    say.say(&format!(
+        "apps: settings shown {}x{} at {},{} title=\"{}\" pid={} entry={} exec=\"{}\"",
+        info.w, info.h, info.x, info.y,
+        clean_text(&info.title), pid_text,
+        desktop.path.display(), clean_text(&desktop.exec.join(" "))
+    ));
+    let captured = running.captured.clone().unwrap_or_else(|| Arc::new(Mutex::new(Vec::new())));
+    Ok((running, info, captured))
+}
+
+fn settings_still_and_close(
+    x: &mut X11,
+    running: &mut Running,
+    info: WinInfo,
+    root_pid: i32,
+    opts: &Options,
+    say: &mut Sayer,
+) -> bool {
+    thread::sleep(opts.hold);
+    let still = x.info_for(info.id).is_some() && child_alive(&mut running.child);
+    if still {
+        say.say(&format!(
+            "apps: settings still-open ok (window 0x{:x} still listed, process {} alive after {}s)",
+            info.id, root_pid, opts.hold.as_secs()
+        ));
+    } else {
+        say.say(&format!(
+            "apps: settings still-open FAILED (window listed={} process_alive={})",
+            x.is_listed(info.id), child_alive(&mut running.child)
+        ));
+    }
+    let closed = close_labeled(x, running, info.id, "apps: settings", say);
+    still && closed
+}
+
+fn settings_check(x: &mut X11, desktop: &Desktop, opts: &Options, say: &mut Sayer) -> i32 {
+    let (mut running, info, _captured) = match open_settings(x, desktop, &[], say) {
+        Ok(v) => v,
+        Err(e) => {
+            say.say(&format!("apps: settings check FAILED ({e})"));
+            say.say("apps: settings done FAILED");
+            return 1;
+        }
+    };
+    let root_pid = running.child.id() as i32;
+    let conf = read_conf_key(&home_path(".config/flarium/settings.conf"), "APPEARANCE")
+        .unwrap_or_else(|| "ember".into());
+    let scheme = read_ini_key(&home_path(".config/kdeglobals"), "General", "ColorScheme")
+        .unwrap_or_else(|| "unknown".into());
+    let night = match read_ini_key(&home_path(".config/kwinrc"), "NightColor", "Active") {
+        Some(v) if v.eq_ignore_ascii_case("true") => "on".to_string(),
+        Some(v) if v.eq_ignore_ascii_case("false") => "off".to_string(),
+        _ => "unknown".to_string(),
+    };
+    let kwinrc_active = read_ini_key(&home_path(".config/kwinrc"), "NightColor", "Active")
+        .unwrap_or_else(|| "unknown".into());
+    let expected_scheme = if conf == "breeze" { "BreezeDark" } else { "Flarium" };
+    let mut problems: Vec<String> = Vec::new();
+    if conf != "ember" && conf != "breeze" {
+        problems.push(format!("settings.conf APPEARANCE is '{conf}'"));
+    }
+    if scheme != expected_scheme {
+        problems.push(format!("kdeglobals ColorScheme is '{scheme}', expected '{expected_scheme}' for appearance '{conf}'"));
+    }
+    let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
+        format!("{}/.local/share", env::var("HOME").unwrap_or_else(|_| "/tmp".into()))
+    });
+    let qml_path = PathBuf::from(&xdg)
+        .join("plasma/plasmoids/org.flarium.settings/contents/ui/main.qml");
+    let qml_text = fs::read_to_string(&qml_path).unwrap_or_default();
+    let w_app = qml_json_string(&qml_text, "appearance").unwrap_or_else(|| "unknown".into());
+    let w_night = qml_json_string(&qml_text, "night").unwrap_or_else(|| "unknown".into());
+    if w_app != conf {
+        problems.push(format!("window data appearance is '{w_app}', settings.conf says '{conf}'"));
+    }
+    if w_night != night {
+        problems.push(format!("window data night is '{w_night}', kwinrc says '{night}'"));
+    }
+    let props = kwin_props();
+    let (ke, kr, km, kc, kt) = match &props {
+        Ok(p) => (opt_bool(p.enabled), opt_bool(p.running), opt_u32(p.mode), opt_u32(p.current), opt_u32(p.target)),
+        Err(_) => ("unknown".into(), "unknown".into(), "unknown".into(), "unknown".into(), "unknown".into()),
+    };
+    match &props {
+        Ok(p) => {
+            let active_bool = kwinrc_active.eq_ignore_ascii_case("true");
+            if p.enabled != Some(active_bool) {
+                problems.push(format!("KWin enabled={} but kwinrc Active={}", opt_bool(p.enabled), kwinrc_active));
+            }
+            if p.running != Some(active_bool) {
+                problems.push(format!("KWin running={} but kwinrc Active={}", opt_bool(p.running), kwinrc_active));
+            }
+            if active_bool && p.mode != Some(3) {
+                problems.push(format!("KWin night mode={} (expected constant mode 3)", opt_u32(p.mode)));
+            }
+        }
+        Err(e) => problems.push(format!("KWin NightLight query failed: {e}")),
+    }
+    if night == "unknown" {
+        problems.push("kwinrc NightColor Active is missing".into());
+    }
+    let detail = format!(
+        "appearance={conf} kdeglobals={scheme} night={night} kwinrc={kwinrc_active} kwin_enabled={ke} kwin_running={kr} kwin_mode={km} kwin_currentTemperature={kc} kwin_targetTemperature={kt} window_appearance={w_app} window_night={w_night}"
+    );
+    let ok = problems.is_empty();
+    if ok {
+        say.say(&format!("apps: settings check {detail} ok"));
+    } else {
+        say.say(&format!("apps: settings check {detail} FAILED ({})", problems.join("; ")));
+    }
+    let still_closed = settings_still_and_close(x, &mut running, info, root_pid, opts, say);
+    if ok && still_closed {
+        say.say(&format!("apps: settings done ok (read back {detail})"));
+        0
+    } else {
+        say.say("apps: settings done FAILED");
+        1
+    }
+}
+
+fn settings_change(
+    x: &mut X11,
+    desktop: &Desktop,
+    kind: &str,
+    value: &str,
+    fail_expected: bool,
+    apply_tool_override: Option<&str>,
+    opts: &Options,
+    say: &mut Sayer,
+) -> i32 {
+    let mut envs: Vec<(String, String)> = vec![
+        ("FLARIUM_SETTINGS_AUTOTEST".into(), "1".into()),
+        ("FLARIUM_SETTINGS_AUTOTEST_ACTION".into(), kind.into()),
+        ("FLARIUM_SETTINGS_AUTOTEST_VALUE".into(), value.into()),
+        ("FLARIUM_SETTINGS_AUTOTEST_DELAY_MS".into(), if fail_expected { "7000".into() } else { "12000".into() }),
+    ];
+    if fail_expected {
+        envs.push(("FLARIUM_SETTINGS_AUTOTEST_ACTION2".into(), "refresh".into()));
+        envs.push(("FLARIUM_SETTINGS_AUTOTEST_VALUE2".into(), String::new()));
+        envs.push(("FLARIUM_SETTINGS_AUTOTEST_STEP_DELAY_MS".into(), "6000".into()));
+    }
+    if let Some(tool) = apply_tool_override {
+        envs.push(("FLARIUM_SETTINGS_APPLY_TOOL".into(), tool.into()));
+    }
+    let (mut running, info, captured) = match open_settings(x, desktop, &envs, say) {
+        Ok(v) => v,
+        Err(e) => {
+            say.say(&format!("apps: settings change {kind} {value} FAILED ({e})"));
+            say.say("apps: settings done FAILED");
+            return 1;
+        }
+    };
+    let root_pid = running.child.id() as i32;
+    let before_conf = read_conf_key(&home_path(".config/flarium/settings.conf"), "APPEARANCE")
+        .unwrap_or_else(|| "ember".into());
+    let before_active = read_ini_key(&home_path(".config/kwinrc"), "NightColor", "Active")
+        .unwrap_or_else(|| "unknown".into());
+
+    // Wait for the running state and then the final result from the window.
+    let mut running_logged = false;
+    let mut result: Option<String> = None;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < deadline {
+        let states = state_lines(&captured);
+        for st in &states {
+            if json_bool(st, "busy") == Some(true) && !running_logged {
+                running_logged = true;
+                say.say(&format!(
+                    "apps: settings running action={} value={} message=\"{}\" ok",
+                    json_field(st, "action").unwrap_or_default(),
+                    json_field(st, "value").unwrap_or_default(),
+                    clean_text(&json_field(st, "message").unwrap_or_default())
+                ));
+            }
+            if json_bool(st, "busy") == Some(false)
+                && json_field(st, "action").as_deref() == Some(kind) {
+                result = Some(st.clone());
+            }
+        }
+        if result.is_some() { break; }
+        if !child_alive(&mut running.child) { break; }
+        thread::sleep(Duration::from_millis(200));
+    }
+    let Some(result) = result else {
+        say.say(&format!("apps: settings change {kind} {value} FAILED (the window reported no result in 60s)"));
+        let _ = settings_still_and_close(x, &mut running, info, root_pid, opts, say);
+        say.say("apps: settings done FAILED");
+        return 1;
+    };
+    let ok = json_bool(&result, "ok").unwrap_or(false);
+    let message = json_field(&result, "message").unwrap_or_default();
+    if fail_expected {
+        let unchanged = if kind == "appearance" {
+            read_conf_key(&home_path(".config/flarium/settings.conf"), "APPEARANCE")
+                .unwrap_or_else(|| "ember".into()) == before_conf
+        } else {
+            read_ini_key(&home_path(".config/kwinrc"), "NightColor", "Active")
+                .unwrap_or_else(|| "unknown".into()) == before_active
+        };
+        let has_error = !message.is_empty() && (message.contains("failed") || message.contains("FAILED") || message.contains("missing") || message.contains("cannot"));
+        if ok || !unchanged || !has_error {
+            say.say(&format!(
+                "apps: settings change {kind} {value} FAILED (expected an honest failure: ok={ok} error={has_error} unchanged={unchanged} message=\"{}\")",
+                clean_text(&message)
+            ));
+            let _ = settings_still_and_close(x, &mut running, info, root_pid, opts, say);
+            say.say("apps: settings done FAILED");
+            return 1;
+        }
+        say.say(&format!(
+            "apps: settings change {kind} {value} failed-as-expected error=\"{}\" settings.conf={before_conf} unchanged={unchanged} ok",
+            clean_text(&message)
+        ));
+        // Leave the error on the glass for the host screendump.
+        thread::sleep(Duration::from_secs(6));
+        let still = x.info_for(info.id).is_some() && child_alive(&mut running.child);
+        if still {
+            say.say(&format!(
+                "apps: settings error-still-open ok (window 0x{:x} still listed, process {} alive after the error)",
+                info.id, root_pid
+            ));
+        } else {
+            say.say("apps: settings error-still-open FAILED (window or process gone after the error)");
+            say.say("apps: settings done FAILED");
+            return 1;
+        }
+        // The window must still be usable: wait for the follow-up action.
+        let mut recovered: Option<String> = None;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline {
+            for st in state_lines(&captured) {
+                if json_bool(st.as_str(), "busy") == Some(false)
+                    && json_field(st.as_str(), "action").as_deref() == Some("refresh") {
+                    recovered = Some(st);
+                }
+            }
+            if recovered.is_some() { break; }
+            if !child_alive(&mut running.child) { break; }
+            thread::sleep(Duration::from_millis(200));
+        }
+        let recovered_ok = recovered
+            .as_ref()
+            .map(|st| json_bool(st, "ok") == Some(true) && json_field(st, "message").unwrap_or_default().contains("refreshed"))
+            .unwrap_or(false);
+        if recovered_ok {
+            let msg = json_field(recovered.as_ref().unwrap(), "message").unwrap_or_default();
+            say.say(&format!(
+                "apps: settings recovered ok (same window stayed usable: follow-up action 'refresh' succeeded, message=\"{}\")",
+                clean_text(&msg)
+            ));
+        } else {
+            say.say("apps: settings recovered FAILED (follow-up action in the same window did not succeed)");
+        }
+        let still_closed = settings_still_and_close(x, &mut running, info, root_pid, opts, say);
+        return if recovered_ok && still_closed {
+            say.say("apps: settings done ok (failed action showed its error on the glass and left the window usable)");
+            0
+        } else {
+            say.say("apps: settings done FAILED");
+            1
+        };
+    }
+
+    let mut good = ok;
+    let details;
+    if kind == "appearance" {
+        let conf = read_conf_key(&home_path(".config/flarium/settings.conf"), "APPEARANCE")
+            .unwrap_or_else(|| "missing".into());
+        let scheme = read_ini_key(&home_path(".config/kdeglobals"), "General", "ColorScheme")
+            .unwrap_or_else(|| "missing".into());
+        let expected_conf = if value == "breeze" { "breeze" } else { "ember" };
+        let expected_scheme = if value == "breeze" { "BreezeDark" } else { "Flarium" };
+        let files_ok = conf == expected_conf && scheme == expected_scheme;
+        good = good && files_ok;
+        details = format!("settings.conf={conf} kdeglobals={scheme}");
+    } else if kind == "night" {
+        let want_on = value == "on" || value == "true" || value == "1";
+        let active = read_ini_key(&home_path(".config/kwinrc"), "NightColor", "Active")
+            .unwrap_or_else(|| "missing".into());
+        let active_ok = active.eq_ignore_ascii_case(if want_on { "true" } else { "false" });
+        let mut dbus_ok = false;
+        match kwin_props() {
+            Ok(p) => {
+                dbus_ok = if want_on {
+                    p.enabled == Some(true) && p.running == Some(true) && p.mode == Some(3)
+                } else {
+                    p.enabled == Some(false) && p.running == Some(false)
+                };
+                details = format!(
+                    "kwinrc=Active={active} enabled={} running={} mode={} currentTemperature={} targetTemperature={}",
+                    opt_bool(p.enabled), opt_bool(p.running), opt_u32(p.mode), opt_u32(p.current), opt_u32(p.target)
+                );
+            }
+            Err(e) => {
+                details = format!("kwinrc=Active={active} kwin_query_failed=\"{}\"", clean_text(&e));
+            }
+        }
+        good = good && active_ok && dbus_ok;
+    } else {
+        good = false;
+        details = format!("unknown setting kind '{kind}'");
+    }
+    if good {
+        say.say(&format!(
+            "apps: settings change {kind} {value} applied {details} window_message=\"{}\" ok",
+            clean_text(&message)
+        ));
+    } else {
+        say.say(&format!(
+            "apps: settings change {kind} {value} FAILED (window ok={ok} message=\"{}\"; {details})",
+            clean_text(&message)
+        ));
+    }
+    let still_closed = settings_still_and_close(x, &mut running, info, root_pid, opts, say);
+    if good && still_closed {
+        say.say(&format!("apps: settings done ok (changed {kind} to {value}; {details})"));
+        0
+    } else {
+        say.say("apps: settings done FAILED");
+        1
+    }
+}
+
+fn settings_cli_fail(say: &mut Sayer) -> i32 {
+    // Run the real Settings CLI with the apply tool missing and report its
+    // own exit status and text on the serial port the way a shell would show it.
+    let out = Command::new("/usr/local/bin/flarium-settings")
+        .args(["appearance", "breeze"])
+        .env("FLARIUM_SETTINGS_APPLY_TOOL", "no-such-plasma-apply-colorscheme")
+        .output();
+    match out {
+        Ok(out) => {
+            let code = out.status.code().unwrap_or(1);
+            let mut text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            text = text.trim().replace('\n', " | ");
+            say.say(&format!("apps: settings cli exit={code} output=\"{}\"", clean_text(&text)));
+            if code != 0 && text.contains("appearance breeze FAILED") {
+                say.say("apps: settings done ok (missing apply tool failed plainly on the CLI)");
+                0
+            } else {
+                say.say("apps: settings done FAILED (missing apply tool did not fail plainly)");
+                1
+            }
+        }
+        Err(e) => {
+            say.say(&format!("apps: settings cli exit=unknown output=\"cannot run flarium-settings: {}\"", clean_text(&e.to_string())));
+            say.say("apps: settings done FAILED");
+            1
+        }
+    }
+}
+
+fn settings_proof(x: &mut X11, opts: &Options, say: &mut Sayer) -> Result<i32, String> {
+    if opts.settings_cli_fail {
+        return Ok(settings_cli_fail(say));
+    }
+    let desktop = match find_desktop("flarium-settings") {
+        Ok(d) => d,
+        Err(e) => {
+            say.say(&format!("apps: settings check FAILED ({e})"));
+            say.say("apps: settings done FAILED");
+            return Ok(1);
+        }
+    };
+    if opts.settings_check {
+        return Ok(settings_check(x, &desktop, opts, say));
+    }
+    if let Some((kind, value)) = &opts.settings_fail {
+        return Ok(settings_change(
+            x, &desktop, kind, value, true, Some("no-such-plasma-apply-colorscheme"), opts, say,
+        ));
+    }
+    if let Some((kind, value)) = &opts.settings_change {
+        return Ok(settings_change(
+            x, &desktop, kind, value, false, opts.apply_tool.as_deref(), opts, say,
+        ));
+    }
+    Ok(0)
 }
 
 fn run() -> Result<i32, String> {
@@ -880,6 +1499,11 @@ fn run() -> Result<i32, String> {
         None => None,
     };
 
+    if opts.settings_change.is_some() || opts.settings_check || opts.settings_fail.is_some() || opts.settings_cli_fail {
+        let code = settings_proof(&mut x, &opts, &mut say)?;
+        return Ok(code);
+    }
+
     let mut failures = 0usize;
     let apps: Vec<&str> = if opts.store_only { vec!["flarium-store"] } else { APPS.to_vec() };
     let app_count = apps.len();
@@ -894,7 +1518,7 @@ fn run() -> Result<i32, String> {
         };
         let before: HashSet<u32> = x.client_list().unwrap_or_default().into_iter().collect();
         let pw_path = pw_guard.as_ref().map(|g| g.0.as_path());
-        let mut running = match launch(&desktop, app, if app == "flarium-store" { pw_path } else { None }) {
+        let mut running = match launch(&desktop, app, if app == "flarium-store" { pw_path } else { None }, &[]) {
             Ok(r) => r,
             Err(e) => {
                 failures += 1;

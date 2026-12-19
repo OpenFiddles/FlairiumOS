@@ -1,9 +1,22 @@
 //! flarium-settings -- Flair Settings, the everyday FlairiumOS settings pages.
 //! Std-only Rust backend: settings file + Plasma-facing tools, CLI and QML.
+//!
+//! Appearance changes are honest: exit 0 only after plasma-apply-colorscheme
+//! succeeded and ~/.config/kdeglobals really names the new scheme. Night colour
+//! writes kwinrc, asks KWin to reconfigure, and checks KWin's own NightLight
+//! D-Bus properties when a KWin session is running. The window stays open while
+//! an action runs, shows running/result/error text inside the window, and
+//! re-reads the shown values after every action.
 use std::env;
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 const VERSION: &str = "0.2.0";
 const APP: &str = "flarium-settings";
@@ -19,8 +32,23 @@ fn settings_file() -> PathBuf {
     home_file(".config/flarium/settings.conf")
 }
 
+fn kdeglobals_file() -> PathBuf {
+    home_file(".config/kdeglobals")
+}
+
+fn kwinrc_file() -> PathBuf {
+    home_file(".config/kwinrc")
+}
+
 fn setup_conf() -> PathBuf {
     PathBuf::from(env::var("FLARIUM_SETUP_CONF").unwrap_or_else(|_| "/etc/flarium/setup.conf".into()))
+}
+
+fn apply_tool() -> String {
+    env::var("FLARIUM_SETTINGS_APPLY_TOOL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "plasma-apply-colorscheme".into())
 }
 
 fn read_key(path: &PathBuf, key: &str) -> Option<String> {
@@ -51,66 +79,272 @@ fn write_key(path: &PathBuf, key: &str, value: &str) -> std::io::Result<()> {
     fs::write(path, lines.join("\n") + "\n")
 }
 
-fn appearance() -> String {
-    read_key(&settings_file(), "APPEARANCE").unwrap_or_else(|| "ember".into())
-}
-
-fn night() -> String {
-    let kwinrc = home_file(".config/kwinrc");
+// KConfig-style INI reader/writer: [Group] then Key=Value.
+fn read_ini(path: &PathBuf, group: &str, key: &str) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
     let mut section = String::new();
-    if let Ok(text) = fs::read_to_string(&kwinrc) {
-        for line in text.lines() {
-            let t = line.trim();
-            if t.starts_with('[') && t.ends_with(']') {
-                section = t[1..t.len() - 1].to_string();
-            } else if section == "NightColor" {
-                if let Some(rest) = t.strip_prefix("Active=") {
-                    return if rest.trim().eq_ignore_ascii_case("true") { "on".into() } else { "off".into() };
-                }
-            }
-        }
-    }
-    "off".into()
-}
-
-fn kwin_night_on(on: bool) -> std::io::Result<()> {
-    if let Ok(out) = Command::new("sh").arg("-c")
-        .arg(format!("command -v kwriteconfig6 >/dev/null 2>&1 && kwriteconfig6 --file kwinrc --group NightColor --key Active {} || command -v kwriteconfig5 >/dev/null 2>&1 && kwriteconfig5 --file kwinrc --group NightColor --key Active {}", if on { "true" } else { "false" }, if on { "true" } else { "false" }))
-        .output()
-    {
-        if out.status.success() { return Ok(()); }
-    }
-    let kwinrc = home_file(".config/kwinrc");
-    if let Some(parent) = kwinrc.parent() { fs::create_dir_all(parent)?; }
-    let text = fs::read_to_string(&kwinrc).unwrap_or_default();
-    let mut lines: Vec<String> = Vec::new();
-    let mut section = String::new();
-    let mut wrote = false;
-    let mut has_section = false;
     for line in text.lines() {
         let t = line.trim();
         if t.starts_with('[') && t.ends_with(']') {
-            if section == "NightColor" && !wrote {
-                lines.push(format!("Active={}", if on { "true" } else { "false" }));
-                wrote = true;
+            section = t[1..t.len() - 1].to_string();
+        } else if section == group {
+            if let Some(rest) = t.strip_prefix(&format!("{key}=")) {
+                return Some(rest.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn set_ini(path: &PathBuf, group: &str, key: &str, value: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
+    let text = fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    let mut section = String::new();
+    let mut group_found = false;
+    let mut group_written = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') && t.ends_with(']') {
+            if section == group && !group_written {
+                lines.push(format!("{key}={value}"));
+                group_written = true;
             }
             section = t[1..t.len() - 1].to_string();
-            if section == "NightColor" { has_section = true; }
+            if section == group { group_found = true; }
             lines.push(line.to_string());
-        } else if section == "NightColor" && t.starts_with("Active=") {
-            lines.push(format!("Active={}", if on { "true" } else { "false" }));
-            wrote = true;
+        } else if section == group && t.starts_with(&format!("{key}=")) {
+            lines.push(format!("{key}={value}"));
+            group_written = true;
         } else {
             lines.push(line.to_string());
         }
     }
-    if !has_section {
-        lines.push("[NightColor]".into());
-        lines.push(format!("Active={}", if on { "true" } else { "false" }));
-    } else if !wrote {
-        lines.push(format!("Active={}", if on { "true" } else { "false" }));
+    if group_found && !group_written {
+        lines.push(format!("{key}={value}"));
+    } else if !group_found {
+        lines.push(format!("[{group}]"));
+        lines.push(format!("{key}={value}"));
     }
-    fs::write(&kwinrc, lines.join("\n") + "\n")
+    fs::write(path, lines.join("\n") + "\n")
+}
+
+fn appearance() -> String {
+    read_key(&settings_file(), "APPEARANCE").unwrap_or_else(|| "ember".into())
+}
+
+fn expected_scheme(stored: &str) -> &'static str {
+    if stored == "breeze" { "BreezeDark" } else { "Flarium" }
+}
+
+fn night() -> String {
+    match read_ini(&kwinrc_file(), "NightColor", "Active") {
+        Some(v) if v.eq_ignore_ascii_case("true") => "on".into(),
+        Some(v) if v.eq_ignore_ascii_case("false") => "off".into(),
+        _ => "off".into(),
+    }
+}
+
+fn kwin_running() -> bool {
+    if let Ok(entries) = fs::read_dir("/proc") {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(pid) = name.to_str() else { continue; };
+            if !pid.chars().all(|c| c.is_ascii_digit()) { continue; }
+            if let Ok(comm) = fs::read_to_string(entry.path().join("comm")) {
+                let comm = comm.trim();
+                if comm == "kwin_x11" || comm == "kwin_wayland" {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+struct KWinNight {
+    enabled: Option<bool>,
+    running: Option<bool>,
+    mode: Option<u32>,
+    current: Option<u32>,
+    target: Option<u32>,
+    raw: String,
+}
+
+fn kwin_night_state() -> Result<KWinNight, String> {
+    let out = Command::new("busctl")
+        .args([
+            "--user", "get-property", "org.kde.KWin", "/org/kde/KWin/NightLight",
+            "org.kde.KWin.NightLight", "enabled", "running", "mode",
+            "currentTemperature", "targetTemperature",
+        ])
+        .output()
+        .map_err(|e| format!("cannot run busctl: {e}"))?;
+    let raw = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(format!("busctl get-property failed: {}", raw.trim()));
+    }
+    let mut state = KWinNight { enabled: None, running: None, mode: None, current: None, target: None, raw: raw.clone() };
+    for line in raw.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(kind), Some(value)) = (parts.next(), parts.next()) else { continue; };
+        match (kind, value) {
+            ("b", "true") | ("b", "false") => {
+                let v = value == "true";
+                if state.enabled.is_none() { state.enabled = Some(v); }
+                else if state.running.is_none() { state.running = Some(v); }
+            }
+            ("u", v) | ("i", v) | ("t", v) => {
+                if let Ok(n) = v.parse::<u32>() {
+                    if state.mode.is_none() { state.mode = Some(n); }
+                    else if state.current.is_none() { state.current = Some(n); }
+                    else if state.target.is_none() { state.target = Some(n); }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(state)
+}
+
+fn kwin_reconfigure() {
+    let _ = Command::new("busctl")
+        .args(["--user", "call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure"])
+        .status();
+}
+
+// Write one NightColor key through KDE's own kwriteconfig6 with --notify.
+// KWin's NightLight plugin listens through KConfigWatcher, which only wakes on
+// the org.kde.kconfig.notify D-Bus signal that KConfig's Notify flag sends;
+// writing kwinrc directly (or calling org.kde.KWin.reconfigure) does not make
+// KWin re-read NightColor while it is running.
+fn kwin_write(key: &str, value: &str) -> Result<(), String> {
+    let out = Command::new("kwriteconfig6")
+        .args(["--file", "kwinrc", "--group", "NightColor", "--key", key, "--notify", value])
+        .output()
+        .map_err(|e| format!("cannot run kwriteconfig6: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "kwriteconfig6 {key}={value} failed (exit {}): {}",
+            out.status.code().unwrap_or(1),
+            tool_output(&out)
+        ));
+    }
+    Ok(())
+}
+
+fn tool_output(out: &std::process::Output) -> String {
+    let mut text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    text = text.trim().to_string();
+    if text.len() > 400 { text.truncate(400); }
+    text
+}
+
+fn set_appearance(value: &str) -> Result<String, String> {
+    let scheme = match value {
+        "ember" | "Ember" => "Flarium",
+        "breeze" | "breeze-dark" | "Breeze" => "BreezeDark",
+        _ => return Err("appearance must be ember or breeze".into()),
+    };
+    let stored = if scheme == "Flarium" { "ember" } else { "breeze" };
+    let tool = apply_tool();
+    let output = Command::new(&tool)
+        .arg(scheme)
+        .output()
+        .map_err(|e| format!("cannot run {tool}: {e}; the Plasma colour scheme tool is missing, so the colour scheme was not changed"))?;
+    if !output.status.success() {
+        let code = output.status.code().unwrap_or(1);
+        let detail = tool_output(&output);
+        return Err(format!(
+            "{tool} {scheme} failed with exit {code}{}; the colour scheme was not changed",
+            if detail.is_empty() { String::new() } else { format!(": {detail}") }
+        ));
+    }
+    let got = read_ini(&kdeglobals_file(), "General", "ColorScheme").unwrap_or_default();
+    if got != scheme {
+        return Err(format!(
+            "{tool} {scheme} returned 0 but ~/.config/kdeglobals ColorScheme is '{}' instead of '{scheme}'; the colour scheme was not changed",
+            if got.is_empty() { "missing" } else { &got }
+        ));
+    }
+    write_key(&settings_file(), "APPEARANCE", stored)
+        .map_err(|e| format!("colour scheme changed to {scheme}, but settings.conf could not be written: {e}"))?;
+    Ok(format!("Colour scheme changed to {scheme}; saved appearance {stored}."))
+}
+
+fn set_night(state: &str) -> Result<String, String> {
+    let on = match state {
+        "on" | "true" | "1" => true,
+        "off" | "false" | "0" => false,
+        _ => return Err("night needs on or off".into()),
+    };
+    let kwinrc = kwinrc_file();
+    let old_active = read_ini(&kwinrc, "NightColor", "Active");
+    let old_mode = read_ini(&kwinrc, "NightColor", "Mode");
+    kwin_write("Active", if on { "true" } else { "false" })
+        .map_err(|e| format!("cannot write kwinrc NightColor Active: {e}"))?;
+    if on {
+        kwin_write("Mode", "3")
+            .map_err(|e| format!("cannot write kwinrc NightColor Mode: {e}"))?;
+    }
+    let got = read_ini(&kwinrc, "NightColor", "Active").unwrap_or_default();
+    if got != (if on { "true" } else { "false" }) {
+        return Err(format!("kwinrc NightColor Active reads '{}' after writing", if got.is_empty() { "missing" } else { &got }));
+    }
+    if on && read_ini(&kwinrc, "NightColor", "Mode").as_deref() != Some("3") {
+        return Err("kwinrc NightColor Mode does not read 3 after writing".into());
+    }
+    let revert = || {
+        if let Some(v) = &old_active { let _ = kwin_write("Active", v); }
+        if let Some(v) = &old_mode { let _ = kwin_write("Mode", v); }
+    };
+    if !kwin_running() {
+        return Ok(format!(
+            "Night colour {state}: kwinrc NightColor Active={} (written; KWin is not running in this session, so it applies at the next KWin start).",
+            if on { "true" } else { "false" }
+        ));
+    }
+    kwin_reconfigure();
+    let mut last = String::from("no KWin NightLight reply");
+    for _ in 0..24 {
+        match kwin_night_state() {
+            Ok(st) => {
+                let ok = if on {
+                    st.enabled == Some(true) && st.running == Some(true) && st.mode == Some(3)
+                } else {
+                    st.enabled == Some(false) && st.running == Some(false)
+                };
+                if ok {
+                    return Ok(format!(
+                        "Night colour {state}: kwinrc NightColor Active={} Mode={}; KWin reports enabled={} running={} mode={} targetTemperature={}K currentTemperature={}K.",
+                        if on { "true" } else { "false" },
+                        if on { "3" } else { "unchanged" },
+                        st.enabled.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                        st.running.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                        st.mode.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                        st.target.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                        st.current.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                    ));
+                }
+                last = format!(
+                    "enabled={} running={} mode={} currentTemperature={}K targetTemperature={}K",
+                    st.enabled.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                    st.running.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                    st.mode.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                    st.current.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                    st.target.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                );
+            }
+            Err(e) => last = e,
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    revert();
+    Err(format!(
+        "KWin did not take night colour {state} (KWin reports {last}); kwinrc was put back to Active={} Mode={}",
+        old_active.unwrap_or_else(|| "unset".into()),
+        old_mode.unwrap_or_else(|| "unset".into())
+    ))
 }
 
 fn run_cmd(bin: &str, args: &[&str]) -> i32 {
@@ -118,40 +352,6 @@ fn run_cmd(bin: &str, args: &[&str]) -> i32 {
         Ok(s) => s.code().unwrap_or(1),
         Err(e) => { eprintln!("flarium-settings: cannot run {bin}: {e}"); 1 }
     }
-}
-
-fn set_appearance(value: &str) -> i32 {
-    let scheme = match value {
-        "ember" | "Ember" => "Flarium",
-        "breeze" | "breeze-dark" | "Breeze" => "BreezeDark",
-        _ => { eprintln!("flarium-settings: appearance must be ember or breeze"); return 2; }
-    };
-    let stored = if scheme == "Flarium" { "ember" } else { "breeze" };
-    if let Err(e) = write_key(&settings_file(), "APPEARANCE", stored) {
-        eprintln!("flarium-settings: cannot write settings: {e}");
-        return 1;
-    }
-    if Command::new("plasma-apply-colorscheme").arg(scheme).status().is_ok() {
-        println!("appearance: {stored} ({scheme})");
-        0
-    } else {
-        println!("appearance: {stored} (saved; plasma-apply-colorscheme not available)");
-        0
-    }
-}
-
-fn set_night(state: &str) -> i32 {
-    let on = match state {
-        "on" | "true" | "1" => true,
-        "off" | "false" | "0" => false,
-        _ => { eprintln!("flarium-settings: night needs on or off"); return 2; }
-    };
-    if let Err(e) = kwin_night_on(on) {
-        eprintln!("flarium-settings: cannot write kwinrc: {e}");
-        return 1;
-    }
-    println!("night: {}", if on { "on" } else { "off" });
-    0
 }
 
 fn about_text() -> String {
@@ -181,9 +381,23 @@ fn wallpaper_path() -> Option<PathBuf> {
 
 fn show() {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full (default)".into());
+    let scheme = read_ini(&kdeglobals_file(), "General", "ColorScheme").unwrap_or_else(|| "missing".into());
     println!("Flair Settings {VERSION}");
     println!("appearance: {}", appearance());
+    println!("colour scheme: {}", scheme);
     println!("night: {}", night());
+    if kwin_running() {
+        match kwin_night_state() {
+            Ok(st) => println!(
+                "kwin night colour: enabled={} running={} mode={} currentTemperature={}K",
+                st.enabled.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                st.running.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
+                st.mode.map(|n| n.to_string()).unwrap_or_else(|| "?".into()),
+                st.current.map(|n| n.to_string()).unwrap_or_else(|| "?".into())
+            ),
+            Err(e) => println!("kwin night colour: {}", e),
+        }
+    }
     println!("desktop profile: {}", profile);
     println!("wallpaper: {}", wallpaper_path().map(|p| p.display().to_string()).unwrap_or_else(|| "missing".into()));
     println!("updates: run `flarium-settings update`");
@@ -249,39 +463,175 @@ fn qml_path() -> Option<PathBuf> {
     if local.is_file() { Some(local) } else { None }
 }
 
-fn data_json() -> String {
-    let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
-    format!("{{\"appearance\":{},\"night\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
-        json_escape(&appearance()), json_escape(&night()), json_escape(&profile),
-        json_escape(&about_text()),
-        json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()))
+fn autotest_on() -> bool {
+    env::var("FLARIUM_SETTINGS_AUTOTEST").map(|v| v == "1").unwrap_or(false)
 }
 
-fn handle_action(raw: &str) -> i32 {
-    let action = json_field(raw, "action").unwrap_or_default();
-    match action.as_str() {
-        "appearance" => {
-            let value = json_field(raw, "value").unwrap_or_else(|| "ember".into());
-            set_appearance(&value)
-        }
-        "night" => {
-            let value = json_field(raw, "value").unwrap_or_else(|| "off".into());
-            set_night(&value)
-        }
-        "updates" => run_cmd("flarium-update", &["check"]),
-        "wallpaper" => {
-            if let Some(path) = wallpaper_path() {
-                run_cmd("plasma-apply-wallpaperimage", &[&path.display().to_string()])
-            } else {
-                eprintln!("flarium-settings: Flarium wallpaper is not installed"); 1
+fn autotest_delay(key: &str, default: u64) -> u64 {
+    env::var(key).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(default)
+}
+
+fn data_json(port: u16, token: &str) -> String {
+    let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
+    let auto = autotest_on();
+    format!(
+        "{{\"appearance\":{},\"night\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
+\"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
+        json_escape(&appearance()), json_escape(&night()), json_escape(&profile),
+        json_escape(&about_text()),
+        json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
+        port, json_escape(token),
+        if auto { "true" } else { "false" },
+        json_escape(&env::var("FLARIUM_SETTINGS_AUTOTEST_ACTION").unwrap_or_default()),
+        json_escape(&env::var("FLARIUM_SETTINGS_AUTOTEST_VALUE").unwrap_or_default()),
+        json_escape(&env::var("FLARIUM_SETTINGS_AUTOTEST_ACTION2").unwrap_or_default()),
+        json_escape(&env::var("FLARIUM_SETTINGS_AUTOTEST_VALUE2").unwrap_or_default()),
+        autotest_delay("FLARIUM_SETTINGS_AUTOTEST_DELAY_MS", 1200),
+        autotest_delay("FLARIUM_SETTINGS_AUTOTEST_STEP_DELAY_MS", 5000),
+    )
+}
+
+fn run_capture(bin: &str, args: &[&str]) -> (bool, String) {
+    match Command::new(bin).args(args).output() {
+        Ok(out) => {
+            let mut msg = tool_output(&out);
+            if msg.is_empty() {
+                msg = if out.status.success() {
+                    format!("{bin} finished.")
+                } else {
+                    format!("{bin} failed with exit {}.", out.status.code().unwrap_or(1))
+                };
             }
+            (out.status.success(), msg)
         }
-        "mode" => run_cmd("flarium-mode", &[]),
-        "system-settings" => run_cmd("systemsettings", &[]),
-        "about" => { print!("{}", about_text()); 0 }
-        "refresh" => 0,
-        other => { eprintln!("flarium-settings: unknown action: {other}"); 2 }
+        Err(e) => (false, format!("Cannot run {bin}: {e}")),
     }
+}
+
+// One action from the window. Returns the JSON the QML shows, with freshly
+// re-read values so the window can refresh what it displays.
+fn action_response(raw: &str) -> String {
+    let action = json_field(raw, "action").unwrap_or_default();
+    let value = json_field(raw, "value").unwrap_or_default();
+    let (ok, message) = match action.as_str() {
+        "appearance" => match set_appearance(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Appearance change to '{value}' failed: {e}")),
+        },
+        "night" => match set_night(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Night colour change to '{value}' failed: {e}")),
+        },
+        "updates" => run_capture("flarium-update", &["check"]),
+        "wallpaper" => match wallpaper_path() {
+            Some(path) => run_capture("plasma-apply-wallpaperimage", &[&path.display().to_string()]),
+            None => (false, "Flairium wallpaper is not installed.".into()),
+        },
+        "mode" => run_capture("flarium-mode", &[]),
+        "system-settings" => run_capture("systemsettings", &[]),
+        "about" => (true, about_text()),
+        "refresh" => (true, "Values refreshed from disk.".into()),
+        other => (false, format!("Unknown action: {other}")),
+    };
+    let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
+    let mut message = message;
+    if message.len() > 8000 { message.truncate(8000); }
+    format!(
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        if ok { "true" } else { "false" },
+        json_escape(&message),
+        json_escape(&appearance()),
+        json_escape(&night()),
+        json_escape(&profile),
+        json_escape(&about_text()),
+        json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
+    )
+}
+
+fn token_matches(a: &str, b: &str) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff = 0u8;
+    for (x, y) in a.bytes().zip(b.bytes()) { diff |= x ^ y; }
+    diff == 0
+}
+
+fn write_http(stream: &mut TcpStream, status: &str, body: &str) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nConnection: close\r\n\r\n",
+        body.len());
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+    let _ = stream.flush();
+}
+
+fn serve_client(mut stream: TcpStream, token: &str) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_length = 0usize;
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if header_end.is_none() {
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = Some(pos + 4);
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                        for line in head.lines() {
+                            if let Some(v) = line.strip_prefix("content-length:") {
+                                content_length = v.trim().parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                }
+                if let Some(end) = header_end {
+                    if buf.len() >= end + content_length { break; }
+                }
+                if buf.len() > 65536 { break; }
+            }
+            Err(_) => break,
+        }
+    }
+    let Some(end) = header_end else { return; };
+    let head = String::from_utf8_lossy(&buf[..end - 4]).to_string();
+    let first = head.lines().next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    if method == "OPTIONS" {
+        write_http(&mut stream, "204 No Content", "");
+        return;
+    }
+    if method != "POST" || path != "/action" {
+        write_http(&mut stream, "404 Not Found", "{\"ok\":false,\"message\":\"not found\"}");
+        return;
+    }
+    let body = String::from_utf8_lossy(&buf[end..end + content_length.min(buf.len().saturating_sub(end))]).to_string();
+    let got = json_field(&body, "token").unwrap_or_default();
+    if !token_matches(&got, token) {
+        write_http(&mut stream, "403 Forbidden", "{\"ok\":false,\"message\":\"bad token\"}");
+        return;
+    }
+    let response = action_response(&body);
+    write_http(&mut stream, "200 OK", &response);
+}
+
+fn make_token() -> String {
+    let mut bytes = [0u8; 16];
+    if let Ok(mut f) = fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut bytes);
+    }
+    let mut out = String::new();
+    for b in bytes { out.push_str(&format!("{:02x}", b)); }
+    if out.chars().all(|c| c == '0') {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        out = format!("{:032x}", nanos ^ (std::process::id() as u128));
+    }
+    out
 }
 
 fn open_window() -> i32 {
@@ -292,7 +642,16 @@ fn open_window() -> i32 {
     if !template.contains("@FLARIUM_DATA@") {
         eprintln!("flarium-settings: {} has no @FLARIUM_DATA@", src.display()); return 1;
     }
-    let qml = template.replace("@FLARIUM_DATA@", &data_json());
+    let listener = match TcpListener::bind("127.0.0.1:0") {
+        Ok(l) => l,
+        Err(e) => { eprintln!("flarium-settings: cannot bind local bridge: {e}"); return 1; }
+    };
+    let port = match listener.local_addr() {
+        Ok(a) => a.port(),
+        Err(e) => { eprintln!("flarium-settings: cannot read bridge address: {e}"); return 1; }
+    };
+    let token = make_token();
+    let qml = template.replace("@FLARIUM_DATA@", &data_json(port, &token));
     let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{}/.local/share", env::var("HOME").unwrap_or_else(|_| "/tmp".into())));
     let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
     if let Err(e) = fs::create_dir_all(pkg.join("contents/ui")) {
@@ -306,16 +665,66 @@ fn open_window() -> i32 {
     if let Err(e) = fs::write(pkg.join("metadata.json"), meta) {
         eprintln!("flarium-settings: cannot write metadata: {e}"); return 1;
     }
-    let out = match Command::new("plasmawindowed").arg(PLUGIN).output() {
-        Ok(o) => o, Err(e) => { eprintln!("flarium-settings: cannot start plasmawindowed: {e}"); return 1; }
-    };
-    let combined = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    for line in combined.lines() {
-        if let Some(at) = line.find("FLARIUM_ACTION ") {
-            return handle_action(line[at + "FLARIUM_ACTION ".len()..].trim());
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = stop.clone();
+    let token_thread = token.clone();
+    let server = thread::spawn(move || {
+        let _ = listener.set_nonblocking(true);
+        while !stop_thread.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    serve_client(stream, &token_thread);
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
         }
+    });
+
+    let mut child = match Command::new("plasmawindowed").arg(PLUGIN)
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("flarium-settings: cannot start plasmawindowed: {e}");
+            stop.store(true, Ordering::Relaxed);
+            let _ = server.join();
+            return 1;
+        }
+    };
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let mut readers = Vec::new();
+    if let Some(out) = child.stdout.take() {
+        let sink = lines.clone();
+        readers.push(thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                println!("{line}");
+                let _ = std::io::stdout().flush();
+                if let Ok(mut g) = sink.lock() { g.push(line); if g.len() > 500 { let n = g.len() - 300; g.drain(0..n); } }
+            }
+        }));
     }
-    if out.status.success() { 0 } else { out.status.code().unwrap_or(1) }
+    if let Some(err) = child.stderr.take() {
+        let sink = lines.clone();
+        readers.push(thread::spawn(move || {
+            for line in BufReader::new(err).lines().map_while(Result::ok) {
+                eprintln!("{line}");
+                let _ = std::io::stderr().flush();
+                if let Ok(mut g) = sink.lock() { g.push(line); if g.len() > 500 { let n = g.len() - 300; g.drain(0..n); } }
+            }
+        }));
+    }
+    let status = child.wait();
+    stop.store(true, Ordering::Relaxed);
+    let _ = server.join();
+    for r in readers { let _ = r.join(); }
+    match status {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => { eprintln!("flarium-settings: plasmawindowed failed: {e}"); 1 }
+    }
 }
 
 fn main() {
@@ -327,11 +736,33 @@ fn main() {
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
         Some("show") => { show(); 0 }
         Some("appearance") => match args.get(1) {
-            Some(v) => set_appearance(v),
+            Some(v) => match set_appearance(v) {
+                Ok(msg) => {
+                    let stored = if expected_scheme(&appearance()) == "Flarium" { "ember" } else { "breeze" };
+                    println!("appearance: {stored} ({})", expected_scheme(stored));
+                    println!("{msg}");
+                    0
+                }
+                Err(e) => {
+                    let stored = match v.as_str() {
+                        "ember" | "Ember" => "ember",
+                        "breeze" | "breeze-dark" | "Breeze" => "breeze",
+                        _ => v.as_str(),
+                    };
+                    eprintln!("flarium-settings: appearance {stored} FAILED: {e}");
+                    if !matches!(v.as_str(), "ember" | "Ember" | "breeze" | "breeze-dark" | "Breeze") { 2 } else { 1 }
+                }
+            },
             None => { eprintln!("flarium-settings: appearance needs ember or breeze"); 2 }
         },
         Some("night") => match args.get(1) {
-            Some(v) => set_night(v),
+            Some(v) => match set_night(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => {
+                    eprintln!("flarium-settings: night {v} FAILED: {e}");
+                    if !matches!(v.as_str(), "on" | "true" | "1" | "off" | "false" | "0") { 2 } else { 1 }
+                }
+            },
             None => { eprintln!("flarium-settings: night needs on or off"); 2 }
         },
         Some("update") => run_cmd("flarium-update", &["check"]),

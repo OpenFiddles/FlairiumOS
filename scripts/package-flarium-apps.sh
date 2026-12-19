@@ -164,6 +164,16 @@ for app in "${APPS[@]}"; do
             "$dir/files/$share/icons/hicolor/scalable/apps/$app.svg"
     done
     install -m 0644 "apps/$app/share/$app.svg" "$dir/$app.svg"
+    if [ "$app" = flarium-settings ]; then
+        # Breeze Dark is a real choice in Flair Settings. The image does not
+        # ship the breeze package, so the official BreezeDark.colors scheme
+        # (KDE plasma/breeze, LGPL-2.0-or-later) ships with Flair Settings.
+        mkdir -p "$dir/files/usr/share/color-schemes" "$dir/files/usr/local/share/color-schemes"
+        install -m 0644 apps/flarium-settings/share/BreezeDark.colors \
+            "$dir/files/usr/share/color-schemes/BreezeDark.colors"
+        install -m 0644 apps/flarium-settings/share/BreezeDark.colors \
+            "$dir/files/usr/local/share/color-schemes/BreezeDark.colors"
+    fi
     requires='{}'
     if [ "$app" = flarium-archive ]; then
         # Flair Archive drives these engines. unzip, zip, 7zip, libstdc++ and

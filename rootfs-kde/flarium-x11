@@ -99,6 +99,14 @@ if p.exists():
 PYCLEAN
 fi
 
+# Saved appearance from Flair Settings: start the session with the colour
+# scheme the person chose. With no settings.conf (first boot) it stays Flarium.
+SAVED_SCHEME=Flarium
+if [ "$(sed -n 's/^APPEARANCE=//p' "$HOME/.config/flarium/settings.conf" 2>/dev/null | head -1)" = "breeze" ]; then
+    SAVED_SCHEME=BreezeDark
+fi
+export SAVED_SCHEME
+
 # The variables below belong to the inner shell: it is given the environment
 # this script exported, and expands them there.
 # shellcheck disable=SC2016
@@ -106,9 +114,11 @@ dbus-run-session -- /bin/sh -c '
     # The Flarium colour scheme goes in first: Plasma reads its palette from
     # kdeglobals while it starts, and a scheme applied to a running shell
     # does not repaint the panel.
-    if [ -r /usr/share/color-schemes/Flarium.colors ]; then
-        plasma-apply-colorscheme Flarium >/dev/null 2>&1
-        echo "  look:   colour scheme Flarium is the session default"
+    SCHEME_FILE=/usr/share/color-schemes/${SAVED_SCHEME:-Flarium}.colors
+    [ -r "$SCHEME_FILE" ] || SCHEME_FILE=/usr/local/share/color-schemes/${SAVED_SCHEME:-Flarium}.colors
+    if [ -r "$SCHEME_FILE" ]; then
+        plasma-apply-colorscheme "${SAVED_SCHEME:-Flarium}" >/dev/null 2>&1
+        echo "  look:   colour scheme ${SAVED_SCHEME:-Flarium} is the session default"
     fi
     # KWin first: it owns compositing, and plasmashell will connect to it.
     env $FLARIUM_KWIN_ENV kwin_x11 --replace &
@@ -127,6 +137,13 @@ dbus-run-session -- /bin/sh -c '
     # Nothing in this block may contain an apostrophe: it is one quoted string.
     sleep 2
     /usr/local/bin/flarium-desktop
+    # flarium-desktop enforces the Flarium scheme for the desktop look. A saved
+    # Breeze Dark choice in ~/.config/flarium/settings.conf wins: put it back so
+    # a setting made in Flair Settings is what the boot shows.
+    if [ "${SAVED_SCHEME:-Flarium}" != "Flarium" ]; then
+        plasma-apply-colorscheme "$SAVED_SCHEME" >/dev/null 2>&1
+        echo "  look:   colour scheme $SAVED_SCHEME restored from settings.conf"
+    fi
     # The root-side check wrote the result file already (flarium-session).
     # This watcher runs in the user session bus, shows one Plasma
     # notification only when updates exist, and opens Software Update when

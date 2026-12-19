@@ -858,6 +858,622 @@ def prove_window_stage(sock: str, ppm: str, log_path: str, stem: str,
         log_handle.close()
 
 
+
+def settled_screendump(sock: str, ppm: str) -> bytes | None:
+    """Take a QEMU screendump once the picture is stable (two equal frames)."""
+    time.sleep(1.4)
+    previous = None
+    shot = None
+    for _ in range(16):
+        shot = screendump(sock, ppm)
+        if shot is not None and shot == previous:
+            return shot
+        previous = shot
+        time.sleep(0.4)
+    return shot
+
+
+def judge_settings_appearance(label: str, shot: bytes, gx: int, gy: int,
+                              gw: int, gh: int, want: str, png_path: str,
+                              log_handle,
+                              previous: tuple[int, int, bytes] | None = None) -> tuple[bool, str, tuple[int, int, bytes] | None]:
+    """Judge the Flair Settings window on a real QEMU screendump.
+
+    The appearance page highlights the chosen button in ember orange (#f2762e):
+    EMBER sits in the left half of the window, BREEZE DARK in the right half.
+    The judge counts orange pixels in each half and distinct colours in the
+    window rectangle, and (when given) changed window pixels from the previous
+    shot. Nothing is painted here.
+    """
+    write_ppm_png(shot, png_path)
+    width, height, pixels = parse_ppm(shot)
+    rect = clamp_window(gx, gy, gw, gh, width, height)
+    if rect is None:
+        line = (f"apps: settings {label} appearance={want} FAILED (window rectangle "
+                f"{gw} x {gh} at {gx},{gy} is outside the {width}x{height} screen or too small)")
+        log_handle.write(line + "\n")
+        return False, line, (width, height, pixels)
+    rx, ry, rw, rh = rect
+    half = rx + rw // 2
+    step = 2
+    stride = width * 3
+    left = right = 0
+    colours = set()
+    changed = 0
+    total = 0
+    prev_pixels = None
+    if previous is not None and (previous[0], previous[1]) == (width, height):
+        prev_pixels = previous[2]
+    for y in range(ry, ry + rh, step):
+        off = y * stride
+        for x in range(rx, rx + rw, step):
+            i = off + x * 3
+            r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+            colours.add((r >> 3, g >> 3, b >> 3))
+            total += 1
+            if abs(r - 242) <= 30 and abs(g - 118) <= 30 and abs(b - 46) <= 30:
+                if x < half:
+                    left += 1
+                else:
+                    right += 1
+            if prev_pixels is not None:
+                if (abs(r - prev_pixels[i]) > 16 or abs(g - prev_pixels[i + 1]) > 16
+                        or abs(b - prev_pixels[i + 2]) > 16):
+                    changed += 1
+    ncolours = len(colours)
+    if want == "breeze":
+        ok = right >= 250 and ncolours >= 16 and (prev_pixels is None or changed >= 400)
+    else:
+        ok = left >= 250 and right <= 80 and ncolours >= 16 and (prev_pixels is None or changed >= 400)
+    changed_text = (f"; {changed} of {total} sampled window pixels changed from the previous shot"
+                    if prev_pixels is not None else "")
+    if ok:
+        line = (f"apps: settings {label} appearance={want} on glass ok (window {rw} x {rh} at "
+                f"{rx},{ry}: right-half orange highlight pixels {right}, left-half {left}, "
+                f"{ncolours} distinct colours{changed_text}; sampled every {step} px; saved {png_path})")
+        log_handle.write(line + "\n")
+        return True, line, (width, height, pixels)
+    line = (f"apps: settings {label} appearance={want} FAILED (window {rw} x {rh} at {rx},{ry}: "
+            f"right-half orange highlight pixels {right}, left-half {left}, "
+            f"{ncolours} distinct colours{changed_text}; saved {png_path})")
+    log_handle.write(line + "\n")
+    return False, line, (width, height, pixels)
+
+
+def judge_settings_error(error_shot: bytes, idle: tuple[int, int, bytes],
+                         gx: int, gy: int, gw: int, gh: int,
+                         png_path: str, log_handle) -> tuple[bool, str]:
+    """Judge the Flair Settings error banner on the real screendump.
+
+    The error banner is red #5a1f1f with light text #ffd6cf in the QML; the
+    check measures changed window pixels against the idle window, red banner
+    pixels, their bounding box and error-text-colour pixels inside it.
+    """
+    write_ppm_png(error_shot, png_path)
+    width, height, pixels = parse_ppm(error_shot)
+    iw, ih, idle_pixels = idle
+    if (iw, ih) != (width, height):
+        line = (f"apps: settings error on glass FAILED (idle {iw}x{ih} and error shot "
+                f"{width}x{height} differ)")
+        log_handle.write(line + "\n")
+        return False, line
+    rect = clamp_window(gx, gy, gw, gh, width, height)
+    if rect is None:
+        line = (f"apps: settings error on glass FAILED (window rectangle {gw} x {gh} "
+                f"at {gx},{gy} is outside the screen)")
+        log_handle.write(line + "\n")
+        return False, line
+    rx, ry, rw, rh = rect
+    step = 2
+    stride = width * 3
+    changed = 0
+    total = 0
+    red = 0
+    minx, maxx = width, -1
+    miny, maxy = height, -1
+    for y in range(ry, ry + rh, step):
+        off = y * stride
+        for x in range(rx, rx + rw, step):
+            i = off + x * 3
+            total += 1
+            r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+            if (abs(r - idle_pixels[i]) > 16 or abs(g - idle_pixels[i + 1]) > 16
+                    or abs(b - idle_pixels[i + 2]) > 16):
+                changed += 1
+            if abs(r - 90) <= 28 and abs(g - 31) <= 22 and abs(b - 31) <= 22:
+                red += 1
+                minx = min(minx, x)
+                maxx = max(maxx, x)
+                miny = min(miny, y)
+                maxy = max(maxy, y)
+    text = 0
+    if maxx >= minx and maxy >= miny:
+        for y in range(miny, maxy + 1, step):
+            off = y * stride
+            for x in range(minx, maxx + 1, step):
+                i = off + x * 3
+                r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+                if (abs(r - 255) <= 18 and abs(g - 214) <= 18
+                        and abs(b - 207) <= 18):
+                    text += 1
+    bbox_w = (maxx - minx + step) if maxx >= minx else 0
+    bbox_h = (maxy - miny + step) if maxy >= miny else 0
+    ok = (changed >= 500 and red >= 200 and bbox_w >= 200 and bbox_h >= 16
+          and text >= 30)
+    if ok:
+        line = (f"apps: settings error on glass ok (window {rw} x {rh} at {rx},{ry}: "
+                f"{changed} of {total} sampled window pixels changed from the idle window; "
+                f"{red} red error-banner pixels in bbox {bbox_w} x {bbox_h} at {minx},{miny}; "
+                f"{text} error-text-colour pixels inside the banner; sampled every {step} px; "
+                f"saved {png_path})")
+        log_handle.write(line + "\n")
+        return True, line
+    line = (f"apps: settings error on glass FAILED (window {rw} x {rh} at {rx},{ry}: "
+            f"{changed} of {total} sampled window pixels changed from the idle window; "
+            f"{red} red error-banner pixels in bbox {bbox_w} x {bbox_h}; {text} "
+            f"error-text-colour pixels inside it; saved {png_path})")
+    log_handle.write(line + "\n")
+    return False, line
+
+
+def wait_settings_done(log_path: str, offset: int, note, label: str,
+                       secs: float = 70.0) -> tuple[bool, str]:
+    """Wait for the helper's still-open, closed and done lines for one step."""
+    for name, pattern in (
+            ("still-open", r"apps: settings still-open ok[^\r\n]*"),
+            ("closed", r"apps: settings closed ok[^\r\n]*"),
+            ("done", r"apps: settings done ok[^\r\n]*")):
+        match = wait_log_match(log_path, pattern, time.monotonic() + secs, offset)
+        if match is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            text = (bad.group(0).strip() if bad else
+                    f"apps: settings {label} FAILED (no {name} line from flarium-window-proof)")
+            note(text)
+            return False, text
+        note(match.group(0).strip())
+    return True, ""
+
+
+def reboot_guest(sock: str, log_path: str, timeout: float, note,
+                 report) -> bool:
+    """Reboot the guest from the desktop user's shell and log back in.
+
+    The disk is a writable per-run copy, so the reboot keeps the user's home
+    and /etc/flarium/setup.conf. QEMU is started without -no-reboot, so the
+    real guest reboot starts a second boot in the same QEMU process.
+    """
+    offset = len(read_log(log_path))
+    note("# reboot: typed 'sync' then 'doas reboot' in the desktop konsole as the desktop user")
+    type_text(sock, "sync")
+    time.sleep(1.5)
+    type_text(sock, "doas reboot")
+    time.sleep(1.5)
+    type_text(sock, "flarium")
+    prompt = wait_log_match(log_path, r"Password for flarium:", time.monotonic() + 180, offset)
+    if prompt is None:
+        line = "apps: settings reboot FAILED (the guest did not come back to the login prompt in 180 s)"
+        note(line)
+        report("FAIL", "settings", line, f"see {log_path}")
+        return False
+    send_keys(sock, "flarium")
+    accepted = wait_log_match(log_path, r"LOGIN ACCEPTED: flarium", time.monotonic() + 60, offset)
+    if accepted is None:
+        line = "apps: settings reboot FAILED (login was not accepted after the restart)"
+        note(line)
+        report("FAIL", "settings", line, f"see {log_path}")
+        return False
+    limit = max(timeout, 240.0)
+    start = time.monotonic()
+    for marker in ("kwin + plasmashell started",
+                   "look:   colour scheme "):
+        found = wait_log_match(log_path, re.escape(marker) + r"[^\r\n]*",
+                               time.monotonic() + max(30.0, limit - (time.monotonic() - start)),
+                               offset)
+        if found is None:
+            line = (f"apps: settings reboot FAILED (after the restart the log has no "
+                    f"'{marker}' line)")
+            note(line)
+            report("FAIL", "settings", line, f"see {log_path}")
+            return False
+    time.sleep(8)
+    note("# guest restarted and came back to the Plasma session with the same disk")
+    return True
+
+
+def prove_settings_stage(sock: str, ppm: str, log_path: str, stem: str,
+                         timeout: float) -> bool:
+    """Prove Flair Settings is honest and its changes survive a guest restart.
+
+    Runs as the normal desktop user in the real Full Plasma session:
+    - change appearance to breeze through the real Settings window, judge the
+      refreshed highlight on the QEMU screendump, and watch the helper read
+      settings.conf and kdeglobals back;
+    - turn night colour on and check kwinrc plus KWin's own NightLight D-Bus
+      properties (enabled, running, constant mode);
+    - prove the CLI fails with a non-zero exit when the apply tool is missing;
+    - prove the window shows the real error banner on the glass and stays
+      usable (follow-up action succeeds in the same window);
+    - reboot the guest and prove appearance is still breeze on the glass and
+      night colour is still on/running in KWin;
+    - change back to ember and night off, reboot again, and prove both stuck.
+    """
+    logfile = f"{stem}-settings.log"
+    os.makedirs(os.path.dirname(os.path.abspath(logfile)), exist_ok=True)
+    log_handle = open(logfile, "w", encoding="utf-8")
+    log_handle.write("# FlairiumOS Full Flair Settings proof: real QEMU screendumps, real files and KWin D-Bus, guest restarts\n")
+
+    def note(text: str) -> None:
+        log_handle.write(text + "\n")
+        log_handle.flush()
+
+    ok_all = True
+
+    def fail_step(label: str, text: str) -> bool:
+        nonlocal ok_all
+        note(text)
+        report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+        ok_all = False
+        return False
+
+    try:
+        # ---- boot 1: appearance ember -> breeze through the real window ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-change appearance breeze --hold 12"
+        note(f"# boot 1 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("appearance", "apps: settings appearance breeze FAILED (no shown line from the real Settings window)")
+            return False
+        gw, gh, gx, gy = (int(shown.group(1)), int(shown.group(2)),
+                          int(shown.group(3)), int(shown.group(4)))
+        note(f"# Settings window: X window {gw}x{gh} at {gx},{gy}")
+        time.sleep(1.5)
+        ember_shot = settled_screendump(sock, ppm)
+        if ember_shot is None:
+            fail_step("appearance", "apps: settings appearance ember FAILED (QEMU wrote no screendump)")
+            return False
+        ok_ember, line, parsed_ember = judge_settings_appearance(
+            "before", ember_shot, gx, gy, gw, gh, "ember",
+            f"{stem}-settings-ember.png", log_handle)
+        note(line)
+        report("PASS" if ok_ember else "FAIL", "settings", line, None if ok_ember else f"see {logfile}")
+        ok_all = ok_all and ok_ember
+
+        applied = wait_log_match(
+            log_path,
+            r"apps: settings change appearance breeze applied settings\.conf=breeze "
+            r"kdeglobals=BreezeDark[^\r\n]*ok",
+            time.monotonic() + 75, offset)
+        if applied is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("appearance", bad.group(0).strip() if bad else
+                      "apps: settings appearance breeze FAILED (the window did not apply breeze and the files do not say breeze/BreezeDark)")
+            return False
+        note(applied.group(0).strip())
+        time.sleep(1.0)
+        breeze_shot = settled_screendump(sock, ppm)
+        if breeze_shot is None:
+            fail_step("appearance", "apps: settings appearance breeze FAILED (QEMU wrote no screendump)")
+            return False
+        ok_breeze, line, parsed_breeze = judge_settings_appearance(
+            "after", breeze_shot, gx, gy, gw, gh, "breeze",
+            f"{stem}-settings-breeze.png", log_handle, previous=parsed_ember)
+        note(line)
+        report("PASS" if ok_breeze else "FAIL", "settings", line, None if ok_breeze else f"see {logfile}")
+        ok_all = ok_all and ok_breeze
+        ok_done, text = wait_settings_done(log_path, offset, note, "appearance breeze")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- boot 1: night colour on ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-change night on --hold 10"
+        note(f"# boot 1 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("night", "apps: settings night on FAILED (no shown line from the real Settings window)")
+            return False
+        ngw, ngh, ngx, ngy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+        applied = wait_log_match(
+            log_path,
+            r"apps: settings change night on applied kwinrc=Active=true enabled=true "
+            r"running=true mode=3[^\r\n]*ok",
+            time.monotonic() + 75, offset)
+        if applied is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("night", bad.group(0).strip() if bad else
+                      "apps: settings night on FAILED (kwinrc or KWin NightLight did not report on/running)")
+            return False
+        note(applied.group(0).strip())
+        night_on_shot = settled_screendump(sock, ppm)
+        if night_on_shot is None:
+            fail_step("night", "apps: settings night on FAILED (QEMU wrote no screendump)")
+            return False
+        # The window is on the Night Light page here (the NIGHT ON button is
+        # highlighted), so the appearance buttons are not on screen. Save the
+        # real screendump for the record; the state is judged from kwinrc and
+        # KWin's own NightLight D-Bus values printed above.
+        write_ppm_png(night_on_shot, f"{stem}-settings-night-on.png")
+        note(f"apps: settings night-on screen ok (window {ngw} x {ngh} at {ngx},{ngy} on the Night Light page; saved {stem}-settings-night-on.png)")
+        report("PASS", "settings",
+               "night colour on: helper read kwinrc NightColor Active=true and KWin D-Bus reports enabled=true running=true mode=3")
+        ok_done, text = wait_settings_done(log_path, offset, note, "night on")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- boot 1: CLI failure with the real apply tool missing ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-cli-fail"
+        note(f"# boot 1 konsole command (runs the real Settings CLI with the apply tool missing): {cmd}")
+        type_text(sock, cmd)
+        cli_match = wait_log_match(
+            log_path, r"apps: settings cli exit=(\d+) output=\"([^\"]*)\"",
+            time.monotonic() + 30, offset)
+        if cli_match is None:
+            fail_step("cli", "apps: settings CLI FAILED (no exit code printed on the serial port)")
+            return False
+        rc = int(cli_match.group(1))
+        output = cli_match.group(2)
+        has_plain_error = ("appearance breeze FAILED" in output
+                           and "no-such-plasma-apply-colorscheme" in output
+                           and "not changed" in output)
+        if rc != 0 and has_plain_error:
+            line = (f"apps: settings CLI missing apply tool failed plainly: exit {rc}, error text \"{output}\" "
+                    "names no-such-plasma-apply-colorscheme and says the scheme was not changed")
+            note(line)
+            report("PASS", "settings", line)
+        else:
+            fail_step("cli", f"apps: settings CLI FAILED (exit {rc}, plain error text present={has_plain_error}; output={output!r})")
+            return False
+        time.sleep(0.8)
+
+        # ---- boot 1: window error on the glass, window stays usable ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-fail appearance breeze --hold 10"
+        note(f"# boot 1 konsole command (window failure): {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("error", "apps: settings window error FAILED (no shown line)")
+            return False
+        egw, egh, egx, egy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+        time.sleep(1.5)
+        idle_fail_shot = settled_screendump(sock, ppm)
+        failed_as_expected = wait_log_match(
+            log_path,
+            r"apps: settings change appearance breeze failed-as-expected "
+            r"error=\"[^\"]+\" settings\.conf=breeze unchanged=true ok",
+            time.monotonic() + 60, offset)
+        if failed_as_expected is None or idle_fail_shot is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("error", bad.group(0).strip() if bad else
+                      "apps: settings window error FAILED (no honest failed-as-expected line)")
+            return False
+        note(failed_as_expected.group(0).strip())
+        error_shot = settled_screendump(sock, ppm)
+        if error_shot is None:
+            fail_step("error", "apps: settings window error FAILED (QEMU wrote no screendump)")
+            return False
+        ok_err, err_line = judge_settings_error(
+            error_shot, parse_ppm(idle_fail_shot), egx, egy, egw, egh,
+            f"{stem}-settings-error.png", log_handle)
+        note(err_line)
+        report("PASS" if ok_err else "FAIL", "settings", err_line, None if ok_err else f"see {logfile}")
+        ok_all = ok_all and ok_err
+        recovered = wait_log_match(
+            log_path, r"apps: settings recovered ok[^\r\n]*",
+            time.monotonic() + 40, offset)
+        if recovered is None:
+            fail_step("error", "apps: settings recovered FAILED (the window did not stay usable after the error)")
+            return False
+        note(recovered.group(0).strip())
+        report("PASS", "settings",
+               "failed appearance action left the Settings window open and usable: the same window then ran a follow-up action ok")
+        ok_done, text = wait_settings_done(log_path, offset, note, "window error")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- reboot 1, prove breeze and night on survived ----
+        note("# ---- guest restart 1: prove breeze and night colour on survive ----")
+        if not reboot_guest(sock, log_path, timeout, note, report):
+            return False
+        open_konsole(sock)
+
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-check --hold 12"
+        note(f"# boot 2 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("reboot", "apps: settings check FAILED after restart 1 (no shown line)")
+            return False
+        rgw, rgh, rgx, rgy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+        check = wait_log_match(
+            log_path,
+            r"apps: settings check appearance=breeze kdeglobals=BreezeDark night=on "
+            r"kwinrc=true kwin_enabled=true kwin_running=true kwin_mode=3[^\r\n]*"
+            r"window_appearance=breeze window_night=on ok",
+            time.monotonic() + 40, offset)
+        if check is None:
+            bad = wait_log_match(log_path, r"apps: settings check[^\r\n]*|[^\r\n]*settings[^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("reboot", bad.group(0).strip() if bad else
+                      "apps: settings check FAILED after restart 1 (files or KWin NightLight wrong)")
+            return False
+        note(check.group(0).strip())
+        time.sleep(1.5)
+        after1_shot = settled_screendump(sock, ppm)
+        if after1_shot is None:
+            fail_step("reboot", "apps: settings after restart 1 FAILED (QEMU wrote no screendump)")
+            return False
+        ok_after1, line, _ = judge_settings_appearance(
+            "after-restart-1", after1_shot, rgx, rgy, rgw, rgh, "breeze",
+            f"{stem}-settings-after-restart-1.png", log_handle)
+        note(line)
+        report("PASS" if ok_after1 else "FAIL", "settings", line, None if ok_after1 else f"see {logfile}")
+        ok_all = ok_all and ok_after1
+        report("PASS", "settings",
+               "after restart 1: settings.conf says breeze, kdeglobals ColorScheme=BreezeDark, "
+               "kwinrc Active=true and KWin NightLight reports enabled=true running=true mode=3")
+        ok_done, text = wait_settings_done(log_path, offset, note, "check after restart 1")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- boot 2: set appearance back to ember ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-change appearance ember --hold 12"
+        note(f"# boot 2 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("ember", "apps: settings appearance ember FAILED (no shown line)")
+            return False
+        bgw, bgh, bgx, bgy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+        time.sleep(1.5)
+        before_ember_shot = settled_screendump(sock, ppm)
+        if before_ember_shot is None:
+            fail_step("ember", "apps: settings appearance ember FAILED (QEMU wrote no screendump)")
+            return False
+        ok_before, line, parsed_before = judge_settings_appearance(
+            "before-ember", before_ember_shot, bgx, bgy, bgw, bgh, "breeze",
+            f"{stem}-settings-before-ember.png", log_handle)
+        note(line)
+        ok_all = ok_all and ok_before
+        applied = wait_log_match(
+            log_path,
+            r"apps: settings change appearance ember applied settings\.conf=ember "
+            r"kdeglobals=Flarium[^\r\n]*ok",
+            time.monotonic() + 75, offset)
+        if applied is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("ember", bad.group(0).strip() if bad else
+                      "apps: settings appearance ember FAILED (files do not say ember/Flarium)")
+            return False
+        note(applied.group(0).strip())
+        time.sleep(1.0)
+        ember2_shot = settled_screendump(sock, ppm)
+        if ember2_shot is None:
+            fail_step("ember", "apps: settings appearance ember FAILED (QEMU wrote no screendump)")
+            return False
+        ok_ember2, line, _ = judge_settings_appearance(
+            "back-to-ember", ember2_shot, bgx, bgy, bgw, bgh, "ember",
+            f"{stem}-settings-ember-2.png", log_handle, previous=parsed_before)
+        note(line)
+        report("PASS" if ok_ember2 else "FAIL", "settings", line, None if ok_ember2 else f"see {logfile}")
+        ok_all = ok_all and ok_ember2
+        ok_done, text = wait_settings_done(log_path, offset, note, "appearance ember")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- boot 2: night colour off ----
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-change night off --hold 10"
+        note(f"# boot 2 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("night-off", "apps: settings night off FAILED (no shown line)")
+            return False
+        applied = wait_log_match(
+            log_path,
+            r"apps: settings change night off applied kwinrc=Active=false enabled=false "
+            r"running=false[^\r\n]*ok",
+            time.monotonic() + 75, offset)
+        if applied is None:
+            bad = wait_log_match(log_path, r"apps: settings [^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("night-off", bad.group(0).strip() if bad else
+                      "apps: settings night off FAILED (kwinrc or KWin NightLight did not report off)")
+            return False
+        note(applied.group(0).strip())
+        report("PASS", "settings",
+               "night colour off: helper read kwinrc NightColor Active=false and KWin D-Bus reports enabled=false running=false")
+        ok_done, text = wait_settings_done(log_path, offset, note, "night off")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        # ---- reboot 2, prove ember and night off survived ----
+        note("# ---- guest restart 2: prove ember and night colour off survive ----")
+        if not reboot_guest(sock, log_path, timeout, note, report):
+            return False
+        open_konsole(sock)
+
+        offset = len(read_log(log_path))
+        cmd = "/usr/local/bin/flarium-window-proof --settings-check --hold 12"
+        note(f"# boot 3 konsole command: {cmd}")
+        type_text(sock, cmd)
+        shown = wait_log_match(log_path, r"apps: settings shown (\d+)x(\d+) at (-?\d+),(-?\d+)",
+                               time.monotonic() + 50, offset)
+        if shown is None:
+            fail_step("reboot2", "apps: settings check FAILED after restart 2 (no shown line)")
+            return False
+        fgw, fgh, fgx, fgy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+        check = wait_log_match(
+            log_path,
+            r"apps: settings check appearance=ember kdeglobals=Flarium night=off "
+            r"kwinrc=false kwin_enabled=false kwin_running=false[^\r\n]*"
+            r"window_appearance=ember window_night=off ok",
+            time.monotonic() + 40, offset)
+        if check is None:
+            bad = wait_log_match(log_path, r"apps: settings check[^\r\n]*|[^\r\n]*settings[^\r\n]*FAILED[^\r\n]*",
+                                 time.monotonic() + 2, offset)
+            fail_step("reboot2", bad.group(0).strip() if bad else
+                      "apps: settings check FAILED after restart 2 (files or KWin NightLight wrong)")
+            return False
+        note(check.group(0).strip())
+        time.sleep(1.5)
+        after2_shot = settled_screendump(sock, ppm)
+        if after2_shot is None:
+            fail_step("reboot2", "apps: settings after restart 2 FAILED (QEMU wrote no screendump)")
+            return False
+        ok_after2, line, _ = judge_settings_appearance(
+            "after-restart-2", after2_shot, fgx, fgy, fgw, fgh, "ember",
+            f"{stem}-settings-after-restart-2.png", log_handle)
+        note(line)
+        report("PASS" if ok_after2 else "FAIL", "settings", line, None if ok_after2 else f"see {logfile}")
+        ok_all = ok_all and ok_after2
+        report("PASS", "settings",
+               "after restart 2: settings.conf says ember, kdeglobals ColorScheme=Flarium, "
+               "kwinrc Active=false and KWin NightLight reports enabled=false running=false")
+        ok_done, text = wait_settings_done(log_path, offset, note, "check after restart 2")
+        if not ok_done:
+            report("FAIL", "settings", text, f"see {log_path} and {logfile}")
+            return False
+
+        if ok_all:
+            report("PASS", "settings",
+                   f"Flair Settings proof done: appearance breeze/ember changed through the real window and survived two guest restarts on the glass; night colour on/off reached KWin NightLight and survived two restarts; missing apply tool failed plainly in CLI and on the glass; screenshots and numbers in {logfile}")
+        else:
+            report("FAIL", "settings", f"one or more Settings pixel judgements failed; see {logfile}")
+        return ok_all
+    finally:
+        log_handle.close()
+
+
 def find_release_iso() -> str | None:
     """The newest .iso in dist/release, or None when there is not one."""
     folder = os.path.join(REPO, "dist", "release")
@@ -1099,6 +1715,33 @@ def type_text(sock: str, text: str) -> None:
     monitor(sock, "sendkey ret", wait=1.0)
 
 
+def open_konsole(sock: str) -> None:
+    """Open a konsole window from Plasma's launcher with the emulated mouse and
+    keyboard, the way a person at the desktop does, and wait for its shell."""
+    # The emulated pointer has no absolute position, so it is pushed into the
+    # top left corner first; one more move lands on the launcher icon in the
+    # bottom left of the panel.
+    # Give Plasma a moment to finish starting its launcher and index before the
+    # first click; an early click can land before the launcher takes keys.
+    time.sleep(8)
+    monitor(sock, "mouse_move -3000 -3000", wait=0.5)
+    monitor(sock, "mouse_move 30 765", wait=0.8)
+    monitor(sock, "mouse_button 1", wait=0.2)
+    monitor(sock, "mouse_button 0", wait=0.5)
+    time.sleep(6)                        # the launcher maps and takes the keys
+
+    # The word is typed without Enter: Enter would run the first result, which
+    # is a System Settings page.  Down selects the second row, whose right-hand
+    # entry is "Run konsole"; Enter then starts konsole without a pointer click
+    # (the emulated mouse has no absolute coordinates and X accelerates it).
+    for char in "konsole":               # the launcher searches as you type
+        monitor(sock, f"sendkey {KEY_NAMES[char]}", wait=0.22)
+    time.sleep(2.5)
+    monitor(sock, "sendkey down", wait=0.5)
+    monitor(sock, "sendkey ret", wait=0.6)
+    time.sleep(16)                       # konsole starts and takes the focus
+
+
 def prove_keyboard(log_path: str, sock: str,
                    deadline: float) -> tuple[bool, str]:
     """Open a window on the guest's X display, type into it, read it back.
@@ -1111,25 +1754,7 @@ def prove_keyboard(log_path: str, sock: str,
     reads it from the log there: the text comes out of the guest, it is not put
     into the log by this script.
     """
-    # The emulated pointer has no absolute position, so it is pushed into the
-    # top left corner first; one more move lands on the launcher icon in the
-    # bottom left of the panel.
-    monitor(sock, "mouse_move -3000 -3000", wait=0.5)
-    monitor(sock, "mouse_move 30 765", wait=0.8)
-    monitor(sock, "mouse_button 1", wait=0.2)
-    monitor(sock, "mouse_button 0", wait=0.5)
-    time.sleep(4)                        # the launcher maps and takes the keys
-
-    # The word is typed without Enter: Enter would run the first result, which
-    # is a System Settings page.  Down selects the second row, whose right-hand
-    # entry is "Run konsole"; Enter then starts konsole without a pointer click
-    # (the emulated mouse has no absolute coordinates and X accelerates it).
-    for char in "konsole":               # the launcher searches as you type
-        monitor(sock, f"sendkey {KEY_NAMES[char]}", wait=0.15)
-    time.sleep(1.5)
-    monitor(sock, "sendkey down", wait=0.4)
-    monitor(sock, "sendkey ret", wait=0.6)
-    time.sleep(15)                       # konsole starts and takes the focus
+    open_konsole(sock)
 
     type_text(sock, f"echo {KEY_BEGIN} > /dev/ttyS0")
     time.sleep(2)
@@ -1144,7 +1769,7 @@ def prove_keyboard(log_path: str, sock: str,
 
     # The typing above takes about half a minute, whatever the boot's own
     # deadline was, so the read-back gets its own window.
-    if wait_for(log_path, KEY_END, max(deadline, time.monotonic() + 120)) < 0:
+    if wait_for(log_path, KEY_END, min(deadline, time.monotonic() + 120)) < 0:
         return False, (f"the guest never printed {KEY_END} on the serial port, "
                        f"so the konsole window did not take the commands")
     text = read_log(log_path)
@@ -1356,6 +1981,14 @@ def main() -> int:
         pass
 
     work = tempfile.mkdtemp(prefix="flarium-smoke-")
+    # The Full profile proves settings survive a real guest restart. Its disk
+    # boot therefore uses a writable per-run copy of the image (the original
+    # file is never changed), and QEMU is allowed to reboot instead of
+    # exiting. Every other boot keeps the plain snapshot overlay.
+    persistent_disk = None
+    if profile == "full" and not iso:
+        persistent_disk = os.path.join(work, "flarium-persistent.img")
+        shutil.copyfile(image, persistent_disk)
     sock = os.path.join(work, "monitor.sock")
     ppm = os.path.join(work, "screen.ppm")
     vars_copy = os.path.join(work, "OVMF_VARS.fd")
@@ -1373,10 +2006,15 @@ def main() -> int:
         # The release ISO is attached the way a VM CD drive takes it: the file
         # is not converted, renamed or rebuilt. The guest boots the CD first.
         media = ["-cdrom", os.path.abspath(image), "-boot", "order=d"]
+    elif persistent_disk is not None:
+        drive = (f"if=ide,file={persistent_disk},format=raw,"
+                 "cache=writeback")
+        media = ["-drive", drive]
     else:
         drive = (f"if=ide,file={os.path.abspath(image)},format=raw,"
                  "cache=writeback,snapshot=on")
         media = ["-drive", drive]
+    no_reboot = [] if persistent_disk is not None else ["-no-reboot"]
     # A real PC has a network card, and the first-boot setup installs the
     # desktop profile with apk over it: without a NIC the wizard cannot finish
     # and restarts at its first question. User-mode networking, as kde-boot.sh
@@ -1403,7 +2041,7 @@ def main() -> int:
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
         command = [
             qemu, "-name", "flarium-smoke-bios", "-machine", "pc,vmport=off", *kvm,
-            "-m", "3072", "-smp", "4", "-no-reboot",
+            "-m", "3072", "-smp", "4", *no_reboot,
             *media, *net, *audio,
             *vga, "-display", "none",
             "-monitor", f"unix:{sock},server,nowait",
@@ -1412,7 +2050,7 @@ def main() -> int:
     else:
         command = [
             qemu, "-name", "flarium-smoke", "-machine", "q35,vmport=off", *kvm,
-            "-m", "3072", "-smp", "4", "-no-reboot",
+            "-m", "3072", "-smp", "4", *no_reboot,
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
             *media, *net, *audio,
@@ -1639,6 +2277,15 @@ def main() -> int:
                         if not prove_window_stage(sock, ppm, log_path, stem,
                                                   timeout):
                             ok = False
+                        elif persistent_disk is not None:
+                            stage = "settings"
+                            if not prove_settings_stage(sock, ppm, log_path,
+                                                        stem, timeout):
+                                ok = False
+                        else:
+                            print("NOTE  settings the ISO live root is a RAM overlay, so settings "
+                                  "cannot survive a guest restart there; run the Full disk boot "
+                                  "(flarium smoke --profile full) for the restart proof")
                 elif profile in WINDOW_PROFILES:
                     ok = False
                     report("FAIL", "window",

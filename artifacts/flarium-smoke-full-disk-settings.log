@@ -1,0 +1,61 @@
+# FlairiumOS Full Flair Settings proof: real QEMU screendumps, real files and KWin D-Bus, guest restarts
+# boot 1 konsole command: /usr/local/bin/flarium-window-proof --settings-change appearance breeze --hold 12
+# Settings window: X window 940x640 at 336,112
+apps: settings before appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 250 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-ember.png)
+apps: settings before appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 250 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-ember.png)
+apps: settings change appearance breeze applied settings.conf=breeze kdeglobals=BreezeDark window_message="Colour scheme changed to BreezeDark; saved appearance breeze." ok
+apps: settings after appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 304 distinct colours; 10803 of 150400 sampled window pixels changed from the previous shot; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-breeze.png)
+apps: settings after appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 304 distinct colours; 10803 of 150400 sampled window pixels changed from the previous shot; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-breeze.png)
+apps: settings still-open ok (window 0x200000f still listed, process 2830 alive after 12s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (changed appearance to breeze; settings.conf=breeze kdeglobals=BreezeDark)
+# boot 1 konsole command: /usr/local/bin/flarium-window-proof --settings-change night on --hold 10
+apps: settings change night on applied kwinrc=Active=true enabled=true running=true mode=3 currentTemperature=4500 targetTemperature=4500 window_message="Night colour on: kwinrc NightColor Active=true Mode=3; KWin reports enabled=true running=true mode=3 targetTemperature=4500K currentTemperature=4500K." ok
+apps: settings night-on screen ok (window 940 x 640 at 336,112 on the Night Light page; saved artifacts/flarium-smoke-full-disk-settings-night-on.png)
+apps: settings still-open ok (window 0x200000f still listed, process 2880 alive after 10s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (changed night to on; kwinrc=Active=true enabled=true running=true mode=3 currentTemperature=4500 targetTemperature=4500)
+# boot 1 konsole command (runs the real Settings CLI with the apply tool missing): /usr/local/bin/flarium-window-proof --settings-cli-fail
+apps: settings CLI missing apply tool failed plainly: exit 1, error text "flarium-settings: appearance breeze FAILED: cannot run no-such-plasma-apply-colorscheme: No such file or directory (os error 2); the Plasma colour scheme tool is missing, so the colour scheme was not changed" names no-such-plasma-apply-colorscheme and says the scheme was not changed
+# boot 1 konsole command (window failure): /usr/local/bin/flarium-window-proof --settings-fail appearance breeze --hold 10
+apps: settings change appearance breeze failed-as-expected error="Appearance change to 'breeze' failed: cannot run no-such-plasma-apply-colorscheme: No such file or directory (os error 2); the Plasma colour scheme tool is missing, so the colour scheme was not changed" settings.conf=breeze unchanged=true ok
+apps: settings error on glass ok (window 940 x 640 at 336,112: 7035 of 150400 sampled window pixels changed from the idle window; 6211 red error-banner pixels in bbox 610 x 44 at 624,634; 93 error-text-colour pixels inside the banner; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-error.png)
+apps: settings error on glass ok (window 940 x 640 at 336,112: 7035 of 150400 sampled window pixels changed from the idle window; 6211 red error-banner pixels in bbox 610 x 44 at 624,634; 93 error-text-colour pixels inside the banner; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-error.png)
+apps: settings recovered ok (same window stayed usable: follow-up action 'refresh' succeeded, message="Values refreshed from disk.")
+apps: settings still-open ok (window 0x200000f still listed, process 2926 alive after 10s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (failed action showed its error on the glass and left the window usable)
+# ---- guest restart 1: prove breeze and night colour on survive ----
+# reboot: typed 'sync' then 'doas reboot' in the desktop konsole as the desktop user
+# guest restarted and came back to the Plasma session with the same disk
+# boot 2 konsole command: /usr/local/bin/flarium-window-proof --settings-check --hold 12
+apps: settings check appearance=breeze kdeglobals=BreezeDark night=on kwinrc=true kwin_enabled=true kwin_running=true kwin_mode=3 kwin_currentTemperature=4500 kwin_targetTemperature=4500 window_appearance=breeze window_night=on ok
+apps: settings after-restart-1 appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 248 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-after-restart-1.png)
+apps: settings after-restart-1 appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 248 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-after-restart-1.png)
+apps: settings still-open ok (window 0x200000f still listed, process 2423 alive after 12s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (read back appearance=breeze kdeglobals=BreezeDark night=on kwinrc=true kwin_enabled=true kwin_running=true kwin_mode=3 kwin_currentTemperature=4500 kwin_targetTempera
+# boot 2 konsole command: /usr/local/bin/flarium-window-proof --settings-change appearance ember --hold 12
+apps: settings before-ember appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 248 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-before-ember.png)
+apps: settings before-ember appearance=breeze on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 1726, left-half 1913, 248 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-before-ember.png)
+apps: settings change appearance ember applied settings.conf=ember kdeglobals=Flarium window_message="Colour scheme changed to Flarium; saved appearance ember." ok
+apps: settings back-to-ember appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 304 distinct colours; 10803 of 150400 sampled window pixels changed from the previous shot; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-ember-2.png)
+apps: settings back-to-ember appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 304 distinct colours; 10803 of 150400 sampled window pixels changed from the previous shot; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-ember-2.png)
+apps: settings still-open ok (window 0x200000f still listed, process 2457 alive after 12s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (changed appearance to ember; settings.conf=ember kdeglobals=Flarium)
+# boot 2 konsole command: /usr/local/bin/flarium-window-proof --settings-change night off --hold 10
+apps: settings change night off applied kwinrc=Active=false enabled=false running=false mode=3 currentTemperature=4700 targetTemperature=4500 window_message="Night colour off: kwinrc NightColor Active=false Mode=unchanged; KWin reports enabled=false running=false mode=3 targetTemperature=4500K currentTemperature=4650K." ok
+apps: settings still-open ok (window 0x200000f still listed, process 2509 alive after 10s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (changed night to off; kwinrc=Active=false enabled=false running=false mode=3 currentTemperature=4700 targetTemperature=4500)
+# ---- guest restart 2: prove ember and night colour off survive ----
+# reboot: typed 'sync' then 'doas reboot' in the desktop konsole as the desktop user
+# guest restarted and came back to the Plasma session with the same disk
+# boot 3 konsole command: /usr/local/bin/flarium-window-proof --settings-check --hold 12
+apps: settings check appearance=ember kdeglobals=Flarium night=off kwinrc=false kwin_enabled=false kwin_running=false kwin_mode=3 kwin_currentTemperature=6500 kwin_targetTemperature=4500 window_appearance=ember window_night=off ok
+apps: settings after-restart-2 appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 250 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-after-restart-2.png)
+apps: settings after-restart-2 appearance=ember on glass ok (window 940 x 640 at 336,112: right-half orange highlight pixels 0, left-half 3691, 250 distinct colours; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-settings-after-restart-2.png)
+apps: settings still-open ok (window 0x200000f still listed, process 2390 alive after 12s)
+apps: settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: settings done ok (read back appearance=ember kdeglobals=Flarium night=off kwinrc=false kwin_enabled=false kwin_running=false kwin_mode=3 kwin_currentTemperature=6500 kwin_targetTemperature=4500 window_appearance=ember window_night=off)

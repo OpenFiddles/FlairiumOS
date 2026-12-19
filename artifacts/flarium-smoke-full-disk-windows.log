@@ -1,0 +1,24 @@
+# FlairiumOS Full window proof: real QEMU screendumps and pixel judgements
+# guest helper command typed in the desktop konsole: /usr/local/bin/flarium-window-proof --store-password flarium
+# flarium-notes: real desktop entry /usr/local/share/applications/flarium-notes.desktop; X window 940x640 at 336,112
+apps: window flarium-notes drawn 940 x 640 at 336,112, 111 distinct colours ok (framebuffer 1280x800; 155973 of 256000 sampled pixels differ from the bare desktop; sampled every 2 px in both axes; saved artifacts/flarium-smoke-full-disk-flarium-notes.png)
+apps: window flarium-notes still-open ok (window 0x200000f still listed, process 2722 alive after 10s)
+apps: window flarium-notes closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+# flarium-store: real desktop entry /usr/local/share/applications/flarium-store.desktop; X window 940x640 at 336,112
+apps: window flarium-store drawn 940 x 640 at 336,112, 249 distinct colours ok (framebuffer 1280x800; 120887 of 256000 sampled pixels differ from the bare desktop; sampled every 2 px in both axes; saved artifacts/flarium-smoke-full-disk-flarium-store.png)
+apps: window flarium-store error on glass ok (window 940 x 640 at 336,112: 44330 of 150400 sampled window pixels changed from the idle window; 9457 red error-banner pixels in bbox 894 x 44 at 360,306; 73 error-text-colour pixels inside the banner; sampled every 2 px; saved artifacts/flarium-smoke-full-disk-flarium-store-error.png)
+apps: window flarium-store error-still-open ok (window 0x200000f still listed, process 2742 alive after 10s)
+apps: window flarium-store closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+# flarium-settings: real desktop entry /usr/local/share/applications/flarium-settings.desktop; X window 940x640 at 336,112
+apps: window flarium-settings drawn 940 x 640 at 336,112, 250 distinct colours ok (framebuffer 1280x800; 120194 of 256000 sampled pixels differ from the bare desktop; sampled every 2 px in both axes; saved artifacts/flarium-smoke-full-disk-flarium-settings.png)
+apps: window flarium-settings still-open ok (window 0x200000f still listed, process 2768 alive after 10s)
+apps: window flarium-settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+# flarium-shot: real desktop entry /usr/local/share/applications/flarium-shot.desktop; X window 940x640 at 336,112
+apps: window flarium-shot drawn 940 x 640 at 336,112, 301 distinct colours ok (framebuffer 1280x800; 144629 of 256000 sampled pixels differ from the bare desktop; sampled every 2 px in both axes; saved artifacts/flarium-smoke-full-disk-flarium-shot.png)
+apps: window flarium-shot still-open ok (window 0x200000f still listed, process 2791 alive after 10s)
+apps: window flarium-shot closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+# flarium-archive: real desktop entry /usr/local/share/applications/flarium-archive.desktop; X window 940x640 at 336,112
+apps: window flarium-archive drawn 940 x 640 at 336,112, 221 distinct colours ok (framebuffer 1280x800; 114672 of 256000 sampled pixels differ from the bare desktop; sampled every 2 px in both axes; saved artifacts/flarium-smoke-full-disk-flarium-archive.png)
+apps: window flarium-archive still-open ok (window 0x200000f still listed, process 2809 alive after 10s)
+apps: window flarium-archive closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window proof done ok (all 5 desktop entries opened real windows)

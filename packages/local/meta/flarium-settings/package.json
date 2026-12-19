@@ -16,8 +16,8 @@
   "release": 1,
   "requires": {},
   "scope": "system",
-  "sha256": "9dd82a4d70bd0f819a53ba195dd8e14c0a1d843f3ced241d86e64c605c510658",
-  "size": 246337,
+  "sha256": "4f39f466672870251aec8d327c152582c09a12ec0cef83234d48edcb74e647d0",
+  "size": 302819,
   "url": "http://127.0.0.1:18080/flarium-settings.airp",
   "version": "0.2.0"
 }

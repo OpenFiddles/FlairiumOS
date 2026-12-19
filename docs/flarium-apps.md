@@ -166,6 +166,96 @@ out to KDE System Settings for the other forty pages during
 transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
 `update`.
 
+**Where the settings live.** The chosen appearance is stored in
+`~/.config/flarium/settings.conf` as `APPEARANCE=ember` or
+`APPEARANCE=breeze`. Night colour is stored in `~/.config/kwinrc` under
+`[NightColor] Active=true|false` (turning it on also sets `Mode=3`, KWin's
+constant mode, so the tint is active at any time of day). The actual
+Plasma colour scheme name is in `~/.config/kdeglobals` (`[General]
+ColorScheme=Flarium` for ember, `ColorScheme=BreezeDark` for breeze).
+The image does not ship the `breeze` package, so the official
+`BreezeDark.colors` scheme file (KDE plasma/breeze, LGPL-2.0-or-later)
+is installed by the `flarium-settings` package at
+`/usr/share/color-schemes/BreezeDark.colors` and
+`/usr/local/share/color-schemes/BreezeDark.colors`.
+
+**Boot keeps the saved look.** The Plasma session body
+(`/usr/local/bin/flarium-x11`) reads `APPEARANCE` from
+`~/.config/flarium/settings.conf` before Plasma starts, starts with the
+matching scheme (`Flarium` or `BreezeDark`, default `Flarium` when the file
+is absent), and after `flarium-desktop` applies the Flarium desktop look
+puts the saved scheme back (logged as `look: colour scheme BreezeDark
+restored from settings.conf`). `kwinrc` is KWin's own config, so the saved
+`[NightColor]` values are read by KWin when the session starts.
+
+**Honest results.** `flarium-settings appearance <value>` exits 0 only
+when `plasma-apply-colorscheme <Flarium|BreezeDark>` ran with exit 0 and
+`~/.config/kdeglobals` really names that scheme. Only then is
+`settings.conf` written. A missing tool, a non-zero exit or a mismatch
+prints `flarium-settings: appearance <value> FAILED: ...` and exits
+non-zero; the saved appearance is left unchanged and no success line is
+printed. `flarium-settings night on|off` writes `kwinrc` through KDE's
+`kwriteconfig6 --notify`, which sends KConfig's D-Bus notification so
+KWin's NightLight plugin (a `KConfigWatcher` client) reloads while running;
+it also calls KWin's `reconfigure` D-Bus method, then checks KWin's own
+`org.kde.KWin.NightLight` D-Bus properties (`enabled`, `running`, `mode`,
+`currentTemperature`, `targetTemperature`). In a running KWin session the command exits 0 only
+when KWin reports the requested state (`on`: enabled=true, running=true,
+mode=3; `off`: enabled=false, running=false); otherwise it puts the old
+`kwinrc` values back, prints a FAILED line and exits non-zero. In a
+session with no KWin (Minimal/tty) it writes `kwinrc` and says plainly
+that KWin is not running and the change takes effect at the next KWin
+start. The environment variable `FLARIUM_SETTINGS_APPLY_TOOL` overrides
+the apply tool name; the boot proof uses it only to exercise the real
+missing-tool error path.
+
+**Window.** The window sends actions to the Rust backend over a
+token-protected loopback HTTP bridge and stays open while an action
+runs. It shows the running state ("Working: ..."), then the result or
+the error text in a status banner inside the window, and refreshes the
+values it displays from the backend's reply. A failed action leaves the
+window open and usable; it does not call `Qt.quit()`. The old
+`FLARIUM_ACTION` stdout line protocol is gone.
+
+**Boot proof (Full profile, disk image).** `scripts/smoke.py` runs the
+Settings proof as the normal desktop user in konsole on the real Plasma
+session, against a writable per-run copy of the Full disk image, so the
+guest can really restart and keep its files. The Rust helper
+`/usr/local/bin/flarium-window-proof --settings-change|--settings-check|--settings-fail`
+opens the real Settings window through its desktop entry; its
+autotest hook calls the same `runAction()` path a button click uses. The
+proof does all of this and logs the measured numbers in
+`artifacts/flarium-smoke-full-disk-settings.log`:
+
+1. Sets appearance to `breeze`, reads `settings.conf` and `kdeglobals`
+   back, and judges the real QEMU screendump: the orange highlight of the
+   selected button moves from the EMBER (left) half to the BREEZE DARK
+   (right) half of the window, with changed window pixels.
+2. Turns night colour on and reads `kwinrc Active=true` plus KWin's
+   NightLight D-Bus values `enabled=true running=true mode=3`.
+3. Runs the real `flarium-settings appearance breeze` CLI with
+   `FLARIUM_SETTINGS_APPLY_TOOL=no-such-plasma-apply-colorscheme` and
+   requires a non-zero exit and the plain missing-tool error text.
+4. Opens the real Settings window with the apply tool missing: requires
+   `settings.conf` unchanged, the red error banner (`#5a1f1f` with
+   `#ffd6cf` text) measured on the glass, the window still open, and a
+   follow-up action succeeding in the same window.
+5. Reboots the guest (`sync; doas reboot` as the desktop user) and proves
+   on the glass that the Settings window still selects BREEZE DARK and
+   that the files still say `breeze`/`BreezeDark`; proves `kwinrc
+   Active=true` and KWin still reports `enabled=true running=true mode=3`.
+6. Sets appearance back to `ember` and night colour off, judges the
+   highlight moving back to EMBER and the files/KWin reporting
+   `Flarium`/off, then reboots a second time and proves both survived
+   again (`settings.conf=ember`, `kdeglobals=Flarium`, `kwinrc
+   Active=false`, KWin `enabled=false running=false`).
+
+The live release ISO boots with a read-only root and a RAM overlay, so
+settings written in an ISO boot cannot survive a restart. The Full ISO
+smoke still proves the Settings window draws, and says in its output that
+the restart proof runs in the Full disk boot (`flarium smoke --profile
+full`).
+
 ## Flair Shot 0.2.0
 
 Camera viewfinder window: mode dial, shutter, filmstrip. Screenshots:

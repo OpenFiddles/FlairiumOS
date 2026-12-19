@@ -1,4 +1,6 @@
 // Flair Settings 0.2.0 -- sidebar categories face.
+// Actions go to the Rust bridge over 127.0.0.1; the window stays open while
+// the action runs and shows the running state, result or error text.
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
@@ -6,27 +8,144 @@ import org.kde.plasma.plasmoid
 PlasmoidItem {
     id: root
     preferredRepresentation: fullRepresentation
-    implicitWidth: 900
-    implicitHeight: 600
+    implicitWidth: 940
+    implicitHeight: 640
     // plasmawindowed takes the window minimum size from the Layout
     // attached properties; without these the window opens at the tiny
     // 160x160 fallback and clips the app UI.
-    Layout.minimumWidth: 900
-    Layout.minimumHeight: 600
+    Layout.minimumWidth: 940
+    Layout.minimumHeight: 640
 
     property var appData: @FLARIUM_DATA@
     property string page: "appearance"
+    property bool busy: false
+    property bool statusOk: true
+    property string statusText: ""
+    property string lastAction: ""
+    property string lastValue: ""
+    property string autotestStage: ""
+    property bool autotestDone: false
 
-    function send(action, value) {
-        var obj = { action: action }
-        if (value) obj.value = value
-        console.log("FLARIUM_ACTION " + JSON.stringify(obj))
-        Qt.quit()
+    function label(action, value) {
+        if (action === "appearance") return "setting colour scheme to " + value
+        if (action === "night") return "turning night colour " + value
+        if (action === "updates") return "checking for updates"
+        if (action === "wallpaper") return "applying the Flarium wallpaper"
+        if (action === "refresh") return "refreshing values"
+        if (action === "about") return "reading build information"
+        return action
+    }
+    function logState(message) {
+        console.log("FLARIUM_SETTINGS_STATE " + JSON.stringify({
+            busy: root.busy,
+            ok: root.statusOk,
+            action: root.lastAction,
+            value: root.lastValue,
+            message: message,
+            appearance: root.appData.appearance,
+            night: root.appData.night
+        }))
+    }
+
+    // Boot proof automation only: when Settings is started with
+    // FLARIUM_SETTINGS_AUTOTEST=1 this runs the same runAction() path a
+    // button click uses.
+    Timer {
+        id: firstTimer
+        interval: (root.appData && root.appData.autotestDelay) ? root.appData.autotestDelay : 1200
+        repeat: false
+        running: !!(root.appData && root.appData.autotest) && !root.autotestDone
+        onTriggered: {
+            root.autotestDone = true
+            root.autotestStage = "first"
+            var a = root.appData.autotestAction
+            var v = root.appData.autotestValue || ""
+            if (a === "night") root.page = "night"
+            else if (a === "appearance") root.page = "appearance"
+            root.runAction(a, v)
+        }
+    }
+    Timer {
+        id: secondTimer
+        interval: (root.appData && root.appData.autotestStepDelay) ? root.appData.autotestStepDelay : 5000
+        repeat: false
+        onTriggered: {
+            root.autotestStage = "second"
+            var a2 = root.appData.autotestAction2 || ""
+            var v2 = root.appData.autotestValue2 || ""
+            if (a2 === "night") root.page = "night"
+            else if (a2 === "appearance") root.page = "appearance"
+            root.runAction(a2, v2)
+        }
+    }
+
+    function runAction(action, value) {
+        if (root.busy) return
+        if (!root.appData || !root.appData.bridgePort) {
+            root.statusOk = false
+            root.statusText = "Settings backend is not available."
+            root.logState(root.statusText)
+            return
+        }
+        root.lastAction = action
+        root.lastValue = value || ""
+        root.busy = true
+        root.statusOk = true
+        root.statusText = "Working: " + root.label(action, value) + "..."
+        root.logState(root.statusText)
+
+        var port = root.appData.bridgePort
+        var old = root.appData
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.busy = false
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    root.statusOk = !!r.ok
+                    root.statusText = r.message || (r.ok ? "Done." : "Action failed.")
+                    root.appData = {
+                        appearance: r.appearance || old.appearance,
+                        night: r.night || old.night,
+                        profile: r.profile || old.profile,
+                        about: r.about || old.about,
+                        wallpaper: r.wallpaper || old.wallpaper,
+                        bridgePort: port,
+                        bridgeToken: old.bridgeToken,
+                        autotest: false,
+                        autotestAction: old.autotestAction,
+                        autotestValue: old.autotestValue,
+                        autotestAction2: old.autotestAction2,
+                        autotestValue2: old.autotestValue2,
+                        autotestDelay: old.autotestDelay,
+                        autotestStepDelay: old.autotestStepDelay
+                    }
+                } catch (e) {
+                    root.statusOk = false
+                    root.statusText = "Action failed: bad reply from the Settings backend"
+                }
+            } else {
+                root.statusOk = false
+                root.statusText = "Action failed: could not reach the Settings backend (HTTP " + xhr.status + ")"
+            }
+            root.logState(root.statusText)
+            if (root.autotestStage === "first" && old.autotestAction2) {
+                secondTimer.restart()
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: old.bridgeToken,
+            action: action,
+            value: value || ""
+        }))
     }
 
     fullRepresentation: Rectangle {
-        implicitWidth: 900
-        implicitHeight: 600
+        implicitWidth: 940
+        implicitHeight: 640
         color: "#0f2b3d"
 
         Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.color: "#2a5a7a"; border.width: 1 }
@@ -71,9 +190,9 @@ PlasmoidItem {
                             MouseArea {
                                 anchors.fill: parent
                                 onClicked: {
-                                    if (modelData.id === "updates") root.send("updates", "")
-                                    else if (modelData.id === "wallpaper") root.send("wallpaper", "")
-                                    else if (modelData.id === "system") root.send("system-settings", "")
+                                    if (modelData.id === "updates") root.runAction("updates", "")
+                                    else if (modelData.id === "wallpaper") root.runAction("wallpaper", "")
+                                    else if (modelData.id === "system") root.runAction("system-settings", "")
                                     else root.page = modelData.id
                                 }
                             }
@@ -84,7 +203,7 @@ PlasmoidItem {
                         Layout.fillWidth: true
                         height: 40; radius: 4; color: "#f2762e"
                         Text { anchors.centerIn: parent; text: "OPEN MODE PICKER"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 11 }
-                        MouseArea { anchors.fill: parent; onClicked: root.send("mode", "") }
+                        MouseArea { anchors.fill: parent; onClicked: root.runAction("mode", "") }
                     }
                 }
             }
@@ -122,17 +241,17 @@ PlasmoidItem {
                                 color: root.appData.appearance === "ember" ? "#f2762e" : "#1d4a66"
                                 border.color: "#a9ddf5"
                                 Text { anchors.centerIn: parent; text: "EMBER"; color: root.appData.appearance === "ember" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
-                                MouseArea { anchors.fill: parent; onClicked: root.send("appearance", "ember") }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("appearance", "ember") }
                             }
                             Rectangle {
                                 width: 170; height: 46; radius: 6
                                 color: root.appData.appearance === "breeze" ? "#f2762e" : "#1d4a66"
                                 border.color: "#a9ddf5"
                                 Text { anchors.centerIn: parent; text: "BREEZE DARK"; color: root.appData.appearance === "breeze" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
-                                MouseArea { anchors.fill: parent; onClicked: root.send("appearance", "breeze") }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("appearance", "breeze") }
                             }
                         }
-                        Text { text: "Flair Settings stores the choice and applies the Plasma colour scheme."; color: "#b9d2e0"; font.pixelSize: 12 }
+                        Text { text: "Changes the Plasma colour scheme and saves ~/.config/flarium/settings.conf. A failed change is shown as an error and saves nothing."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // Night Light page.
@@ -143,16 +262,21 @@ PlasmoidItem {
                         RowLayout {
                             spacing: 12
                             Rectangle {
-                                width: 130; height: 44; radius: 6; color: "#f2762e"
-                                Text { anchors.centerIn: parent; text: "NIGHT ON"; color: "#0f2b3d"; font.bold: true }
-                                MouseArea { anchors.fill: parent; onClicked: root.send("night", "on") }
+                                width: 130; height: 44; radius: 6
+                                color: root.appData.night === "on" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "NIGHT ON"; color: root.appData.night === "on" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("night", "on") }
                             }
                             Rectangle {
-                                width: 130; height: 44; radius: 6; color: "#1d4a66"; border.color: "#a9ddf5"
-                                Text { anchors.centerIn: parent; text: "NIGHT OFF"; color: "#fff7ed"; font.bold: true }
-                                MouseArea { anchors.fill: parent; onClicked: root.send("night", "off") }
+                                width: 130; height: 44; radius: 6
+                                color: root.appData.night === "off" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "NIGHT OFF"; color: root.appData.night === "off" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("night", "off") }
                             }
                         }
+                        Text { text: "Writes KWin's NightColor setting in ~/.config/kwinrc and checks KWin really has it running."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // About page.
@@ -172,6 +296,27 @@ PlasmoidItem {
                     }
 
                     Item { Layout.fillHeight: true }
+
+                    // Running state, result or error text stay inside the window.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: root.statusText !== "" ? 46 : 0
+                        visible: root.statusText !== ""
+                        radius: 5
+                        color: root.busy ? "#14364e" : (root.statusOk ? "#173f2f" : "#5a1f1f")
+                        border.color: root.busy ? "#a9ddf5" : (root.statusOk ? "#7fd6a0" : "#ff8a7a")
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            text: root.statusText
+                            color: root.busy ? "#a9ddf5" : (root.statusOk ? "#d8ffe6" : "#ffd6cf")
+                            font.pixelSize: 12
+                        }
+                    }
+
                     Text {
                         text: "Flair Settings 0.2.0 -- other pages remain in KDE System Settings during the transition."
                         color: "#b9d2e0"; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true
