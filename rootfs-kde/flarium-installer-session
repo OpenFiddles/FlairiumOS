@@ -19,9 +19,14 @@ if [ -x /usr/local/bin/flarium-secureboot ]; then
 fi
 # FlairiumOS's own default apps: prove each binary is present and starts.
 if [ -x /usr/local/bin/flarium-apps-check ]; then
-    /usr/local/bin/flarium-apps-check 2>&1 | while IFS= read -r line; do say_serial "$line"; done
+    check_out=$(/usr/local/bin/flarium-apps-check 2>&1)
+    check_rc=$?
+    printf '%s\n' "$check_out" | while IFS= read -r line; do say_serial "$line"; done
+    if [ "$check_rc" -ne 0 ]; then
+        say_serial "FATAL: flarium-apps-check failed (exit $check_rc)"
+    fi
 else
-    say_serial "apps: /usr/local/bin/flarium-apps-check is not installed"
+    say_serial "FATAL: /usr/local/bin/flarium-apps-check is not installed"
 fi
 # The wizard holds this lock while flarium-install writes the target disk;
 # let the install finish before tty1 can respawn another wizard.

@@ -165,5 +165,6 @@ dependencies and no C.
   entries with a clean `HOME`, and checks that each app read the file and
   wrote its contents or entry names into the QML window data (the installer
   boot has no compositor, so the rendered window is not visible there).
-  `scripts/smoke.py` requires those guest lines in the boot smoke (the `apps`
-  check).
+  `rootfs-kde/flarium-installer-session` prints a failing check as a `FATAL`
+  line on the serial port, so the boot smoke fails when these checks do not
+  pass.
