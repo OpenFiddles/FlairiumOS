@@ -131,13 +131,16 @@ FLARIUM_APPS = ("flarium-notes", "flarium-store", "flarium-settings",
 APPS_DONE = "apps: 5/5 present and start"
 APPS_PACKAGES_DONE = "apps: aircake 5/5 installed packages"
 APPS_DEFAULTS = (("text/plain", "flarium-notes.desktop"),
-                 ("image/png", "flarium-shot.desktop"),
+                 ("image/png", "org.kde.gwenview.desktop"),
                  ("application/zip", "flarium-archive.desktop"))
 APPS_DEFAULTS_DONE = "apps: defaults 3/3 set"
+APPS_SHOT_PNG_OK = "apps: Flair Shot does not claim image/png ok"
 APPS_OLD = ("kate", "ark", "spectacle")
 APPS_OLD_DONE = "apps: old apps 3/3 absent"
 APPS_ARCHIVE_FORMATS = ("zip", "tar.gz", "7z")
 APPS_ARCHIVE_DONE = "apps: archive formats 3/3 ok"
+APPS_OPEN = ("flarium-notes", "flarium-archive")
+APPS_OPEN_DONE = "apps: file open handlers 2/2 ok"
 
 # What the guest says when it gets further. Each one is a line the image
 # already prints to the serial port: nothing is added inside the guest for this
@@ -361,6 +364,10 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         problems.append("the guest did not report these MIME defaults: "
                         + ", ".join(default_missing))
 
+    if APPS_SHOT_PNG_OK not in text:
+        problems.append("the guest did not report that Flair Shot no longer "
+                        "claims image/png")
+
     if APPS_OLD_DONE not in text:
         problems.append(f"the serial log has no '{APPS_OLD_DONE}' line")
     old_present = []
@@ -384,6 +391,18 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
     if archive_missing:
         problems.append("Flair Archive did not prove list, extract and create "
                         "for: " + ", ".join(archive_missing))
+
+    if APPS_OPEN_DONE not in text:
+        problems.append(f"the serial log has no '{APPS_OPEN_DONE}' line for "
+                        "the desktop file-opening checks")
+    open_missing = []
+    for app in APPS_OPEN:
+        pattern = rf"(?:installer: )?apps: open {re.escape(app)} file ok$"
+        if not re.search(pattern, text, re.MULTILINE):
+            open_missing.append(app)
+    if open_missing:
+        problems.append("the guest did not prove these apps open the file "
+                        "passed by their desktop entry: " + ", ".join(open_missing))
 
     if problems:
         return False, "; ".join(problems)
