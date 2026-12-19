@@ -16,8 +16,8 @@
   "release": 1,
   "requires": {},
   "scope": "system",
-  "sha256": "04774cc5b0e395ee54664e037d21c61c4ba3504c05274a15124c9601fa0a4843",
-  "size": 254271,
+  "sha256": "b1e260189871f0c5fc0135640db17ce770ae396a384c3ee6cd6cea2d1bf2daa9",
+  "size": 254511,
   "url": "http://127.0.0.1:18080/flarium-notes.airp",
   "version": "0.2.0"
 }

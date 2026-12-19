@@ -8,7 +8,9 @@
 # disk), removes it again (both are gone), and, when plasmawindowed and a
 # display are available, opens the real window, asks it to install a package
 # that does not exist, and checks that the error text is shown while the
-# window stays open.
+# window stays open. With FLARIUM_STORE_REQUIRE_WINDOW=1 (the Full profile
+# boot smoke sets it), a missing display or plasmawindowed is a plain failure,
+# not a skip.
 #
 # Password input: --password-file FILE, --password PASSWORD,
 # FLARIUM_STORE_PASSWORD_FILE, or FLARIUM_STORE_PASSWORD_STDIN=1 (one line on
@@ -178,47 +180,38 @@ else
     say "apps: store remove $TEST_PKG FAILED (rc=$remove_rc: $(printf '%s' "$remove_out" | tr '\n' ' '))"
 fi
 
-# 5. Window proof: try a package that does not exist. The real QML window must
-#    show the error text inside the window and stay open.
+# 5. Window proof: open the real Store window through its desktop entry with
+#    the boot-proof helper (X11 window listed, autotest installs a package that
+#    does not exist, error state is logged, window stays open and is closed
+#    again).  The Full host smoke also screendumps this same window and judges
+#    the red error banner on the glass.
 if command -v plasmawindowed >/dev/null 2>&1 \
-   && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+   && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } \
+   && [ -x /usr/local/bin/flarium-window-proof ]; then
     total=5
     win_log="$WORK/window.log"
-    FLARIUM_STORE_AUTOTEST=1 \
-    FLARIUM_STORE_AUTOTEST_ACTION=install \
-    FLARIUM_STORE_AUTOTEST_PACKAGE="$BAD_PKG" \
-    FLARIUM_STORE_AUTOTEST_PASSWORD_FILE="$PW" \
-    FLARIUM_STORE_PASSWORD_FILE="$PW" \
-        timeout -k 5 90 "$STORE_BIN" --window > "$win_log" 2>&1 &
-    WPID=$!
-    win_ok=0
-    n=0
-    while [ "$n" -lt 120 ]; do
-        if [ -r "$win_log" ] \
-           && grep -F 'FLARIUM_STORE_STATE' "$win_log" 2>/dev/null \
-              | grep -F '"ok":false' 2>/dev/null \
-              | grep -F "$BAD_PKG" >/dev/null 2>&1; then
-            win_ok=1
-            break
-        fi
-        kill -0 "$WPID" 2>/dev/null || break
-        sleep 0.5
-        n=$((n + 1))
-    done
-    alive=0
-    kill -0 "$WPID" 2>/dev/null && alive=1
-    if [ "$win_ok" = 1 ] && [ "$alive" = 1 ]; then
-        say "apps: store window error ok (error text shown in the window, window stayed open)"
+    FLARIUM_STORE_PASSWORD="$(cat "$PW")" \
+        timeout -k 5 60 /usr/local/bin/flarium-window-proof --store-only \
+        > "$win_log" 2>&1
+    win_rc=$?
+    if [ "$win_rc" -eq 0 ] \
+       && grep -F 'apps: window flarium-store error-up' "$win_log" >/dev/null 2>&1 \
+       && grep -F 'apps: window flarium-store error-still-open ok' "$win_log" >/dev/null 2>&1; then
+        say "apps: store window error ok (real Store window showed the missing-package error and stayed open)"
         ok_count=$((ok_count + 1))
     else
         tail_log=$(tail -n 3 "$win_log" 2>/dev/null | tr '\n' ' ')
-        say "apps: store window error FAILED (shown=$win_ok alive=$alive: $tail_log)"
+        log_size=$(wc -c < "$win_log" 2>/dev/null | tr -d ' ')
+        say "apps: store window error FAILED (helper rc=$win_rc log=${log_size:-0}b: $tail_log)"
     fi
-    cleanup
-    WPID=""
 else
-    window_skipped=1
-    say "apps: store window skipped (plasmawindowed or a display is not available in this boot)"
+    if [ "${FLARIUM_STORE_REQUIRE_WINDOW:-0}" = 1 ]; then
+        total=5
+        say "apps: store window FAILED (plasmawindowed, a display, or flarium-window-proof is missing in this boot; the Full profile window proof cannot be skipped)"
+    else
+        window_skipped=1
+        say "apps: store window skipped (plasmawindowed or a display is not available in this boot)"
+    fi
 fi
 
 if [ "$ok_count" = "$total" ]; then

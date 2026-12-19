@@ -43,7 +43,7 @@ fi
 
 BIN="${FLARIUM_APPS_OUT:-$ROOT/cache/flarium-apps/bin}"
 need_build=0
-for app in "${APPS[@]}"; do
+for app in "${APPS[@]}" flarium-window-proof; do
     if [ ! -x "$BIN/$app" ]; then
         need_build=1
     elif [ -n "$(find "apps/$app/src" "apps/$app/Cargo.toml" -newer "$BIN/$app" 2>/dev/null | head -n 1)" ]; then
@@ -213,6 +213,8 @@ install -m 0755 "$ROOT/scripts/flarium-apps-check.sh" \
     "$dir/files/usr/local/bin/flarium-apps-check"
 install -m 0755 "$ROOT/scripts/flarium-store-check.sh" \
     "$dir/files/usr/local/bin/flarium-store-check"
+install -m 0755 "$BIN/flarium-window-proof" \
+    "$dir/files/usr/local/bin/flarium-window-proof"
 chmod 0644 "$dir/files/etc/xdg/mimeapps.list" \
            "$dir/files/usr/local/share/flarium/defaults/mimeapps.list"
 cat > "$dir/package.json" <<EOF

@@ -101,12 +101,57 @@ release ISO's root is read-only on the medium, so `flarium-initrd` mounts
 the live root as an overlay with a RAM upper layer; without that the live
 session could not run the proof (or install anything) because every write
 would fail. Writes in the live session stay in RAM and are gone on reboot.
-In
-the installer boot session there is no Plasma/`plasmawindowed` or display,
-so the window error step is skipped there and reported as
-`apps: store window skipped`; it runs on a Full desktop session (run
-`flarium-store-check --password-file FILE` as the desktop user with
-`DISPLAY=:0`).
+
+In the **Full profile** boot the host `scripts/smoke.py` runs the Store proof
+with `FLARIUM_STORE_REQUIRE_WINDOW=1` in the desktop user's konsole. If
+`plasmawindowed` or the display is missing there, `flarium-store-check`
+prints `apps: store window FAILED (...)` and the run fails; a skipped window
+proof is not accepted in the Full profile. The skip (`apps: store window
+skipped`, `apps: store proof 4/4 ok (window skipped)`) remains only for
+boots that really have no display, such as the small installer and the
+Minimal profile.
+
+**Window stage and screenshots (Full profile).** After the Store proof, the
+Full boot smoke runs the Rust helper `/usr/local/bin/flarium-window-proof`
+(a std-only binary installed by `flarium-apps-defaults`). The helper reads
+each app's real desktop entry under `/usr/local/share/applications` and
+runs its `Exec=` line on the live Plasma session, finds the new X11 client
+window through `_NET_CLIENT_LIST` and reports the X server's real rectangle
+on the serial port as `apps: window <app> shown <w>x<h> at <x>,<y> ...`.
+It does not paint anything and does not judge the picture.
+
+While the helper holds each window open, the host takes a real QEMU
+screendump, saves it as
+`artifacts/flarium-smoke-full-<medium>-<app>.png` (medium is `disk`, `bios`
+or `iso`), and judges the real framebuffer pixels against the bare desktop
+captured before any app opened. The host logs the measured numbers in
+`artifacts/flarium-smoke-full-<medium>-windows.log` and on the smoke output,
+for example:
+
+```
+apps: window flarium-notes drawn 940 x 640 at 170,80, 412 distinct colours ok
+  (framebuffer 1280x800; 612345 of 1024000 sampled pixels differ from the bare desktop; ...)
+```
+
+A screenshot fails if the screen did not change from the bare desktop or if
+the window rectangle has fewer than 16 distinct colours. The helper also
+checks after the capture that the window is still listed and the app process
+is alive, then closes the app and verifies the window left
+`_NET_CLIENT_LIST` before opening the next one.
+
+For Flair Store the same stage proves the missing-package error on the
+glass: the Store window is opened with the boot-proof automation asking to
+install `no-such-package-flairium-63`, the idle window is captured as
+`artifacts/flarium-smoke-full-<medium>-flarium-store.png`, then the error
+state is captured as
+`artifacts/flarium-smoke-full-<medium>-flarium-store-error.png`. The host
+judges the error screenshot against the idle window: it requires changed
+window pixels, red error-banner pixels (`#5a1f1f`) with a real banner
+bounding box, and light error-text pixels (`#ffd6cf`) inside that banner.
+The helper logs `apps: window flarium-store error-still-open ok` only after
+the error screenshot hold, and the host requires that line too, so the
+window must really stay open. A serial `FLARIUM_STORE_STATE` line alone is
+not accepted as the glass proof.
 
 CLI: `list`, `search <q>`, `installed`, `install|remove <pkg>`,
 `update`, `--privileged <update|install|remove> [pkg]`.
@@ -188,9 +233,10 @@ dependencies and no C.
   their local-index metadata to `packages/local/meta/<name>/package.json`,
   updates `packages/local/checksums.txt`, and builds
   `flarium-apps-defaults` (the system and skel `mimeapps.list` plus
-  `/usr/local/bin/flarium-apps-check`). The GitHub image workflow runs this
-  script before `kde-rootfs.sh`, so the image always carries the apps built
-  from the current `apps/` sources.
+  `/usr/local/bin/flarium-apps-check`, `/usr/local/bin/flarium-store-check`
+  and the Rust `/usr/local/bin/flarium-window-proof` window-proof helper).
+  The GitHub image workflow runs this script before `kde-rootfs.sh`, so the
+  image always carries the apps built from the current `apps/` sources.
 - `scripts/kde-rootfs.sh` copies `packages/local/files/*.airp` and
   `packages/local/meta/` into a temporary signed local index and installs
   the five apps plus `flarium-apps-defaults` with AirCake during the
@@ -219,7 +265,10 @@ dependencies and no C.
   runs `flarium-store-check` as a non-root user to prove doas password
   elevation, the index refresh, install and remove of the real `hello`
   package, and (when a display and `plasmawindowed` are present) the
-  in-window error path. It also
+  in-window error path. In the Full boot smoke the host also runs the
+  window stage described above: each app window is captured with a real
+  QEMU screendump and judged on its pixels, and the Flair Store error
+  banner is measured on the glass. It also
   builds real `.zip`, `.tar.gz` and `.7z` files with known contents, runs
   `flarium-archive list`, `extract` and `create` on them, and checks that
   the extracted files match the inputs. It opens a real text file and a real

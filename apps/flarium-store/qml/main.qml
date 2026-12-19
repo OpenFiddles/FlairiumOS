@@ -10,6 +10,11 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     implicitWidth: 940
     implicitHeight: 640
+    // plasmawindowed takes the window minimum size from the Layout
+    // attached properties; without these the window opens at the tiny
+    // 160x160 fallback and clips the app UI.
+    Layout.minimumWidth: 940
+    Layout.minimumHeight: 640
 
     property var appData: @FLARIUM_DATA@
     property string query: ""
@@ -28,7 +33,7 @@ PlasmoidItem {
     // FLARIUM_STORE_AUTOTEST=1, run the one action the harness asked for
     // through the same ask/runPending path a button click uses.
     Timer {
-        interval: 1200
+        interval: (root.appData && root.appData.autotestDelay) ? root.appData.autotestDelay : 1200
         repeat: false
         running: !!(root.appData && root.appData.autotest) && !root.autotestDone
         onTriggered: {
@@ -105,7 +110,8 @@ PlasmoidItem {
                         packages: r.packages || [],
                         bridgePort: port,
                         bridgeToken: root.appData.bridgeToken,
-                        autotest: false
+                        autotest: false,
+                        autotestDelay: root.appData.autotestDelay || 1200
                     }
                 } catch (e) {
                     root.statusOk = false

@@ -278,9 +278,13 @@ fn packages_json() -> String {
 fn state_json(port: u16, token: &str) -> String {
     let has_index = aircake_dir().join("index-cache.json").is_file();
     let autotest = env::var("FLARIUM_STORE_AUTOTEST").map(|v| v == "1").unwrap_or(false);
-    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"packages\":{}}}",
+    let autotest_delay = env::var("FLARIUM_STORE_AUTOTEST_DELAY_MS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(1200);
+    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"packages\":{}}}",
         if has_index { "true" } else { "false" }, port, json_escape(token),
-        if autotest { "true" } else { "false" }, packages_json())
+        if autotest { "true" } else { "false" }, autotest_delay, packages_json())
 }
 
 // Run the privileged part of an action. This branch is reached only through

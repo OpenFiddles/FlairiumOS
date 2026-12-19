@@ -1285,11 +1285,11 @@ def extract_zip(data: bytes, dest: Path, prefix: str = "", strip_root: bool = Tr
 
 # ------------------------------------------------------------------ payload
 
-def _rewrite_exec(value: str, bin_names: set, bin_dir: Path = None) -> str:
+def _rewrite_exec(value: str, bin_paths: dict) -> str:
     """Point the first token of Exec=/TryExec= at the installed binary."""
     parts = value.split()
-    if parts and Path(parts[0]).name in bin_names:
-        parts[0] = str((bin_dir or paths()["bin"]) / Path(parts[0]).name)
+    if parts and Path(parts[0]).name in bin_paths:
+        parts[0] = bin_paths[Path(parts[0]).name]
     return " ".join(parts)
 
 def payload_files(tree: Path, meta: dict) -> list:
@@ -1325,6 +1325,11 @@ def payload_files(tree: Path, meta: dict) -> list:
             elif staged.is_file():
                 st = staged.stat()
                 mode = st.st_mode & 0o7777
+                # Some package archives carry 0600 modes from their build tree.
+                # System files (Qt QML, libraries, terminfo) must be readable
+                # by the desktop user, not just root.
+                if (mode & 0o400) and not (mode & 0o044):
+                    mode |= 0o444
                 if rel.parts[0] == "bin" or (scope == "system" and
                         ("bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1])):
                     mode |= 0o111
@@ -1365,17 +1370,16 @@ def payload_files(tree: Path, meta: dict) -> list:
                 "(see docs/aircake.md).")
         raise ValueError(f"{meta['name']} has no installable payload (no files/ tree)")
     # Launcher Exec= lines point at the binary this package installs.
-    bin_names = {rel.name for _, rel, _, target, _, _ in payload
+    bin_paths = {rel.name: str(install_root / rel) for _, rel, _, target, _, _ in payload
                  if target is None and ("bin" in rel.parts[:-1] or "sbin" in rel.parts[:-1])}
-    bin_dir = install_root / "bin"
     rewritten = []
     for staged, rel, mode, target, uid, gid in payload:
         if target is not None:
             rewritten.append((staged, rel, mode, target, uid, gid))
             continue
-        if rel.suffix == ".desktop" and bin_names:
+        if rel.suffix == ".desktop" and bin_paths:
             text = "\n".join(
-                f"{k}={_rewrite_exec(v.strip(), bin_names, bin_dir)}" if sep and k in ("Exec", "TryExec") else line
+                f"{k}={_rewrite_exec(v.strip(), bin_paths)}" if sep and k in ("Exec", "TryExec") else line
                 for line in staged.read_text(errors="replace").splitlines()
                 for k, sep, v in [line.partition("=")]) + "\n"
             fixed = staged.with_name(staged.name + ".aircake-fixed")

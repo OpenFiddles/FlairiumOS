@@ -76,6 +76,14 @@ BIOS_PNG_PATH = "artifacts/flarium-smoke-bios.png"
 TIMEOUT = 300.0     # a boot to the desktop takes about a minute here
 SETTLE = 12.0       # after plasmashell starts, before the screenshot
 
+# The Full window stage: each app is opened through its real desktop entry on
+# the running Plasma session, held open by flarium-window-proof while the host
+# takes a real QEMU screendump, and judged on the framebuffer pixels.
+WINDOW_PROFILES = ("full",)
+WINDOW_APPS = ("flarium-notes", "flarium-store", "flarium-settings",
+               "flarium-shot", "flarium-archive")
+BARE_SCREEN: bytes | None = None
+
 # The five desktops a boot can prove, each one a named entry in Flybuc's
 # "Desktop profile for this boot" submenu. installer is the small release ISO.
 PROFILES = ("full", "light", "minimal", "mobile", "landscape", "installer")
@@ -323,9 +331,11 @@ def prove_audio(log_path: str, audio_path: str) -> tuple[bool, str]:
                   f"and speaker-test and paplay exited 0; saved {audio_path}")
 
 
-def prove_apps(log_path: str) -> tuple[bool, str]:
+def prove_apps(log_path: str, profile: str = "full") -> tuple[bool, str]:
     """Check the five FlairiumOS apps, their AirCake packages, defaults and
-    absence of the old apps, all from the guest's own serial lines."""
+    absence of the old apps, all from the guest's own serial lines. On the
+    Plasma profiles the Flair Store window proof must have really run; a
+    skipped window proof is a plain failure, not accepted."""
     text = read_log(log_path)
     problems = []
     if APPS_DONE not in text:
@@ -418,8 +428,22 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
     if store_missing:
         problems.append("the guest did not prove these Flair Store actions as "
                         "a non-root desktop user: " + ", ".join(store_missing))
-    if not re.search(r"(?:installer: )?apps: store proof [0-9]+/[0-9]+ ok", text,
-                     re.MULTILINE):
+    require_window = profile in ("full", "landscape")
+    if require_window:
+        if "apps: store window skipped" in text:
+            problems.append("the Flair Store window proof was skipped in the "
+                            f"{profile} profile; the Full profile cannot pass "
+                            "without the real window proof")
+        if "apps: store window error ok" not in text:
+            problems.append("the serial log has no 'apps: store window error ok' "
+                            "line from the real Store window proof")
+        if "apps: store proof 5/5 ok" not in text:
+            problems.append("the serial log has no successful Flair Store 5/5 "
+                            "proof summary (including the window error step) "
+                            "from flarium-store-check (stores lines: "
+                            + str(text.count("apps: store ") ) + ")")
+    elif not re.search(r"(?:installer: )?apps: store proof [0-9]+/[0-9]+ ok", text,
+                       re.MULTILINE):
         problems.append("the serial log has no successful Flair Store proof "
                         "summary from flarium-store-check (stores lines: "
                         + str(text.count("apps: store ") ) + ")")
@@ -433,7 +457,405 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
                   "Flair apps; kate, ark and spectacle absent; Flair Archive "
                   "listed, extracted and created real zip, tar.gz and 7z files; "
                   "Flair Store refreshed the index, installed and removed the "
-                  "real hello package through doas as a non-root user")
+                  "real hello package through doas as a non-root user"
+                  + (" and showed the missing-package error in its real window"
+                     if profile in ("full", "landscape") else ""))
+
+
+def parse_ppm(data: bytes) -> tuple[int, int, bytes]:
+    """Read a binary P6 PPM into width, height and raw RGB bytes."""
+    if not data.startswith(b"P6"):
+        raise ValueError("the screendump is not a binary PPM")
+    fields = data
+    header = b""
+    for _ in range(3):
+        nl = fields.index(b"\n")
+        header += fields[: nl + 1]
+        fields = fields[nl + 1:]
+    parts = header.split()
+    width, height, maxval = int(parts[1]), int(parts[2]), int(parts[3])
+    if maxval != 255:
+        raise ValueError(f"unexpected maxval {maxval}")
+    stride = width * 3
+    if len(fields) < stride * height:
+        raise ValueError(f"short pixel data: {len(fields)} < {stride * height}")
+    return width, height, fields[: stride * height]
+
+
+def write_ppm_png(data: bytes, out: str) -> tuple[int, int]:
+    """Write the PPM as a PNG and return its size."""
+    width, height, pixels = parse_ppm(data)
+    stride = width * 3
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += pixels[y * stride:(y + 1) * stride]
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+    png += chunk(b"IEND", b"")
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "wb") as handle:
+        handle.write(png)
+    return width, height
+
+
+def clamp_window(x: int, y: int, w: int, h: int,
+                 width: int, height: int) -> tuple[int, int, int, int] | None:
+    x0 = max(0, min(x, width))
+    y0 = max(0, min(y, height))
+    x1 = max(x0, min(x + w, width))
+    y1 = max(y0, min(y + h, height))
+    if x1 - x0 < 150 or y1 - y0 < 120:
+        return None
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def judge_window_pixels(app: str, bare: bytes, shot: bytes,
+                        gx: int, gy: int, gw: int, gh: int,
+                        png_path: str,
+                        log_handle) -> tuple[bool, str, tuple[int, int, bytes] | None]:
+    """Judge one app-window screendump against the bare desktop framebuffer.
+
+    The numbers are measured from the two real QEMU screendumps: sampled
+    pixels that changed from the bare desktop, and distinct colours in the
+    X-server-reported window rectangle. Nothing is painted here.
+    """
+    write_ppm_png(shot, png_path)
+    width, height, pixels = parse_ppm(shot)
+    bw, bh, bare_pixels = parse_ppm(bare)
+    if (bw, bh) != (width, height):
+        line = (f"apps: window {app} FAILED (bare desktop {bw}x{bh} and "
+                f"window shot {width}x{height} differ)")
+        log_handle.write(line + "\n")
+        return False, line, (width, height, pixels)
+    rect = clamp_window(gx, gy, gw, gh, width, height)
+    if rect is None:
+        line = (f"apps: window {app} FAILED (window rectangle "
+                f"{gw} x {gh} at {gx},{gy} is outside the {width}x{height} screen "
+                f"or too small)")
+        log_handle.write(line + "\n")
+        return False, line, (width, height, pixels)
+    rx, ry, rw, rh = rect
+    step = 2
+    stride = width * 3
+    changed = 0
+    total = 0
+    for y in range(0, height, step):
+        off = y * stride
+        for x in range(0, width, step):
+            i = off + x * 3
+            total += 1
+            if (abs(pixels[i] - bare_pixels[i]) > 16
+                    or abs(pixels[i + 1] - bare_pixels[i + 1]) > 16
+                    or abs(pixels[i + 2] - bare_pixels[i + 2]) > 16):
+                changed += 1
+    colours = set()
+    for y in range(ry, ry + rh, step):
+        off = y * stride
+        for x in range(rx, rx + rw, step):
+            i = off + x * 3
+            colours.add((pixels[i] >> 3, pixels[i + 1] >> 3, pixels[i + 2] >> 3))
+    ncolours = len(colours)
+    changed_enough = changed >= 1000
+    drawn_enough = ncolours >= 16
+    if changed_enough and drawn_enough:
+        line = (f"apps: window {app} drawn {rw} x {rh} at {rx},{ry}, "
+                f"{ncolours} distinct colours ok (framebuffer {width}x{height}; "
+                f"{changed} of {total} sampled pixels differ from the bare "
+                f"desktop; sampled every {step} px in both axes; saved {png_path})")
+        log_handle.write(line + "\n")
+        return True, line, (width, height, pixels)
+    line = (f"apps: window {app} FAILED (window {rw} x {rh} at {rx},{ry}: "
+            f"{ncolours} distinct colours, {changed} of {total} sampled pixels "
+            f"differ from the bare desktop; saved {png_path})")
+    log_handle.write(line + "\n")
+    return False, line, (width, height, pixels)
+
+
+def judge_store_error_pixels(idle: tuple[int, int, bytes], error_shot: bytes,
+                             gx: int, gy: int, gw: int, gh: int,
+                             png_path: str,
+                             log_handle) -> tuple[bool, str]:
+    """Judge the Flair Store error screenshot against the idle Store window.
+
+    The error banner is red #5a1f1f with light text #ffd6cf in the QML; the
+    check measures the real framebuffer pixels in the window rectangle: how
+    many changed from the idle window, how many red banner pixels are present,
+    and how many error-text-colour pixels sit inside that banner's bounding box.
+    """
+    write_ppm_png(error_shot, png_path)
+    width, height, pixels = parse_ppm(error_shot)
+    iw, ih, idle_pixels = idle
+    if (iw, ih) != (width, height):
+        line = (f"apps: window flarium-store error FAILED (idle {iw}x{ih} and "
+                f"error shot {width}x{height} differ)")
+        log_handle.write(line + "\n")
+        return False, line
+    rect = clamp_window(gx, gy, gw, gh, width, height)
+    if rect is None:
+        line = (f"apps: window flarium-store error FAILED (window rectangle "
+                f"{gw} x {gh} at {gx},{gy} is outside the screen)")
+        log_handle.write(line + "\n")
+        return False, line
+    rx, ry, rw, rh = rect
+    step = 2
+    stride = width * 3
+    changed = 0
+    total = 0
+    red = 0
+    minx, maxx = width, -1
+    miny, maxy = height, -1
+    for y in range(ry, ry + rh, step):
+        off = y * stride
+        for x in range(rx, rx + rw, step):
+            i = off + x * 3
+            total += 1
+            r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+            if (abs(r - idle_pixels[i]) > 16 or abs(g - idle_pixels[i + 1]) > 16
+                    or abs(b - idle_pixels[i + 2]) > 16):
+                changed += 1
+            if abs(r - 90) <= 28 and abs(g - 31) <= 22 and abs(b - 31) <= 22:
+                red += 1
+                minx = min(minx, x)
+                maxx = max(maxx, x)
+                miny = min(miny, y)
+                maxy = max(maxy, y)
+    text = 0
+    if maxx >= minx and maxy >= miny:
+        for y in range(miny, maxy + 1, step):
+            off = y * stride
+            for x in range(minx, maxx + 1, step):
+                i = off + x * 3
+                r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+                if (abs(r - 255) <= 18 and abs(g - 214) <= 18
+                        and abs(b - 207) <= 18):
+                    text += 1
+    bbox_w = (maxx - minx + step) if maxx >= minx else 0
+    bbox_h = (maxy - miny + step) if maxy >= miny else 0
+    ok = (changed >= 500 and red >= 200 and bbox_w >= 200 and bbox_h >= 16
+          and text >= 30)
+    if ok:
+        line = (f"apps: window flarium-store error on glass ok (window {rw} x {rh} "
+                f"at {rx},{ry}: {changed} of {total} sampled window pixels changed "
+                f"from the idle window; {red} red error-banner pixels in bbox "
+                f"{bbox_w} x {bbox_h} at {minx},{miny}; {text} error-text-colour "
+                f"pixels inside the banner; sampled every {step} px; saved {png_path})")
+        log_handle.write(line + "\n")
+        return True, line
+    line = (f"apps: window flarium-store error FAILED (window {rw} x {rh} at "
+            f"{rx},{ry}: {changed} of {total} sampled window pixels changed from "
+            f"the idle window; {red} red error-banner pixels in bbox "
+            f"{bbox_w} x {bbox_h}; {text} error-text-colour pixels inside it; "
+            f"saved {png_path})")
+    log_handle.write(line + "\n")
+    return False, line
+
+
+def wait_log_match(log_path: str, pattern: str, deadline: float,
+                   start: int = 0):
+    rx = re.compile(pattern, re.MULTILINE)
+    while time.monotonic() < deadline:
+        match = rx.search(read_log(log_path), start)
+        if match:
+            return match
+        time.sleep(0.25)
+    return None
+
+
+def wait_log_failed(log_path: str, app: str, deadline: float,
+                    start: int = 0) -> str | None:
+    match = wait_log_match(log_path,
+                           rf"apps: window {re.escape(app)} FAILED[^\r\n]*",
+                           deadline, start)
+    return match.group(0).strip() if match else None
+
+
+def window_stem(profile: str, bios: bool, iso: bool) -> str:
+    if iso:
+        medium = "iso"
+    elif bios:
+        medium = "bios"
+    else:
+        medium = "disk"
+    return f"artifacts/flarium-smoke-{profile}-{medium}"
+
+
+def prove_window_stage(sock: str, ppm: str, log_path: str, stem: str,
+                       timeout: float) -> bool:
+    """Open all five Flair apps on the real Plasma session and judge the glass.
+
+    The guest helper flarium-window-proof launches each app through its real
+    desktop entry, reports the X server's window rectangle on the serial port,
+    and holds the window open. This host script takes a real QEMU screendump
+    for each app, saves it under artifacts/, and compares the real pixels with
+    the bare desktop captured before the apps opened. For Flair Store it also
+    captures the missing-package error state and measures the red banner and
+    error-text pixels against the idle Store window.
+    """
+    logfile = f"{stem}-windows.log"
+    os.makedirs(os.path.dirname(os.path.abspath(logfile)), exist_ok=True)
+    log_handle = open(logfile, "w", encoding="utf-8")
+    log_handle.write("# FlairiumOS Full window proof: real QEMU screendumps and pixel judgements\n")
+
+    def note(text: str) -> None:
+        log_handle.write(text + "\n")
+        log_handle.flush()
+
+    try:
+        if BARE_SCREEN is None:
+            text = "apps: window proof FAILED (no bare desktop framebuffer was captured before the apps opened)"
+            note(text)
+            report("FAIL", "window", text, f"see {logfile}")
+            return False
+        command = "/usr/local/bin/flarium-window-proof --store-password flarium"
+        offset = len(read_log(log_path))
+        type_text(sock, command)
+        note(f"# guest helper command typed in the desktop konsole: {command}")
+        all_ok = True
+        for app in WINDOW_APPS:
+            shown = wait_log_match(
+                log_path,
+                rf"apps: window {re.escape(app)} shown (\d+)x(\d+) at (-?\d+),(-?\d+)"
+                r"[^\r\n]*?entry=(\S+)",
+                time.monotonic() + 100, offset)
+            if shown is None:
+                failed = wait_log_failed(log_path, app, time.monotonic() + 2, offset)
+                text = failed or (f"apps: window {app} FAILED (no shown marker from "
+                                  "flarium-window-proof within 100 s)")
+                note(text)
+                report("FAIL", "window", text, f"see {log_path} and {logfile}")
+                return False
+            gw, gh, gx, gy = (int(shown.group(1)), int(shown.group(2)),
+                              int(shown.group(3)), int(shown.group(4)))
+            entry = shown.group(5)
+            note(f"# {app}: real desktop entry {entry}; X window {gw}x{gh} at {gx},{gy}")
+            # Give the newly mapped window time to paint its first frame, then
+            # wait for two equal screendumps so the saved PNG is the settled app.
+            time.sleep(2.0)
+            previous = None
+            shot = None
+            for _ in range(12):
+                shot = screendump(sock, ppm)
+                if shot is not None and shot == previous:
+                    break
+                previous = shot
+                time.sleep(0.4)
+            if shot is None:
+                text = f"apps: window {app} FAILED (QEMU wrote no screendump)"
+                note(text)
+                report("FAIL", "window", text, f"see {log_path}")
+                return False
+            png_path = f"{stem}-{app}.png"
+            ok_app, line, parsed = judge_window_pixels(
+                app, BARE_SCREEN, shot, gx, gy, gw, gh, png_path, log_handle)
+            report("PASS" if ok_app else "FAIL", "window", line,
+                   None if ok_app else f"see {png_path}")
+            if not ok_app:
+                all_ok = False
+
+            if app == "flarium-store":
+                err = wait_log_match(
+                    log_path,
+                    r"apps: window flarium-store error-up (\d+)x(\d+) at (-?\d+),(-?\d+)"
+                    r"[^\r\n]*?package=(\S+)",
+                    time.monotonic() + 80, offset)
+                if err is None:
+                    failed = wait_log_failed(log_path, app, time.monotonic() + 2, offset)
+                    text = failed or ("apps: window flarium-store error FAILED "
+                                      "(no error-up marker from the real Store window)")
+                    note(text)
+                    report("FAIL", "window", text, f"see {log_path} and {logfile}")
+                    return False
+                ew, eh, ex, ey = (int(err.group(1)), int(err.group(2)),
+                                  int(err.group(3)), int(err.group(4)))
+                package = err.group(5)
+                error_shot = screendump(sock, ppm)
+                if error_shot is None:
+                    text = "apps: window flarium-store error FAILED (QEMU wrote no screendump)"
+                    note(text)
+                    report("FAIL", "window", text, f"see {log_path}")
+                    return False
+                error_png = f"{stem}-flarium-store-error.png"
+                if parsed is None:
+                    ok_err, err_line = False, "apps: window flarium-store error FAILED (no idle Store framebuffer)"
+                else:
+                    ok_err, err_line = judge_store_error_pixels(
+                        parsed, error_shot, ex, ey, ew, eh, error_png, log_handle)
+                report("PASS" if ok_err else "FAIL", "window", err_line,
+                       None if ok_err else f"see {error_png}")
+                if not ok_err:
+                    all_ok = False
+                still = wait_log_match(
+                    log_path,
+                    r"apps: window flarium-store error-still-open ok[^\r\n]*",
+                    time.monotonic() + 45, offset)
+                if still is None:
+                    failed = wait_log_match(
+                        log_path,
+                        r"apps: window flarium-store error-still-open FAILED[^\r\n]*",
+                        time.monotonic() + 2, offset)
+                    text = (failed.group(0).strip() if failed else
+                            f"apps: window flarium-store error-still-open FAILED "
+                            f"(window did not stay open after the error screenshot; "
+                            f"package={package})")
+                    note(text)
+                    report("FAIL", "window", text, f"see {log_path} and {logfile}")
+                    return False
+                note(still.group(0).strip())
+                report("PASS", "window", still.group(0).strip())
+            else:
+                still = wait_log_match(
+                    log_path,
+                    rf"apps: window {re.escape(app)} still-open ok[^\r\n]*",
+                    time.monotonic() + 45, offset)
+                if still is None:
+                    failed = wait_log_match(
+                        log_path,
+                        rf"apps: window {re.escape(app)} (?:still-open FAILED|FAILED)[^\r\n]*",
+                        time.monotonic() + 2, offset)
+                    text = (failed.group(0).strip() if failed else
+                            f"apps: window {app} FAILED (window did not report still-open)")
+                    note(text)
+                    report("FAIL", "window", text, f"see {log_path} and {logfile}")
+                    return False
+                note(still.group(0).strip())
+
+            closed = wait_log_match(
+                log_path,
+                rf"apps: window {re.escape(app)} closed ok[^\r\n]*",
+                time.monotonic() + 35, offset)
+            if closed is None:
+                failed = wait_log_match(
+                    log_path,
+                    rf"apps: window {re.escape(app)} close FAILED[^\r\n]*",
+                    time.monotonic() + 2, offset)
+                text = (failed.group(0).strip() if failed else
+                        f"apps: window {app} close FAILED (window did not close)")
+                note(text)
+                report("FAIL", "window", text, f"see {log_path} and {logfile}")
+                return False
+            note(closed.group(0).strip())
+
+        done = wait_log_match(log_path,
+                              r"apps: window proof done ok[^\r\n]*",
+                              time.monotonic() + 45, offset)
+        if done is None:
+            failed = wait_log_match(log_path,
+                                    r"apps: window proof done FAILED[^\r\n]*",
+                                    time.monotonic() + 2, offset)
+            text = (failed.group(0).strip() if failed else
+                    "apps: window proof FAILED (helper printed no successful done line)")
+            note(text)
+            report("FAIL", "window", text, f"see {log_path} and {logfile}")
+            return False
+        note(done.group(0).strip())
+        report("PASS", "window", f"five Flair app windows drawn and judged on the "
+               f"real QEMU screendumps; Store error banner measured; screenshots "
+               f"and numbers in {logfile}")
+        return all_ok
+    finally:
+        log_handle.close()
 
 
 def find_release_iso() -> str | None:
@@ -487,6 +909,10 @@ def monitor(sock: str, command: str, wait: float = 0.5) -> None:
 
 def screendump(sock: str, ppm: str) -> bytes | None:
     """Ask QEMU for the guest framebuffer and return the file once it is written."""
+    try:
+        os.unlink(ppm)
+    except OSError:
+        pass
     monitor(sock, f"screendump {ppm}", wait=0.2)
     deadline = time.monotonic() + 10
     last = -1
@@ -669,8 +1095,8 @@ def type_text(sock: str, text: str) -> None:
             key = "shift-" + KEY_NAMES[char.lower()]
         if key is None:
             raise ValueError(f"no QEMU key for {char!r}")
-        monitor(sock, f"sendkey {key}", wait=0.12)
-    monitor(sock, "sendkey ret", wait=0.6)
+        monitor(sock, f"sendkey {key}", wait=0.22)
+    monitor(sock, "sendkey ret", wait=1.0)
 
 
 def prove_keyboard(log_path: str, sock: str,
@@ -692,19 +1118,17 @@ def prove_keyboard(log_path: str, sock: str,
     monitor(sock, "mouse_move 30 765", wait=0.8)
     monitor(sock, "mouse_button 1", wait=0.2)
     monitor(sock, "mouse_button 0", wait=0.5)
-    time.sleep(3)                        # the launcher maps and takes the keys
+    time.sleep(4)                        # the launcher maps and takes the keys
 
     # The word is typed without Enter: Enter would run the first result, which
-    # is a System Settings page.
+    # is a System Settings page.  Down selects the second row, whose right-hand
+    # entry is "Run konsole"; Enter then starts konsole without a pointer click
+    # (the emulated mouse has no absolute coordinates and X accelerates it).
     for char in "konsole":               # the launcher searches as you type
         monitor(sock, f"sendkey {KEY_NAMES[char]}", wait=0.15)
     time.sleep(1.5)
-    # The first result is a System Settings page; "Run konsole" is the third
-    # row, so it is clicked, not the first item.
-    monitor(sock, "mouse_move 600 -676", wait=0.8)
-    time.sleep(0.5)
-    monitor(sock, "mouse_button 1", wait=0.2)
-    monitor(sock, "mouse_button 0", wait=0.5)
+    monitor(sock, "sendkey down", wait=0.4)
+    monitor(sock, "sendkey ret", wait=0.6)
     time.sleep(15)                       # konsole starts and takes the focus
 
     type_text(sock, f"echo {KEY_BEGIN} > /dev/ttyS0")
@@ -716,6 +1140,7 @@ def prove_keyboard(log_path: str, sock: str,
     type_text(sock, f"cat {KEY_FILE} > /dev/ttyS0")
     time.sleep(2)
     type_text(sock, f"echo {KEY_END} > /dev/ttyS0")
+    time.sleep(1.5)
 
     # The typing above takes about half a minute, whatever the boot's own
     # deadline was, so the read-back gets its own window.
@@ -780,6 +1205,8 @@ def capture_screen(sock: str, ppm: str, png_path: str, log_path: str,
         return False, None
     width, height, colours, lit = stats
     if colours >= min_colours and lit >= min_lit:
+        global BARE_SCREEN
+        BARE_SCREEN = data
         report("PASS", "screen",
                f"{png_path} {width}x{height}, {colours} colours, "
                f"{lit * 100:.0f}% of it lit")
@@ -975,7 +1402,7 @@ def main() -> int:
         # A plain i440fx PC with SeaBIOS and an IDE disk: the legacy path an
         # old machine or a CSM boot uses. No -bios and no pflash firmware.
         command = [
-            qemu, "-name", "flarium-smoke-bios", "-machine", "pc", *kvm,
+            qemu, "-name", "flarium-smoke-bios", "-machine", "pc,vmport=off", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
             *media, *net, *audio,
             *vga, "-display", "none",
@@ -984,7 +1411,7 @@ def main() -> int:
         ]
     else:
         command = [
-            qemu, "-name", "flarium-smoke", "-machine", "q35", *kvm,
+            qemu, "-name", "flarium-smoke", "-machine", "q35,vmport=off", *kvm,
             "-m", "3072", "-smp", "4", "-no-reboot",
             "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
             "-drive", f"if=pflash,format=raw,file={vars_copy}",
@@ -1095,17 +1522,10 @@ def main() -> int:
                        f"{meaning} ({time.monotonic() - started:.0f} s)")
 
         else:
-            # Every marker was seen. First prove the five FlairiumOS default
-            # apps are in the image and start, for every profile including the
-            # installer ISO. Then check the profile's own desktop proof.
+            # Every marker was seen. Check the profile's own desktop proof,
+            # then prove the five FlairiumOS default apps at the end, after
+            # the Full store/window stages have written their serial lines.
             ok = True
-            stage = "apps"
-            apps_ok, detail = prove_apps(log_path)
-            if apps_ok:
-                report("PASS", "apps", detail)
-            else:
-                report("FAIL", "apps", detail, f"see {log_path}")
-                ok = False
             if profile in AUDIO_PROFILES:
                 stage = "audio"
                 audio_ok, detail = prove_audio(log_path, audio_path)
@@ -1186,7 +1606,7 @@ def main() -> int:
                     # and remove of the real hello package, and the in-window
                     # error path against a package that does not exist.
                     stage = "store"
-                    type_text(sock, "FLARIUM_STORE_PROOF_SERIAL=1 flarium-store-check --password flarium")
+                    type_text(sock, "FLARIUM_STORE_PROOF_SERIAL=1 FLARIUM_STORE_REQUIRE_WINDOW=1 flarium-store-check --password flarium")
                     end = max(started + timeout, time.monotonic() + 240)
                     store_ok = False
                     store_detail = ""
@@ -1212,6 +1632,29 @@ def main() -> int:
                                store_detail or "Flair Store proof did not finish "
                                "(no 'apps: store proof done' in the serial log)",
                                f"see {log_path}")
+
+                    if profile in WINDOW_PROFILES:
+                        stage = "window"
+                        stem = window_stem(profile, bios, iso)
+                        if not prove_window_stage(sock, ppm, log_path, stem,
+                                                  timeout):
+                            ok = False
+                elif profile in WINDOW_PROFILES:
+                    ok = False
+                    report("FAIL", "window",
+                           "the Full window proof did not run: no konsole window "
+                           "was opened to launch the real desktop entries",
+                           f"see {log_path}")
+
+            # The five Flair apps and the Store proof are checked after the
+            # Full stages so the serial log carries the real window proof.
+            stage = "apps"
+            apps_ok, detail = prove_apps(log_path, profile)
+            if apps_ok:
+                report("PASS", "apps", detail)
+            else:
+                report("FAIL", "apps", detail, f"see {log_path}")
+                ok = False
     finally:
         if proc.poll() is None:
             try:

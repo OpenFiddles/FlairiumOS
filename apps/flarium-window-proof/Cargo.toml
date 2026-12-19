@@ -1,0 +1,12 @@
+[package]
+name = "flarium-window-proof"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Window proof helper for FlairiumOS boot smoke"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

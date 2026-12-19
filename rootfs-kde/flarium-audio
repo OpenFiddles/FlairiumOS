@@ -24,6 +24,11 @@ pid_of() {
     # sed and tr for every /proc entry, which under emulation (TCG) took
     # minutes before the session could even reach the X server.
     if command -v pgrep >/dev/null 2>&1; then
+        pid=$(pgrep -u "$MYUID" -x "$want" 2>/dev/null | head -1)
+        if [ -n "$pid" ]; then
+            echo "$pid"
+            return 0
+        fi
         pid=$(pgrep -u "$MYUID" -f "/usr/bin/$want$" 2>/dev/null | head -1)
         if [ -n "$pid" ]; then
             echo "$pid"
@@ -90,8 +95,14 @@ start() {
     echo "  audio:  sound card: $(card_line || echo none)"
     echo "  audio:  pipewire running as $ME (pid $(pid_of pipewire || echo none), uid $MYUID)"
     echo "  audio:  wireplumber running as $ME (pid $(pid_of wireplumber || echo none), uid $MYUID)"
+    if [ -z "$(pid_of wireplumber)" ] && [ -r "$RUNTIME/wireplumber.log" ]; then
+        while IFS= read -r line; do
+            echo "  audio:  wp: $line"
+        done < "$RUNTIME/wireplumber.log"
+    fi
     echo "  audio:  pipewire-pulse running as $ME (pid $(pid_of pipewire-pulse || echo none), uid $MYUID)"
     sink=$(pactl get-default-sink 2>/dev/null || true)
+    case "$sink" in @*) sink="";; esac
     if [ -z "$sink" ]; then
         sink=$(pactl list short sinks 2>/dev/null | awk 'NR == 1 { print $2 }')
     fi

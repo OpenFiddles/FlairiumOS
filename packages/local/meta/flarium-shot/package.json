@@ -16,8 +16,8 @@
   "release": 1,
   "requires": {},
   "scope": "system",
-  "sha256": "73b95bade74c1d8a0587817a7d9e8f914366f81a3ec24932ed7635267ee2732e",
-  "size": 273310,
+  "sha256": "58524fccfda38d19685280d3214e178cc406bbf5d6f6a6c30996596e140c61b1",
+  "size": 273538,
   "url": "http://127.0.0.1:18080/flarium-shot.airp",
   "version": "0.2.0"
 }

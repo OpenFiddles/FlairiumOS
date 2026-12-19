@@ -47,4 +47,20 @@ for app in "${APPS[@]}"; do
     [ -x "$binary" ] || { echo "build-flarium-apps: FATAL: $binary was not built" >&2; exit 1; }
     install -m 0755 "$binary" "$OUT/$app"
 done
-echo "  built: ${#APPS[@]} Flair apps in cache/flarium-apps/bin (musl, std-only)"
+
+# Boot-smoke helper: opens each app through its real desktop entry, reports the
+# X11 window on the serial port, and holds it for the host's QEMU screendump.
+# It is not a user-facing app; flarium-apps-defaults installs it at
+# /usr/local/bin/flarium-window-proof.
+[ -f "apps/flarium-window-proof/Cargo.toml" ] || {
+    echo "build-flarium-apps: FATAL: missing apps/flarium-window-proof/Cargo.toml" >&2
+    exit 1
+}
+echo "  cargo build flarium-window-proof ($TARGET, std-only musl)"
+CARGO_TARGET_DIR="$ROOT/apps/flarium-window-proof/target" \
+    cargo build --manifest-path "apps/flarium-window-proof/Cargo.toml" --release --offline --target "$TARGET"
+proof_binary="$ROOT/apps/flarium-window-proof/target/$TARGET/release/flarium-window-proof"
+[ -x "$proof_binary" ] || { echo "build-flarium-apps: FATAL: $proof_binary was not built" >&2; exit 1; }
+install -m 0755 "$proof_binary" "$OUT/flarium-window-proof"
+
+echo "  built: ${#APPS[@]} Flair apps + flarium-window-proof in cache/flarium-apps/bin (musl, std-only)"

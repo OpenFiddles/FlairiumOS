@@ -289,6 +289,16 @@ rm -rf "$S"
 # staged regular files readable before copying while preserving their other
 # modes (including setuid/setgid).
 find "$R" -xdev -type f -exec chmod u+r {} +
+# Some package archives carry 0600 modes; system files under /usr (Qt QML,
+# shared libraries) and terminfo data must be readable by the desktop user.
+for d in "$R/usr" "$R/etc/terminfo"; do
+    [ -d "$d" ] && find "$d" -xdev -type f ! -perm -004 -exec chmod o+r {} +
+done
+# The lua5.4-libs package carries the library under /usr/lib/lua5.4 but no
+# top-level SONAME link; WirePlumber's Lua scripting module needs it at /usr/lib.
+if [ -f "$R/usr/lib/liblua-5.4.so.0.0.0" ] && [ ! -e "$R/usr/lib/liblua-5.4.so.0" ]; then
+    ln -s liblua-5.4.so.0.0.0 "$R/usr/lib/liblua-5.4.so.0"
+fi
 cp -a --no-preserve=ownership --reflink=auto "$R/." "$S/"
 # The rootfs doubles as the build/test chroot, so it accumulates cargo
 # caches, scratch builds and screenshots. None of that ships.

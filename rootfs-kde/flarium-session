@@ -215,6 +215,28 @@ if [ -x /usr/local/bin/flarium-secureboot ]; then
 fi
 say "  screen: ${SCREEN} (${ORIENT})"
 
+# System accounts the converted D-Bus and audio configs name. AirBase ships
+# only root before setup; without messagebus the system bus refuses to start,
+# and WirePlumber then cannot build the PipeWire sink the audio check needs.
+ensure_group() {
+    _g=$1; _gid=$2
+    grep -q "^$_g:" /etc/group 2>/dev/null || printf '%s:x:%s:\n' "$_g" "$_gid" >> /etc/group
+}
+ensure_user() {
+    _u=$1; _uid=$2; _gid=$3; _home=$4
+    grep -q "^$_u:" /etc/passwd 2>/dev/null || \
+        printf '%s:x:%s:%s:System account:%s:/sbin/nologin\n' "$_u" "$_uid" "$_gid" "$_home" >> /etc/passwd
+}
+ensure_group messagebus 101
+ensure_user messagebus 101 101 /run/dbus
+ensure_group pulse 102
+ensure_user pulse 102 102 /var/run/pulse
+ensure_group avahi 103
+ensure_user avahi 103 103 /run/avahi-daemon
+ensure_group netdev 104
+ensure_group rtkit 105
+ensure_user rtkit 105 105 /proc
+
 pgrep -x dbus-daemon >/dev/null || dbus-daemon --system --fork 2>&1
 
 # elogind manages seats and logind sessions; it needs the unified cgroup
@@ -397,9 +419,9 @@ if [ -x /usr/local/bin/flarium-audio ]; then
             if grep -q '^[[:space:]]*0[[:space:]]*\[' /proc/asound/cards 2>/dev/null; then
                 _audio_out=/tmp/flarium-audio-check.out
                 if [ "$DESKTOP_UID" != 0 ]; then
-                    "$SU" -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' /usr/local/bin/flarium-audio check" > "$_audio_out" 2>&1
+                    "$SU" -l "$DESKTOP_USER" -c "XDG_RUNTIME_DIR='$AUDIO_RUNTIME' timeout 120 /usr/local/bin/flarium-audio check" > "$_audio_out" 2>&1
                 else
-                    XDG_RUNTIME_DIR="$AUDIO_RUNTIME" /usr/local/bin/flarium-audio check > "$_audio_out" 2>&1
+                    XDG_RUNTIME_DIR="$AUDIO_RUNTIME" timeout 120 /usr/local/bin/flarium-audio check > "$_audio_out" 2>&1
                 fi
                 _audio_rc=$?
                 while IFS= read -r line; do say "$line"; done < "$_audio_out"

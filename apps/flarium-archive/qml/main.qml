@@ -9,6 +9,11 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     implicitWidth: 900
     implicitHeight: 620
+    // plasmawindowed takes the window minimum size from the Layout
+    // attached properties; without these the window opens at the tiny
+    // 160x160 fallback and clips the app UI.
+    Layout.minimumWidth: 900
+    Layout.minimumHeight: 620
 
     property var appData: @FLARIUM_DATA@
     property string selected: ""

@@ -1,0 +1,446 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+[H[J[1;1H[H[J[1;1H[?25l[m[H[J[1;1H[2;30HGNU GRUB  version 2.12
+
+[m[4;2H+----------------------------------------------------------------------------+[5;2H|[5;79H|[6;2H|[6;79H|[7;2H|[7;79H|[8;2H|[8;79H|[9;2H|[9;79H|[10;2H|[10;79H|[11;2H|[11;79H|[12;2H|[12;79H|[13;2H|[13;79H|[14;2H|[14;79H|[15;2H|[15;79H|[16;2H+----------------------------------------------------------------------------+[m[17;2H[18;2H[m     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line. ESC to return             
+      previous menu.                                                      [5;80H [7m[5;3H*Start FlariumOS                                                            [m[5;78H[m[m[6;3H Desktop profile for this boot                                              [m[6;78H[m[m[7;3H FlariumOS (EmberKen kernel)                                                [m[7;78H[m[m[8;3H About Flybuc                                                               [m[8;78H[m[m[9;3H FlariumOS safe mode                                                        [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[22;1H   The highlighted entry will be executed automatically in 8s.                 [5;78H[22;1H                                                                               [23;1H                                                                               [5;78H[m[5;3H Start FlariumOS                                                            [m[5;78H[m[7m[6;3H*Desktop profile for this boot                                              [m[6;78H[m[?25h[H[J[1;1H[H[J[1;1H[?25l[m[H[J[1;1H[2;30HGNU GRUB  version 2.12
+
+[m[4;2H+----------------------------------------------------------------------------+[5;2H|[5;79H|[6;2H|[6;79H|[7;2H|[7;79H|[8;2H|[8;79H|[9;2H|[9;79H|[10;2H|[10;79H|[11;2H|[11;79H|[12;2H|[12;79H|[13;2H|[13;79H|[14;2H|[14;79H|[15;2H|[15;79H|[16;2H+----------------------------------------------------------------------------+[m[17;2H[18;2H[m     Use the ^ and v keys to select which entry is highlighted.          
+      Press enter to boot the selected OS, `e' to edit the commands       
+      before booting or `c' for a command-line. ESC to return             
+      previous menu.                                                      [5;80H [7m[5;3H*Full - KDE Plasma                                                          [m[5;78H[m[m[6;3H Light - Xfce                                                               [m[6;78H[m[m[7;3H Minimal - text desktop                                                     [m[7;78H[m[m[8;3H Mobile - Plasma Mobile                                                     [m[8;78H[m[m[9;3H Landscape desktop                                                          [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[22;1H                                                                               [23;1H                                                                               [5;78H[?25h[H[J[1;1H[H[J[1;1HFLARIUM-INIT: flarium-initrd 0.1.0 initramfs PID 1 (Rust)
+FLARIUM-INIT: kernel modules: 6.12.121-flarium-ember
+FLARIUM-INIT: root disk: 
+FLARIUM-INIT: drivers: 15 of 24 loaded
+FLARIUM-INIT: no disk yet, loading every module in the initramfs
+FLARIUM-INIT: optical: /dev/sr0 partition 1 at offset 32768 (96348160 bytes) through a loop device
+FLARIUM-INIT: optical: /dev/sr0 partition 2 at offset 96380928 (67108864 bytes) through a loop device
+FLARIUM-INIT: optical: /dev/sr0 partition 3 at offset 163489792 (4096786432 bytes) through a loop device
+FLARIUM-INIT: optical: live root is a RAM overlay on the read-only medium
+FLARIUM-INIT: root filesystem: /dev/loop0
+FLARIUM-INIT: splash: plymouthd running, theme flarium
+FLARIUM-INIT: handing over to 6.12.121-flarium-ember userspace
+FLARIUM-INIT: flarium-init 0.1.0 PID 1 (Rust), inittab=yes
+[?2004h[?25l[6n
+  FLARIUM SETUP
+  --------------
+  A few questions, then this machine starts its desktop.
+  Enter takes the default shown in [brackets].
+
+  Steps and their output are logged in /var/log/flarium-setup.log
+
+  Language
+    1 English      2 Deutsch       3 Francais    4 Espanol
+    5 Italiano     6 Portugues     7 Nederlands  8 Polski
+    9 Russian     10 Japanese     11 Chinese
+  Language [1]:   language: English (en_US)
+  Keyboard layout (us, de, fr, ...) [us]: 
+[6n  Time zone
+    1 UTC              2 Europe/London    3 Europe/Berlin
+    4 Europe/Paris     5 Europe/Madrid    6 America/New_York
+    7 America/Chicago  8 America/Los_Angeles
+    9 America/Sao_Paulo  10 Asia/Tokyo    11 Asia/Shanghai
+   12 Australia/Sydney  13 other: type it, e.g. Europe/Rome
+  Time zone [1]:   Host name [flarium]:   User name [flarium]: [0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l  Password for flarium (empty leaves it locked): 
+  Repeat the password: 
+  Root password (empty keeps root locked): 
+  Repeat the password: 
+  Desktop profile
+    1 Full           KDE Plasma desktop, all default apps, panel
+                     pins, night light, file indexing
+    2 Light          Xfce desktop instead of Plasma; same apps,
+                     folders and defaults, much lighter
+    3 Minimal        text only: TUI dashboard and menu on the
+                     console (tmux, editor, files, monitor), no X
+    4 Mobile         Plasma Mobile phone shell (Wayland, touch;
+                     needs a DRM device, falls back to Plasma)
+  Desktop profile [1]:   profile: full
+  App runtimes (AirPacket .airp native is always on)
+    Install Android ART (custom, in progress)? [y/N]:     Install Windows API via Wine (real, can be slow)? [y/N]:     Install macOS apps via Darling study (partial)? [y/N]:   runtimes: airpacket
+
+  host name   flarium
+  user        flarium
+  language    English (en_US)
+  keyboard    us
+  time zone   UTC
+  profile     full
+  runtimes    airpacket
+  user pass   set
+  root pass   set
+
+  Write this and start the desktop? [Y/n]: FLARIUM SETUP: applying
+  network: eth0 address 10.0.2.15/24 gateway 10.0.2.2 dns 10.0.2.3
+  profile: installing full (aircake: desktop-plasma-flair flarium-kde-desktop flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults)
+  profile: setup downloads everything; this needs the network
+  profile: aircake install did not replace every existing image file; checking the session files
+  profile: full desktop installed
+
+  setup: complete
+  user     flarium
+  host     flarium
+  starting the full desktop
+
+FLARIUM SETUP: complete, user flarium, host flarium
+flarium-login: console login for flarium
+Password for flarium: 
+LOGIN ACCEPTED: flarium
+flarium-login: starting the desktop as flarium
+apps: flarium-notes 0.2.0 ok
+apps: flarium-store 0.2.0 ok
+apps: flarium-settings 0.2.0 ok
+apps: flarium-shot 0.2.0 ok
+apps: flarium-archive 0.2.0 ok
+apps: 5/5 present and start
+apps: package flarium-notes 0.2.0 installed from local index ok
+apps: package flarium-store 0.2.0 installed from local index ok
+apps: package flarium-settings 0.2.0 installed from local index ok
+apps: package flarium-shot 0.2.0 installed from local index ok
+apps: package flarium-archive 0.2.0 installed from local index ok
+apps: aircake 5/5 installed packages
+apps: default text/plain flarium-notes.desktop ok
+apps: default image/png org.kde.gwenview.desktop ok
+apps: default application/zip flarium-archive.desktop ok
+apps: defaults 3/3 set
+apps: Flair Shot does not claim image/png ok
+apps: absent kate ok
+apps: absent ark ok
+apps: absent spectacle ok
+apps: old apps 3/3 absent
+apps: archive zip list, extract, create ok
+apps: archive tar.gz list, extract, create ok
+apps: archive 7z list, extract, create ok
+apps: archive formats 3/3 ok
+apps: open flarium-notes file ok
+apps: open flarium-archive file ok
+apps: file open handlers 2/2 ok
+apps: store boot proof skipped (installed image: run flarium-store-check as the desktop user)
+disk: / size 1.5 GB, used 40.3 MB, free 1.4 GB, 3% used
+
+  FLARIUM  --  profile full (plasma), portrait 720x1280
+  ------------------------------------------
+  host:   flarium
+  drm:    card0 
+  kernel: 6.12.121-flarium-ember
+SecureBoot state: unknown (no SecureBoot efivar and no mokutil)
+Shim: no MokListRT efivar
+FlairiumOS MOK: not checked (mokutil not installed)
+  screen: 720x1280 (portrait)
+  bus:    dbus=1159 elogind=1164
+  input:  event0 
+  udev:   udevd=1218 data=present
+  network: NetworkManager started (ethernet + wifi via wpa_supplicant)
+  clock: pool.ntp.org did not answer within 8 s, so the clock was not set (the client said: ntpd: no reply from pool.ntp.org: Resource temporarily unavailable (os error 11))
+  clock:  2026-12-19 18:40:18 UTC, the time the desktop starts at
+  update: background update check started (result /run/flarium/update-notify.state)
+  user:   flarium (uid 1000), /home/flarium
+  login:  id -un: flarium
+  audio:  sound card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  pipewire running as flarium (pid 2087, uid 1000)
+  audio:  wireplumber running as flarium (pid 2095, uid 1000)
+  audio:  pipewire-pulse running as flarium (pid 2103, uid 1000)
+  audio:  default sink: alsa_output.pci-0000_00_03.0.analog-stereo
+AUDIOBEGIN
+  audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  aplay: **** List of PLAYBACK Hardware Devices ****
+  audio:  aplay: card 0: Intel [HDA Intel], device 0: Generic Analog [Generic Analog]
+  audio:  aplay:   Subdevices: 1/1
+  audio:  aplay:   Subdevice #0: subdevice #0
+  audio:  server: pipewire pid 2087 user flarium uid 1000
+  audio:  server: wireplumber pid 2095 user flarium uid 1000
+  audio:  server: pipewire-pulse pid 2103 user flarium uid 1000
+  audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
+  audio:  pulse: Server Version: 15.0.0
+  audio:  pulse: Default Sink: alsa_output.pci-0000_00_03.0.analog-stereo
+  audio:  pulse: Default Source: alsa_input.pci-0000_00_03.0.analog-stereo
+  audio:  sink: 50	alsa_output.pci-0000_00_03.0.analog-stereo	PipeWire	s16le 2ch 48000Hz	SUSPENDED
+  audio:  playback: speaker-test -D default -t sine -f 440 -c 2 -l 1
+  audio:  speaker-test: speaker-test 1.2.14
+  audio:  speaker-test: Playback device is default
+  audio:  speaker-test: Stream parameters are 48000Hz, S16_LE, 2 channels
+  audio:  speaker-test: Sine wave rate is 440.0000Hz
+  audio:  speaker-test: Rate set to 48000Hz (requested 48000Hz)
+  audio:  speaker-test: Buffer size range from 64 to 1048576
+  audio:  speaker-test: Period size range from 32 to 524288
+  audio:  speaker-test: Periods = 4
+  audio:  speaker-test: was set period_size = 12000
+  audio:  speaker-test: was set buffer_size = 48000
+  audio:  speaker-test:  0 - Front Left
+  audio:  speaker-test:  1 - Front Right
+  audio:  speaker-test: Time per period = 4.962123
+  audio:  speaker-test exit 0
+  audio:  playback: paplay /tmp/flarium-audio-tone.wav
+  audio:  paplay exit 0
+AUDIOEND
+  profile: full -> plasma session
+  session: x11 on Xorg (real DRM device), vt7
+  x:      /usr/bin/X :0 vt7 -nolisten tcp -keeptty -ac (pid )
+
+X.Org X Server 1.21.1.19
+X Protocol Version 11, Revision 0
+Current Operating System: Linux flarium 6.12.121-flarium-ember #1 SMP PREEMPT_DYNAMIC Sat Dec 12 17:53:10 UTC 2026 x86_64
+Kernel command line: BOOT_IMAGE=/boot/vmlinuz-ember flarium.root=auto flarium.profile=full quiet splash console=tty0 console=ttyS0,115200 rw
+ 
+Current version of pixman: 0.46.4
+	Before reporting problems, check http://wiki.x.org
+	to make sure that you have the latest version.
+Markers: (--) probed, (**) from config file, (==) default setting,
+	(++) from command line, (!!) notice, (II) informational,
+	(WW) warning, (EE) error, (NI) not implemented, (??) unknown.
+(==) Log file: "/var/log/Xorg.0.log", Time: Sat Dec 19 18:40:25 2026
+(==) Using config directory: "/etc/X11/xorg.conf.d"
+(==) Using system config directory "/usr/share/X11/xorg.conf.d"
+pci id for fd 11: 1234:1111, driver (null)
+pci id for fd 12: 1234:1111, driver (null)
+kmsro: driver missing
+pci id for fd 12: 1234:1111, driver (null)
+kmsro: driver missing
+  X11 session: DISPLAY=:0 server=xorg
+PORT=5901
+  x11vnc serving :0 on port 5901
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=1000 pid=2241 comm="plasma-apply-colorscheme Flarium")
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.1' (uid=1000 pid=2244 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:30.431: Document portal fuse mount point unknown: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Documents was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:30.431: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=2244 comm="/usr/libexec/xdg-desktop-portal")
+
+(xdg-desktop-portal-gtk:2257): dbind-WARNING **: 18:40:30.659: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+
+(xdg-desktop-portal-gtk:2257): GLib-GIO-ERROR **: 18:40:30.668: No GSettings schemas are installed on the system
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:30.706: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:30.706: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:30.721: Failed to load RealtimeKit property: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.RealtimeKit1 was not provided by any .service files
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.kde' requested by ':1.1' (uid=1000 pid=2244 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.kde'
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=2244 comm="/usr/libexec/xdg-desktop-portal")
+
+(xdg-desktop-portal-gtk:2287): dbind-WARNING **: 18:40:31.053: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+
+(xdg-desktop-portal-gtk:2287): GLib-GIO-ERROR **: 18:40:31.066: No GSettings schemas are installed on the system
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:31.068: Failed to create settings proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:31.101: Choosing gtk.portal for org.freedesktop.impl.portal.Wallpaper as a last-resort fallback
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=2244 comm="/usr/libexec/xdg-desktop-portal")
+
+(xdg-desktop-portal-gtk:2296): dbind-WARNING **: 18:40:31.142: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+
+(xdg-desktop-portal-gtk:2296): GLib-GIO-ERROR **: 18:40:31.152: No GSettings schemas are installed on the system
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:31.163: Failed to create wallpaper proxy: Error calling StartServiceByName for org.freedesktop.impl.portal.desktop.gtk: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2244): xdg-desktop-portal-WARNING **: 18:40:31.163: No skeleton to export
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+  look:   colour scheme Flarium is the session default
+Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
+kwin_decorations: Could not locate decoration plugin "org.kde.breeze"
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.kde.KSplash' requested by ':1.12' (uid=1000 pid=2308 comm="kwin_x11 --replace")
+kwin_platform_x11_standalone: glSwapInterval is unsupported
+  kwin + plasmashell started
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.kde.ActivityManager' requested by ':1.14' (uid=1000 pid=2326 comm="plasmashell --no-respawn")
+Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.kde.ActivityManager'
+Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
+kf.plasma.quick: Applet preload policy set to 1
+file:///usr/share/plasma/plasmoids/org.kde.desktopcontainment/contents/ui/main.qml:178:25: QML FolderViewDropArea (parent or ancestor of QQuickLayoutAttached): Binding loop detected for property "minimumWidth":
+file:///usr/share/plasma/plasmoids/org.kde.desktopcontainment/contents/ui/main.qml:201:9
+Toolbox not loading, toolbox package is either invalid or disabled.
+QFSFileEngine::open: No file name specified
+"applications.menu"  not found in  QList("/etc/xdg/menus")
+file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/main.qml:310:13: QML Image: Cannot open: file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/start-here-kde-symbolic
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fce2deb1910
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fce2deb1910
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fce2deb1910
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fce2deb1910
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fce2deb1910
+file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/main.qml:310:13: QML Image: Cannot open: file:///usr/share/plasma/plasmoids/org.kde.plasma.kickoff/contents/ui/flarium-ember
+kf.service.services: KApplicationTrader: mimeType "inode/directory" not found
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kde.plasmashell: Activity added twice "c9f9ba30-1ecd-4a02-a340-e24e0f49aae3"
+qml: The backend got an unknown wallpaper provider type. The wallpaper will now fall back to the default. Please check your wallpaper configuration!
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.kde.kded6' requested by ':1.18' (uid=1000 pid=2440 comm="/usr/lib/libexec/kf6/kioworker /usr/lib/qt6/plugin")
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fce2fa6e020
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fce2fa6e010
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fce2fa6e020
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fce2fa6e010
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fce2fa6e020
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+org.kde.plasma.kicker: Entry is not valid "preferred://browser" 0x7fce2fa6e010
+org.kde.plasma.kicker: Entry is not valid "org.kde.kontact.desktop" 0x7fce2fa6e020
+org.kde.plasma.kicker: Entry is not valid "systemsettings.desktop" 0x7fce2fa6e010
+org.kde.plasma.kicker: Entry is not valid "org.kde.dolphin.desktop" 0x7fce2fa6e020
+org.kde.plasma.kicker: Entry is not valid "org.kde.discover.desktop" 0x7fce2fa6e010
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.kde.kded6'
+Couldn't start kglobalaccel from org.kde.kglobalaccel.service: QDBusError("org.freedesktop.DBus.Error.ServiceUnknown", "The name org.kde.kglobalaccel was not provided by any .service files")
+System timezone has been changed, new timezone is "UTC"
+QDBusObjectPath: invalid path "/modules/wpad-detector"
+kf.dbusaddons: The kded module name "wpad-detector" is invalid!
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+kcm_touchpad: Using X11 backend
+QDBusObjectPath: invalid path "/modules/plasma-session-shortcuts"
+kf.dbusaddons: The kded module name "plasma-session-shortcuts" is invalid!
+QDBusObjectPath: invalid path "/modules/oom-notifier"
+kf.dbusaddons: The kded module name "oom-notifier" is invalid!
+kf.config.kconf_update: /usr/share/kconf_update/dolphin_directorysizemode.upd defined Version=5 but Version=6 was expected
+  look:   wallpaper /usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg, after 1 call(s)
+  look:   colour scheme Flarium
+  look:   Plasma theme Flarium
+update-notify: no updates (aircake=0); nothing shown
+kf.modemmanagerqt: Failed enumerating MM objects: "org.freedesktop.DBus.Error.ServiceUnknown" 
+ "The name org.freedesktop.ModemManager1 was not provided by any .service files"
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.kde.krunner' requested by ':1.14' (uid=1000 pid=2326 comm="plasmashell --no-respawn")
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.kde.krunner'
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+kf.solid.backends.udisks2: Failed enumerating UDisks2 objects: "org.freedesktop.DBus.Error.Spawn.ExecFailed" 
+ "Failed to execute program org.freedesktop.UDisks2: No such file or directory"
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activating service name='org.kde.runners.baloo' requested by ':1.25' (uid=1000 pid=2543 comm="/usr/bin/krunner --daemon")
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Successfully activated service 'org.kde.runners.baloo'
+kf.kio.gui: Failed to determine systemd version, falling back to extremely legacy forking mode.
+qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
+qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
+qt.dbus.integration: Could not find slot Krunner1Adaptor::Teardown
+qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
+qt.dbus.integration: QDBusConnection: couldn't handle call to Teardown, no slot matched
+qt.dbus.integration: Could not find slot Krunner1Adaptor::Teardown
+QLayout: Cannot add a null widget to QHBoxLayout/
+Module 'org.kde.kwin.decoration' does not contain a module identifier directive - it cannot be protected from external registrations.
+org.kde.plasma.waitforname: WaitForName: Service was not registered within timeout
+dbus-daemon[2235]: [session uid=1000 pid=2235 pidfd=5] Activated service 'org.kde.KSplash' failed: Process org.kde.KSplash exited with status 1
+KBBEGIN
+flarium keyboard ok
+KBDONE
+apps: store password check ok (doas refused the wrong password)
+apps: store fetch index ok (cache exists, 629 packages in the shopfront)
+apps: store install hello ok (aircake installed gained it, /usr/local/bin/hello on disk)
+apps: store remove hello ok (aircake installed no longer lists it, /usr/local/bin/hello gone)
+apps: window proof start (connecting to X display=:0)
+apps: window proof display ok (screen 1280x800, desktop entries from /usr/local/share/applications)
+"applications.menu"  not found in  QList("/etc/xdg/menus")
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+org.kde.colorcorrectlocationupdater: Geolocator stopped
+kf.service.services: KApplicationTrader: mimeType "text/html" not found
+apps: window flarium-store shown 940x640 at 336,112 title="Flair Store" pid=2690 entry=/usr/local/share/applications/flarium-store.desktop exec="/usr/local/bin/flarium-store --window"
+apps: window flarium-store error-up 940x640 at 336,112 package=no-such-package-flairium-63 title="Flair Store" pid=2690
+apps: window flarium-store error-still-open ok (window 0x200000f still listed, process 2686 alive after 10s)
+apps: window flarium-store closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window proof done ok (Store desktop entry opened a real window and showed the error state)
+apps: store window error ok (real Store window showed the missing-package error and stayed open)
+apps: store proof 5/5 ok
+apps: store proof done
+apps: window proof start (connecting to X display=:0)
+apps: window proof display ok (screen 1280x800, desktop entries from /usr/local/share/applications)
+apps: window flarium-notes shown 940x640 at 336,112 title="Flair Notes" pid=2727 entry=/usr/local/share/applications/flarium-notes.desktop exec="/usr/local/bin/flarium-notes --window"
+apps: window flarium-notes still-open ok (window 0x200000f still listed, process 2726 alive after 10s)
+apps: window flarium-notes closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window flarium-store shown 940x640 at 336,112 title="Flair Store" pid=2749 entry=/usr/local/share/applications/flarium-store.desktop exec="/usr/local/bin/flarium-store --window"
+apps: window flarium-store error-up 940x640 at 336,112 package=no-such-package-flairium-63 title="Flair Store" pid=2749
+apps: window flarium-store error-still-open ok (window 0x200000f still listed, process 2745 alive after 10s)
+apps: window flarium-store closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window flarium-settings shown 940x640 at 336,112 title="Flair Settings" pid=2773 entry=/usr/local/share/applications/flarium-settings.desktop exec="/usr/local/bin/flarium-settings --window"
+apps: window flarium-settings still-open ok (window 0x200000f still listed, process 2772 alive after 10s)
+apps: window flarium-settings closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window flarium-shot shown 940x640 at 336,112 title="Flair Shot" pid=2788 entry=/usr/local/share/applications/flarium-shot.desktop exec="/usr/local/bin/flarium-shot --window"
+apps: window flarium-shot still-open ok (window 0x200000f still listed, process 2787 alive after 10s)
+apps: window flarium-shot closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window flarium-archive shown 940x640 at 336,112 title="Flair Archive" pid=2805 entry=/usr/local/share/applications/flarium-archive.desktop exec="/usr/local/bin/flarium-archive --window"
+apps: window flarium-archive still-open ok (window 0x200000f still listed, process 2804 alive after 10s)
+apps: window flarium-archive closed ok (window 0x200000f no longer in _NET_CLIENT_LIST)
+apps: window proof done ok (all 5 desktop entries opened real windows)

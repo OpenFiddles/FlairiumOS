@@ -254,6 +254,22 @@ into the guest from this side. The string that comes back is the one the window
 wrote on the serial port, between the markers `KBBEGIN` and `KBDONE`, and the
 run prints it.
 
+In the Full profile the run then proves the real app windows on the glass.
+The guest Rust helper `flarium-window-proof` opens each of the five Flair apps
+through its real desktop entry on the Plasma session and reports the X server's
+window rectangle on the serial port. The host takes a real QEMU screendump for
+each app, saves it as
+`artifacts/flarium-smoke-full-<medium>-<app>.png` (medium is `disk`, `bios` or
+`iso`), and compares its pixels with the bare desktop: the screen must have
+changed and the window area must have many distinct colours, with the measured
+numbers written to `artifacts/flarium-smoke-full-<medium>-windows.log` and the
+run output. Flair Store is asked to install a package that does not exist, and
+the error screenshot
+`artifacts/flarium-smoke-full-<medium>-flarium-store-error.png` must show the
+red error banner and its text pixels while the window is still open. In the
+Full profile a skipped Store window proof fails the run; the skip is kept only
+for boots with no display (the installer and Minimal profiles).
+
 `--bios` boots the same image the other way, the one an older PC or a machine
 with CSM on uses:
 

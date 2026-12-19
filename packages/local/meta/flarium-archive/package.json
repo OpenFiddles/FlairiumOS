@@ -25,8 +25,8 @@
     "zip": ""
   },
   "scope": "system",
-  "sha256": "64c012fb16accb3382ec3369dd892f48bba1dbad7ba1f35d8d892238bc0a85c0",
-  "size": 253107,
+  "sha256": "7da7224d0752699f8a42e10baf2efa8b5b956ca2f550242c37c0355a4b2fe7c0",
+  "size": 253323,
   "url": "http://127.0.0.1:18080/flarium-archive.airp",
   "version": "0.2.0"
 }
