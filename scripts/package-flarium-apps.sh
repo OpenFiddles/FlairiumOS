@@ -44,15 +44,21 @@ fi
 BIN="${FLARIUM_APPS_OUT:-$ROOT/cache/flarium-apps/bin}"
 need_build=0
 for app in "${APPS[@]}"; do
-    [ -x "$BIN/$app" ] || need_build=1
+    if [ ! -x "$BIN/$app" ]; then
+        need_build=1
+    elif [ -n "$(find "apps/$app/src" "apps/$app/Cargo.toml" -newer "$BIN/$app" 2>/dev/null | head -n 1)" ]; then
+        need_build=1
+    fi
 done
 if [ "$need_build" = 1 ]; then
     bash "$ROOT/scripts/build-flarium-apps.sh"
 fi
 
-# The system-wide and skel MIME defaults. Flair Notes handles text files, Flair
-# Shot handles screenshots, Flair Archive handles archives; Firefox, Gwenview,
-# Okular and Dolphin stay the defaults for what Flair does not replace yet.
+# The system-wide and skel MIME defaults. Flair Notes handles text files and
+# Flair Archive handles archives, and both desktop entries pass the clicked
+# file with %f. PNG (and other images) stay in Gwenview: Flair Shot is a
+# screenshot tool, not an image viewer. Firefox, Gwenview, Okular and Dolphin
+# stay the defaults for what Flair does not replace yet.
 write_mimeapps() {
     cat <<'EOF'
 [Default Applications]
@@ -63,7 +69,7 @@ text/plain=flarium-notes.desktop
 text/markdown=flarium-notes.desktop
 text/csv=flarium-notes.desktop
 application/x-shellscript=flarium-notes.desktop
-image/png=flarium-shot.desktop
+image/png=org.kde.gwenview.desktop
 image/jpeg=org.kde.gwenview.desktop
 image/gif=org.kde.gwenview.desktop
 image/webp=org.kde.gwenview.desktop
@@ -83,7 +89,7 @@ text/plain=flarium-notes.desktop;
 text/markdown=flarium-notes.desktop;
 text/csv=flarium-notes.desktop;
 application/x-shellscript=flarium-notes.desktop;
-image/png=flarium-shot.desktop;
+image/png=org.kde.gwenview.desktop;
 application/zip=flarium-archive.desktop;
 application/x-tar=flarium-archive.desktop;
 application/gzip=flarium-archive.desktop;
@@ -217,7 +223,7 @@ cat > "$dir/package.json" <<EOF
   "license": "MIT",
   "maintainer": "OpenFiddles",
   "homepage": "https://gitlab.com/openfiddles/flairiumos",
-  "description": "Default handlers for Flair Notes, Flair Shot and Flair Archive",
+  "description": "Default handlers for Flair Notes and Flair Archive",
   "icon": "",
   "scope": "system",
   "requires": {

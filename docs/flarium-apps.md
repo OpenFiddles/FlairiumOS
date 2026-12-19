@@ -18,7 +18,7 @@ binding, index tabs).
 | Flair Notes | Kate | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for text files |
 | Flair Store | Discover (absent) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
 | Flair Settings | System Settings (page by page) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
-| Flair Shot | Spectacle | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for screenshots |
+| Flair Shot | Spectacle | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; takes screenshots, not the default handler for PNG (Gwenview views images) |
 | Flair Archive | Ark | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for archives |
 
 All five binaries are installed at `/usr/local/bin/flarium-*`, so the
@@ -35,7 +35,12 @@ Paper notebook window: ruled cream page, spiral binding, index tabs.
 The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
-`delete <id>`, `search <text>`, `--window`.
+`delete <id>`, `search <text>`, `--window [file]`, `open <file>`.
+`flarium-notes.desktop` runs `--window %f`, so opening a text file from the
+file manager passes its path. The window shows the file contents; SAVE FILE
+writes back to that original file, and SAVE TO NOTES stores a copy in the
+notebook without changing the file. A file that cannot be read fails with an
+error instead of opening an empty notebook.
 
 ## Flair Store 0.2.0
 
@@ -87,7 +92,8 @@ Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
 recent list.
 CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
-selection.
+selection. Flair Shot is a screenshot tool, not an image viewer: it does not
+claim `image/png`. PNG files open in Gwenview.
 
 ## Flair Archive 0.2.0
 
@@ -101,7 +107,12 @@ traversal-guarded: absolute or `..` entries are refused before
 anything is unpacked, and archive contents are never executed.
 Window scans `~/Downloads` (+ home, `~/Documents`).
 CLI: `list <archive>`, `extract <archive> [dest]`,
-`create <out.zip|out.tar.gz|out.7z> <paths...>`.
+`create <out.zip|out.tar.gz|out.7z> <paths...>`, `--window [archive]`,
+`open <archive>`.
+`flarium-archive.desktop` runs `--window %f`, so double-clicking an archive
+passes its path. The window shows that archive's entries and its EXTRACT
+button extracts it. An archive that cannot be read fails with an error instead
+of opening the empty cabinet.
 
 ## Packaging and image build
 
@@ -119,7 +130,9 @@ dependencies and no C.
   their local-index metadata to `packages/local/meta/<name>/package.json`,
   updates `packages/local/checksums.txt`, and builds
   `flarium-apps-defaults` (the system and skel `mimeapps.list` plus
-  `/usr/local/bin/flarium-apps-check`).
+  `/usr/local/bin/flarium-apps-check`). The GitHub image workflow runs this
+  script before `kde-rootfs.sh`, so the image always carries the apps built
+  from the current `apps/` sources.
 - `scripts/kde-rootfs.sh` copies `packages/local/files/*.airp` and
   `packages/local/meta/` into a temporary signed local index and installs
   the five apps plus `flarium-apps-defaults` with AirCake during the
@@ -131,9 +144,10 @@ dependencies and no C.
   The installed binaries are also in `/usr/local/bin`, so Minimal/tty
   keeps the CLI path.
 - `flarium-apps-defaults` sets `/etc/xdg/mimeapps.list` and
-  `/etc/skel/.config/mimeapps.list`: text files open in Flair Notes,
-  screenshots (`image/png`) open in Flair Shot, and archive files open in
-  Flair Archive. Firefox, Gwenview, Okular and Dolphin keep their types.
+  `/etc/skel/.config/mimeapps.list`: text files open in Flair Notes and
+  archive files open in Flair Archive, and both `.desktop` entries pass the
+  clicked path with `%f`. `image/png` stays with Gwenview (org.kde.gwenview.desktop),
+  as do the other images. Firefox, Okular and Dolphin keep their types.
 - Kate, Ark and Spectacle are no longer in `PACKAGES_APPS` for Full and
   no longer installed by the Light, Full, Minimal or Mobile profiles.
   The image build asserts they are absent. Gwenview and Okular stay
@@ -146,5 +160,10 @@ dependencies and no C.
   defaults are set, and that kate, ark and spectacle are absent. It also
   builds real `.zip`, `.tar.gz` and `.7z` files with known contents, runs
   `flarium-archive list`, `extract` and `create` on them, and checks that
-  the extracted files match the inputs. `scripts/smoke.py` requires those
-  guest lines in the boot smoke (the `apps` check).
+  the extracted files match the inputs. It opens a real text file and a real
+  `.zip` through the exact `Exec` lines of the Notes and Archive desktop
+  entries with a clean `HOME`, and checks that each app read the file and
+  wrote its contents or entry names into the QML window data (the installer
+  boot has no compositor, so the rendered window is not visible there).
+  `scripts/smoke.py` requires those guest lines in the boot smoke (the `apps`
+  check).

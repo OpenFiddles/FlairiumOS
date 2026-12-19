@@ -8,7 +8,7 @@ PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export PATH
 
 APPS="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive"
-DEFAULTS="text/plain:flarium-notes.desktop image/png:flarium-shot.desktop application/zip:flarium-archive.desktop"
+DEFAULTS="text/plain:flarium-notes.desktop image/png:org.kde.gwenview.desktop application/zip:flarium-archive.desktop"
 OLD_APPS="kate ark spectacle"
 ROOT_PREFIX=${AIRCAKE_ROOT:-}
 
@@ -80,7 +80,16 @@ for pair in $DEFAULTS; do
     desktop=${pair#*:}
     desktop_path="$ROOT_PREFIX/usr/local/share/applications/$desktop"
     good=1
-    [ -f "$desktop_path" ] || good=0
+    case "$desktop" in
+        flarium-*)
+            [ -f "$desktop_path" ] || good=0
+            # The Notes and Archive desktop entries must pass the clicked file
+            # path to the app; a fixed Exec with no field code drops it.
+            if [ "$desktop" = "flarium-notes.desktop" ] || [ "$desktop" = "flarium-archive.desktop" ]; then
+                grep -Eq '^Exec=.*%[fFuU]' "$desktop_path" 2>/dev/null || good=0
+            fi
+            ;;
+    esac
     for f in "$ROOT_PREFIX/etc/xdg/mimeapps.list" "$ROOT_PREFIX/etc/skel/.config/mimeapps.list"; do
         [ -f "$f" ] || { good=0; continue; }
         grep -Eq "^${mime}=${desktop}(;|$)" "$f" || good=0
@@ -93,6 +102,14 @@ for pair in $DEFAULTS; do
     fi
 done
 echo "apps: defaults $defaults_ok/$n set"
+
+shot_ok=1
+if grep -Eq '^MimeType=.*image/png' "$ROOT_PREFIX/usr/local/share/applications/flarium-shot.desktop" 2>/dev/null; then
+    shot_ok=0
+    echo "apps: Flair Shot no longer claims image/png FAILED"
+else
+    echo "apps: Flair Shot does not claim image/png ok"
+fi
 
 # The apps the Flairs replace must not be shipped in the image.
 absent_ok=0
@@ -203,4 +220,83 @@ else
     echo "apps: archive formats $archive_ok/$archive_n ok"
 fi
 
-[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ]
+# Open a real file through each default handler's exact desktop Exec line,
+# with a clean HOME. There is no display server yet in the installer boot (and
+# none is started here), so this proves the app reads the passed file and
+# builds the window data from it; the rendered window cannot be seen in this
+# boot session. The QML the app writes must carry the file's contents (Notes)
+# or the archive's entry names (Archive), not an empty window.
+open_proof() {  # open_proof <desktop> <file> <home> <log>
+    desktop=$1
+    file=$2
+    home=$3
+    log=$4
+    exec_line=$(sed -n 's/^Exec=//p' "$desktop" 2>/dev/null | sed -n '1p')
+    case "$exec_line" in
+        *%f*) ;;
+        *) return 1 ;;
+    esac
+    cmd=$(printf '%s\n' "$exec_line" | sed "s|%f|$file|g")
+    mkdir -p "$home/.local/share" "$home/.config" "$home/run"
+    (
+        cd "$home" || exit 1
+        unset WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET
+        HOME="$home" XDG_DATA_HOME="$home/.local/share" \
+        XDG_CONFIG_HOME="$home/.config" XDG_RUNTIME_DIR="$home/run" \
+            timeout 10 sh -c "$cmd"
+    ) > "$log" 2>&1
+    return 0
+}
+
+open_ok=0
+open_n=2
+open_work=$(mktemp -d "${TMPDIR:-/tmp}/flarium-open.XXXXXX" 2>/dev/null) || open_work=""
+if [ -z "$open_work" ] || [ ! -x "$ROOT_PREFIX/usr/local/bin/flarium-notes" ] \
+   || [ ! -x "$ROOT_PREFIX/usr/local/bin/flarium-archive" ]; then
+    echo "apps: file open handlers 0/$open_n ok (test setup failed)"
+else
+    notes_file="$open_work/notes-proof.txt"
+    printf 'flair notes file open proof 61\n' > "$notes_file"
+    notes_desktop="$ROOT_PREFIX/usr/local/share/applications/flarium-notes.desktop"
+    notes_home="$open_work/home-notes"
+    notes_out="$open_work/notes.out"
+    notes_qml="$notes_home/.local/share/plasma/plasmoids/org.flarium.notes/contents/ui/main.qml"
+    if open_proof "$notes_desktop" "$notes_file" "$notes_home" "$notes_out" \
+       && grep -Fq "opened file $notes_file" "$notes_out" 2>/dev/null \
+       && [ -f "$notes_qml" ] \
+       && grep -Fq 'flair notes file open proof 61' "$notes_qml" 2>/dev/null \
+       && grep -Fq "$notes_file" "$notes_qml" 2>/dev/null; then
+        echo "apps: open flarium-notes file ok"
+        open_ok=$((open_ok + 1))
+    else
+        echo "apps: open flarium-notes file FAILED"
+    fi
+
+    mkdir -p "$open_work/src"
+    printf 'archive proof entry\n' > "$open_work/src/proof-entry.txt"
+    archive_file="$open_work/backup.zip"
+    archive_made=0
+    if command -v zip >/dev/null 2>&1 \
+       && (cd "$open_work/src" && zip -q "$archive_file" proof-entry.txt) >/dev/null 2>&1; then
+        archive_made=1
+    fi
+    archive_desktop="$ROOT_PREFIX/usr/local/share/applications/flarium-archive.desktop"
+    archive_home="$open_work/home-archive"
+    archive_out="$open_work/archive.out"
+    archive_qml="$archive_home/.local/share/plasma/plasmoids/org.flarium.archive/contents/ui/main.qml"
+    if [ "$archive_made" = 1 ] \
+       && open_proof "$archive_desktop" "$archive_file" "$archive_home" "$archive_out" \
+       && grep -Fq "opened archive $archive_file" "$archive_out" 2>/dev/null \
+       && [ -f "$archive_qml" ] \
+       && grep -Fq 'proof-entry.txt' "$archive_qml" 2>/dev/null \
+       && grep -Fq "$archive_file" "$archive_qml" 2>/dev/null; then
+        echo "apps: open flarium-archive file ok"
+        open_ok=$((open_ok + 1))
+    else
+        echo "apps: open flarium-archive file FAILED"
+    fi
+    rm -rf "$open_work"
+    echo "apps: file open handlers $open_ok/$open_n ok"
+fi
+
+[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$shot_ok" = 1 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ] && [ "$open_ok" -eq 2 ]

@@ -124,6 +124,16 @@ jobs:
           cargo --version
           rustc --version
 
+      - name: Build Flair apps and local packages from source
+        # The image installs the Flair apps and defaults from packages/local.
+        # Rebuild those .airp files from the current apps/ sources in this
+        # runner so app, QML and desktop-entry changes are in the image without
+        # relying on a stale committed binary. This also refreshes the local
+        # metadata and checksums that kde-rootfs.sh reads next.
+        run: |
+          rm -rf cache/flarium-apps/bin
+          bash scripts/package-flarium-apps.sh
+
       - name: Fetch pinned sources (BusyBox for the initramfs)
         run: |
           ./detect-arch.sh
@@ -303,8 +313,7 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" \
-              --notes "$notes" \
+              --title "FlariumOS ${GITHUB_REF_NAME} (Ember)" --notes "$notes" \
               dist/release/*.iso dist/release/SHA256SUMS
           fi
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json url --jq .url
