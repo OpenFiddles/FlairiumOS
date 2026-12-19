@@ -92,8 +92,11 @@ selection.
 ## Flair Archive 0.2.0
 
 File cabinet window: drawers, manila folder, extract stamp.
-zip / tar / tar.gz / tar.xz / 7z: list, extract, create. Engines
-are unzip/zip, tar, 7z (already in the image). Extraction is
+zip / tar / tar.gz / tar.xz / 7z: list, extract, create. Flair Archive
+drives external engines and its AirCake package declares them in
+`requires`: `unzip`, `zip` and `7zip` come from the public index; `tar`,
+`gzip` and `xz` are local `.airp` packages under `packages/local`. AirCake
+installs them with the app, so a fresh image has them. Extraction is
 traversal-guarded: absolute or `..` entries are refused before
 anything is unpacked, and archive contents are never executed.
 Window scans `~/Downloads` (+ home, `~/Documents`).
@@ -140,6 +143,8 @@ dependencies and no C.
   `/usr/local/bin/flarium-apps-check` at boot. It proves each binary
   starts with `--version`, that `aircake installed` and the AirCake db
   list all five as installed packages from the local index, that the MIME
-  defaults are set, and that kate, ark and spectacle are absent.
-  `scripts/smoke.py` requires those guest lines in the boot smoke (the
-  `apps` check).
+  defaults are set, and that kate, ark and spectacle are absent. It also
+  builds real `.zip`, `.tar.gz` and `.7z` files with known contents, runs
+  `flarium-archive list`, `extract` and `create` on them, and checks that
+  the extracted files match the inputs. `scripts/smoke.py` requires those
+  guest lines in the boot smoke (the `apps` check).

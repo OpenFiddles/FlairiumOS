@@ -73,7 +73,10 @@ PACKAGES_APPS="firefox gwenview okular xdg-user-dirs"
 # replace Kate (Flair Notes), Spectacle (Flair Shot) and Ark (Flair Archive),
 # so those three are no longer in PACKAGES_APPS. flarium-apps-defaults owns
 # the system and skel MIME defaults that point at the Flair apps.
-PACKAGES_FLAIR="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults"
+# Flair Archive needs real engines: unzip, zip and 7zip come from the public
+# index; tar, gzip and xz are local .airp packages under packages/local. They
+# are listed here and also in flarium-archive's package.json requires.
+PACKAGES_FLAIR="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults unzip zip 7zip tar gzip xz libstdc++ libgcc"
 # Plymouth is the boot splash. plymouth-drm draws it on the framebuffer, and
 # the "script" splash plugin in the plymouth package runs Flarium's own theme
 # (rootfs-kde/plymouth-themes/flarium). plymouth-themes keeps the stock themes

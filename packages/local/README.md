@@ -9,7 +9,7 @@ signed local index, together with the public indexes.
 
 ## Where the packages live
 
-There are 179 `.airp` files and 179 `meta/<name>/package.json` folders:
+There are 182 `.airp` files and 182 `meta/<name>/package.json` folders:
 
 - **Issue #54 packages (34 `.airp` files, desktop base):** in Git under
   `packages/local/files/`. Their `meta/` metadata is also in Git.
@@ -29,6 +29,15 @@ There are 179 `.airp` files and 179 `meta/<name>/package.json` folders:
   The image build installs the apps and defaults with AirCake from the signed
   local index; all eight also travel in `/usr/share/flarium/aircake-local/`.
   They are not in the 170-package release bundle.
+- **Issue #60 packages (`tar.airp`, `gzip.airp`, `xz.airp`):** in Git under
+  `packages/local/files/` with their `meta/` folders. They are converted from
+  Alpine v3.22 `main` with `apk2airp 0.1.0` and rebuilt with AirP. `tar`
+  requires `acl-libs`, and `xz` requires `xz-libs`; `gzip`'s Alpine
+  `less` requirement is removed because only its `zless` script uses
+  `less` and the image does not ship `less`. Flair Archive requires these
+  three plus the public index's `unzip`, `zip` and `7zip`, so a fresh image
+  installs all its archive engines. They are not in the 170-package release
+  bundle.
 - **Issue #55 packages (136 `.airp` files, profiles, Waydroid, Wine):** not in
   Git because of GitHub's 100 MB file limit (`git.airp` is 225 MB and
   `wine.airp` is 131 MB), and the whole set is 706 MB. All 136 `.airp` files

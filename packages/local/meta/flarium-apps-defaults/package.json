@@ -18,8 +18,8 @@
     "flarium-shot": ""
   },
   "scope": "system",
-  "sha256": "2b55fdc1092697f190524ad70836fff5b979803f664a18dc3aa80c70c586c727",
-  "size": 3051,
+  "sha256": "49e6e020d59812ac514955b5fd4dcddab381a896d90624d76e956d8ec85eced2",
+  "size": 3775,
   "url": "http://127.0.0.1:18080/flarium-apps-defaults.airp",
   "version": "0.2.0"
 }

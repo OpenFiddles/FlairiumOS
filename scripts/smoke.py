@@ -122,8 +122,10 @@ AUDIO_DAEMONS = ("pipewire", "wireplumber", "pipewire-pulse")
 # per app after running `--version` (the binary really starts); the run requires
 # all five lines and the 5/5 summary line from the guest serial log. It also
 # runs `aircake installed` and reads the AirCake db to prove all five are
-# installed packages from the local index, checks the MIME defaults, and checks
-# that kate, ark and spectacle are not shipped.
+# installed packages from the local index, checks the MIME defaults, checks
+# that kate, ark and spectacle are not shipped, and builds real .zip, .tar.gz
+# and .7z files with known contents to prove Flair Archive lists, extracts and
+# creates all three.
 FLARIUM_APPS = ("flarium-notes", "flarium-store", "flarium-settings",
                 "flarium-shot", "flarium-archive")
 APPS_DONE = "apps: 5/5 present and start"
@@ -134,6 +136,8 @@ APPS_DEFAULTS = (("text/plain", "flarium-notes.desktop"),
 APPS_DEFAULTS_DONE = "apps: defaults 3/3 set"
 APPS_OLD = ("kate", "ark", "spectacle")
 APPS_OLD_DONE = "apps: old apps 3/3 absent"
+APPS_ARCHIVE_FORMATS = ("zip", "tar.gz", "7z")
+APPS_ARCHIVE_DONE = "apps: archive formats 3/3 ok"
 
 # What the guest says when it gets further. Each one is a line the image
 # already prints to the serial port: nothing is added inside the guest for this
@@ -368,13 +372,27 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         problems.append("the guest did not report these old apps absent: "
                         + ", ".join(old_present))
 
+    if APPS_ARCHIVE_DONE not in text:
+        problems.append(f"the serial log has no '{APPS_ARCHIVE_DONE}' line for "
+                        "Flair Archive's real archive checks")
+    archive_missing = []
+    for fmt in APPS_ARCHIVE_FORMATS:
+        pattern = (rf"(?:installer: )?apps: archive {re.escape(fmt)} "
+                   "list, extract, create ok$")
+        if not re.search(pattern, text, re.MULTILINE):
+            archive_missing.append(fmt)
+    if archive_missing:
+        problems.append("Flair Archive did not prove list, extract and create "
+                        "for: " + ", ".join(archive_missing))
+
     if problems:
         return False, "; ".join(problems)
     return True, ("the guest reported all five Flair apps present and starting: "
                   + ", ".join(found)
                   + "; all five installed by AirCake from the local index; "
                   "text/plain, image/png and application/zip default to the "
-                  "Flair apps; kate, ark and spectacle absent")
+                  "Flair apps; kate, ark and spectacle absent; Flair Archive "
+                  "listed, extracted and created real zip, tar.gz and 7z files")
 
 
 def find_release_iso() -> str | None:

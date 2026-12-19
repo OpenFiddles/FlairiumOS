@@ -158,6 +158,22 @@ for app in "${APPS[@]}"; do
             "$dir/files/$share/icons/hicolor/scalable/apps/$app.svg"
     done
     install -m 0644 "apps/$app/share/$app.svg" "$dir/$app.svg"
+    requires='{}'
+    if [ "$app" = flarium-archive ]; then
+        # Flair Archive drives these engines. unzip, zip, 7zip, libstdc++ and
+        # libgcc are in the public index; tar, gzip and xz are local .airp
+        # packages under packages/local.
+        requires='{
+    "unzip": "",
+    "zip": "",
+    "7zip": "",
+    "tar": "",
+    "gzip": "",
+    "xz": "",
+    "libstdc++": "",
+    "libgcc": ""
+  }'
+    fi
     cat > "$dir/package.json" <<EOF
 {
   "format": 2,
@@ -171,7 +187,7 @@ for app in "${APPS[@]}"; do
   "description": "${DESCRIPTIONS[$app]}",
   "icon": "$app.svg",
   "scope": "system",
-  "requires": {},
+  "requires": $requires,
   "conflicts": [],
   "provides": ["cmd:$app"]
 }

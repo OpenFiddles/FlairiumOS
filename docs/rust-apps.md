@@ -98,16 +98,16 @@ binding switches over with the default (see Migration).
 
 ### Ark → Flarium Archive
 
-Backend owns listing, extracting, and creating archives by driving tools
-already in the base system (`tar`, and `bsdtar`/`unzip`/`zip` if we add them
-as declared dependencies) rather than reimplementing formats in std-only
-Rust — std has no zip/tar. Formats for v1: `.tar`, `.tar.gz`, `.tar.xz`,
-`.zip`; `.7z`/`.rar` only if a tool we ship reads them. Safety is the real
+Backend owns listing, extracting, and creating archives by driving declared
+engine packages installed with the app (`unzip`, `zip` and `7zip` from the
+public index; local `.airp` packages `tar`, `gzip` and `xz`) rather than
+reimplementing formats in std-only Rust — std has no zip/tar. Formats for
+v1: `.tar`, `.tar.gz`, `.tar.xz`, `.zip`, `.7z`. Safety is the real
 work: refuse absolute paths and `../` escapes on extract (the same staged,
 hash-checked discipline AirCake already applies to `.airp` unpacking), never
 overwrite without asking. QML is the file list, extract/create dialogs, and
-progress. Double-clicking an archive in Files opens Archive; "Compress…"
-in Files calls it too.
+progress. Double-clicking an archive in Files opens Archive; "Compress…" in
+Files calls it too.
 
 ### Discover → Flarium Store *(fills an existing gap)*
 

@@ -1,0 +1,171 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "3814f95ae6538a007bde22a394ba7112c490755ac92e8b848b54117057810799",
+    "commit": "289357ec7195af033bf305dd199f2a414d8d264a",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "4c4dc5bdf55808f4b01bbde192c7a9a31b595078c7afe2de6bf23a763c49c49b",
+    "format": "apk",
+    "origin": "xz",
+    "pkgver": "5.8.5-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xz-5.8.5-r0.apk"
+  },
+  "description": "Library and CLI tools for XZ and LZMA compressed files",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://tukaani.org/xz/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "xz",
+  "provides": [
+    "cmd:lzcat",
+    "cmd:lzcmp",
+    "cmd:lzdiff",
+    "cmd:lzegrep",
+    "cmd:lzfgrep",
+    "cmd:lzgrep",
+    "cmd:lzless",
+    "cmd:lzma",
+    "cmd:lzmadec",
+    "cmd:lzmainfo",
+    "cmd:lzmore",
+    "cmd:unlzma",
+    "cmd:unxz",
+    "cmd:xz",
+    "cmd:xzcat",
+    "cmd:xzcmp",
+    "cmd:xzdec",
+    "cmd:xzdiff",
+    "cmd:xzegrep",
+    "cmd:xzfgrep",
+    "cmd:xzgrep",
+    "cmd:xzless",
+    "cmd:xzmore"
+  ],
+  "provides_versioned": {
+    "cmd:lzcat": "==5.8.5",
+    "cmd:lzcmp": "==5.8.5",
+    "cmd:lzdiff": "==5.8.5",
+    "cmd:lzegrep": "==5.8.5",
+    "cmd:lzfgrep": "==5.8.5",
+    "cmd:lzgrep": "==5.8.5",
+    "cmd:lzless": "==5.8.5",
+    "cmd:lzma": "==5.8.5",
+    "cmd:lzmadec": "==5.8.5",
+    "cmd:lzmainfo": "==5.8.5",
+    "cmd:lzmore": "==5.8.5",
+    "cmd:unlzma": "==5.8.5",
+    "cmd:unxz": "==5.8.5",
+    "cmd:xz": "==5.8.5",
+    "cmd:xzcat": "==5.8.5",
+    "cmd:xzcmp": "==5.8.5",
+    "cmd:xzdec": "==5.8.5",
+    "cmd:xzdiff": "==5.8.5",
+    "cmd:xzegrep": "==5.8.5",
+    "cmd:xzfgrep": "==5.8.5",
+    "cmd:xzgrep": "==5.8.5",
+    "cmd:xzless": "==5.8.5",
+    "cmd:xzmore": "==5.8.5"
+  },
+  "release": 0,
+  "replaces": [],
+  "requires": {
+    "xz-libs": ""
+  },
+  "scope": "system",
+  "sha256": "854098bacb31a2baee4f011bac450fb892a3c417337632f3b47caf4392357b33",
+  "size": 313401,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzcat",
+      "target": "xz"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzcmp",
+      "target": "xzdiff"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzdiff",
+      "target": "xzdiff"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzegrep",
+      "target": "xzgrep"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzfgrep",
+      "target": "xzgrep"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzgrep",
+      "target": "xzgrep"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzless",
+      "target": "xzless"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzma",
+      "target": "xz"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/lzmore",
+      "target": "xzmore"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/unlzma",
+      "target": "xz"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/unxz",
+      "target": "xz"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/xzcat",
+      "target": "xz"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/xzcmp",
+      "target": "xzdiff"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/xzegrep",
+      "target": "xzgrep"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/xzfgrep",
+      "target": "xzgrep"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1",
+    "so:liblzma.so.5"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/xz.airp",
+  "version": "5.8.5"
+}

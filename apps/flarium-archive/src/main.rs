@@ -1,5 +1,6 @@
 //! flarium-archive -- Flair Archive, list/extract/create archives.
-//! Engines: unzip/zip, tar, 7z (already in the FlairiumOS image).
+//! Engines: unzip/zip, 7zip and tar with gzip/xz. The flarium-archive AirCake
+//! package requires them, so the image installs them with the app.
 //! Extraction is traversal-guarded before anything is unpacked. Std-only Rust.
 use std::env;
 use std::fs;

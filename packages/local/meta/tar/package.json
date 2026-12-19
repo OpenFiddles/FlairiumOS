@@ -1,0 +1,51 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "ec5ec961e7f584397f29cbf5621e390a2431216e4f260a4773f9f037b3057073",
+    "commit": "42e55f3af538fc79d9583d5236bbb3e39934bcf2",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "698dbaa4bd9f69ca7b979e30b8c040977675d7fc09316ca0ebf7b12164fa1f89",
+    "format": "apk",
+    "origin": "tar",
+    "pkgver": "1.35-r3",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "tar-1.35-r3.apk"
+  },
+  "description": "Utility used to store, backup, and transport files",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.gnu.org/software/tar/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Carlo Landmeter <clandmeter@alpinelinux.org>",
+  "name": "tar",
+  "provides": [
+    "cmd:tar"
+  ],
+  "provides_versioned": {
+    "cmd:tar": "==1.35"
+  },
+  "release": 3,
+  "replaces": [],
+  "requires": {
+    "acl-libs": ""
+  },
+  "scope": "system",
+  "sha256": "cf3121402a73037463164d2e9a739b2b2add0d0e6cd2f3505ae2a82f4be57e4b",
+  "size": 211009,
+  "special_modes": {},
+  "symlinks": [],
+  "system_requires": [
+    "so:libacl.so.1",
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/tar.airp",
+  "version": "1.35"
+}

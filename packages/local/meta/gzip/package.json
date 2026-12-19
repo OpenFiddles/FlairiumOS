@@ -1,0 +1,90 @@
+{
+  "apk_scripts": [],
+  "arch": [
+    "x86_64"
+  ],
+  "conffiles": [],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "1995c0a2f637543c8efdedf4eeb46b0764d4a86df0103fd50952dc02bb5d6967",
+    "commit": "31b5077b8dadb9faf80202c2db186e13ab304985",
+    "converter": "apk2airp 0.1.0",
+    "datahash": "c1bd8e4943ac568800c61fb4ff4de75e19567fd6a1ddfa36ce2be6559bed972e",
+    "format": "apk",
+    "origin": "gzip",
+    "pkgver": "1.14-r2",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "gzip-1.14-r2.apk"
+  },
+  "description": "Popular data compression program",
+  "format": 2,
+  "generated_files": [],
+  "homepage": "https://www.gnu.org/software/gzip/",
+  "hooks": [],
+  "icon": "",
+  "license": "GPL-3.0-or-later",
+  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
+  "name": "gzip",
+  "provides": [
+    "cmd:gunzip",
+    "cmd:gzexe",
+    "cmd:gzip",
+    "cmd:uncompress",
+    "cmd:zcat",
+    "cmd:zcmp",
+    "cmd:zdiff",
+    "cmd:zegrep",
+    "cmd:zfgrep",
+    "cmd:zforce",
+    "cmd:zgrep",
+    "cmd:zless",
+    "cmd:zmore",
+    "cmd:znew"
+  ],
+  "provides_versioned": {
+    "cmd:gunzip": "==1.14",
+    "cmd:gzexe": "==1.14",
+    "cmd:gzip": "==1.14",
+    "cmd:uncompress": "==1.14",
+    "cmd:zcat": "==1.14",
+    "cmd:zcmp": "==1.14",
+    "cmd:zdiff": "==1.14",
+    "cmd:zegrep": "==1.14",
+    "cmd:zfgrep": "==1.14",
+    "cmd:zforce": "==1.14",
+    "cmd:zgrep": "==1.14",
+    "cmd:zless": "==1.14",
+    "cmd:zmore": "==1.14",
+    "cmd:znew": "==1.14"
+  },
+  "release": 2,
+  "replaces": [],
+  "requires": {},
+  "scope": "system",
+  "sha256": "6f5fed670440fe3ded27377fc3321fddc04f4946fdefc47a8c67ef2433767bda",
+  "size": 129134,
+  "special_modes": {},
+  "symlinks": [
+    {
+      "kind": "materialized",
+      "path": "usr/bin/gunzip",
+      "target": "/bin/gunzip"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/gzip",
+      "target": "/bin/gzip"
+    },
+    {
+      "kind": "materialized",
+      "path": "usr/bin/uncompress",
+      "target": "/bin/gunzip"
+    }
+  ],
+  "system_requires": [
+    "so:libc.musl-x86_64.so.1"
+  ],
+  "triggers": [],
+  "url": "http://127.0.0.1:18080/gzip.airp",
+  "version": "1.14"
+}

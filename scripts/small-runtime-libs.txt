@@ -84,6 +84,7 @@ libpsl
 libseat
 libsharpyuv
 libsm
+libstdc++
 libtasn1
 libunistring
 libuuid
