@@ -382,6 +382,20 @@ fn find_flarium_root(wanted: Option<&str>, log: &Log) -> Option<String> {
             // Flarium's live root expects that.
             if mount(loop_path, "/newroot", "ext4", libc::MS_RDONLY as libc::c_ulong, "") {
                 if Path::new("/newroot/etc/flarium-disk").exists() {
+                    // Live root: overlay a RAM upper on the read-only CD root,
+                    // so the live system (Flair Store, user tools) is writable.
+                    // Writes stay in RAM and are gone after a reboot.
+                    let _ = fs::create_dir_all("/over/upper");
+                    let _ = fs::create_dir_all("/over/work");
+                    if mount(
+                        "overlay",
+                        "/newroot",
+                        "overlay",
+                        0,
+                        "lowerdir=/newroot,upperdir=/over/upper,workdir=/over/work",
+                    ) {
+                        log.say("optical: live root is a RAM overlay on the read-only medium");
+                    }
                     return Some(loop_path.to_string());
                 }
                 umount("/newroot");

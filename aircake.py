@@ -95,6 +95,12 @@ def save_json(path: Path, data: dict):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, indent=2) + "\n")
+    # db.json and index-cache.json are read by the non-root Store window too;
+    # keep them readable whatever umask the root action inherited.
+    try:
+        os.chmod(tmp, 0o644)
+    except OSError:
+        pass
     tmp.replace(path)
 
 def _fsync_dir(path: Path):
@@ -130,6 +136,10 @@ def _write_json_durable(path: Path, data: dict):
         f.write(json.dumps(data, indent=2) + "\n")
         f.flush()
         os.fsync(f.fileno())
+    try:
+        os.chmod(tmp, 0o644)
+    except OSError:
+        pass
     os.replace(tmp, path)
     _fsync_dir(path.parent)
 

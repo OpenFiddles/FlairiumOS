@@ -1,14 +1,41 @@
 //! flarium-store -- Flair Store, the AirCake frontend.
 //! Reads AirCake's cached index and installed database; installs and removes
-//! through `aircake -y install/remove`. Std-only Rust, QML via plasmawindowed.
+//! through aircake. System changes are elevated with doas (the desktop user is
+//! in wheel); the Store window asks for the password, keeps the window open
+//! until the action ends, and shows the result or error text inside the window.
+//! Std-only Rust, QML via plasmawindowed.
+use std::collections::HashSet;
 use std::env;
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 const VERSION: &str = "0.2.0";
 const APP: &str = "flarium-store";
 const PLUGIN: &str = "org.flarium.store";
+
+// Linux pty ioctls (x86_64 and aarch64 share these values).
+const TIOCSCTTY: u64 = 0x540E;
+const TIOCGPTN: u64 = 0x80045430;
+const TIOCSPTLCK: u64 = 0x40045431;
+
+extern "C" {
+    fn geteuid() -> u32;
+    fn setsid() -> i32;
+    fn ioctl(fd: i32, request: u64, ...) -> i32;
+}
+
+fn is_root() -> bool {
+    unsafe { geteuid() == 0 }
+}
 
 #[derive(Debug, Clone)]
 enum Json { Null, Bool(bool), Num(String), Str(String), Arr(Vec<Json>), Obj(Vec<(String, Json)>) }
@@ -26,8 +53,7 @@ struct Parser<'a> { b: &'a [u8], i: usize }
 impl<'a> Parser<'a> {
     fn parse(text: &'a str) -> Option<Json> {
         let mut p = Parser { b: text.as_bytes(), i: 0 };
-        let v = p.value()?;
-        Some(v)
+        p.value()
     }
     fn ws(&mut self) { while self.i < self.b.len() && (self.b[self.i] as char).is_ascii_whitespace() { self.i += 1; } }
     fn value(&mut self) -> Option<Json> {
@@ -166,7 +192,7 @@ fn load_index() -> Option<Vec<(String, String, String)>> {
 }
 
 fn packages() -> Vec<Pkg> {
-    let installed: std::collections::HashSet<String> = load_installed().into_iter().map(|(n, _)| n).collect();
+    let installed: HashSet<String> = load_installed().into_iter().map(|(n, _)| n).collect();
     if let Some(index) = load_index() {
         return index.into_iter().map(|(name, version, description)| Pkg {
             installed: installed.contains(&name), name, version, description,
@@ -177,12 +203,8 @@ fn packages() -> Vec<Pkg> {
     }).collect()
 }
 
-fn aircake(args: &[&str]) -> i32 {
-    let bin = env::var("FLARIUM_AIRCAKE_BIN").unwrap_or_else(|_| "aircake".into());
-    match Command::new(&bin).args(args).status() {
-        Ok(s) => s.code().unwrap_or(1),
-        Err(e) => { eprintln!("flarium-store: cannot run {bin}: {e}"); 1 }
-    }
+fn aircake_bin() -> String {
+    env::var("FLARIUM_AIRCAKE_BIN").unwrap_or_else(|_| "aircake".into())
 }
 
 fn json_escape(s: &str) -> String {
@@ -199,26 +221,20 @@ fn json_escape(s: &str) -> String {
 }
 
 fn json_field(raw: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{}\"", key);
-    let mut rest = raw.find(&needle)? + needle.len();
-    let b = raw.as_bytes();
-    while rest < b.len() && (b[rest] == b' ' || b[rest] == b':' || b[rest] == b'\t') { rest += 1; }
-    if rest >= b.len() || b[rest] != b'"' { return None; }
-    rest += 1;
-    let mut out = String::new();
-    let mut chars = raw[rest..].chars();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' => return Some(out),
-            '\\' => match chars.next()? {
-                'n' => out.push('\n'), 'r' => out.push('\r'), 't' => out.push('\t'),
-                '"' => out.push('"'), '\\' => out.push('\\'), '/' => out.push('/'),
-                other => out.push(other),
-            },
-            c => out.push(c),
-        }
+    let json = Parser::parse(raw)?;
+    json.get(key).and_then(|v| v.as_str()).map(|s| s.to_string())
+}
+
+// AirCake package names are lowercase letters, digits, '.', '_', '+' and '-'.
+// The Store refuses anything else before it reaches a privileged helper.
+fn valid_package(name: &str) -> bool {
+    if name.is_empty() || name.len() > 128 { return false; }
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_lowercase() || c.is_ascii_digit() => {}
+        _ => return false,
     }
-    Some(out)
+    chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '+' | '-'))
 }
 
 fn usage() {
@@ -230,6 +246,7 @@ usage: flarium-store [--window]\n\
        flarium-store install <package>\n\
        flarium-store remove <package>\n\
        flarium-store update\n\
+       flarium-store --privileged <update|install|remove> [package]\n\
        flarium-store --version");
 }
 
@@ -246,36 +263,391 @@ fn qml_path() -> Option<PathBuf> {
     if local.is_file() { Some(local) } else { None }
 }
 
-fn data_json() -> String {
-    let dir = aircake_dir();
-    let has_index = dir.join("index-cache.json").is_file();
-    let pkgs = packages();
-    let mut s = format!("{{\"indexAvailable\":{},\"packages\":[", if has_index { "true" } else { "false" });
-    for (i, p) in pkgs.iter().enumerate() {
+fn packages_json() -> String {
+    let mut s = String::from("[");
+    for (i, p) in packages().iter().enumerate() {
         if i > 0 { s.push(','); }
         s.push_str(&format!("{{\"name\":{},\"version\":{},\"description\":{},\"installed\":{}}}",
             json_escape(&p.name), json_escape(&p.version), json_escape(&p.description),
             if p.installed { "true" } else { "false" }));
     }
-    s.push_str("]}");
+    s.push(']');
     s
 }
 
-fn handle_action(raw: &str) -> i32 {
-    let action = json_field(raw, "action").unwrap_or_default();
-    match action.as_str() {
-        "install" => {
-            let Some(pkg) = json_field(raw, "package") else { eprintln!("flarium-store: install needs a package"); return 2; };
-            aircake(&["-y", "install", &pkg])
-        }
-        "remove" => {
-            let Some(pkg) = json_field(raw, "package") else { eprintln!("flarium-store: remove needs a package"); return 2; };
-            aircake(&["-y", "remove", &pkg])
-        }
-        "update" => aircake(&["update"]),
-        "refresh" => 0,
-        other => { eprintln!("flarium-store: unknown action: {other}"); 2 }
+fn state_json(port: u16, token: &str) -> String {
+    let has_index = aircake_dir().join("index-cache.json").is_file();
+    let autotest = env::var("FLARIUM_STORE_AUTOTEST").map(|v| v == "1").unwrap_or(false);
+    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"packages\":{}}}",
+        if has_index { "true" } else { "false" }, port, json_escape(token),
+        if autotest { "true" } else { "false" }, packages_json())
+}
+
+// Run the privileged part of an action. This branch is reached only through
+// doas (or when flarium-store already runs as root), and it refuses to run
+// without root so a direct call cannot bypass the password check.
+fn privileged_aircake(action: &str, package: Option<&str>) -> (bool, String) {
+    if !is_root() {
+        return (false, format!("{APP}: --privileged needs root; run it through doas"));
     }
+    let args: Vec<String> = match action {
+        "update" => vec!["update".into()],
+        "install" | "remove" => {
+            let Some(pkg) = package else {
+                return (false, format!("{APP}: {action} needs a package name"));
+            };
+            if !valid_package(pkg) {
+                return (false, format!("{APP}: invalid package name: {pkg}"));
+            }
+            vec!["-y".into(), action.into(), pkg.into()]
+        }
+        other => return (false, format!("{APP}: unknown action: {other}")),
+    };
+    let bin = aircake_bin();
+    match Command::new(&bin).args(&args).output() {
+        Ok(out) => {
+            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+            let err = String::from_utf8_lossy(&out.stderr);
+            if !err.is_empty() {
+                if !text.is_empty() && !text.ends_with('\n') { text.push('\n'); }
+                text.push_str(&err);
+            }
+            let ok = out.status.success();
+            if ok {
+                println!("{}", text.trim_end());
+            } else {
+                let msg = if text.trim().is_empty() {
+                    format!("aircake {action} failed with exit {}", out.status.code().unwrap_or(1))
+                } else {
+                    text.trim().to_string()
+                };
+                eprintln!("{msg}");
+            }
+            (ok, text.trim().to_string())
+        }
+        Err(e) => {
+            let msg = format!("{APP}: cannot run {bin}: {e}");
+            eprintln!("{msg}");
+            (false, msg)
+        }
+    }
+}
+
+// Open a pty pair for doas, so doas can ask for the password on /dev/tty even
+// when the Store was started from the desktop menu with no terminal.
+fn open_pty() -> Result<(File, File), String> {
+    let master = OpenOptions::new().read(true).write(true).open("/dev/ptmx")
+        .map_err(|e| format!("cannot open /dev/ptmx: {e}"))?;
+    let fd = master.as_raw_fd();
+    let mut unlock: i32 = 0;
+    if unsafe { ioctl(fd, TIOCSPTLCK, &mut unlock as *mut i32) } != 0 {
+        return Err(format!("cannot unlock pty: {}", std::io::Error::last_os_error()));
+    }
+    let mut number: u32 = 0;
+    if unsafe { ioctl(fd, TIOCGPTN, &mut number as *mut u32) } != 0 {
+        return Err(format!("cannot read pty number: {}", std::io::Error::last_os_error()));
+    }
+    let slave = OpenOptions::new().read(true).write(true)
+        .open(format!("/dev/pts/{number}"))
+        .map_err(|e| format!("cannot open /dev/pts/{number}: {e}"))?;
+    Ok((master, slave))
+}
+
+// Run the Store itself as root through doas. The password comes from the
+// window, is written to the pty only when doas asks for it, and is never put
+// on a command line or in the environment.
+fn run_elevated(action: &str, package: Option<&str>, password: &str) -> (bool, String) {
+    if is_root() {
+        return privileged_aircake(action, package);
+    }
+    let exe = match env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return (false, format!("{APP}: cannot find own executable: {e}")),
+    };
+    let doas = env::var("FLARIUM_DOAS_BIN").unwrap_or_else(|_| "doas".into());
+    let (master, slave) = match open_pty() {
+        Ok(pair) => pair,
+        Err(e) => return (false, format!("{APP}: {e}")),
+    };
+    let slave_fd = slave.as_raw_fd();
+    let slave_err = match slave.try_clone() {
+        Ok(f) => f,
+        Err(e) => return (false, format!("{APP}: cannot use pty: {e}")),
+    };
+    let mut master_writer = match master.try_clone() {
+        Ok(f) => f,
+        Err(e) => return (false, format!("{APP}: cannot use pty: {e}")),
+    };
+
+    let mut cmd = Command::new(&doas);
+    cmd.arg("--").arg(&exe).arg("--privileged").arg(action);
+    if let Some(pkg) = package { cmd.arg(pkg); }
+    cmd.stdin(Stdio::from(slave));
+    cmd.stdout(Stdio::piped());
+    // doas writes its password prompt to stderr and reads the answer from
+    // /dev/tty; put stderr on the pty too so the prompt reaches our reader.
+    cmd.stderr(Stdio::from(slave_err));
+    cmd.env_remove("FLARIUM_STORE_PASSWORD");
+    unsafe {
+        cmd.pre_exec(move || {
+            if setsid() < 0 { return Err(std::io::Error::last_os_error()); }
+            // The pty slave becomes the controlling terminal, so doas can open
+            // /dev/tty and read the password from it.
+            if ioctl(slave_fd, TIOCSCTTY, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return (false, format!("{APP}: cannot run {doas}: {e}")),
+    };
+
+    // Drop the Command now: it still owns the parent's copies of the pty
+    // slave fds. If they stay open, the master never sees EOF when doas exits
+    // and the pty reader thread blocks forever.
+    drop(cmd);
+    // Read the pty and answer doas's password prompt.
+    let password = password.replace(['\r', '\n'], "");
+    let pw_for_pty = password.clone();
+    let pty_thread = thread::spawn(move || {
+        let mut reader = BufReader::new(master);
+        let mut seen = String::new();
+        let mut captured = String::new();
+        let mut attempts = 0u8;
+        let mut buf = [0u8; 256];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let chunk = String::from_utf8_lossy(&buf[..n]).into_owned();
+                    captured.push_str(&chunk);
+                    seen.push_str(&chunk);
+                    // Answer every password prompt (doas retries after a wrong
+                    // password, up to its own limit), then let it exit instead
+                    // of waiting for input that never comes.
+                    if seen.to_lowercase().contains("password") && attempts < 4 {
+                        let _ = master_writer.write_all(pw_for_pty.as_bytes());
+                        let _ = master_writer.write_all(b"\n");
+                        let _ = master_writer.flush();
+                        attempts += 1;
+                        seen.clear();
+                    } else if seen.len() > 512 {
+                        let tail = seen.split_off(seen.len() - 64);
+                        seen = tail;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        captured
+    });
+
+    let out = match child.wait_with_output() {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = pty_thread.join();
+            return (false, format!("{APP}: doas failed: {e}"));
+        }
+    };
+    let pty_text = pty_thread.join().unwrap_or_default()
+        .replace(&password, "[hidden]");
+    // Keep doas's error lines, drop its echoed password prompt line.
+    let pty_clean: String = pty_text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .filter(|l| !l.to_lowercase().contains("password:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let err = String::from_utf8_lossy(&out.stderr);
+    let mut extra = String::new();
+    extra.push_str(&err);
+    if !pty_clean.trim().is_empty() {
+        if !extra.is_empty() && !extra.ends_with('\n') { extra.push('\n'); }
+        extra.push_str(pty_clean.trim());
+    }
+    if !extra.trim().is_empty() {
+        if !text.is_empty() && !text.ends_with('\n') { text.push('\n'); }
+        text.push_str(&extra);
+    }
+    let ok = out.status.success();
+    let mut message = text.trim().to_string();
+    if message.is_empty() {
+        if ok {
+            message = match action {
+                "update" => "Index updated.".into(),
+                "install" => format!("Installed {}.", package.unwrap_or("")),
+                "remove" => format!("Removed {}.", package.unwrap_or("")),
+                _ => "Done.".into(),
+            };
+        } else {
+            message = format!("{doas} failed with exit {}.", out.status.code().unwrap_or(1));
+        }
+    }
+    (ok, message)
+}
+
+// One action from the window. Returns the JSON the QML shows.
+fn handle_action(raw: &str) -> String {
+    let action = json_field(raw, "action").unwrap_or_default();
+    let package = json_field(raw, "package").unwrap_or_default();
+    let mut password = json_field(raw, "password").unwrap_or_default();
+    if password.is_empty() {
+        if let Ok(path) = env::var("FLARIUM_STORE_PASSWORD_FILE") {
+            if let Ok(text) = fs::read_to_string(&path) {
+                password = text.trim_end_matches(['\r', '\n']).to_string();
+            }
+        }
+    }
+    let pkg = if package.is_empty() { None } else { Some(package.as_str()) };
+    let result = match action.as_str() {
+        "install" | "remove" => {
+            match pkg {
+                Some(p) if valid_package(p) => run_elevated(&action, pkg, &password),
+                Some(p) => (false, format!("Invalid package name: {p}")),
+                None => (false, format!("{action} needs a package name")),
+            }
+        }
+        "update" => run_elevated("update", None, &password),
+        "refresh" => (true, "Refreshed.".into()),
+        other => (false, format!("Unknown action: {other}")),
+    };
+    let has_index = aircake_dir().join("index-cache.json").is_file();
+    let mut message = result.1;
+    if message.len() > 8000 { message.truncate(8000); }
+    format!("{{\"ok\":{},\"message\":{},\"indexAvailable\":{},\"packages\":{}}}",
+        if result.0 { "true" } else { "false" },
+        json_escape(&message),
+        if has_index { "true" } else { "false" },
+        packages_json())
+}
+
+fn token_matches(a: &str, b: &str) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff = 0u8;
+    for (x, y) in a.bytes().zip(b.bytes()) { diff |= x ^ y; }
+    diff == 0
+}
+
+fn write_http(stream: &mut TcpStream, status: &str, body: &str) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Methods: POST, GET, OPTIONS\r\nConnection: close\r\n\r\n",
+        body.len());
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+    let _ = stream.flush();
+}
+
+fn serve_client(mut stream: TcpStream, token: &str) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_length = 0usize;
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if header_end.is_none() {
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = Some(pos + 4);
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                        for line in head.lines() {
+                            if let Some(v) = line.strip_prefix("content-length:") {
+                                content_length = v.trim().parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                }
+                if let Some(end) = header_end {
+                    if buf.len() >= end + content_length { break; }
+                }
+                if buf.len() > 1024 * 1024 { break; }
+            }
+            Err(_) => break,
+        }
+    }
+    let Some(end) = header_end else {
+        write_http(&mut stream, "400 Bad Request", "{\"ok\":false,\"message\":\"bad request\"}");
+        return;
+    };
+    let head = String::from_utf8_lossy(&buf[..end]).into_owned();
+    let first = head.lines().next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    if method == "OPTIONS" {
+        write_http(&mut stream, "204 No Content", "");
+        return;
+    }
+    if method == "GET" && path == "/data" {
+        let has_index = aircake_dir().join("index-cache.json").is_file();
+        let body = format!("{{\"indexAvailable\":{},\"packages\":{}}}",
+            if has_index { "true" } else { "false" }, packages_json());
+        write_http(&mut stream, "200 OK", &body);
+        return;
+    }
+    if method == "GET" && path.starts_with("/autotest?") {
+        // Test automation only: return the action the boot proof asked the
+        // real window to run. The password is read from a user-owned file and
+        // never written into the generated QML.
+        let query = &path["/autotest?".len()..];
+        let got = query.split('&').find_map(|pair| {
+            let (k, v) = pair.split_once('=')?;
+            if k == "token" { Some(v.to_string()) } else { None }
+        }).unwrap_or_default();
+        if !token_matches(&got, token) {
+            write_http(&mut stream, "403 Forbidden", "{\"ok\":false,\"message\":\"bad token\"}");
+            return;
+        }
+        if env::var("FLARIUM_STORE_AUTOTEST").map(|v| v == "1").unwrap_or(false) {
+            let action = env::var("FLARIUM_STORE_AUTOTEST_ACTION").unwrap_or_else(|_| "update".into());
+            let package = env::var("FLARIUM_STORE_AUTOTEST_PACKAGE").unwrap_or_default();
+            let mut password = String::new();
+            if let Ok(p) = env::var("FLARIUM_STORE_AUTOTEST_PASSWORD_FILE") {
+                if let Ok(t) = fs::read_to_string(p) {
+                    password = t.trim_end_matches(['\r', '\n']).to_string();
+                }
+            }
+            let body = format!("{{\"action\":{},\"package\":{},\"password\":{}}}",
+                json_escape(&action), json_escape(&package), json_escape(&password));
+            write_http(&mut stream, "200 OK", &body);
+        } else {
+            write_http(&mut stream, "404 Not Found", "{\"ok\":false,\"message\":\"no autotest\"}");
+        }
+        return;
+    }
+    if method == "POST" && path == "/action" {
+        let body = String::from_utf8_lossy(&buf[end..]).into_owned();
+        let got = json_field(&body, "token").unwrap_or_default();
+        if !token_matches(&got, token) {
+            write_http(&mut stream, "403 Forbidden", "{\"ok\":false,\"message\":\"bad token\",\"indexAvailable\":false,\"packages\":[]}");
+            return;
+        }
+        let response = handle_action(&body);
+        println!("flarium-store: action result {}", response);
+        let _ = std::io::stdout().flush();
+        write_http(&mut stream, "200 OK", &response);
+        return;
+    }
+    write_http(&mut stream, "404 Not Found", "{\"ok\":false,\"message\":\"not found\"}");
+}
+
+fn make_token() -> String {
+    let mut bytes = [0u8; 16];
+    if let Ok(mut f) = File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut bytes);
+    } else {
+        let seed = format!("{}-{}", std::process::id(), VERSION);
+        for (i, b) in seed.bytes().enumerate() { bytes[i % 16] ^= b; }
+    }
+    let mut out = String::new();
+    for b in bytes { out.push_str(&format!("{b:02x}")); }
+    out
 }
 
 fn open_window() -> i32 {
@@ -286,7 +658,16 @@ fn open_window() -> i32 {
     if !template.contains("@FLARIUM_DATA@") {
         eprintln!("flarium-store: {} has no @FLARIUM_DATA@", src.display()); return 1;
     }
-    let qml = template.replace("@FLARIUM_DATA@", &data_json());
+    let listener = match TcpListener::bind("127.0.0.1:0") {
+        Ok(l) => l,
+        Err(e) => { eprintln!("flarium-store: cannot bind local bridge: {e}"); return 1; }
+    };
+    let port = match listener.local_addr() {
+        Ok(a) => a.port(),
+        Err(e) => { eprintln!("flarium-store: cannot read bridge address: {e}"); return 1; }
+    };
+    let token = make_token();
+    let qml = template.replace("@FLARIUM_DATA@", &state_json(port, &token));
     let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share"));
     let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
@@ -301,16 +682,92 @@ fn open_window() -> i32 {
     if let Err(e) = fs::write(pkg.join("metadata.json"), meta) {
         eprintln!("flarium-store: cannot write metadata: {e}"); return 1;
     }
-    let out = match Command::new("plasmawindowed").arg(PLUGIN).output() {
-        Ok(o) => o, Err(e) => { eprintln!("flarium-store: cannot start plasmawindowed: {e}"); return 1; }
-    };
-    let combined = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    for line in combined.lines() {
-        if let Some(at) = line.find("FLARIUM_ACTION ") {
-            return handle_action(line[at + "FLARIUM_ACTION ".len()..].trim());
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = stop.clone();
+    let token_thread = token.clone();
+    let server = thread::spawn(move || {
+        let _ = listener.set_nonblocking(true);
+        while !stop_thread.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    serve_client(stream, &token_thread);
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
         }
+    });
+
+    let mut child = match Command::new("plasmawindowed").arg(PLUGIN)
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("flarium-store: cannot start plasmawindowed: {e}");
+            stop.store(true, Ordering::Relaxed);
+            let _ = server.join();
+            return 1;
+        }
+    };
+    let mut readers = Vec::new();
+    if let Some(out) = child.stdout.take() {
+        readers.push(thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                println!("{line}");
+                let _ = std::io::stdout().flush();
+            }
+        }));
     }
-    if out.status.success() { 0 } else { out.status.code().unwrap_or(1) }
+    if let Some(err) = child.stderr.take() {
+        readers.push(thread::spawn(move || {
+            for line in BufReader::new(err).lines().map_while(Result::ok) {
+                eprintln!("{line}");
+                let _ = std::io::stderr().flush();
+            }
+        }));
+    }
+    let status = child.wait();
+    stop.store(true, Ordering::Relaxed);
+    let _ = server.join();
+    for r in readers { let _ = r.join(); }
+    match status {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => { eprintln!("flarium-store: plasmawindowed failed: {e}"); 1 }
+    }
+}
+
+// CLI actions elevate with doas. A password file (for boot proofs and
+// scripted checks) goes through the pty helper; otherwise doas asks on the
+// current terminal itself.
+fn cli_elevated(action: &str, package: Option<&str>) -> i32 {
+    if is_root() {
+        let (ok, msg) = privileged_aircake(action, package);
+        return if ok { 0 } else { println!("{}", msg); 1 };
+    }
+    if let Ok(path) = env::var("FLARIUM_STORE_PASSWORD_FILE") {
+        let password = match fs::read_to_string(&path) {
+            Ok(t) => t.trim_end_matches(['\r', '\n']).to_string(),
+            Err(e) => { eprintln!("{APP}: cannot read password file {path}: {e}"); return 1; }
+        };
+        let (ok, msg) = run_elevated(action, package, &password);
+        if !msg.is_empty() { println!("{msg}"); }
+        return if ok { 0 } else { 1 };
+    }
+    let exe = match env::current_exe() {
+        Ok(p) => p,
+        Err(e) => { eprintln!("{APP}: cannot find own executable: {e}"); return 1; }
+    };
+    let doas = env::var("FLARIUM_DOAS_BIN").unwrap_or_else(|_| "doas".into());
+    let mut cmd = Command::new(&doas);
+    cmd.arg("--").arg(&exe).arg("--privileged").arg(action);
+    if let Some(pkg) = package { cmd.arg(pkg); }
+    match cmd.status() {
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => { eprintln!("{APP}: cannot run {doas}: {e}"); 1 }
+    }
 }
 
 fn main() {
@@ -318,6 +775,13 @@ fn main() {
     let code = match args.first().map(|s| s.as_str()) {
         None => open_window(),
         Some("--window") | Some("window") => open_window(),
+        Some("--privileged") => {
+            let action = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            let pkg = args.get(2).map(|s| s.as_str());
+            let (ok, msg) = privileged_aircake(action, pkg);
+            if !ok { eprintln!("{msg}"); }
+            if ok { 0 } else { 1 }
+        }
         Some("--version") | Some("-V") => { println!("{APP} {VERSION}"); 0 }
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
         Some("list") => {
@@ -344,14 +808,16 @@ fn main() {
             0
         }
         Some("install") => match args.get(1) {
-            Some(pkg) => aircake(&["-y", "install", pkg]),
+            Some(pkg) if valid_package(pkg) => cli_elevated("install", Some(pkg)),
+            Some(pkg) => { eprintln!("flarium-store: invalid package name: {pkg}"); 2 }
             None => { eprintln!("flarium-store: install needs a package"); 2 }
         },
         Some("remove") => match args.get(1) {
-            Some(pkg) => aircake(&["-y", "remove", pkg]),
+            Some(pkg) if valid_package(pkg) => cli_elevated("remove", Some(pkg)),
+            Some(pkg) => { eprintln!("flarium-store: invalid package name: {pkg}"); 2 }
             None => { eprintln!("flarium-store: remove needs a package"); 2 }
         },
-        Some("update") => aircake(&["update"]),
+        Some("update") => cli_elevated("update", None),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };
     if code != 0 { std::process::exit(code); }

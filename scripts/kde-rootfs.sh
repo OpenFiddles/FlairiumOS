@@ -103,7 +103,10 @@ PACKAGES_DISPLAY="xvfb x11vnc xrandr xwd iproute2"
 ALPINE_TRACE='(alpine-release|alpine-baselayout|alpine-minirootfs|apk-tools|Alpine Linux)'
 
 alpine_trace_count() {
-    { grep -rIl -E "$ALPINE_TRACE" "$R" 2>/dev/null || true; } | wc -l
+    # The AirCake index cache is package data from the signed public indexes
+    # (it lists converted package names such as alpine-baselayout); it is not
+    # an Alpine OS file in the image.
+    { grep -rIl --exclude=index-cache.json -E "$ALPINE_TRACE" "$R" 2>/dev/null || true; } | wc -l
 }
 
 require_aircake() {
@@ -229,18 +232,24 @@ EOF
     AIRCAKE_ROOT="$R" "$AIRCAKE_BIN" -y install $pkgs
     cleanup_aircake_work
 
-    # The local source, key, index cache, staging dir and per-package metadata
-    # copy are build-time only. The package DB keeps the guest paths, not the
-    # build host prefix.
+    # The local source and its key are build-time only. The package DB keeps
+    # the guest paths, not the build host prefix.
     install -m 0644 aircake-sources.json "$R/etc/aircake/sources.json"
     rm -f "$R/etc/aircake/trusted-keys/local.pub"
-    rm -rf "$R/opt/aircake" "$R/var/lib/aircake/index-cache.json" \
+    rm -rf "$R/opt/aircake" \
         "$R/var/lib/aircake/staging" "$R/var/lib/aircake/transaction" \
         "$R/var/lib/aircake/transaction.json" "$R/var/lib/aircake/hooks.log"
     if [ -d "$R/var/lib/aircake" ]; then
         find "$R/var/lib/aircake" -maxdepth 1 -name '*.json' -type f \
             -exec sed -i "s|$R/|/|g" {} +
     fi
+    # Build the shopfront catalogue cache from the public signed indexes only
+    # (the temporary local index is gone) and ship it. A fresh image then has
+    # a real catalogue in Flair Store before anyone presses Fetch Index.
+    AIRCAKE_ROOT="$R" "$AIRCAKE_BIN" --refresh update
+    [ -s "$R/var/lib/aircake/index-cache.json" ] || {
+        echo "kde-rootfs: FATAL: index cache was not built" >&2; exit 1;
+    }
 }
 
 # Clean up textual Alpine build-provenance strings left by converted packages
@@ -338,6 +347,9 @@ install_desktop_overlay() {
     install -m 0755 aircake.py "$R/usr/local/bin/aircake"
     install -m 0644 packages.conf "$R/etc/aircake.conf"
     install -m 0644 rootfs-kde/doas-flarium.conf "$R/etc/doas.d/flarium.conf"
+    # doas must be setuid root for a non-root wheel user to elevate; the
+    # package install does not keep the setuid bit.
+    [ -f "$R/usr/bin/doas" ] && chmod 4755 "$R/usr/bin/doas"
     install -m 0644 rootfs-kde/plymouthd.conf "$R/etc/plymouth/plymouthd.conf"
     install -m 0644 rootfs-kde/flarium-installer.qml "$R/usr/share/flarium/flarium-installer.qml"
     install -m 0755 scripts/flarium-aird.py "$R/usr/local/bin/flarium-aird.py"
@@ -500,7 +512,7 @@ check_no_alpine() {
     if [ "$traces" != 0 ] || [ -e "$R/etc/apk" ] || [ -e "$R/etc/alpine-release" ] \
        || [ -e "$R/lib/apk" ] || [ -e "$R/bin/busybox" ]; then
         echo "kde-rootfs: FATAL: Alpine trace in $R ($traces files)" >&2
-        grep -rIl -E "$ALPINE_TRACE" "$R" 2>/dev/null | head -20 >&2 || true
+        grep -rIl --exclude=index-cache.json -E "$ALPINE_TRACE" "$R" 2>/dev/null | head -20 >&2 || true
         exit 1
     fi
     echo "  alpine:     0 files (/etc/apk, /etc/alpine-release, /lib/apk, busybox absent)"

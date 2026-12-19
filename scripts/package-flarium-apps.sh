@@ -211,6 +211,8 @@ write_mimeapps > "$dir/files/etc/xdg/mimeapps.list"
 write_mimeapps > "$dir/files/usr/local/share/flarium/defaults/mimeapps.list"
 install -m 0755 "$ROOT/scripts/flarium-apps-check.sh" \
     "$dir/files/usr/local/bin/flarium-apps-check"
+install -m 0755 "$ROOT/scripts/flarium-store-check.sh" \
+    "$dir/files/usr/local/bin/flarium-store-check"
 chmod 0644 "$dir/files/etc/xdg/mimeapps.list" \
            "$dir/files/usr/local/share/flarium/defaults/mimeapps.list"
 cat > "$dir/package.json" <<EOF

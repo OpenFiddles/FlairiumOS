@@ -141,6 +141,12 @@ APPS_ARCHIVE_FORMATS = ("zip", "tar.gz", "7z")
 APPS_ARCHIVE_DONE = "apps: archive formats 3/3 ok"
 APPS_OPEN = ("flarium-notes", "flarium-archive")
 APPS_OPEN_DONE = "apps: file open handlers 2/2 ok"
+APPS_STORE = (
+    "apps: store password check ok",
+    "apps: store fetch index ok",
+    "apps: store install hello ok",
+    "apps: store remove hello ok",
+)
 
 # What the guest says when it gets further. Each one is a line the image
 # already prints to the serial port: nothing is added inside the guest for this
@@ -231,7 +237,8 @@ def setup_prompts(profile: str) -> tuple[tuple[str, str], ...]:
 # QEMU key names for the characters the answers use.
 KEY_NAMES = {c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789"}
 KEY_NAMES.update({" ": "spc", "-": "minus", ".": "dot", "/": "slash",
-                  ">": "shift-dot", "|": "shift-backslash"})
+                  ">": "shift-dot", "|": "shift-backslash",
+                  "_": "shift-minus", "=": "equal"})
 
 passed = 0
 failed = 0
@@ -404,6 +411,19 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
         problems.append("the guest did not prove these apps open the file "
                         "passed by their desktop entry: " + ", ".join(open_missing))
 
+    store_missing = []
+    for line in APPS_STORE:
+        if not re.search(rf"(?:installer: )?{re.escape(line)}(?: .*)?$", text, re.MULTILINE):
+            store_missing.append(line.rsplit(" ", 1)[0])
+    if store_missing:
+        problems.append("the guest did not prove these Flair Store actions as "
+                        "a non-root desktop user: " + ", ".join(store_missing))
+    if not re.search(r"(?:installer: )?apps: store proof [0-9]+/[0-9]+ ok", text,
+                     re.MULTILINE):
+        problems.append("the serial log has no successful Flair Store proof "
+                        "summary from flarium-store-check (stores lines: "
+                        + str(text.count("apps: store ") ) + ")")
+
     if problems:
         return False, "; ".join(problems)
     return True, ("the guest reported all five Flair apps present and starting: "
@@ -411,7 +431,9 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
                   + "; all five installed by AirCake from the local index; "
                   "text/plain, image/png and application/zip default to the "
                   "Flair apps; kate, ark and spectacle absent; Flair Archive "
-                  "listed, extracted and created real zip, tar.gz and 7z files")
+                  "listed, extracted and created real zip, tar.gz and 7z files; "
+                  "Flair Store refreshed the index, installed and removed the "
+                  "real hello package through doas as a non-root user")
 
 
 def find_release_iso() -> str | None:
@@ -1158,6 +1180,38 @@ def main() -> int:
                     report("FAIL", "keyboard", detail,
                            f"see {log_path}; when Xorg lists no keyboard, look at udevd "
                            "and /run/udev first, then the input driver and XKB data")
+                if typed:
+                    # Real Flair Store proof in the same konsole window as the
+                    # desktop user: doas password check, index refresh, install
+                    # and remove of the real hello package, and the in-window
+                    # error path against a package that does not exist.
+                    stage = "store"
+                    type_text(sock, "FLARIUM_STORE_PROOF_SERIAL=1 flarium-store-check --password flarium")
+                    end = max(started + timeout, time.monotonic() + 240)
+                    store_ok = False
+                    store_detail = ""
+                    while time.monotonic() < end:
+                        text = read_log(log_path)
+                        if "apps: store proof done" in text:
+                            store_ok = True
+                            break
+                        if "apps: store proof" in text and "FAILED" in text:
+                            line = [ln for ln in text.splitlines()
+                                    if "apps: store" in ln and "FAILED" in ln][-1]
+                            store_detail = line.strip()
+                            break
+                        time.sleep(0.5)
+                    if store_ok:
+                        report("PASS", "store",
+                               "Flair Store boot proof done: doas password check, "
+                               "index fetch, install and remove of hello, and the "
+                               "in-window error path with the window still open")
+                    else:
+                        ok = False
+                        report("FAIL", "store",
+                               store_detail or "Flair Store proof did not finish "
+                               "(no 'apps: store proof done' in the serial log)",
+                               f"see {log_path}")
     finally:
         if proc.poll() is None:
             try:

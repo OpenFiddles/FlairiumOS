@@ -48,10 +48,68 @@ The AirCake frontend. AirP creates packages, AirCake manages them,
 the Store is the friendly face — it never reimplements package
 management. Reads AirCake's cached index
 (`/var/lib/aircake/index-cache.json`) and installed db
-(`/var/lib/aircake/db.json`); Install/Remove shell out to
-`aircake -y install/remove`. CLI: `list`, `search <q>`, `installed`,
-`install|remove <pkg>`, `update`. No cached index yet: the window
-offers "Fetch index".
+(`/var/lib/aircake/db.json`); Install and Remove run
+`aircake -y install/remove`, and Fetch Index runs `aircake update`.
+
+**Catalogue on a fresh image.** `scripts/kde-rootfs.sh` no longer deletes
+the index cache. After it removes the build-time local index and restores
+`/etc/aircake/sources.json` (the signed public indexes `flairium-packages`
+and `flairium-kde-desktop` sources), it runs `AIRCake_ROOT=... aircake
+--refresh update` against those public indexes and ships the resulting
+`/var/lib/aircake/index-cache.json`. Every index in that cache was checked
+against `/etc/aircake/trusted-keys/openfiddles.pub` before it was written.
+So a fresh image opens with the real public catalogue and the five local
+Flair apps marked installed, not an empty five-card shop. Fetch Index
+refreshes the same cache at runtime.
+
+**Elevation.** The Store uses a Rust helper that asks for the password in
+the window and runs doas (the setup user is in `wheel`; `doas-flarium.conf`
+is `permit persist :wheel`, and `scripts/kde-rootfs.sh` restores the setuid
+bit on `/usr/bin/doas` because the converted package installs it as 0755).
+QML sends every action to the Rust backend
+over a token-protected loopback HTTP bridge. The backend opens a pty,
+runs `doas -- /usr/local/bin/flarium-store --privileged <action> ...`,
+writes the password only when doas prints its prompt on the pty, and never
+puts the password in argv, the environment or a log. The `--privileged`
+branch refuses to run without root and accepts only `update`, `install`
+and `remove` with a validated AirCake package name. There is no root
+daemon, no full-time root shell and no `permit nopass` rule. When a person
+runs the CLI (`flarium-store install <pkg>`), doas prompts on that
+terminal; a password file via `FLARIUM_STORE_PASSWORD_FILE` is only for
+boot proofs and scripted checks.
+
+**Window.** The window stays open while an action runs. QML shows the
+running state ("Working: installing hello..."), then the result or the
+error text from aircake/doas inside the window, refreshes the installed
+state from the new package list, and remains usable after a failure.
+Nothing calls `Qt.quit()` for an action. The old `FLARIUM_ACTION` stdout
+line protocol is gone; the loopback bridge also ignores the action
+requests unless they carry the process's random token.
+
+**Boot proof.** `scripts/flarium-apps-check.sh` runs the new
+`/usr/local/bin/flarium-store-check` as a non-root user in the boot smoke:
+it proves doas refuses a wrong password, refreshes the index and shows the
+cache exists, installs the real `hello` package (aircake installed gains
+it and `/usr/local/bin/hello` is on disk), removes it (both are gone),
+and — when `plasmawindowed` and a display are present — opens the real
+window, asks it to install a package that does not exist, and checks that
+the error text appears in a `FLARIUM_STORE_STATE` line from the window
+while the process stays alive. On the live small installer image there is
+no user account yet, so the check makes a temporary `wheel` user with a
+random password and removes it and its home again in the same boot. The
+release ISO's root is read-only on the medium, so `flarium-initrd` mounts
+the live root as an overlay with a RAM upper layer; without that the live
+session could not run the proof (or install anything) because every write
+would fail. Writes in the live session stay in RAM and are gone on reboot.
+In
+the installer boot session there is no Plasma/`plasmawindowed` or display,
+so the window error step is skipped there and reported as
+`apps: store window skipped`; it runs on a Full desktop session (run
+`flarium-store-check --password-file FILE` as the desktop user with
+`DISPLAY=:0`).
+
+CLI: `list`, `search <q>`, `installed`, `install|remove <pkg>`,
+`update`, `--privileged <update|install|remove> [pkg]`.
 
 ## Flair Settings 0.2.0
 
@@ -158,6 +216,10 @@ dependencies and no C.
   starts with `--version`, that `aircake installed` and the AirCake db
   list all five as installed packages from the local index, that the MIME
   defaults are set, and that kate, ark and spectacle are absent. It also
+  runs `flarium-store-check` as a non-root user to prove doas password
+  elevation, the index refresh, install and remove of the real `hello`
+  package, and (when a display and `plasmawindowed` are present) the
+  in-window error path. It also
   builds real `.zip`, `.tar.gz` and `.7z` files with known contents, runs
   `flarium-archive list`, `extract` and `create` on them, and checks that
   the extracted files match the inputs. It opens a real text file and a real

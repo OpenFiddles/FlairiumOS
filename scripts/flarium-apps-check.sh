@@ -323,4 +323,126 @@ else
     echo "apps: file open handlers $open_ok/$open_n ok"
 fi
 
-[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$shot_ok" = 1 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ] && [ "$open_ok" -eq 2 ]
+# Flair Store: real actions as a non-root desktop user through doas. On the
+# fresh installer image there is no desktop user yet, so a temporary wheel user
+# with a random password is created for this proof and removed again; an
+# installed image runs the proof from the desktop user instead when the smoke
+# harness passes FLARIUM_STORE_PROOF_PASSWORD.
+store_ok=1
+store_n=0
+if [ -x "$ROOT_PREFIX/usr/local/bin/flarium-store-check" ] && [ -x "$ROOT_PREFIX/usr/local/bin/flarium-store" ]; then
+    store_user=""
+    store_pw=""
+    store_created=0
+    store_tmp_home=""
+    if [ "$(id -u)" != 0 ]; then
+        echo "apps: store boot proof skipped (not root; run flarium-store-check as this user)"
+        store_n=1
+    elif [ -f "$ROOT_PREFIX/etc/flarium/setup.conf" ]; then
+        if [ -n "${FLARIUM_STORE_PROOF_PASSWORD:-}" ]; then
+            store_user=$(sed -n 's/^USERNAME=//p' "$ROOT_PREFIX/etc/flarium/setup.conf" | head -1)
+            store_pw=$FLARIUM_STORE_PROOF_PASSWORD
+        else
+            echo "apps: store boot proof skipped (installed image: run flarium-store-check as the desktop user)"
+            store_n=1
+        fi
+    else
+        # Fresh live installer image: no user account exists yet. The boot
+        # smoke has no desktop session yet, so bring the wired network up here
+        # for the Store fetch-index step (best effort; offline still reports).
+        if command -v ip >/dev/null 2>&1 && ! ip route 2>/dev/null | grep -q '^default ' \
+           && [ -x /usr/local/bin/flarium-network ]; then
+            /usr/local/bin/flarium-network up 2>&1 | while IFS= read -r line; do
+                echo "apps: store net: $line"
+            done
+        fi
+        store_user="storeproof"
+        if id "$store_user" >/dev/null 2>&1; then
+            echo "apps: store boot proof skipped ($store_user already exists)"
+            store_n=1
+        elif command -v flarium-useradd >/dev/null 2>&1 \
+             && command -v flarium-passwd >/dev/null 2>&1 \
+             && [ -x /usr/lib/flarium/flarium-su ]; then
+            store_pw=$(python3 -c 'import secrets; print(secrets.token_hex(12))')
+            if flarium-useradd -D -s /bin/sh -h "/home/$store_user" "$store_user" >/dev/null 2>&1 \
+               && flarium-addgroup "$store_user" wheel >/dev/null 2>&1 \
+               && printf '%s\n' "$store_pw" | flarium-passwd --set "$store_user" >/dev/null 2>&1; then
+                store_created=1
+                store_tmp_home="/home/$store_user"
+            else
+                echo "apps: store boot proof skipped (could not create the temporary test user)"
+                store_n=1
+            fi
+        else
+            echo "apps: store boot proof skipped (user tools are not installed)"
+            store_n=1
+        fi
+    fi
+
+    if [ -n "$store_user" ] && [ -n "$store_pw" ]; then
+        store_out=$(mktemp "${TMPDIR:-/tmp}/flarium-store-proof.XXXXXX" 2>/dev/null) || store_out=""
+        if [ -n "$store_out" ]; then
+            if [ "$(id -u)" = 0 ]; then
+                printf '%s\n' "$store_pw" | /usr/lib/flarium/flarium-su -l "$store_user" \
+                    -c 'FLARIUM_STORE_PASSWORD_STDIN=1 /usr/local/bin/flarium-store-check' \
+                    > "$store_out" 2>&1
+                store_rc=$?
+            else
+                FLARIUM_STORE_PASSWORD_STDIN=1 /usr/local/bin/flarium-store-check > "$store_out" 2>&1
+                store_rc=$?
+            fi
+            cat "$store_out"
+            if [ "$store_rc" -eq 0 ] && grep -q '^apps: store proof [0-9]/[0-9] ok' "$store_out" 2>/dev/null; then
+                store_n=1
+            else
+                store_ok=0
+                store_n=1
+            fi
+            rm -f "$store_out"
+        else
+            echo "apps: store proof FAILED (cannot create the output file)"
+            store_ok=0
+            store_n=1
+        fi
+    fi
+
+    if [ "$store_created" = 1 ]; then
+        python3 - "$store_user" <<'PYSTORE'
+import sys
+
+user = sys.argv[1]
+for path in ("/etc/passwd", "/etc/shadow"):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        continue
+    lines = [line for line in lines if not line.startswith(user + ":")]
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+for path in ("/etc/group", "/etc/gshadow"):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        continue
+    out = []
+    for line in lines:
+        if line.startswith(user + ":"):
+            continue
+        parts = line.split(":")
+        if len(parts) >= 4 and parts[3]:
+            parts[3] = ",".join(m for m in parts[3].split(",") if m and m != user)
+            line = ":".join(parts)
+        out.append(line)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(out) + "\n")
+PYSTORE
+        [ -n "$store_tmp_home" ] && rm -rf "$store_tmp_home"
+    fi
+else
+    echo "apps: store boot proof skipped (flarium-store-check is not installed)"
+    store_n=1
+fi
+
+[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$shot_ok" = 1 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ] && [ "$open_ok" -eq 2 ] && [ "$store_ok" = 1 ] && [ "$store_n" = 1 ]
