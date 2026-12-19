@@ -226,6 +226,14 @@ fi
 # builds the window data from it; the rendered window cannot be seen in this
 # boot session. The QML the app writes must carry the file's contents (Notes)
 # or the archive's entry names (Archive), not an empty window.
+run_open_cmd() {
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 10 sh -c "$1"
+    else
+        sh -c "$1"
+    fi
+}
+
 open_proof() {  # open_proof <desktop> <file> <home> <log>
     desktop=$1
     file=$2
@@ -243,9 +251,23 @@ open_proof() {  # open_proof <desktop> <file> <home> <log>
         unset WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET
         HOME="$home" XDG_DATA_HOME="$home/.local/share" \
         XDG_CONFIG_HOME="$home/.config" XDG_RUNTIME_DIR="$home/run" \
-            timeout 10 sh -c "$cmd"
+            run_open_cmd "$cmd"
     ) > "$log" 2>&1
     return 0
+}
+
+debug_open() {  # debug_open <label> <log> <qml> <content> <path>
+    out=$(tr '\n' '|' < "$2" 2>/dev/null || true)
+    if [ -f "$3" ]; then
+        content_ok=no
+        grep -Fq "$4" "$3" 2>/dev/null && content_ok=yes
+        path_ok=no
+        grep -Fq "$5" "$3" 2>/dev/null && path_ok=yes
+        qml="yes(content=$content_ok path=$path_ok)"
+    else
+        qml=no
+    fi
+    echo "apps: debug $1 out=[${out:-<empty>}] qml=$qml"
 }
 
 open_ok=0
@@ -270,6 +292,7 @@ else
         open_ok=$((open_ok + 1))
     else
         echo "apps: open flarium-notes file FAILED"
+        debug_open notes "$notes_out" "$notes_qml" 'flair notes file open proof 61' "$notes_file"
     fi
 
     mkdir -p "$open_work/src"
@@ -294,6 +317,7 @@ else
         open_ok=$((open_ok + 1))
     else
         echo "apps: open flarium-archive file FAILED"
+        debug_open archive "$archive_out" "$archive_qml" 'proof-entry.txt' "$archive_file"
     fi
     rm -rf "$open_work"
     echo "apps: file open handlers $open_ok/$open_n ok"
