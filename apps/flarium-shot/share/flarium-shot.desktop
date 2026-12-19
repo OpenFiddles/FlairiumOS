@@ -7,6 +7,5 @@ Exec=/usr/local/bin/flarium-shot --window
 Icon=flarium-shot
 Terminal=false
 Categories=Graphics;Utility;
-MimeType=image/png;
 Keywords=Flair;Shot;Screenshot;Capture;Screen;
 StartupNotify=true

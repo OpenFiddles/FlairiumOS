@@ -13,6 +13,19 @@ PlasmoidItem {
     property var appData: @FLARIUM_DATA@
     property string selected: ""
     property string selectedName: ""
+    property string openedPath: ""
+    property string openedName: ""
+    property var openedEntries: []
+
+    Component.onCompleted: {
+        if (appData.opened && appData.opened.path) {
+            openedPath = appData.opened.path
+            openedName = appData.opened.name || "archive"
+            openedEntries = appData.opened.entries || []
+            selected = openedPath
+            selectedName = openedName
+        }
+    }
 
     function send(action, path, dest) {
         var obj = { action: action }
@@ -69,6 +82,45 @@ PlasmoidItem {
                     anchors.margins: 16
                     anchors.topMargin: 34
                     spacing: 8
+                    Rectangle {
+                        visible: root.openedPath !== ""
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 150
+                        radius: 6
+                        color: "#0f2b3d"
+                        border.color: "#ffb27a"
+                        border.width: 1
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 4
+                            Text {
+                                Layout.fillWidth: true
+                                text: "OPENED: " + root.openedName + " (" + root.openedEntries.length + " entries)"
+                                color: "#fff7ed"; font.pixelSize: 13; font.bold: true
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.openedPath
+                                color: "#b9d2e0"; font.pixelSize: 10
+                                elide: Text.ElideMiddle
+                            }
+                            ListView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                spacing: 2
+                                model: root.openedEntries
+                                delegate: Text {
+                                    width: ListView.view.width
+                                    text: modelData
+                                    color: "#a9ddf5"; font.pixelSize: 12
+                                    elide: Text.ElideMiddle
+                                }
+                            }
+                        }
+                    }
                     Text { text: "ARCHIVES"; color: "#ffb27a"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2 }
                     ListView {
                         id: list

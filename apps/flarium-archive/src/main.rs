@@ -15,7 +15,7 @@ fn kind(path: &str) -> Option<&'static str> {
     let lower = path.to_lowercase();
     if lower.ends_with(".zip") { Some("zip") }
     else if lower.ends_with(".7z") { Some("7z") }
-    else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar.xz") || lower.ends_with(".txz") || lower.ends_with(".tar") { Some("tar") }
+    else if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".tar.xz") || lower.ends_with(".txz") || lower.ends_with(".tar.bz2") || lower.ends_with(".tbz2") || lower.ends_with(".tar") { Some("tar") }
     else { None }
 }
 
@@ -153,11 +153,13 @@ fn scanned() -> Vec<PathBuf> {
 
 fn usage() {
     println!("flarium-archive {VERSION} -- Flair Archive\n\
-usage: flarium-archive [--window]\n\
+usage: flarium-archive [--window [archive]]\n\
+       flarium-archive open <archive>\n\
        flarium-archive list <archive>\n\
        flarium-archive extract <archive> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
-       flarium-archive --version");
+       flarium-archive --version\n\
+With an archive, the window shows its entries and extracts it.");
 }
 
 fn json_escape(s: &str) -> String {
@@ -209,7 +211,7 @@ fn qml_path() -> Option<PathBuf> {
     if local.is_file() { Some(local) } else { None }
 }
 
-fn data_json() -> String {
+fn data_json(opened: Option<(&str, &[String])>) -> String {
     let files = scanned();
     let mut s = String::from("{\"archives\":[");
     for (i, p) in files.iter().enumerate() {
@@ -219,7 +221,21 @@ fn data_json() -> String {
         s.push_str(&format!("{{\"name\":{},\"path\":{},\"size\":{}}}",
             json_escape(name), json_escape(&p.display().to_string()), size));
     }
-    s.push_str("]}");
+    s.push_str("],\"opened\":");
+    match opened {
+        Some((path, entries)) => {
+            let name = Path::new(path).file_name().and_then(|n| n.to_str()).unwrap_or("archive");
+            s.push_str(&format!("{{\"name\":{},\"path\":{},\"entries\":[",
+                json_escape(name), json_escape(path)));
+            for (i, e) in entries.iter().enumerate() {
+                if i > 0 { s.push(','); }
+                s.push_str(&json_escape(e));
+            }
+            s.push_str("]}");
+        }
+        None => s.push_str("null"),
+    }
+    s.push('}');
     s
 }
 
@@ -251,7 +267,20 @@ fn handle_action(raw: &str) -> i32 {
     }
 }
 
-fn open_window() -> i32 {
+fn open_window(archive_arg: Option<String>) -> i32 {
+    let opened_entries = match archive_arg {
+        Some(path) => match entries(&path) {
+            Ok(list) => {
+                println!("flarium-archive: opened archive {} ({} entries)", path, list.len());
+                Some((path, list))
+            }
+            Err(e) => {
+                eprintln!("flarium-archive: {e}");
+                return 1;
+            }
+        },
+        None => None,
+    };
     let Some(src) = qml_path() else { eprintln!("flarium-archive: QML window file not found"); return 1; };
     let template = match fs::read_to_string(&src) {
         Ok(t) => t, Err(e) => { eprintln!("flarium-archive: cannot read {}: {e}", src.display()); return 1; }
@@ -259,7 +288,8 @@ fn open_window() -> i32 {
     if !template.contains("@FLARIUM_DATA@") {
         eprintln!("flarium-archive: {} has no @FLARIUM_DATA@", src.display()); return 1;
     }
-    let qml = template.replace("@FLARIUM_DATA@", &data_json());
+    let opened_ref = opened_entries.as_ref().map(|(p, e)| (p.as_str(), e.as_slice()));
+    let qml = template.replace("@FLARIUM_DATA@", &data_json(opened_ref));
     let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{}/.local/share", env::var("HOME").unwrap_or_else(|_| "/tmp".into())));
     let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
     if let Err(e) = fs::create_dir_all(pkg.join("contents/ui")) {
@@ -288,8 +318,12 @@ fn open_window() -> i32 {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
-        None => open_window(),
-        Some("--window") | Some("window") => open_window(),
+        None => open_window(None),
+        Some("--window") | Some("window") => open_window(args.get(1).cloned()),
+        Some("open") => {
+            let Some(path) = args.get(1) else { eprintln!("flarium-archive: open needs an archive"); exit(2); };
+            open_window(Some(path.clone()))
+        }
         Some("--version") | Some("-V") => { println!("{APP} {VERSION}"); 0 }
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
         Some("list") => match args.get(1) {
@@ -320,3 +354,5 @@ fn main() {
     };
     if code != 0 { std::process::exit(code); }
 }
+
+fn exit(code: i32) -> ! { std::process::exit(code) }

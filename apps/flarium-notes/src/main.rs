@@ -18,6 +18,22 @@ struct Note {
     modified: u64,
 }
 
+struct OpenFile {
+    path: String,
+    name: String,
+    body: String,
+}
+
+fn read_open_file(raw: &str) -> Result<OpenFile, String> {
+    let path = PathBuf::from(raw);
+    if !path.is_file() {
+        return Err(format!("file not found: {raw}"));
+    }
+    let body = fs::read_to_string(&path).map_err(|e| format!("cannot read {raw}: {e}"))?;
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file").to_string();
+    Ok(OpenFile { path: raw.to_string(), name, body })
+}
+
 fn notes_dir() -> PathBuf {
     if let Ok(d) = env::var("FLARIUM_NOTES_DIR") {
         return PathBuf::from(d);
@@ -146,14 +162,17 @@ fn find_note(notes: &[Note], key: &str) -> Option<Note> {
 
 fn usage() {
     println!("flarium-notes {VERSION} -- Flair Notes (FlairiumOS notebook)\n\
-usage: flarium-notes [--window]\n\
+usage: flarium-notes [--window [file]]\n\
+       flarium-notes open <file>\n\
        flarium-notes list\n\
        flarium-notes show <id|title>\n\
        flarium-notes new <title> [body]\n\
        flarium-notes save <id> <title> [body]\n\
        flarium-notes delete <id>\n\
        flarium-notes search <text>\n\
-       flarium-notes --version");
+       flarium-notes --version\n\
+With a file, the window opens that text file; SAVE FILE writes back to it \
+and SAVE TO NOTES copies it into the notebook.");
 }
 
 fn qml_path() -> Option<PathBuf> {
@@ -169,14 +188,20 @@ fn qml_path() -> Option<PathBuf> {
     if local.is_file() { Some(local) } else { None }
 }
 
-fn data_json(notes: &[Note]) -> String {
+fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
     let mut s = String::from("{\"notes\":[");
     for (i, n) in notes.iter().enumerate() {
         if i > 0 { s.push(','); }
         s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{}}}",
             json_escape(&n.id), json_escape(&n.title), json_escape(&n.body)));
     }
-    s.push_str("]}");
+    s.push_str("],\"file\":");
+    match file {
+        Some(f) => s.push_str(&format!("{{\"path\":{},\"name\":{},\"body\":{}}}",
+            json_escape(&f.path), json_escape(&f.name), json_escape(&f.body))),
+        None => s.push_str("null"),
+    }
+    s.push('}');
     s
 }
 
@@ -184,6 +209,18 @@ fn handle_action(raw: &str) -> i32 {
     let action = json_field(raw, "action").unwrap_or_default();
     let notes = load_notes();
     match action.as_str() {
+        "save-file" => {
+            let path = json_field(raw, "path").unwrap_or_default();
+            let body = json_field(raw, "body").unwrap_or_default();
+            if path.is_empty() {
+                eprintln!("flarium-notes: save-file needs a path");
+                return 2;
+            }
+            match fs::write(&path, body) {
+                Ok(()) => { println!("saved file {path}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: cannot write {path}: {e}"); 1 }
+            }
+        }
         "new" | "save" => {
             let title = json_field(raw, "title").unwrap_or_else(|| "Untitled".into());
             let body = json_field(raw, "body").unwrap_or_default();
@@ -215,7 +252,20 @@ fn handle_action(raw: &str) -> i32 {
     }
 }
 
-fn open_window() -> i32 {
+fn open_window(file_arg: Option<String>) -> i32 {
+    let open_file = match file_arg {
+        Some(raw) => match read_open_file(&raw) {
+            Ok(f) => {
+                println!("flarium-notes: opened file {} ({} bytes)", f.path, f.body.len());
+                Some(f)
+            }
+            Err(e) => {
+                eprintln!("flarium-notes: {e}");
+                return 1;
+            }
+        },
+        None => None,
+    };
     let Some(src) = qml_path() else {
         eprintln!("flarium-notes: QML window file not found");
         return 1;
@@ -229,7 +279,7 @@ fn open_window() -> i32 {
         return 1;
     }
     let notes = load_notes();
-    let qml = template.replace("@FLARIUM_DATA@", &data_json(&notes));
+    let qml = template.replace("@FLARIUM_DATA@", &data_json(&notes, open_file.as_ref()));
     let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share"));
     let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
@@ -267,8 +317,12 @@ fn open_window() -> i32 {
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
-        None => { open_window() }
-        Some("--window") | Some("window") => open_window(),
+        None => { open_window(None) }
+        Some("--window") | Some("window") => open_window(args.get(1).cloned()),
+        Some("open") => {
+            let Some(file) = args.get(1) else { eprintln!("flarium-notes: open needs a file"); exit(2); };
+            open_window(Some(file.clone()))
+        }
         Some("--version") | Some("-V") => { println!("{APP} {VERSION}"); 0 }
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
         Some("list") => {

@@ -14,11 +14,25 @@ PlasmoidItem {
     property string noteId: ""
     property string noteTitle: ""
     property string noteBody: ""
+    property bool fileMode: false
+    property string filePath: ""
+    property string fileName: ""
 
     function loadNote(n) {
+        fileMode = false
+        filePath = ""
+        fileName = ""
         noteId = n.id || ""
         noteTitle = n.title || ""
         noteBody = n.body || ""
+    }
+    function loadFile(f) {
+        fileMode = true
+        filePath = f.path || ""
+        fileName = f.name || "file"
+        noteId = ""
+        noteTitle = fileName
+        noteBody = f.body || ""
     }
     function send(action, extra) {
         var obj = { action: action }
@@ -27,7 +41,8 @@ PlasmoidItem {
         Qt.quit()
     }
     Component.onCompleted: {
-        if (appData.notes && appData.notes.length > 0) loadNote(appData.notes[0])
+        if (appData.file && appData.file.path) loadFile(appData.file)
+        else if (appData.notes && appData.notes.length > 0) loadNote(appData.notes[0])
     }
 
     fullRepresentation: Rectangle {
@@ -55,8 +70,44 @@ PlasmoidItem {
                     anchors.fill: parent
                     anchors.margins: 12
                     spacing: 8
-                    Text { text: "INDEX"; color: "#ffb27a"; font.pixelSize: 13; font.bold: true; font.letterSpacing: 2 }
+                    Text {
+                        text: root.fileMode ? "OPEN FILE" : "INDEX"
+                        color: "#ffb27a"; font.pixelSize: 13; font.bold: true; font.letterSpacing: 2
+                    }
+                    Rectangle {
+                        visible: root.fileMode
+                        Layout.fillWidth: true
+                        height: 92
+                        radius: 4
+                        color: "#0f2b3d"
+                        border.color: "#ffb27a"
+                        border.width: 1
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 3
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.fileName
+                                color: "#fff7ed"; font.pixelSize: 13; font.bold: true
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.filePath
+                                color: "#b9d2e0"; font.pixelSize: 10
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "SAVE FILE writes to this path"
+                                color: "#a9ddf5"; font.pixelSize: 10
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
                     ListView {
+                        visible: !root.fileMode
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -66,8 +117,8 @@ PlasmoidItem {
                             width: ListView.view.width
                             height: 46
                             radius: 4
-                            color: root.noteId === modelData.id ? "#a9ddf5" : "#1d4a66"
-                            border.color: root.noteId === modelData.id ? "#fff7ed" : "#2a5a7a"
+                            color: !root.fileMode && root.noteId === modelData.id ? "#a9ddf5" : "#1d4a66"
+                            border.color: !root.fileMode && root.noteId === modelData.id ? "#fff7ed" : "#2a5a7a"
                             Text {
                                 anchors.fill: parent
                                 anchors.leftMargin: 12
@@ -75,13 +126,14 @@ PlasmoidItem {
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
                                 text: modelData.title
-                                color: root.noteId === modelData.id ? "#0f2b3d" : "#fff7ed"
+                                color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#fff7ed"
                                 font.pixelSize: 14
                             }
                             MouseArea { anchors.fill: parent; onClicked: root.loadNote(modelData) }
                         }
                     }
                     Rectangle {
+                        visible: !root.fileMode
                         Layout.fillWidth: true
                         height: 40
                         radius: 4
@@ -132,7 +184,17 @@ PlasmoidItem {
                     anchors.bottomMargin: 18
                     spacing: 8
 
+                    Text {
+                        visible: root.fileMode
+                        Layout.fillWidth: true
+                        text: root.fileName
+                        color: "#0f2b3d"
+                        font.pixelSize: 24
+                        font.bold: true
+                        elide: Text.ElideMiddle
+                    }
                     TextInput {
+                        visible: !root.fileMode
                         Layout.fillWidth: true
                         text: root.noteTitle
                         color: "#0f2b3d"
@@ -140,6 +202,13 @@ PlasmoidItem {
                         font.bold: true
                         selectByMouse: true
                         onTextChanged: if (activeFocus) root.noteTitle = text
+                    }
+                    Text {
+                        visible: root.fileMode
+                        Layout.fillWidth: true
+                        text: "Editing " + root.filePath + " -- SAVE FILE writes back to this file"
+                        color: "#14364e"; font.pixelSize: 11
+                        elide: Text.ElideMiddle
                     }
                     Rectangle { Layout.fillWidth: true; height: 2; color: "#f2762e"; opacity: 0.6 }
                     TextEdit {
@@ -155,11 +224,31 @@ PlasmoidItem {
                     RowLayout {
                         spacing: 10
                         Rectangle {
+                            visible: root.fileMode
+                            width: 132; height: 38; radius: 4; color: "#f2762e"
+                            Text { anchors.centerIn: parent; text: "SAVE FILE"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: if (root.filePath !== "") root.send("save-file", { path: root.filePath, body: root.noteBody })
+                            }
+                        }
+                        Rectangle {
+                            visible: root.fileMode
+                            width: 142; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "SAVE TO NOTES"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: if (root.filePath !== "") root.send("new", { title: root.fileName, body: root.noteBody })
+                            }
+                        }
+                        Rectangle {
+                            visible: !root.fileMode
                             width: 110; height: 38; radius: 4; color: "#f2762e"
                             Text { anchors.centerIn: parent; text: "SAVE"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; onClicked: root.send("save", { id: root.noteId, title: root.noteTitle, body: root.noteBody }) }
                         }
                         Rectangle {
+                            visible: !root.fileMode
                             width: 110; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
                             Text { anchors.centerIn: parent; text: "DELETE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; onClicked: if (root.noteId !== "") root.send("delete", { id: root.noteId }) }
