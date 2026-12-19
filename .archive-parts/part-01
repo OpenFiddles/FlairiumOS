@@ -1,0 +1,214 @@
+ef2433767bda  gzip.airp
+ 7bd3aae5dadb562256a2f6df45433d9f6783864e9402adaa0960a0d7ebed1a76  harfbuzz-icu.airp
+ 8dd5ac5aa3a249dfff2a2b8eb72e64860ff9dfb6b73c0775e1eae68f26c55093  hidapi.airp
+ be9d3c72611688d5af1ebae1da9f4a760867a76c00c7f53fd4b6172d5173025c  htop.airp
+@@ -142,6 +143,7 @@ fd1e7bbfc57bdc099a4f83f405bdcd319fae5b4ec26fbd14cb63900490bbe6c1  slang.airp
+ 258920bc98c1d8051d01fea136b98a38fcfaf0d3f0d3f7492b2c530e3cf1c8c7  soundtouch.airp
+ aba09356b2c4d147c75c5380a8bcb145dc52c2cf3201897c2d8cfd5781b02bf3  spandsp.airp
+ 3d274ed3256f003f0576073cba232e433d3d9511403dcd7e328a06703326e415  startup-notification.airp
++cf3121402a73037463164d2e9a739b2b2add0d0e6cd2f3505ae2a82f4be57e4b  tar.airp
+ 98d4415943e25e09488f52292124fdc419bf38a8bc9826e0c9df3b9bbbfafe7f  thunar-volman.airp
+ 3675c82807154101d6543b6128ed610102681b254dc912b79b60b1d62fe8fcf7  thunar.airp
+ 20d6f443771951b7e7e86f8856a4c5b53a21d3267293ac4ed8e3c727a0947e5c  tinyxml.airp
+@@ -177,3 +179,4 @@ ddd8e10d54197dd03fdf52be9181adb681d22e201a8e9264b085ffcb9917e542  xfdesktop.airp
+ 026cb606af268ef768325fecfb38f88fc605b31bad4693c2e1c2b45d5ebcc3ff  xrandr.airp
+ b70ce39951824c90d12bf04dc4d9afa28824bf37251a17b113e362a1c38a87c7  xvfb.airp
+ 8258b50337fca81b9fd2fba8b2d963453d1c43eb8028ff5680e81fe0ced620c1  xwd.airp
++854098bacb31a2baee4f011bac450fb892a3c417337632f3b47caf4392357b33  xz.airp
+diff --git a/packages/local/meta/flarium-apps-defaults/package.json b/packages/local/meta/flarium-apps-defaults/package.json
+index 909dadd..a6f71d7 100644
+--- a/packages/local/meta/flarium-apps-defaults/package.json
++++ b/packages/local/meta/flarium-apps-defaults/package.json
+@@ -18,8 +18,8 @@
+     "flarium-shot": ""
+   },
+   "scope": "system",
+-  "sha256": "2b55fdc1092697f190524ad70836fff5b979803f664a18dc3aa80c70c586c727",
+-  "size": 3051,
++  "sha256": "49e6e020d59812ac514955b5fd4dcddab381a896d90624d76e956d8ec85eced2",
++  "size": 3775,
+   "url": "http://127.0.0.1:18080/flarium-apps-defaults.airp",
+   "version": "0.2.0"
+ }
+diff --git a/packages/local/meta/flarium-archive/package.json b/packages/local/meta/flarium-archive/package.json
+index c8e1077..312d152 100644
+--- a/packages/local/meta/flarium-archive/package.json
++++ b/packages/local/meta/flarium-archive/package.json
+@@ -14,10 +14,19 @@
+     "cmd:flarium-archive"
+   ],
+   "release": 1,
+-  "requires": {},
++  "requires": {
++    "7zip": "",
++    "gzip": "",
++    "libgcc": "",
++    "libstdc++": "",
++    "tar": "",
++    "unzip": "",
++    "xz": "",
++    "zip": ""
++  },
+   "scope": "system",
+-  "sha256": "88d3d8639f7c06d8dbec190af6de9541da29301825931128737e1d7fc806ef9b",
+-  "size": 251267,
++  "sha256": "db6bfd6b681e3bf852a699143ffeba6def1975dbf42e45fa72a289b709e7d93a",
++  "size": 251320,
+   "url": "http://127.0.0.1:18080/flarium-archive.airp",
+   "version": "0.2.0"
+ }
+diff --git a/packages/local/meta/gzip/package.json b/packages/local/meta/gzip/package.json
+new file mode 100644
+index 0000000..f0b28d9
+--- /dev/null
++++ b/packages/local/meta/gzip/package.json
+@@ -0,0 +1,90 @@
++{
++  "apk_scripts": [],
++  "arch": [
++    "x86_64"
++  ],
++  "conffiles": [],
++  "conflicts": [],
++  "converted_from": {
++    "apk_sha256": "1995c0a2f637543c8efdedf4eeb46b0764d4a86df0103fd50952dc02bb5d6967",
++    "commit": "31b5077b8dadb9faf80202c2db186e13ab304985",
++    "converter": "apk2airp 0.1.0",
++    "datahash": "c1bd8e4943ac568800c61fb4ff4de75e19567fd6a1ddfa36ce2be6559bed972e",
++    "format": "apk",
++    "origin": "gzip",
++    "pkgver": "1.14-r2",
++    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
++    "source": "gzip-1.14-r2.apk"
++  },
++  "description": "Popular data compression program",
++  "format": 2,
++  "generated_files": [],
++  "homepage": "https://www.gnu.org/software/gzip/",
++  "hooks": [],
++  "icon": "",
++  "license": "GPL-3.0-or-later",
++  "maintainer": "Natanael Copa <ncopa@alpinelinux.org>",
++  "name": "gzip",
++  "provides": [
++    "cmd:gunzip",
++    "cmd:gzexe",
++    "cmd:gzip",
++    "cmd:uncompress",
++    "cmd:zcat",
++    "cmd:zcmp",
++    "cmd:zdiff",
++    "cmd:zegrep",
++    "cmd:zfgrep",
++    "cmd:zforce",
++    "cmd:zgrep",
++    "cmd:zless",
++    "cmd:zmore",
++    "cmd:znew"
++  ],
++  "provides_versioned": {
++    "cmd:gunzip": "==1.14",
++    "cmd:gzexe": "==1.14",
++    "cmd:gzip": "==1.14",
++    "cmd:uncompress": "==1.14",
++    "cmd:zcat": "==1.14",
++    "cmd:zcmp": "==1.14",
++    "cmd:zdiff": "==1.14",
++    "cmd:zegrep": "==1.14",
++    "cmd:zfgrep": "==1.14",
++    "cmd:zforce": "==1.14",
++    "cmd:zgrep": "==1.14",
++    "cmd:zless": "==1.14",
++    "cmd:zmore": "==1.14",
++    "cmd:znew": "==1.14"
++  },
++  "release": 2,
++  "replaces": [],
++  "requires": {},
++  "scope": "system",
++  "sha256": "6f5fed670440fe3ded27377fc3321fddc04f4946fdefc47a8c67ef2433767bda",
++  "size": 129134,
++  "special_modes": {},
++  "symlinks": [
++    {
++      "kind": "materialized",
++      "path": "usr/bin/gunzip",
++      "target": "/bin/gunzip"
++    },
++    {
++      "kind": "materialized",
++      "path": "usr/bin/gzip",
++      "target": "/bin/gzip"
++    },
++    {
++      "kind": "materialized",
++      "path": "usr/bin/uncompress",
++      "target": "/bin/gunzip"
++    }
++  ],
++  "system_requires": [
++    "so:libc.musl-x86_64.so.1"
++  ],
++  "triggers": [],
++  "url": "http://127.0.0.1:18080/gzip.airp",
++  "version": "1.14"
++}
+diff --git a/packages/local/meta/tar/package.json b/packages/local/meta/tar/package.json
+new file mode 100644
+index 0000000..6f7e3ac
+--- /dev/null
++++ b/packages/local/meta/tar/package.json
+@@ -0,0 +1,51 @@
++{
++  "apk_scripts": [],
++  "arch": [
++    "x86_64"
++  ],
++  "conffiles": [],
++  "conflicts": [],
++  "converted_from": {
++    "apk_sha256": "ec5ec961e7f584397f29cbf5621e390a2431216e4f260a4773f9f037b3057073",
++    "commit": "42e55f3af538fc79d9583d5236bbb3e39934bcf2",
++    "converter": "apk2airp 0.1.0",
++    "datahash": "698dbaa4bd9f69ca7b979e30b8c040977675d7fc09316ca0ebf7b12164fa1f89",
++    "format": "apk",
++    "origin": "tar",
++    "pkgver": "1.35-r3",
++    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
++    "source": "tar-1.35-r3.apk"
++  },
++  "description": "Utility used to store, backup, and transport files",
++  "format": 2,
++  "generated_files": [],
++  "homepage": "https://www.gnu.org/software/tar/",
++  "hooks": [],
++  "icon": "",
++  "license": "GPL-3.0-or-later",
++  "maintainer": "Carlo Landmeter <clandmeter@alpinelinux.org>",
++  "name": "tar",
++  "provides": [
++    "cmd:tar"
++  ],
++  "provides_versioned": {
++    "cmd:tar": "==1.35"
++  },
++  "release": 3,
++  "replaces": [],
++  "requires": {
++    "acl-libs": ""
++  },
++  "scope": "system",
++  "sha256": "cf3121402a73037463164d2e9a739b2b2add0d0e6cd2f3505ae2a82f4be57e4b",
++  "size": 211009,
++  "special_modes": {},
++  "symlinks": [],
++  "system_requires": [
++    "so:libacl.so.1",
++    "so:libc.musl-x86_64.so.1"
++  ],
++  "triggers": [],
++  "url": "http://127.0.0.1:18080/tar.airp",
++  "version": "1.35"
++}
+diff --git a/packages/local/meta/xz/package.json b/packages/local/meta/xz/package.json
+new file mode 1006
