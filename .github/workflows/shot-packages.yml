@@ -23,7 +23,14 @@ jobs:
       - name: Apply pending source changes
         run: |
           set -euo pipefail
-          cat shot.patch.xz.b64.* | base64 -d | xz -d > /tmp/shot.patch
+          python3 - <<'PY'
+import base64, pathlib
+parts = ['shot.patch.xz.b64.1a', 'shot.patch.xz.b64.1b', 'shot.patch.xz.b64.2', 'shot.patch.xz.b64.3', 'shot.patch.xz.b64.4']
+payload = ''.join(pathlib.Path(p).read_text().replace('#', '').replace('\n', '') for p in parts)
+pathlib.Path('/tmp/shot.patch.xz').write_bytes(base64.b64decode(payload))
+PY
+          xz -dc /tmp/shot.patch.xz > /tmp/shot.patch
+          echo "a3c90a8090326dbe18faf2052c9ec9950306e28340cfc04dcc547fd60bd68ac4  /tmp/shot.patch" | sha256sum -c -
           git apply /tmp/shot.patch
       - name: Build AirP
         run: |
@@ -45,7 +52,7 @@ jobs:
           curl -fsSL -o "$apk" https://dl-cdn.alpinelinux.org/alpine/v3.22/community/x86_64/xdg-desktop-portal-kde-6.3.6-r0.apk
           echo "35470aec18de602bdf91db71c397b07d97f623479a52199bb5af4eb98a51b5b8  $apk" | sha256sum -c -
           rm -rf /tmp/xdp-stage
-          mkdir -p /tmp/xdp-stage/files
+          mkdir -p /tmp/xdp-stage/files /tmp/airp-home
           tar xzf "$apk" -C /tmp/xdp-stage/files usr
           python3 - <<'PY'
 import json
