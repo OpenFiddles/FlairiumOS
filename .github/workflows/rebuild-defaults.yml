@@ -1,0 +1,71 @@
+name: Rebuild Flair apps defaults package
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Install Rust musl target
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add x86_64-unknown-linux-musl
+      - name: Build Flair app packages
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          bash scripts/package-flarium-apps.sh
+      - name: Keep unchanged Flair app packages
+        run: |
+          set -euo pipefail
+          git checkout HEAD -- \
+            packages/local/files/flarium-notes.airp \
+            packages/local/files/flarium-store.airp \
+            packages/local/files/flarium-settings.airp \
+            packages/local/files/flarium-shot.airp \
+            packages/local/files/flarium-archive.airp \
+            packages/local/meta/flarium-notes/package.json \
+            packages/local/meta/flarium-store/package.json \
+            packages/local/meta/flarium-settings/package.json \
+            packages/local/meta/flarium-shot/package.json \
+            packages/local/meta/flarium-archive/package.json
+      - name: Update package checksum
+        run: |
+          set -euo pipefail
+          git checkout HEAD -- packages/local/checksums.txt
+          python3 - <<'PY'
+          import hashlib
+          path = "packages/local/checksums.txt"
+          entries = {}
+          with open(path, encoding="utf-8") as handle:
+              for line in handle:
+                  line = line.strip()
+                  if not line or line.startswith("#"):
+                      continue
+                  digest, name = line.split(None, 1)
+                  entries[name.lstrip("*")] = digest
+          for name in ("flarium-apps-defaults.airp",):
+              data = open(f"packages/local/files/{name}", "rb").read()
+              entries[name] = hashlib.sha256(data).hexdigest()
+          with open(path, "w", encoding="utf-8") as handle:
+              for name in sorted(entries):
+                  handle.write(f"{entries[name]}  {name}\n")
+          PY
+      - name: Commit rebuilt package to main
+        run: |
+          set -euo pipefail
+          git config user.name "OpenFiddles"
+          git config user.email "openfiddles@users.noreply.github.com"
+          rm -f .github/workflows/rebuild-defaults.yml
+          git add -A
+          git diff --cached --stat
+          git commit -m "Rebuild Flair apps defaults with shell-based boot archive checks"
+          git push origin HEAD:main
