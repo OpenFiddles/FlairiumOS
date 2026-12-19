@@ -115,4 +115,92 @@ for old in $OLD_APPS; do
 done
 echo "apps: old apps $absent_ok/$n absent"
 
-[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$absent_ok" -eq 3 ]
+# Flair Archive: build real .zip, .tar.gz and .7z files with known contents,
+# then prove flarium-archive lists, extracts and creates each format. The
+# engine tools are installed as package requirements of flarium-archive.
+archive_ok=0
+archive_n=3
+work=$(mktemp -d "${TMPDIR:-/tmp}/flarium-archive.XXXXXX" 2>/dev/null) || work=""
+archive_bin="$ROOT_PREFIX/usr/local/bin/flarium-archive"
+if [ -z "$work" ] || [ ! -x "$archive_bin" ]; then
+    echo "apps: archive formats 0/$archive_n ok (test setup failed)"
+else
+    mkdir -p "$work/src/sub"
+    printf 'flair archive proof\n' > "$work/src/hello.txt"
+    printf 'sub directory payload\n' > "$work/src/sub/data.txt"
+    # cmp is not in the image; use shell built-ins to compare single-line files.
+    same_file() {
+        line1=""
+        line2=""
+        { IFS= read -r line1; IFS= read -r line2; } < "$1" || true
+        [ "$line1" = "$2" ] && [ -z "$line2" ]
+    }
+    for fmt in zip tar.gz 7z; do
+        engine=""
+        case "$fmt" in
+            zip) engine=zip ;;
+            tar.gz) engine=tar ;;
+            7z) engine=7z ;;
+        esac
+        judge=ok
+        if ! command -v "$engine" >/dev/null 2>&1; then
+            echo "apps: archive $fmt engine $engine MISSING"
+            judge=bad
+        else
+            source_archive="$work/source.$fmt"
+            case "$fmt" in
+                zip)
+                    (cd "$work/src" && zip -qr "$source_archive" hello.txt sub) >/dev/null 2>&1 || judge=bad
+                    ;;
+                tar.gz)
+                    (cd "$work/src" && tar -czf "$source_archive" hello.txt sub) >/dev/null 2>&1 || judge=bad
+                    ;;
+                7z)
+                    (cd "$work/src" && 7z a "$source_archive" hello.txt sub) >/dev/null 2>&1 || judge=bad
+                    ;;
+            esac
+        fi
+        if [ "$judge" = ok ]; then
+            list_out=$("$archive_bin" list "$source_archive" 2>&1) || judge=bad
+            if [ "$judge" = ok ]; then
+                printf '%s\n' "$list_out" | grep -qx 'hello.txt' || judge=bad
+                printf '%s\n' "$list_out" | grep -Eq '^sub/?$' || judge=bad
+                printf '%s\n' "$list_out" | grep -qx 'sub/data.txt' || judge=bad
+            fi
+        fi
+        if [ "$judge" = ok ]; then
+            dest="$work/source-extract-$fmt"
+            "$archive_bin" extract "$source_archive" "$dest" >/dev/null 2>&1 || judge=bad
+            if [ "$judge" = ok ] && ! same_file "$dest/hello.txt" 'flair archive proof'; then judge=bad; fi
+            if [ "$judge" = ok ] && ! same_file "$dest/sub/data.txt" 'sub directory payload'; then judge=bad; fi
+        fi
+        if [ "$judge" = ok ]; then
+            made="$work/made.$fmt"
+            (cd "$work/src" && "$archive_bin" create "$made" hello.txt sub) >/dev/null 2>&1 || judge=bad
+        fi
+        if [ "$judge" = ok ]; then
+            list_out=$("$archive_bin" list "$made" 2>&1) || judge=bad
+            if [ "$judge" = ok ]; then
+                printf '%s\n' "$list_out" | grep -qx 'hello.txt' || judge=bad
+                printf '%s\n' "$list_out" | grep -Eq '^sub/?$' || judge=bad
+                printf '%s\n' "$list_out" | grep -qx 'sub/data.txt' || judge=bad
+            fi
+        fi
+        if [ "$judge" = ok ]; then
+            dest="$work/made-extract-$fmt"
+            "$archive_bin" extract "$made" "$dest" >/dev/null 2>&1 || judge=bad
+            if [ "$judge" = ok ] && ! same_file "$dest/hello.txt" 'flair archive proof'; then judge=bad; fi
+            if [ "$judge" = ok ] && ! same_file "$dest/sub/data.txt" 'sub directory payload'; then judge=bad; fi
+        fi
+        if [ "$judge" = ok ]; then
+            echo "apps: archive $fmt list, extract, create ok"
+            archive_ok=$((archive_ok + 1))
+        else
+            echo "apps: archive $fmt FAILED"
+        fi
+    done
+    rm -rf "$work"
+    echo "apps: archive formats $archive_ok/$archive_n ok"
+fi
+
+[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ]
