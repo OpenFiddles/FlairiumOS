@@ -265,6 +265,41 @@ sanitise_rootfs() {
         [ -f "$f" ] && sed -i 's/FlariumOS is built from Alpine Linux, KDE Plasma 6 and Plymouth\./FlariumOS is built on AirBase, KDE Plasma 6 and Plymouth./' "$f"
     done
 
+    # AirCake points desktop Exec=/TryExec= at the installed binary under
+    # AIRCAKE_ROOT, and its old rewrite placed system-scope /usr/local
+    # binaries at bin/<name>. Strip the build-tree prefix so launchers in the
+    # image use guest paths, and point a missing /bin/<name> at the real
+    # /usr/local/bin/<name> when that is where the package installed it.
+    python3 - "$R" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1].rstrip("/"))
+prefix = str(root) + "/"
+for rel in ("usr/local/share/applications", "usr/share/applications"):
+    directory = root / rel
+    if not directory.is_dir():
+        continue
+    for desktop in directory.glob("*.desktop"):
+        original = desktop.read_text(encoding="utf-8", errors="replace")
+        text = original.replace(prefix, "/")
+        lines = []
+        for line in text.splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key in ("Exec", "TryExec"):
+                parts = value.split()
+                if parts and parts[0].startswith("/"):
+                    target = root / parts[0].lstrip("/")
+                    candidate = root / "usr/local/bin" / Path(parts[0]).name
+                    if not target.exists() and candidate.exists():
+                        parts[0] = "/usr/local/bin/" + Path(parts[0]).name
+                        line = key + "=" + " ".join(parts)
+            lines.append(line)
+        new_text = "\n".join(lines) + ("\n" if original.endswith("\n") else "")
+        if new_text != original:
+            desktop.write_text(new_text, encoding="utf-8")
+PY
+
     if [ -e "$R/usr/bin/pipewire" ] && [ ! -e "$R/usr/bin/pipewire-pulse" ]; then
         ln -sfn pipewire "$R/usr/bin/pipewire-pulse"
     fi
