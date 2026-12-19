@@ -1,0 +1,122 @@
+name: Rebuild Flair Shot packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Install Rust musl target
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add x86_64-unknown-linux-musl
+      - name: Apply pending source changes
+        run: |
+          set -euo pipefail
+          cat shot.patch.xz.b64.* | base64 -d | xz -d > /tmp/shot.patch
+          git apply /tmp/shot.patch
+      - name: Build AirP
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          git clone --quiet https://github.com/OpenFiddles/AirP.git cache/airp/src-repo
+          cargo build --quiet --release --manifest-path cache/airp/src-repo/Cargo.toml
+          mkdir -p cache/airp/bin
+          install -m 0755 cache/airp/src-repo/target/release/airp cache/airp/bin/airp
+      - name: Build Flair app packages
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          bash scripts/package-flarium-apps.sh
+      - name: Package xdg-desktop-portal-kde
+        run: |
+          set -euo pipefail
+          apk=/tmp/xdg-desktop-portal-kde-6.3.6-r0.apk
+          curl -fsSL -o "$apk" https://dl-cdn.alpinelinux.org/alpine/v3.22/community/x86_64/xdg-desktop-portal-kde-6.3.6-r0.apk
+          echo "35470aec18de602bdf91db71c397b07d97f623479a52199bb5af4eb98a51b5b8  $apk" | sha256sum -c -
+          rm -rf /tmp/xdp-stage
+          mkdir -p /tmp/xdp-stage/files
+          tar xzf "$apk" -C /tmp/xdp-stage/files usr
+          python3 - <<'PY'
+import json
+pkg = {
+  "arch": ["x86_64"],
+  "conflicts": [],
+  "converted_from": {
+    "apk_sha256": "35470aec18de602bdf91db71c397b07d97f623479a52199bb5af4eb98a51b5b8",
+    "commit": "a870ac60cf1509c99c38c56b38d377c6de2042cf",
+    "converter": "apk2airp 0.1.0",
+    "format": "apk",
+    "origin": "xdg-desktop-portal-kde",
+    "pkgver": "6.3.6-r0",
+    "signature": ".SIGN.RSA.alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub",
+    "source": "xdg-desktop-portal-kde-6.3.6-r0.apk"
+  },
+  "description": "A backend implementation for xdg-desktop-portal that is using Qt/KDE",
+  "format": 2,
+  "homepage": "https://phabricator.kde.org/source/xdg-desktop-portal-kde",
+  "icon": "",
+  "license": "LGPL-2.0-or-later",
+  "maintainer": "team/kde <bribbers@disroot.org>",
+  "name": "xdg-desktop-portal-kde",
+  "provides": [],
+  "release": 0,
+  "requires": {"xdg-desktop-portal": ""},
+  "scope": "system",
+  "system_requires": [
+    "so:libKF6ConfigCore.so.6", "so:libKF6ConfigGui.so.6", "so:libKF6CoreAddons.so.6",
+    "so:libKF6Crash.so.6", "so:libKF6GlobalAccel.so.6", "so:libKF6I18n.so.6",
+    "so:libKF6IconThemes.so.6", "so:libKF6ItemViews.so.6", "so:libKF6KIOCore.so.6",
+    "so:libKF6KIOFileWidgets.so.6", "so:libKF6KIOGui.so.6", "so:libKF6KIOWidgets.so.6",
+    "so:libKF6Notifications.so.6", "so:libKF6Service.so.6", "so:libKF6StatusNotifierItem.so.6",
+    "so:libKF6WindowSystem.so.6", "so:libKWaylandClient.so.6", "so:libQt6Core.so.6",
+    "so:libQt6DBus.so.6", "so:libQt6Gui.so.6", "so:libQt6PrintSupport.so.6",
+    "so:libQt6Qml.so.6", "so:libQt6Quick.so.6", "so:libQt6WaylandClient.so.6",
+    "so:libQt6Widgets.so.6", "so:libc.musl-x86_64.so.1", "so:libstdc++.so.6",
+    "so:libwayland-client.so.0", "so:libxkbcommon.so.0"
+  ],
+  "version": "6.3.6"
+}
+with open('/tmp/xdp-stage/package.json', 'w') as handle:
+    json.dump(pkg, handle, indent=2, sort_keys=True)
+    handle.write('\n')
+PY
+          HOME=/tmp/airp-home cache/airp/bin/airp make /tmp/xdp-stage --out packages/local/files/xdg-desktop-portal-kde.airp
+          cache/airp/bin/airp verify packages/local/files/xdg-desktop-portal-kde.airp
+          python3 - <<'PY'
+import json, os, hashlib
+airp = 'packages/local/files/xdg-desktop-portal-kde.airp'
+with open('/tmp/xdp-stage/package.json') as handle:
+    meta = json.load(handle)
+meta.pop('sha256', None)
+meta['url'] = 'http://127.0.0.1:18080/' + os.path.basename(airp)
+meta['sha256'] = hashlib.sha256(open(airp, 'rb').read()).hexdigest()
+meta['size'] = os.path.getsize(airp)
+os.makedirs('packages/local/meta/xdg-desktop-portal-kde', exist_ok=True)
+with open('packages/local/meta/xdg-desktop-portal-kde/package.json', 'w') as handle:
+    json.dump(meta, handle, indent=2, sort_keys=True)
+    handle.write('\n')
+lines = [l for l in open('packages/local/checksums.txt') if l.split()[-1] != 'xdg-desktop-portal-kde.airp']
+lines.append(meta['sha256'] + '  xdg-desktop-portal-kde.airp\n')
+lines.sort(key=lambda l: l.split()[-1])
+open('packages/local/checksums.txt', 'w').writelines(lines)
+PY
+      - name: Commit packages to main
+        run: |
+          set -euo pipefail
+          git config user.name "OpenFiddles"
+          git config user.email "openfiddles@users.noreply.github.com"
+          rm -f shot.patch.xz.b64.*
+          git add -A
+          git commit -m "Give Flair Shot its own X11 capture and a Wayland screenshot portal [skip ci]"
+          git push origin HEAD:main
