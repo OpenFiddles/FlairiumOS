@@ -1,0 +1,149 @@
+ = ok ]; then
++            made="$work/made.$fmt"
++            (cd "$work/src" && "$archive_bin" create "$made" hello.txt sub) >/dev/null 2>&1 || judge=bad
++        fi
++        if [ "$judge" = ok ]; then
++            list_out=$("$archive_bin" list "$made" 2>&1) || judge=bad
++            if [ "$judge" = ok ]; then
++                printf '%s\n' "$list_out" | grep -qx 'hello.txt' || judge=bad
++                printf '%s\n' "$list_out" | grep -Eq '^sub/?$' || judge=bad
++                printf '%s\n' "$list_out" | grep -qx 'sub/data.txt' || judge=bad
++            fi
++        fi
++        if [ "$judge" = ok ]; then
++            dest="$work/made-extract-$fmt"
++            "$archive_bin" extract "$made" "$dest" >/dev/null 2>&1 || judge=bad
++            if [ "$judge" = ok ] && ! cmp -s "$work/src/hello.txt" "$dest/hello.txt"; then judge=bad; fi
++            if [ "$judge" = ok ] && ! cmp -s "$work/src/sub/data.txt" "$dest/sub/data.txt"; then judge=bad; fi
++        fi
++        if [ "$judge" = ok ]; then
++            echo "apps: archive $fmt list, extract, create ok"
++            archive_ok=$((archive_ok + 1))
++        else
++            echo "apps: archive $fmt FAILED"
++        fi
++    done
++    rm -rf "$work"
++    echo "apps: archive formats $archive_ok/$archive_n ok"
++fi
++
++[ "$ok" -eq 5 ] && [ "$pkg_ok" -eq 5 ] && [ "$defaults_ok" -eq 3 ] && [ "$absent_ok" -eq 3 ] && [ "$archive_ok" -eq 3 ]
+diff --git a/scripts/kde-rootfs.sh b/scripts/kde-rootfs.sh
+index 7b5b12c..861e17d 100755
+--- a/scripts/kde-rootfs.sh
++++ b/scripts/kde-rootfs.sh
+@@ -73,7 +73,10 @@ PACKAGES_APPS="firefox gwenview okular xdg-user-dirs"
+ # replace Kate (Flair Notes), Spectacle (Flair Shot) and Ark (Flair Archive),
+ # so those three are no longer in PACKAGES_APPS. flarium-apps-defaults owns
+ # the system and skel MIME defaults that point at the Flair apps.
+-PACKAGES_FLAIR="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults"
++# Flair Archive needs real engines: unzip, zip and 7zip come from the public
++# index; tar, gzip and xz are local .airp packages under packages/local. They
++# are listed here and also in flarium-archive's package.json requires.
++PACKAGES_FLAIR="flarium-notes flarium-store flarium-settings flarium-shot flarium-archive flarium-apps-defaults unzip zip 7zip tar gzip xz libstdc++ libgcc"
+ # Plymouth is the boot splash. plymouth-drm draws it on the framebuffer, and
+ # the "script" splash plugin in the plymouth package runs Flarium's own theme
+ # (rootfs-kde/plymouth-themes/flarium). plymouth-themes keeps the stock themes
+diff --git a/scripts/package-flarium-apps.sh b/scripts/package-flarium-apps.sh
+index 5796b05..983f0e1 100755
+--- a/scripts/package-flarium-apps.sh
++++ b/scripts/package-flarium-apps.sh
+@@ -158,6 +158,22 @@ for app in "${APPS[@]}"; do
+             "$dir/files/$share/icons/hicolor/scalable/apps/$app.svg"
+     done
+     install -m 0644 "apps/$app/share/$app.svg" "$dir/$app.svg"
++    requires='{}'
++    if [ "$app" = flarium-archive ]; then
++        # Flair Archive drives these engines. unzip, zip, 7zip, libstdc++ and
++        # libgcc are in the public index; tar, gzip and xz are local .airp
++        # packages under packages/local.
++        requires='{
++    "unzip": "",
++    "zip": "",
++    "7zip": "",
++    "tar": "",
++    "gzip": "",
++    "xz": "",
++    "libstdc++": "",
++    "libgcc": ""
++  }'
++    fi
+     cat > "$dir/package.json" <<EOF
+ {
+   "format": 2,
+@@ -171,7 +187,7 @@ for app in "${APPS[@]}"; do
+   "description": "${DESCRIPTIONS[$app]}",
+   "icon": "$app.svg",
+   "scope": "system",
+-  "requires": {},
++  "requires": $requires,
+   "conflicts": [],
+   "provides": ["cmd:$app"]
+ }
+diff --git a/scripts/small-runtime-libs.txt b/scripts/small-runtime-libs.txt
+index 28a84e3..0c55382 100644
+--- a/scripts/small-runtime-libs.txt
++++ b/scripts/small-runtime-libs.txt
+@@ -84,6 +84,7 @@ libpsl
+ libseat
+ libsharpyuv
+ libsm
++libstdc++
+ libtasn1
+ libunistring
+ libuuid
+diff --git a/scripts/smoke.py b/scripts/smoke.py
+index 5533a75..a2d247a 100755
+--- a/scripts/smoke.py
++++ b/scripts/smoke.py
+@@ -122,8 +122,10 @@ AUDIO_DAEMONS = ("pipewire", "wireplumber", "pipewire-pulse")
+ # per app after running `--version` (the binary really starts); the run requires
+ # all five lines and the 5/5 summary line from the guest serial log. It also
+ # runs `aircake installed` and reads the AirCake db to prove all five are
+-# installed packages from the local index, checks the MIME defaults, and checks
+-# that kate, ark and spectacle are not shipped.
++# installed packages from the local index, checks the MIME defaults, checks
++# that kate, ark and spectacle are not shipped, and builds real .zip, .tar.gz
++# and .7z files with known contents to prove Flair Archive lists, extracts and
++# creates all three.
+ FLARIUM_APPS = ("flarium-notes", "flarium-store", "flarium-settings",
+                 "flarium-shot", "flarium-archive")
+ APPS_DONE = "apps: 5/5 present and start"
+@@ -134,6 +136,8 @@ APPS_DEFAULTS = (("text/plain", "flarium-notes.desktop"),
+ APPS_DEFAULTS_DONE = "apps: defaults 3/3 set"
+ APPS_OLD = ("kate", "ark", "spectacle")
+ APPS_OLD_DONE = "apps: old apps 3/3 absent"
++APPS_ARCHIVE_FORMATS = ("zip", "tar.gz", "7z")
++APPS_ARCHIVE_DONE = "apps: archive formats 3/3 ok"
+ 
+ # What the guest says when it gets further. Each one is a line the image
+ # already prints to the serial port: nothing is added inside the guest for this
+@@ -368,13 +372,27 @@ def prove_apps(log_path: str) -> tuple[bool, str]:
+         problems.append("the guest did not report these old apps absent: "
+                         + ", ".join(old_present))
+ 
++    if APPS_ARCHIVE_DONE not in text:
++        problems.append(f"the serial log has no '{APPS_ARCHIVE_DONE}' line for "
++                        "Flair Archive's real archive checks")
++    archive_missing = []
++    for fmt in APPS_ARCHIVE_FORMATS:
++        pattern = (rf"(?:installer: )?apps: archive {re.escape(fmt)} "
++                   "list, extract, create ok$")
++        if not re.search(pattern, text, re.MULTILINE):
++            archive_missing.append(fmt)
++    if archive_missing:
++        problems.append("Flair Archive did not prove list, extract and create "
++                        "for: " + ", ".join(archive_missing))
++
+     if problems:
+         return False, "; ".join(problems)
+     return True, ("the guest reported all five Flair apps present and starting: "
+                   + ", ".join(found)
+                   + "; all five installed by AirCake from the local index; "
+                   "text/plain, image/png and application/zip default to the "
+-                  "Flair apps; kate, ark and spectacle absent")
++                  "Flair apps; kate, ark and spectacle absent; Flair Archive "
++                  "listed, extracted and created real zip, tar.gz and 7z files")
+ 
+ 
+ def find_release_iso() -> str | None:
