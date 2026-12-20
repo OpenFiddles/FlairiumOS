@@ -2459,6 +2459,121 @@ def cmd_export(args):
           + ". Save a copy: aircake export --json > travel-kit.json")
 
 
+def parse_travel_kit(text: str) -> list:
+    """Parse a Travel Kit from `aircake export` (JSON or plain names).
+
+    Names are validated and de-duplicated; anything else is refused
+    plainly rather than guessed at, since the result feeds an install
+    command line the owner may copy.
+    """
+    stripped = text.strip()
+    entries = []
+    if stripped.startswith("{"):
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"travel kit is not valid JSON: {exc.msg}") from exc
+        if not isinstance(data, dict) or data.get("format") != "aircake-travel-kit-1":
+            raise ValueError("not an aircake-travel-kit-1 file "
+                             "(make one with: aircake export --json > travel-kit.json)")
+        raw = data.get("packages")
+        if not isinstance(raw, list):
+            raise ValueError("travel kit has no packages list")
+        for item in raw:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+                raise ValueError("travel kit package entry has no name")
+            entries.append({"name": item["name"].lower(),
+                            "version": item.get("version"),
+                            "held": bool(item.get("held")),
+                            "hold_reason": item.get("hold_reason")})
+    else:
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            entries.append({"name": line.split()[0].lower(), "version": None,
+                            "held": False, "hold_reason": None})
+    seen, kit = set(), []
+    for entry in entries:
+        if not NAME_RE.match(entry["name"]):
+            raise ValueError(f"travel kit has an unsafe package name: {entry['name']!r}")
+        if entry["name"] not in seen:
+            seen.add(entry["name"])
+            kit.append(entry)
+    return kit
+
+def import_report(kit: list, packages: dict = None) -> dict:
+    """Rebuild plan for a Travel Kit against what is installed here.
+
+    Read-only: installs nothing, marks nothing, holds nothing. It sorts
+    the kit into already-here (and whether as explicit), missing, and
+    version/hold differences, and names the exact commands that would
+    close each gap. Virtual names resolve through provides.
+    """
+    if packages is None:
+        packages = load_db()
+    rows = []
+    for entry in kit:
+        wanted = entry["name"]
+        real = wanted if wanted in packages else next(
+            (n for n in sorted(packages)
+             if wanted in packages[n].get("provides", [])), None)
+        if real is None:
+            rows.append({**entry, "status": "missing", "installed_name": None,
+                         "installed_version": None, "reason": None,
+                         "version_differs": False, "held_here": False})
+            continue
+        rec = packages[real]
+        reason = rec.get("reason") if rec.get("reason") in ("explicit", "dependency") else "unknown"
+        rows.append({**entry, "status": f"present-{reason}",
+                     "installed_name": real,
+                     "installed_version": rec.get("version"),
+                     "reason": reason,
+                     "version_differs": bool(entry.get("version"))
+                     and entry["version"] != rec.get("version"),
+                     "held_here": isinstance(rec.get("hold"), dict)})
+    return {"format": "aircake-travel-kit-plan-1", "packages": rows,
+            "kit_count": len(rows),
+            "to_install": [r["name"] for r in rows if r["status"] == "missing"],
+            "to_mark_explicit": [r["installed_name"] for r in rows
+                                 if r["status"] in ("present-dependency", "present-unknown")],
+            "version_differs": [r["name"] for r in rows if r["version_differs"]],
+            "hold_mismatch": [r["name"] for r in rows
+                              if r["status"] != "missing" and r["held"] != r["held_here"]]}
+
+def cmd_import(args):
+    try:
+        text = Path(args.file).read_text()
+    except OSError as exc:
+        raise ValueError(f"cannot read travel kit {args.file}: {exc.strerror or exc}") from exc
+    report = import_report(parse_travel_kit(text))
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["packages"]:
+        print("That travel kit is empty — nothing to rebuild.")
+        return
+    for row in report["packages"]:
+        alias = "" if row["installed_name"] in (None, row["name"]) else f" (provided by {row['installed_name']})"
+        if row["status"] == "missing":
+            print(f"  missing    {row['name']}"
+                  + (f" (kit had {row['version']})" if row["version"] else ""))
+        else:
+            diff = f", kit had {row['version']}" if row["version_differs"] else ""
+            print(f"  {row['status']:<10} {row['name']} {row['installed_version']}{alias}{diff}")
+    if report["to_install"]:
+        print("Install the missing ones with:")
+        print("  aircake install " + " ".join(report["to_install"]))
+    for name in report["to_mark_explicit"]:
+        print(f"Here but not marked explicit (autoremove could take it): "
+              f"aircake mark {name} --explicit")
+    for name in report["hold_mismatch"]:
+        print(f"Hold differs from the kit for {name} — see: aircake hold {name}")
+    if not (report["to_install"] or report["to_mark_explicit"] or report["hold_mismatch"]):
+        print("This install already matches the kit. 🎒")
+    print("Read-only plan: nothing was installed or changed.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3413,7 +3528,7 @@ def cmd_upgrade_plan(args, client: ForgeClient):
     print("[AirCake] Dry run: nothing upgraded.")
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -3517,6 +3632,9 @@ def main(argv=None, client: ForgeClient = None):
     mk.add_argument("--json", action="store_true", help="print the report as JSON")
     ex = sub.add_parser("export", help="Travel Kit: explicit packages to rebuild this install")
     ex.add_argument("--json", action="store_true", help="print the Travel Kit as JSON")
+    im = sub.add_parser("import", help="Travel Kit rebuild plan (read-only; installs nothing)")
+    im.add_argument("file", help="travel-kit.json from aircake export, or a plain name list")
+    im.add_argument("--json", action="store_true", help="print the plan as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3738,6 +3856,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_mark(args)
         elif args.cmd == "export":
             cmd_export(args)
+        elif args.cmd == "import":
+            cmd_import(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

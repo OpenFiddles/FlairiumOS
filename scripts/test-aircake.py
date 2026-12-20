@@ -714,6 +714,7 @@ def main():
     test_owns()
     test_mark()
     test_export()
+    test_import()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1747,6 +1748,68 @@ def test_export():
         else:
             os.environ["AIRCAKE_ROOT"] = old
 
+
+
+def test_import():
+    """aircake import: Travel Kit rebuild plan, read-only, honest gaps."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "files": [], "links": []}
+            aircake.save_db({
+                "app": {**rec, "reason": "explicit", "version": "2.0"},
+                "lib": {**rec, "reason": "dependency"},
+                "realvirt": {**rec, "reason": "explicit", "provides": ["virt"]},
+            })
+            kit = Path(tmp) / "kit.json"
+            kit.write_text(json.dumps({"format": "aircake-travel-kit-1", "packages": [
+                {"name": "app", "version": "1.0", "held": True, "hold_reason": "theme"},
+                {"name": "lib", "version": "1.0", "held": False},
+                {"name": "virt", "version": "1.0", "held": False},
+                {"name": "gone", "version": "3.0", "held": False},
+                {"name": "gone", "version": "3.0", "held": False},
+            ]}))
+            code, out = run(None, "import", str(kit), "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("import: plan sorts present/missing, dedupes, provides-aware",
+                  report.get("kit_count") == 4
+                  and report.get("to_install") == ["gone"]
+                  and report.get("to_mark_explicit") == ["lib"]
+                  and report.get("version_differs") == ["app"]
+                  and report.get("hold_mismatch") == ["app"]
+                  and [r["installed_name"] for r in report["packages"]
+                       if r["name"] == "virt"] == ["realvirt"])
+            check("import: read-only, db untouched",
+                  set(aircake.load_db()) == {"app", "lib", "realvirt"}
+                  and aircake.load_db()["lib"]["reason"] == "dependency")
+            code, out = run(None, "import", str(kit))
+            check("import: text gives exact install + mark commands",
+                  code == 0 and "aircake install gone" in out
+                  and "aircake mark lib --explicit" in out
+                  and "nothing was installed" in out)
+            plain = Path(tmp) / "kit.txt"
+            plain.write_text("# kit\napp\n# note\n")
+            code, out = run(None, "import", str(plain))
+            check("import: plain name list + already-matches said plainly",
+                  code == 0 and "already matches" in out)
+            bad = Path(tmp) / "bad.json"
+            bad.write_text('{"format": "nope", "packages": []}')
+            code, out = run(None, "import", str(bad))
+            check("import: wrong format refused", code != 0 and "travel-kit-1" in out)
+            bad.write_text("evil;rm\n")
+            code, out = run(None, "import", str(bad))
+            check("import: unsafe name refused", code != 0 and "unsafe" in out)
+            code, out = run(None, "import", str(Path(tmp) / "absent.json"))
+            check("import: missing file errors plainly",
+                  code != 0 and "cannot read travel kit" in out)
+            check("import: in completion commands", "import" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""

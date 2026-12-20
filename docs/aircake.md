@@ -38,6 +38,7 @@ aircake owns /usr/local/bin/x  # which package owns this path?
 aircake mark hello --explicit  # you meant to keep it (autoremove-safe)
 aircake mark hello --dependency # hand it back to autoremove
 aircake export [--json]        # Travel Kit: explicit apps to rebuild
+aircake import kit.json [--json] # Travel Kit rebuild plan (read-only)
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -485,6 +486,16 @@ same kit as `aircake-travel-kit-1` (name, version, held, hold reason).
 No file paths, source URLs or machine details are included, and packages
 whose reason is unknown are counted and flagged, never silently included
 or dropped. It is read-only.
+
+`aircake import <kit>` is the other half: it reads a Travel Kit back
+(the `--json` file, or a plain name list with `#` comments) and prints a
+read-only rebuild plan against this install — already here (explicit,
+dependency, or unknown-reason), missing, version differences, and hold
+differences — with the exact `aircake install …` / `aircake mark …
+--explicit` commands that would close each gap. It installs, marks and
+holds nothing itself; virtual names resolve through `provides`, duplicate
+and unsafe names are refused or de-duplicated plainly, and `--json`
+prints the same plan for Flair Store.
 
 ## Dry run
 
