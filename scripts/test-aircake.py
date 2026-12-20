@@ -707,6 +707,7 @@ def main():
     test_hold()
     test_tree()
     test_files()
+    test_rdepends()
 
     print()
     if FAILURES:
@@ -1426,6 +1427,49 @@ def test_files():
             os.environ.pop("AIRCAKE_ROOT", None)
         else:
             os.environ["AIRCAKE_ROOT"] = old
+
+def test_rdepends():
+    """aircake rdepends: direct/transitive/explicit, provides, removable."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {"mid": ""}, "provides": []},
+                "mid": {"version": "1.0", "reason": "dependency",
+                        "requires": {"lib-api": ""}, "provides": []},
+                "libfoo": {"version": "2.0", "reason": "dependency",
+                           "requires": {}, "provides": ["lib-api"]},
+                "solo": {"version": "0.1", "reason": "explicit",
+                         "requires": {}, "provides": []},
+            })
+            code, out = run(None, "rdepends", "lib-api")
+            check("rdepends: provides-aware direct + transitive + explicit blocker",
+                  code == 0 and "libfoo 2.0 (provided by libfoo)" in out
+                  and "Required by: mid" in out
+                  and "Also breaks (through them): app" in out
+                  and "Apps you chose that need it: app" in out)
+            code, out = run(None, "rdepends", "libfoo", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("rdepends: json shape, not removable",
+                  report.get("direct") == ["mid"]
+                  and report.get("transitive") == ["app"]
+                  and report.get("explicit_blockers") == ["app"]
+                  and report.get("removable") is False)
+            code, out = run(None, "rdepends", "solo")
+            check("rdepends: nothing requires it = removable, friendly",
+                  code == 0 and "safe to remove" in out)
+            code, out = run(None, "rdepends", "ghost")
+            check("rdepends: uninstalled package is an error",
+                  code != 0 and "not installed" in out)
+            check("rdepends: in completion commands", "rdepends" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
 
 if __name__ == "__main__":
     sys.exit(main())

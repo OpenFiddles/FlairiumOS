@@ -2010,6 +2010,69 @@ def cmd_files(args):
             line += " (missing)"
         print(line)
 
+def rdepends_report(name: str, packages: dict = None) -> dict:
+    """Who needs this package, directly and transitively. Read-only.
+
+    The removal-preview flip side of `tree`: if you removed this, what
+    would break? Virtual names resolve through `provides` (a requirer of
+    any provided name counts), cycles cannot loop the walk, and
+    `removable` is honest — true only when nothing installed requires it.
+    Explicit requirers are named separately: those are the apps a human
+    actually chose, so they are the real blockers.
+    """
+    if packages is None:
+        packages = load_db()
+    wanted = name.lower()
+    real = wanted if wanted in packages else None
+    if real is None:
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        real = providers[0] if providers else None
+    if real is None:
+        raise ValueError(f"{wanted} is not installed")
+
+    def direct_requirers(target: str) -> list:
+        answers = {target} | set(packages[target].get("provides", []))
+        return sorted(n for n, other in packages.items()
+                      if n != target and answers & set(other.get("requires", {})))
+
+    direct = direct_requirers(real)
+    seen, frontier = set(direct), list(direct)
+    while frontier:
+        nxt = []
+        for cur in frontier:
+            for parent in direct_requirers(cur):
+                if parent != real and parent not in seen:
+                    seen.add(parent); nxt.append(parent)
+        frontier = nxt
+    transitive = sorted(seen - set(direct))
+    explicit = sorted(n for n in seen
+                      if packages[n].get("reason") == "explicit")
+    return {"package": real, "asked": wanted,
+            "version": packages[real].get("version"),
+            "direct": direct, "transitive": transitive,
+            "explicit_blockers": explicit,
+            "removable": not direct}
+
+def cmd_rdepends(args):
+    report = rdepends_report(args.pkg)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    alias = "" if report["asked"] == report["package"] else f" (provided by {report['package']})"
+    print(f"{report['package']} {report['version']}{alias}")
+    if report["removable"]:
+        print("  Nothing installed requires it — safe to remove "
+              "(as far as dependencies go).")
+        return
+    print("  Required by: " + ", ".join(report["direct"]))
+    if report["transitive"]:
+        print("  Also breaks (through them): " + ", ".join(report["transitive"]))
+    if report["explicit_blockers"]:
+        print("  Apps you chose that need it: "
+              + ", ".join(report["explicit_blockers"]))
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2531,7 +2594,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "rdepends", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2598,6 +2661,9 @@ def main(argv=None, client: ForgeClient = None):
     fl = sub.add_parser("files", help="every path a package owns")
     fl.add_argument("pkg")
     fl.add_argument("--json", action="store_true", help="print the file list as JSON")
+    rd = sub.add_parser("rdepends", help="who needs this package (removal preview)")
+    rd.add_argument("pkg")
+    rd.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2801,6 +2867,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_tree(args)
         elif args.cmd == "files":
             cmd_files(args)
+        elif args.cmd == "rdepends":
+            cmd_rdepends(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
