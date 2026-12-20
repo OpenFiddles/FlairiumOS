@@ -1961,6 +1961,55 @@ def cmd_tree(args):
     for root in tree["roots"]:
         show(root, "", True, True)
 
+
+def files_report(name: str, packages: dict = None) -> dict:
+    """Every path a package owns, from the ownership DB. Read-only.
+
+    The plain answer to "what did this put on my system?": regular files
+    and symlinks (with targets), sorted, each marked present or missing
+    on disk right now. A virtual name resolves through `provides`.
+    Nothing is hashed here — that is `aircake verify`'s job.
+    """
+    if packages is None:
+        packages = load_db()
+    wanted = name.lower()
+    real = wanted if wanted in packages else None
+    if real is None:
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        real = providers[0] if providers else None
+    if real is None:
+        raise ValueError(f"{wanted} is not installed")
+    rec = packages[real]
+    entries = []
+    for entry in rec.get("files", []):
+        entries.append({"path": entry["path"], "kind": "file",
+                        "present": os.path.lexists(entry["path"])})
+    for entry in rec.get("links", []):
+        entries.append({"path": entry["path"], "kind": "link",
+                        "target": entry.get("target"),
+                        "present": os.path.lexists(entry["path"])})
+    entries.sort(key=lambda e: e["path"])
+    return {"package": real, "version": rec.get("version"),
+            "count": len(entries), "files": entries}
+
+def cmd_files(args):
+    report = files_report(args.pkg)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["files"]:
+        print(f"{report['package']} {report['version']} owns no recorded files.")
+        return
+    print(f"{report['package']} {report['version']} — {report['count']} path(s):")
+    for entry in report["files"]:
+        line = entry["path"]
+        if entry["kind"] == "link":
+            line += f" -> {entry['target']}"
+        if not entry["present"]:
+            line += " (missing)"
+        print(line)
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2482,7 +2531,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2546,6 +2595,9 @@ def main(argv=None, client: ForgeClient = None):
     tr.add_argument("pkg", nargs="?")
     tr.add_argument("--depth", type=int, help="stop after N levels of dependencies")
     tr.add_argument("--json", action="store_true", help="print the tree as JSON")
+    fl = sub.add_parser("files", help="every path a package owns")
+    fl.add_argument("pkg")
+    fl.add_argument("--json", action="store_true", help="print the file list as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2747,6 +2799,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_hold(args)
         elif args.cmd == "tree":
             cmd_tree(args)
+        elif args.cmd == "files":
+            cmd_files(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

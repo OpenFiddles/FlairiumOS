@@ -26,6 +26,8 @@ aircake doctor [--json]        # read-only health check
 aircake snapshot [--json]      # picture of installed packages
 aircake snapshot --check FILE  # compare a saved snapshot to now
 aircake hold [hello]           # pin against upgrades / list holds
+aircake tree [hello]           # what a package pulls in
+aircake files hello            # every path a package owns
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -419,6 +421,15 @@ dependency cycles are cut and labelled, and held packages say `(held)`.
 `aircake tree` with no package roots the tree at everything installed
 explicitly; `--depth N` stops after N levels (`…` marks more below) and
 `--json` gives the same tree machine-readable for the Store. It is read-only.
+
+## Files
+
+`aircake files <package>` lists every path that package owns — regular
+files and symlinks (shown as `path -> target`), sorted, each marked
+`(missing)` when it is not on disk right now. A virtual name resolves
+through `provides`, and `--json` gives the same list machine-readable
+for the Store. It is read-only and does not hash anything; proving the
+contents are unchanged is `aircake verify`'s job.
 
 ## Testing
 

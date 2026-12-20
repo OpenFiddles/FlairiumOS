@@ -706,6 +706,7 @@ def main():
     test_snapshot()
     test_hold()
     test_tree()
+    test_files()
 
     print()
     if FAILURES:
@@ -1376,6 +1377,50 @@ def test_tree():
             check("tree: uninstalled package is an error",
                   code != 0 and "not installed" in out)
             check("tree: in completion commands", "tree" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_files():
+    """aircake files: owned paths, link targets, missing, provides, json."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            here = os.path.join(tmp, "usr", "bin", "app")
+            os.makedirs(os.path.dirname(here))
+            with open(here, "w") as fh:
+                fh.write("hi")
+            gone = os.path.join(tmp, "usr", "share", "app.txt")
+            link = os.path.join(tmp, "usr", "bin", "app-link")
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {}, "provides": ["app-api"],
+                        "files": [{"path": gone}, {"path": here}],
+                        "links": [{"path": link, "target": "app"}]},
+                "bare": {"version": "0.1", "reason": "explicit",
+                         "requires": {}, "provides": [], "files": []},
+            })
+            code, out = run(None, "files", "app")
+            check("files: lists paths sorted, link target, missing marked",
+                  code == 0 and "app 1.0 — 3 path(s)" in out
+                  and f"{link} -> app" in out and f"{gone} (missing)" in out
+                  and out.index(here) < out.index(link) < out.index(gone))
+            code, out = run(None, "files", "app-api", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("files: virtual name resolves via provides, json shape",
+                  report.get("package") == "app" and report.get("count") == 3
+                  and [f["present"] for f in report.get("files", [])]
+                  == [True, False, False])
+            code, out = run(None, "files", "bare")
+            check("files: no recorded files is friendly, not an error",
+                  code == 0 and "owns no recorded files" in out)
+            code, out = run(None, "files", "ghost")
+            check("files: uninstalled package is an error",
+                  code != 0 and "not installed" in out)
+            check("files: in completion commands", "files" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
