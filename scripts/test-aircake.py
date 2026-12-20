@@ -712,6 +712,7 @@ def main():
     test_history()
     test_licenses()
     test_owns()
+    test_mark()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1658,6 +1659,47 @@ def test_owns():
             check("owns: unowned path is honest and exits nonzero",
                   code != 0 and "No installed package owns" in out)
             check("owns: in completion commands", "owns" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_mark():
+    """aircake mark: explicit protects, dependency warns orphan, alias ok."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "files": [], "links": []}
+            aircake.save_db({
+                "lib": {**rec, "reason": "dependency", "provides": ["libvirt"]},
+                "app": {**rec, "reason": "explicit", "requires": {"libvirt": ""}},
+                "lonely": {**rec, "reason": "explicit"},
+            })
+            code, out = run(None, "mark", "libvirt", "--explicit", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("mark: virtual name marks provider explicit",
+                  report.get("package") == "lib" and report.get("changed") is True
+                  and report.get("old_reason") == "dependency"
+                  and aircake.load_db()["lib"]["reason"] == "explicit")
+            code, out = run(None, "mark", "lib", "--explicit")
+            check("mark: already explicit is a no-op said plainly",
+                  code == 0 and "already marked explicit" in out)
+            code, out = run(None, "mark", "lonely", "--dependency")
+            check("mark: dependency with no requirer warns orphan",
+                  code == 0 and "autoremove" in out
+                  and aircake.load_db()["lonely"]["reason"] == "dependency")
+            code, out = run(None, "mark", "lib", "--dependency", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("mark: required dependency is not an orphan",
+                  report.get("orphan") is False
+                  and report.get("required_by") == ["app"])
+            code, out = run(None, "mark", "nope", "--explicit")
+            check("mark: unknown package errors", code != 0 and "not installed" in out)
+            check("mark: in completion commands", "mark" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

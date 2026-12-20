@@ -2354,6 +2354,65 @@ def cmd_owns(args):
         raise ValueError(f"no installed package owns {report['path']}")
 
 
+def mark_package(name: str, reason: str, packages: dict = None) -> dict:
+    """Change why a package counts as installed: explicit or dependency.
+
+    The owner's word, like hold: marking explicit protects a package from
+    autoremove even if it first arrived as a dependency; marking dependency
+    hands it back to autoremove once nothing requires it. Virtual names
+    resolve through provides. Returns old/new reason; saves only on change
+    when operating on the real db (packages=None).
+    """
+    if reason not in ("explicit", "dependency"):
+        raise ValueError(f"mark must be explicit or dependency, not {reason!r}")
+    own = packages is None
+    if own:
+        packages = load_db()
+    wanted = name.lower()
+    real = wanted
+    if real not in packages:
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        if not providers:
+            raise ValueError(f"{wanted} is not installed")
+        real = providers[0]
+    old = packages[real].get("reason") or "unknown"
+    changed = old != reason
+    if changed:
+        packages[real]["reason"] = reason
+        if own:
+            save_db(packages)
+    required_by = sorted(
+        n for n, other in packages.items() if n != real and
+        ({real} | set(packages[real].get("provides", [])))
+        & set(other.get("requires", {})))
+    return {"package": real, "asked": wanted,
+            "version": packages[real].get("version"),
+            "old_reason": old, "reason": reason, "changed": changed,
+            "required_by": required_by,
+            "orphan": reason == "dependency" and not required_by}
+
+def cmd_mark(args):
+    reason = "explicit" if args.explicit else "dependency"
+    report = mark_package(args.pkg, reason)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    alias = "" if report["asked"] == report["package"] else f" (provided by {report['package']})"
+    if not report["changed"]:
+        print(f"{report['package']} {report['version']}{alias} is already marked {reason}.")
+    elif reason == "explicit":
+        print(f"{report['package']} {report['version']}{alias} marked explicit — "
+              "you meant to keep it, so autoremove will leave it alone.")
+    else:
+        print(f"{report['package']} {report['version']}{alias} marked dependency.")
+        if report["orphan"]:
+            print("  Nothing installed requires it — `aircake autoremove --dry-run` "
+                  "would now offer to remove it.")
+        else:
+            print("  Required by: " + ", ".join(report["required_by"]))
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3308,7 +3367,7 @@ def cmd_upgrade_plan(args, client: ForgeClient):
     print("[AirCake] Dry run: nothing upgraded.")
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -3318,6 +3377,8 @@ def _needs_writer_lock(args) -> bool:
     if args.cmd in ("init", "install", "remove", "upgrade"):
         return True
     if args.cmd == "hold" and getattr(args, "pkg", None):
+        return True
+    if args.cmd == "mark":
         return True
     return args.cmd == "autoremove" and not getattr(args, "dry_run", False)
 
@@ -3402,6 +3463,12 @@ def main(argv=None, client: ForgeClient = None):
     ow = sub.add_parser("owns", help="which package owns this path?")
     ow.add_argument("path")
     ow.add_argument("--json", action="store_true", help="print the report as JSON")
+    mk = sub.add_parser("mark", help="mark a package explicit (keep) or dependency")
+    mk.add_argument("pkg")
+    grp = mk.add_mutually_exclusive_group(required=True)
+    grp.add_argument("--explicit", action="store_true", help="you meant to keep it; autoremove leaves it alone")
+    grp.add_argument("--dependency", action="store_true", help="hand it back to autoremove when nothing needs it")
+    mk.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3619,6 +3686,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_licenses(args)
         elif args.cmd == "owns":
             cmd_owns(args)
+        elif args.cmd == "mark":
+            cmd_mark(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

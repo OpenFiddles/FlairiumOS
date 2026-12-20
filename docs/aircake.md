@@ -35,6 +35,8 @@ aircake twins [--json]         # paths claimed by more than one package
 aircake history hello [--json] # one package's story from Ember Receipts
 aircake licenses [--json]      # license census (open-and-free receipt)
 aircake owns /usr/local/bin/x  # which package owns this path?
+aircake mark hello --explicit  # you meant to keep it (autoremove-safe)
+aircake mark hello --dependency # hand it back to autoremove
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -461,6 +463,16 @@ free. Each dependency is checked the same way before it is written. The check
 only reads; it never deletes or moves anything. `AIRCAKE_FREE_SPACE_BYTES`
 forces the free-space figure, so tests can trigger the refusal with a small
 limit without filling a disk.
+
+## Mark
+
+`aircake mark <package> --explicit|--dependency` changes why a package
+counts as installed. Marking explicit is the owner's word that they meant
+to keep it, so `autoremove` leaves it alone even if it first arrived as a
+dependency; marking dependency hands it back, and if nothing installed
+requires it the command says plainly that autoremove would now offer it.
+Virtual names resolve through `provides`; `--json` prints old/new reason,
+required-by and orphan status. Marking what it already is changes nothing.
 
 ## Dry run
 
