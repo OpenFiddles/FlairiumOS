@@ -694,6 +694,7 @@ def main():
     test_real_system_scope()
     test_signed_index()
     test_lock_and_journal()
+    test_receipts()
 
     print()
     if FAILURES:
@@ -1096,6 +1097,69 @@ def test_lock_and_journal():
                   and aircake.load_db()["failpkg"]["version"] == "1.0.0"
                   and not journal_path.exists() and not txn_dir.exists()
                   and not lock_path.exists())
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+def test_receipts():
+    """Ember Receipts: install/remove append a hash chain; tampering is caught."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX")}
+    os.environ.pop("AIRCAKE_INDEX", None)
+    os.environ.pop("AIRCAKE_CONF", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            root = Path(tmp)
+            code, out = run(None, "receipt")
+            check("receipts: empty history is friendly",
+                  code == 0 and "No Ember Receipts yet" in out)
+            payload = {"bin/rcptdemo": b"#!/bin/sh\necho rcpt\n"}
+            meta = {"format": 2, "name": "rcptdemo", "version": "1.0.0", "release": 1,
+                    "arch": ["any"], "license": "MIT", "description": "receipt demo",
+                    "requires": {}, "conflicts": [], "provides": [],
+                    "sha256": tree_hash(payload)}
+            airp = root / "rcptdemo-1.0.0.airp"
+            with zipfile.ZipFile(airp, "w") as zf:
+                zf.writestr("package.json", json.dumps(meta, indent=2) + "\n")
+                info = zipfile.ZipInfo("files/bin/rcptdemo")
+                info.external_attr = 0o755 << 16
+                zf.writestr(info, payload["bin/rcptdemo"])
+            run(None, "init")
+            code, out = run(None, "install", str(airp))
+            check("receipts: install writes one", code == 0
+                  and len(aircake.load_receipts()) == 1
+                  and aircake.load_receipts()[0]["action"] == "install"
+                  and aircake.load_receipts()[0]["to"] == "1.0.0")
+            code, out = run(None, "remove", "rcptdemo")
+            receipts = aircake.load_receipts()
+            check("receipts: remove chains onto install", code == 0
+                  and len(receipts) == 2 and receipts[1]["action"] == "remove"
+                  and receipts[1]["from"] == "1.0.0" and receipts[1]["to"] is None
+                  and receipts[1]["prev"] == receipts[0]["hash"]
+                  and aircake.verify_receipts() == [])
+            code, out = run(None, "receipt", "--verify")
+            check("receipts: --verify ok", code == 0 and "chain ok" in out)
+            code, out = run(None, "receipt", "--json", "-n", "1")
+            check("receipts: --json last one", code == 0
+                  and json.loads(out)[0]["action"] == "remove")
+            # Tamper with history: rewrite the install version in place.
+            path = aircake.paths()["receipts"]
+            lines = path.read_text().splitlines()
+            entry = json.loads(lines[0]); entry["to"] = "9.9.9"
+            lines[0] = json.dumps(entry, sort_keys=True)
+            path.write_text("\n".join(lines) + "\n")
+            check("receipts: tamper detected", aircake.verify_receipts() != [])
+            code, out = run(None, "receipt", "--verify")
+            check("receipts: --verify refuses tampered chain",
+                  code != 0 and "chain broken" in out)
+            try:
+                aircake.record_receipt("install", "x", None, "1.0")
+                check("receipts: broken chain not extended", False)
+            except ValueError:
+                check("receipts: broken chain not extended", True)
     finally:
         for key, value in old.items():
             if value is None:

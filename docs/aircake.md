@@ -332,6 +332,26 @@ A `packages/<name>/package.json` stub carrying `url` + `sha256`
 `source`/`path` folder entry. `airp push` rebuilds the index the same
 way. `aircake keys` shows the trusted keys AirCake will use.
 
+## Ember Receipts
+
+Every committed install, upgrade and remove appends one line to
+`/var/lib/aircake/receipts.jsonl`: sequence number, time, action, package,
+from/to versions, reason, the previous receipt's hash, and this receipt's
+SHA-256 over all of that. Editing or deleting an old line breaks every hash
+after it, so the history cannot be quietly rewritten.
+
+```sh
+aircake receipt            # last 10 receipts
+aircake receipt -n 0       # all of them
+aircake receipt --json     # machine-readable (the Store can show these)
+aircake receipt --verify   # prove the whole chain is intact
+```
+
+Receipts are a record, not a rollback mechanism: they name what changed and
+when. A receipt write failure never fails a committed install/remove — it
+warns instead — and AirCake refuses to extend a chain that no longer
+verifies.
+
 ## Testing
 
 `AIRCAKE_ROOT` prefixes every absolute system path (`/var/lib/aircake`,

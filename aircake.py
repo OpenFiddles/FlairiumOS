@@ -66,6 +66,7 @@ def paths() -> dict:
         "aircake_dir": root / "etc/aircake",
         "trusted_keys": root / "etc/aircake/trusted-keys",
         "index_cache": base / "index-cache.json",
+        "receipts": base / "receipts.jsonl",
     }
 
 def read_config(path: Path = None) -> dict:
@@ -1495,6 +1496,111 @@ def load_db() -> dict:
 def save_db(packages: dict):
     save_json(paths()["db"], {"format": 2, "packages": packages})
 
+# ------------------------------------------------------------ Ember Receipts
+# Every committed install/remove appends one hash-chained line to
+# receipts.jsonl: seq, time, action, package, from/to version, reason, the
+# previous receipt's hash, and this receipt's hash over all of that. Editing
+# or deleting an old line breaks every hash after it, so `aircake receipt
+# --verify` can prove the history was not quietly rewritten. Receipts are a
+# record, not a rollback mechanism: they name what changed and when.
+
+def _receipt_hash(entry: dict) -> str:
+    body = {k: v for k, v in entry.items() if k != "hash"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+def load_receipts() -> list:
+    path = paths()["receipts"]
+    if not path.exists():
+        return []
+    receipts = []
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as e:
+            raise ValueError(f"receipts.jsonl:{number}: not JSON ({e})") from e
+        if not isinstance(entry, dict):
+            raise ValueError(f"receipts.jsonl:{number}: not an object")
+        receipts.append(entry)
+    return receipts
+
+def verify_receipts(receipts: list = None) -> list:
+    """Problems with the receipt chain; empty list means it verifies."""
+    if receipts is None:
+        receipts = load_receipts()
+    problems = []
+    prev = ""
+    for index, entry in enumerate(receipts, 1):
+        if entry.get("seq") != index:
+            problems.append(f"receipt {index}: seq is {entry.get('seq')!r}")
+        if entry.get("prev") != prev:
+            problems.append(f"receipt {index}: prev hash does not match receipt {index - 1}")
+        if entry.get("hash") != _receipt_hash(entry):
+            problems.append(f"receipt {index}: hash mismatch (edited after the fact?)")
+        prev = entry.get("hash", "")
+    return problems
+
+def record_receipt(action: str, name: str, from_version, to_version,
+                   reason: str = "") -> dict:
+    receipts = load_receipts()
+    problems = verify_receipts(receipts)
+    if problems:
+        raise ValueError("refusing to extend a broken receipt chain: "
+                         + "; ".join(problems))
+    entry = {
+        "seq": len(receipts) + 1,
+        "time": int(time.time()),
+        "action": action,
+        "package": name,
+        "from": from_version or None,
+        "to": to_version or None,
+        "reason": reason or None,
+        "prev": receipts[-1]["hash"] if receipts else "",
+    }
+    entry["hash"] = _receipt_hash(entry)
+    path = paths()["receipts"]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    try:
+        os.chmod(path, 0o644)  # the non-root Store window reads receipts too
+    except OSError:
+        pass
+    return entry
+
+def _record_receipt_quietly(action, name, from_version, to_version, reason=""):
+    """A receipt failure must never fail a committed install/remove."""
+    try:
+        record_receipt(action, name, from_version, to_version, reason)
+    except Exception as e:
+        print(f"[AirCake] warning: could not write Ember Receipt: {e}",
+              file=sys.stderr)
+
+def cmd_receipt(args):
+    receipts = load_receipts()
+    if args.verify:
+        problems = verify_receipts(receipts)
+        if problems:
+            raise ValueError("receipt chain broken: " + "; ".join(problems))
+        print(f"Ember Receipts: {len(receipts)} receipt(s), chain ok")
+        return
+    shown = receipts[-args.limit:] if args.limit > 0 else receipts
+    if args.json:
+        print(json.dumps(shown, indent=2))
+        return
+    if not shown:
+        print("No Ember Receipts yet. Install or remove a package and one is written.")
+        return
+    for entry in shown:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(entry.get("time", 0)))
+        change = f"{entry.get('from') or '—'} -> {entry.get('to') or '—'}"
+        print(f"#{entry.get('seq')} {when}  {entry.get('action')} "
+              f"{entry.get('package')}  {change}  [{str(entry.get('hash', ''))[:12]}]")
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -1888,6 +1994,8 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         else:
             _cleanup_transaction(journal_path, txn_dir)
         refresh_sycoca()
+        _record_receipt_quietly("upgrade" if old.get("version") else "install",
+                                name, old.get("version"), meta["version"], reason)
         print(f"[AirCake] Installed {name} {meta['version']} "
               f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
         return record
@@ -1936,6 +2044,8 @@ def remove_package(name: str):
     sync_compat_files(packages)
     shutil.rmtree(paths()["packages"] / name, ignore_errors=True)
     refresh_sycoca()
+    _record_receipt_quietly("remove", name, record.get("version"), None,
+                            record.get("reason", ""))
     print(f"[AirCake] Removed {name}")
 
 # ------------------------------------------------------------ index builder
@@ -2012,7 +2122,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2051,6 +2161,11 @@ def main(argv=None, client: ForgeClient = None):
     sub.add_parser("info").add_argument("pkg")
     sub.add_parser("installed")
     sub.add_parser("verify").add_argument("pkg", nargs="?")
+    rc = sub.add_parser("receipt", help="show Ember Receipts (hash-chained install history)")
+    rc.add_argument("--verify", action="store_true", help="verify the whole receipt chain")
+    rc.add_argument("--json", action="store_true", help="print receipts as JSON")
+    rc.add_argument("-n", "--limit", type=int, default=10,
+                    help="show the last N receipts (0 = all)")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2239,6 +2354,8 @@ def main(argv=None, client: ForgeClient = None):
                 bad += bool(problems)
             if bad:
                 raise ValueError(f"{bad} package(s) failed verification")
+        elif args.cmd == "receipt":
+            cmd_receipt(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
