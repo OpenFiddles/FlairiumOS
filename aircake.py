@@ -2213,6 +2213,58 @@ def cmd_twins(args):
           "still expects. Twins only reports; it changed nothing.")
 
 
+def history_report(name: str, receipts: list = None,
+                   packages: dict = None) -> dict:
+    """One package's life story from the Ember Receipts. Read-only.
+
+    `aircake receipt` shows everything; history answers "what happened to
+    THIS app?" — installed, upgraded, removed, reinstalled — including
+    after it is gone, which is exactly when you want the story. The whole
+    chain is verified and the verdict travels with the report, so a
+    tampered history never presents itself as fact.
+    """
+    if receipts is None:
+        receipts = load_receipts()
+    if packages is None:
+        packages = load_db()
+    wanted = name.lower()
+    events = [e for e in receipts if e.get("package") == wanted]
+    installed = packages.get(wanted)
+    if not events and installed is None:
+        raise ValueError(f"no Ember Receipts for {wanted} "
+                         "and it is not installed")
+    problems = verify_receipts(receipts)
+    return {"package": wanted,
+            "installed": installed is not None,
+            "version": installed.get("version") if installed else None,
+            "count": len(events),
+            "chain_ok": not problems,
+            "chain_problems": problems,
+            "events": events}
+
+def cmd_history(args):
+    report = history_report(args.pkg)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    now = (f"installed {report['version']}" if report["installed"]
+           else "not installed now")
+    print(f"{report['package']}: {report['count']} receipt(s), {now}")
+    if not report["events"]:
+        print("  No receipts yet — it predates Ember Receipts, or was "
+              "seeded into the image.")
+    for entry in report["events"]:
+        when = time.strftime("%Y-%m-%d %H:%M",
+                             time.localtime(entry.get("time", 0)))
+        change = f"{entry.get('from') or '—'} -> {entry.get('to') or '—'}"
+        reason = f"  ({entry['reason']})" if entry.get("reason") else ""
+        print(f"  #{entry.get('seq')} {when}  {entry.get('action')}  "
+              f"{change}{reason}")
+    if not report["chain_ok"]:
+        print("  WARNING: receipt chain broken: "
+              + "; ".join(report["chain_problems"]))
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2775,7 +2827,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2850,6 +2902,9 @@ def main(argv=None, client: ForgeClient = None):
     rd.add_argument("--json", action="store_true", help="print the report as JSON")
     tw = sub.add_parser("twins", help="paths claimed by more than one package")
     tw.add_argument("--json", action="store_true", help="print the report as JSON")
+    hi = sub.add_parser("history", help="one package's story from Ember Receipts")
+    hi.add_argument("pkg")
+    hi.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3059,6 +3114,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_rdepends(args)
         elif args.cmd == "twins":
             cmd_twins(args)
+        elif args.cmd == "history":
+            cmd_history(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

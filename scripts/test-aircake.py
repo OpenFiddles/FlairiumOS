@@ -709,6 +709,7 @@ def main():
     test_files()
     test_rdepends()
     test_twins()
+    test_history()
     test_size()
     test_free_space()
 
@@ -1509,6 +1510,58 @@ def test_twins():
             check("twins: clean system (self-duplicate is not a twin) is friendly",
                   code == 0 and "No twins" in out)
             check("twins: in completion commands", "twins" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_history():
+    """aircake history: one package's receipt story, even after removal."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({})
+            aircake.record_receipt("install", "app", None, "1.0", "explicit")
+            aircake.record_receipt("install", "libfoo", None, "2.0", "dependency")
+            aircake.record_receipt("upgrade", "app", "1.0", "1.1")
+            aircake.record_receipt("remove", "app", "1.1", None)
+            code, out = run(None, "history", "app")
+            check("history: removed package still tells its story",
+                  code == 0 and "3 receipt(s), not installed now" in out
+                  and "install" in out and "1.0 -> 1.1" in out
+                  and "libfoo" not in out)
+            code, out = run(None, "history", "app", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("history: json shape, chain ok, events in order",
+                  report.get("count") == 3 and report.get("chain_ok") is True
+                  and report.get("installed") is False
+                  and [e["action"] for e in report["events"]]
+                  == ["install", "upgrade", "remove"])
+            aircake.save_db({"seeded": {"version": "0.9", "reason": "explicit",
+                                        "requires": {}, "provides": [],
+                                        "files": []}})
+            code, out = run(None, "history", "seeded")
+            check("history: installed with no receipts says so honestly",
+                  code == 0 and "installed 0.9" in out
+                  and "No receipts yet" in out)
+            code, out = run(None, "history", "ghost")
+            check("history: unknown package is an error, not a fake story",
+                  code != 0)
+            path = aircake.paths()["receipts"]
+            lines = path.read_text().splitlines()
+            entry = json.loads(lines[0]); entry["to"] = "9.9"
+            lines[0] = json.dumps(entry, sort_keys=True)
+            path.write_text("\n".join(lines) + "\n")
+            code, out = run(None, "history", "app", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("history: tampered chain is flagged, not presented as fact",
+                  report.get("chain_ok") is False
+                  and bool(report.get("chain_problems")))
+            check("history: in completion commands",
+                  "history" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
