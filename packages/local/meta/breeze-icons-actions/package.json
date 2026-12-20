@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - actions context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-actions",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "4fa1cb37a6fda3832d7f7f5831fc6c224d4489398d0026e89588044e950f6486",
+  "size": 3723182,
+  "url": "http://127.0.0.1:18080/breeze-icons-actions.airp",
+  "version": "6.13.0"
+}

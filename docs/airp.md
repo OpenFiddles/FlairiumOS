@@ -45,15 +45,18 @@ flarium-setup-0.1.0.airp
   packages.
 - `airp make` stamps one extra field into the archived
   `package.json`: `"sha256"`, the payload tree hash — SHA-256 over
-  sorted payload relpath + NUL + file bytes, the same algorithm
+  sorted regular payload relpath + NUL + file bytes, the same algorithm
   aircake uses for its index tree hash, computed over `files/` only
-  (the metadata cannot hash itself). `aircake install` and
+  (the metadata cannot hash itself). Symlinks are validated and stored as
+  first-class zip entries (Unix mode `S_IFLNK`, target as content), but
+  they are not part of the hash, matching AirCake. `aircake install` and
   `airp verify` refuse a package whose payload does not match it.
 - Archives are deterministic: sorted entries, fixed 1980 timestamps,
   deflate. Same folder in, same `.airp` out.
 - Unsafe archives are refused exactly as fetched packages are:
-  absolute/`..` paths, symlinks, devices, fifos, duplicates, and the
-  size/file-count caps in aircake's safe unpack.
+  absolute/`..` paths, device and fifo entries, symlink targets that are
+  absolute or escape the payload tree, duplicates, and the size/file-count
+  caps in aircake's safe unpack.
 
 ## The AirP tool (package creator)
 

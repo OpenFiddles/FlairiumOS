@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - emblems context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-emblems",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "096d45b09710aaa9ec8b5d7d436d79f05cf0631653ee7728ae033f46821ad20d",
+  "size": 78140,
+  "url": "http://127.0.0.1:18080/breeze-icons-emblems.airp",
+  "version": "6.13.0"
+}

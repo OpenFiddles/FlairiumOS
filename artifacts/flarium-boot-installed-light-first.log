@@ -47,7 +47,7 @@ apps: open flarium-notes file ok
 apps: open flarium-archive file ok
 apps: file open handlers 2/2 ok
 apps: store boot proof skipped (installed image: run flarium-store-check as the desktop user)
-disk: / size 5.6 GB, used 4.1 GB, free 1.1 GB, 79% used
+disk: / size 5.6 GB, used 4.2 GB, free 1.1 GB, 81% used
 
   FLARIUM  --  profile light (xfce), portrait 720x1280
   ------------------------------------------
@@ -60,24 +60,24 @@ FlairiumOS MOK: not checked (mokutil not installed)
   screen: 720x1280 (portrait)
   bus:    dbus=980 elogind=985
   input:  event0 event1 event2 
-  udev:   udevd=1043 data=present
+  udev:   udevd=1044 data=present
   network: NetworkManager started (ethernet + wifi via wpa_supplicant)
   clock: no network, so the clock was not set from pool.ntp.org
-  clock:  2026-12-20 02:23:49 UTC, the time the desktop starts at
+  clock:  2026-12-20 04:44:39 UTC, the time the desktop starts at
   update: background update check started (result /run/flarium/update-notify.state)
   user:   alyshia (uid 1000), /home/alyshia
   login:  id -un: alyshia
   audio:  sound card: 0 [Intel          ]: HDA-Intel - HDA Intel
-  audio:  pipewire running as alyshia (pid 1915, uid 1000)
-  audio:  wireplumber running as alyshia (pid 1923, uid 1000)
-  audio:  pipewire-pulse running as alyshia (pid 1932, uid 1000)
+  audio:  pipewire running as alyshia (pid 1918, uid 1000)
+  audio:  wireplumber running as alyshia (pid 1925, uid 1000)
+  audio:  pipewire-pulse running as alyshia (pid 1933, uid 1000)
   audio:  default sink: auto_null
 AUDIOBEGIN
   audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
   audio:  aplay: aplay: device_list:279: no soundcards found...
-  audio:  server: pipewire pid 1915 user alyshia uid 1000
-  audio:  server: wireplumber pid 1923 user alyshia uid 1000
-  audio:  server: pipewire-pulse pid 1932 user alyshia uid 1000
+  audio:  server: pipewire pid 1918 user alyshia uid 1000
+  audio:  server: wireplumber pid 1925 user alyshia uid 1000
+  audio:  server: pipewire-pulse pid 1933 user alyshia uid 1000
   audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
   audio:  pulse: Server Version: 15.0.0
   audio:  pulse: Default Sink: auto_null
@@ -96,7 +96,7 @@ AUDIOBEGIN
   audio:  speaker-test: was set buffer_size = 48000
   audio:  speaker-test:  0 - Front Left
   audio:  speaker-test:  1 - Front Right
-  audio:  speaker-test: Time per period = 4.993198
+  audio:  speaker-test: Time per period = 4.994131
   audio:  speaker-test exit 0
   audio:  playback: paplay /tmp/flarium-audio-tone.wav
   audio:  paplay exit 0
@@ -116,7 +116,7 @@ Current version of pixman: 0.46.4
 Markers: (--) probed, (**) from config file, (==) default setting,
 	(++) from command line, (!!) notice, (II) informational,
 	(WW) warning, (EE) error, (NI) not implemented, (??) unknown.
-(==) Log file: "/var/log/Xorg.0.log", Time: Sat Dec 19 20:23:57 2026
+(==) Log file: "/var/log/Xorg.0.log", Time: Sat Dec 19 22:44:46 2026
 (==) Using system config directory "/usr/share/X11/xorg.conf.d"
 pci id for fd 11: 1234:1111, driver (null)
 pci id for fd 12: 1234:1111, driver (null)
@@ -130,80 +130,69 @@ open: Permission denied
   x11vnc failed, see /var/log/x11vnc.log
 xfce-seed: Flarium Light branded (menu=whiskermenu)
 
-(xfce4-session:2077): dbind-WARNING **: 20:24:00.312: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
-dbus-daemon[2076]: [session uid=1000 pid=2076 pidfd=5] Activating service name='org.xfce.Xfconf' requested by ':1.1' (uid=1000 pid=2077 comm="xfce4-session")
-dbus-daemon[2076]: [session uid=1000 pid=2076 pidfd=5] Successfully activated service 'org.xfce.Xfconf'
-libxfce4windowing-Message: 20:24:00.370: Failed to fetch _NET_NUMBER_OF_DESKTOPS; assuming 1
-libxfce4windowing-Message: 20:24:00.370: Failed to get _NET_WORKAREA; using full screen dimensions
-libxfce4windowing-Message: 20:24:00.375: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
-libxfce4windowing-Message: 20:24:00.376: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
+(xfce4-session:2080): dbind-WARNING **: 22:44:49.497: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+dbus-daemon[2079]: [session uid=1000 pid=2079 pidfd=5] Activating service name='org.xfce.Xfconf' requested by ':1.1' (uid=1000 pid=2080 comm="xfce4-session")
+dbus-daemon[2079]: [session uid=1000 pid=2079 pidfd=5] Successfully activated service 'org.xfce.Xfconf'
+libxfce4windowing-Message: 22:44:49.558: Failed to fetch _NET_NUMBER_OF_DESKTOPS; assuming 1
+libxfce4windowing-Message: 22:44:49.562: Failed to get _NET_WORKAREA; using full screen dimensions
+libxfce4windowing-Message: 22:44:49.562: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
+libxfce4windowing-Message: 22:44:49.562: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
 _IceTransmkdir: ERROR: euid != 0,directory /tmp/.ICE-unix will not be created.
 /usr/bin/iceauth:  creating new authority file /run/user/1000/ICEauthority
 
-(xfce4-session:2077): xfce4-session-WARNING **: 20:24:00.403: No SSH authentication agent found
-gpg-agent[2099]: directory '/home/alyshia/.gnupg' created
-gpg-agent[2099]: directory '/home/alyshia/.gnupg/private-keys-v1.d' created
-gpg-agent[2100]: gpg-agent (GnuPG) 2.4.9 started
+(xfce4-session:2080): xfce4-session-WARNING **: 22:44:49.587: No SSH authentication agent found
+gpg-agent[2102]: directory '/home/alyshia/.gnupg' created
+gpg-agent[2102]: directory '/home/alyshia/.gnupg/private-keys-v1.d' created
+gpg-agent[2104]: gpg-agent (GnuPG) 2.4.9 started
 
-(xfwm4:2102): dbind-WARNING **: 20:24:00.481: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
-libxfce4windowing-Message: 20:24:01.134: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
+(xfwm4:2105): dbind-WARNING **: 22:44:49.664: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+libxfce4windowing-Message: 22:44:50.224: Failed to fetch _NET_CURRENT_DESKTOP; assuming 0
   session: xfwm4 is running
 
-(xfwm4:2102): xfwm4-WARNING **: 20:24:01.730: Unsupported GL renderer (llvmpipe (LLVM 20.1.8, 256 bits)).
+(xfwm4:2105): xfwm4-WARNING **: 22:44:50.838: Unsupported GL renderer (llvmpipe (LLVM 20.1.8, 256 bits)).
 
-(xfsettingsd:2120): dbind-WARNING **: 20:24:01.909: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfsettingsd:2123): dbind-WARNING **: 22:44:51.000: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 
-(xfsettingsd:2120): xfsettingsd-WARNING **: 20:24:01.999: No GSettings schema could be found
+(xfsettingsd:2123): xfsettingsd-WARNING **: 22:44:51.088: No GSettings schema could be found
 
-(xfce4-panel:2125): dbind-WARNING **: 20:24:02.085: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfce4-panel:2128): dbind-WARNING **: 22:44:51.165: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 
-(Thunar:2131): dbind-WARNING **: 20:24:02.177: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(Thunar:2134): dbind-WARNING **: 22:44:51.237: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 
-(wrapper-2.0:2140): dbind-WARNING **: 20:24:02.379: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfdesktop:2141): dbind-WARNING **: 22:44:51.650: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
 
-(xfdesktop:2138): dbind-WARNING **: 20:24:02.384: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfconfd:2087): xfconfd-WARNING **: 22:44:51.668: Error parsing xfconf config file "/home/alyshia/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml": Error on line 222 char 11: Element “channel” was closed, but the currently open element is “property”
 
-(xfconfd:2084): xfconfd-WARNING **: 20:24:02.393: Error parsing xfconf config file "/home/alyshia/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml": Error on line 222 char 11: Element “channel” was closed, but the currently open element is “property”
-
-(wrapper-2.0:2148): dbind-WARNING **: 20:24:02.464: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
-
-(xfce4-session:2077): xfce4-session-WARNING **: 20:24:02.482: Unable to launch "/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfce4-power-manager" (specified by autostart/xfce4-power-manager.desktop): Failed to execute child process “/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfce4-power-manager” (No such file or directory)
+(wrapper-2.0:2143): dbind-WARNING **: 22:44:51.688: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+  session: xfce4-panel is running
 *
 * This script will be removed in the future to replace it with OpenRC user-services.
 *
+Failure: No such entity
 
-(xfce4-session:2077): xfce4-session-WARNING **: 20:24:02.508: Unable to launch "/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfsettingsd" (specified by autostart/xfsettingsd.desktop): Failed to execute child process “/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfsettingsd” (No such file or directory)
-  session: xfce4-panel is running
+(xfce4-session:2080): xfce4-session-WARNING **: 22:44:51.787: Unable to launch "/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfce4-power-manager" (specified by autostart/xfce4-power-manager.desktop): Failed to execute child process “/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfce4-power-manager” (No such file or directory)
 
-(xfdesktop:2138): xfdesktop-CRITICAL **: 20:24:02.579: xfdesktop_regular_file_icon_new: assertion 'G_IS_FILE_INFO(file_info)' failed
+(xfce4-session:2080): xfce4-session-WARNING **: 22:44:51.806: Unable to launch "/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfsettingsd" (specified by autostart/xfsettingsd.desktop): Failed to execute child process “/workspace/chats/617e0f6bebfc8fb1ff3e1a0b/base/kde-rootfs/bin/xfsettingsd” (No such file or directory)
 
-(xfdesktop:2138): GLib-GObject-CRITICAL **: 20:24:02.579: g_object_unref: assertion 'G_IS_OBJECT (object)' failed
-dbus-daemon[2076]: [session uid=1000 pid=2076 pidfd=5] Activating service name='org.freedesktop.thumbnails.Thumbnailer1' requested by ':1.13' (uid=1000 pid=2138 comm="xfdesktop")
-[W][20:24:02.612069] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.612157] mod.rt       | [     module-rt.c:  995 do_rtkit_setup()] RTKit does not give us MaxRealtimePriority, using 1
-[W][20:24:02.618827] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.618857] mod.rt       | [     module-rt.c: 1000 do_rtkit_setup()] RTKit does not give us MinNiceLevel, using 0
-[W][20:24:02.627826] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.627867] mod.rt       | [     module-rt.c: 1005 do_rtkit_setup()] RTKit does not give us RTTimeUSecMax, using -1
-[W][20:24:02.639811] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.639849] mod.rt       | [     module-rt.c:  995 do_rtkit_setup()] RTKit does not give us MaxRealtimePriority, using 1
-[W][20:24:02.640346] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.640358] mod.rt       | [     module-rt.c: 1000 do_rtkit_setup()] RTKit does not give us MinNiceLevel, using 0
-[W][20:24:02.640598] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
-[W][20:24:02.640607] mod.rt       | [     module-rt.c: 1005 do_rtkit_setup()] RTKit does not give us RTTimeUSecMax, using -1
-[W][20:24:02.643493] mod.protocol-pulse | [        server.c:  634 start_unix_server()] server 0x7f5472eaa810: socket '/run/user/1000/pulse/native' is in use
-[W][20:24:02.643741] mod.protocol-pulse | [        server.c: 1062 servers_create_and_start()] pulse-server 0x7f5472eaa590: failed to start server on 'unix:/run/user/1000/pulse/native': Address in use
-[E][20:24:02.643755] mod.protocol-pulse | [  pulse-server.c: 5538 pw_protocol_pulse_new()] 0x7f5472eaa590: no servers could be started: Address in use
-[E][20:24:02.643773] pw.conf      | [          conf.c:  602 load_module()] 0x7f5473576030: could not load mandatory module "libpipewire-module-protocol-pulse": Address in use
-[E][20:24:02.644485] default      | [      pipewire.c:  124 main()] failed to create context: Address in use
+(xfdesktop:2141): xfdesktop-CRITICAL **: 22:44:51.851: xfdesktop_regular_file_icon_new: assertion 'G_IS_FILE_INFO(file_info)' failed
 
-(tumblerd:2182): tumbler-WARNING **: 20:24:02.738: Failed to load plugin "tumbler-ffmpeg-thumbnailer.so": Error loading shared library libmbedcrypto.so.16: No such file or directory (needed by /usr/lib/librist.so.4)
+(xfdesktop:2141): GLib-GObject-CRITICAL **: 22:44:51.851: g_object_unref: assertion 'G_IS_OBJECT (object)' failed
+dbus-daemon[2079]: [session uid=1000 pid=2079 pidfd=5] Activating service name='org.freedesktop.thumbnails.Thumbnailer1' requested by ':1.12' (uid=1000 pid=2141 comm="xfdesktop")
+[W][22:44:51.874673] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
+[W][22:44:51.874710] mod.rt       | [     module-rt.c:  995 do_rtkit_setup()] RTKit does not give us MaxRealtimePriority, using 1
+[W][22:44:51.875090] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
+[W][22:44:51.875097] mod.rt       | [     module-rt.c: 1000 do_rtkit_setup()] RTKit does not give us MinNiceLevel, using 0
+[W][22:44:51.875475] mod.rt       | [     module-rt.c:  330 translate_error()] RTKit error: org.freedesktop.DBus.Error.ServiceUnknown
+[W][22:44:51.875482] mod.rt       | [     module-rt.c: 1005 do_rtkit_setup()] RTKit does not give us RTTimeUSecMax, using -1
 
-(gst-plugin-scanner:2200): GStreamer-WARNING **: 20:24:03.355: Failed to load plugin '/usr/lib/gstreamer-1.0/libgstassrender.so': Error loading shared library libunibreak.so.6: No such file or directory (needed by /usr/lib/libass.so.9)
+(tumblerd:2171): tumbler-WARNING **: 22:44:51.950: Failed to load plugin "tumbler-ffmpeg-thumbnailer.so": Error loading shared library libmbedcrypto.so.16: No such file or directory (needed by /usr/lib/librist.so.4)
 
-(gst-plugin-scanner:2200): GStreamer-WARNING **: 20:24:03.696: Failed to load plugin '/usr/lib/gstreamer-1.0/libgstopenexr.so': Error loading shared library libdeflate.so.0: No such file or directory (needed by /usr/lib/libOpenEXRCore-3_3.so.32)
-dbus-run-session: ignoring unknown child process 2075
-dbus-daemon[2076]: [session uid=1000 pid=2076 pidfd=5] Successfully activated service 'org.freedesktop.thumbnails.Thumbnailer1'
+(wrapper-2.0:2180): dbind-WARNING **: 22:44:52.009: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+
+(gst-plugin-scanner:2192): GStreamer-WARNING **: 22:44:52.686: Failed to load plugin '/usr/lib/gstreamer-1.0/libgstassrender.so': Error loading shared library libunibreak.so.6: No such file or directory (needed by /usr/lib/libass.so.9)
+
+(gst-plugin-scanner:2192): GStreamer-WARNING **: 22:44:53.154: Failed to load plugin '/usr/lib/gstreamer-1.0/libgstopenexr.so': Error loading shared library libdeflate.so.0: No such file or directory (needed by /usr/lib/libOpenEXRCore-3_3.so.32)
+dbus-daemon[2079]: [session uid=1000 pid=2079 pidfd=5] Successfully activated service 'org.freedesktop.thumbnails.Thumbnailer1'
 echo B1; hostname; echo E1
 [0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B1; hostname; echo E178[?25h[?2026l[J
 [?2004lB1
@@ -234,18 +223,121 @@ E2
 uid=1000(alyshia) gid=1000(alyshia) groups=1000(alyshia),10(wheel)
 E3
 [?2004h[?25l[6n
-[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
-[23;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B4; echo flarium39-marker > /home/alyshia/flarium39-marker; echo E47[24;1H[?25h[?2026l[J
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B4; rm -f /tmp/flarium-python-check.b64; echo E478[?25h[?2026l[J
 [?2004lB4
 E4
 [?2004h[?25l[6n
-[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B5; cat /home/alyshia/flarium39-marker; echo E578[?25h[?2026l[J
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+
+
+
+
+
+
+
+[15;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B5; echo CmltcG9ydCBvcwpyb290ID0gIi91c3Ivc2hhcmUvaWNvbnMiCmluZGV4ID0gb3MucGF0aC5qb2luKHJvb3QsICJGbGFyaXVtIiwgImluZGV4LnRoZW1lIikKaW5oZXJpdHMgPSAiIgp0cnk6CiAgICBmb3IgbGluZSBpbiBvcGVuKGluZGV4LCBlcnJvcnM9InJlcGxhY2UiKToKICAgICAgICBpZiBsaW5lLnN0YXJ0c3dpdGgoIkluaGVyaXRzPSIpOgogICAgICAgICAgICBpbmhlcml0cyA9IGxpbmUuc3RyaXAoKS5zcGxpdCgiPSIsIDEpWzFdCiAgICAgICAgICAgIGJyZWFrCmV4Y2VwdCBPU0Vycm9yOgogICAgcGFzcwpwcmludCgiaW5oZXJpdHM9IiArIGluaGVyaXRzKQpkZWYgd2Fsayh0aGVtZSk6CiAgICBiYXNlID0gb3MucGF0aC5qb2luKHJvb3QsIHRoZW1lKQogICAgZm91bmQgPSB7fQogICAgZm9yIGRwLCBkbnMsIGZucyBpbiBvcy53YWxrKGJhc2UpOgogICAgICAgIGZvciBmIGluIGZuczoKICAgICAgICAgICAgaWYgZi5lbmRzd2l0aCgoIi5zdmciLCAiLnBuZyIpKToKICAgICAgICAgICAgICAgIGZvdW5kLnNldGRl >>/tmp/flarium-python-check.b64; echo E578[?25h[?2026l[J
 [?2004lB5
-flarium39-marker
 E5
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+
+
+
+
+
+
+
+[15;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B6; echo ZmF1bHQoZls6LTRdLCBbXSkuYXBwZW5kKG9zLnBhdGguam9pbihkcCwgZikpCiAgICByZXR1cm4gZm91bmQKY2FjaGUgPSB7fQpmb3IgdGhlbWUgaW4gKCJGbGFyaXVtIiwgImJyZWV6ZSIsICJoaWNvbG9yIik6CiAgICBiYXNlID0gb3MucGF0aC5qb2luKHJvb3QsIHRoZW1lKQogICAgaWYgb3MucGF0aC5pc2RpcihiYXNlKToKICAgICAgICBjYWNoZVt0aGVtZV0gPSB3YWxrKHRoZW1lKQogICAgICAgIHByaW50KCJ0aGVtZT0iICsgdGhlbWUgKyAiIGVudHJpZXM9IiArIHN0cihzdW0obGVuKHYpIGZvciB2IGluIGNhY2hlW3RoZW1lXS52YWx1ZXMoKSkpKQogICAgZWxzZToKICAgICAgICBwcmludCgidGhlbWU9IiArIHRoZW1lICsgIiBtaXNzaW5nIikKYnJlZXplID0gb3MucGF0aC5qb2luKHJvb3QsICJicmVlemUiKQpmaWxlcyA9IDAKbGlua3MgPSAwCmlmIG9zLnBhdGguaXNkaXIoYnJlZXplKToKICAgIGZvciBkcCwgZG5zLCBmbnMgaW4gb3Mud2FsayhicmVlemUpOgogICAgICAgIGZvciBuIGluIGZucyArIGRuczoK >>/tmp/flarium-python-check.b64; echo E678[?25h[?2026l[J
+[?2004lB6
+E6
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+
+
+
+
+
+
+
+[15;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B7; echo ICAgICAgICAgICAgcCA9IG9zLnBhdGguam9pbihkcCwgbikKICAgICAgICAgICAgaWYgb3MucGF0aC5pc2xpbmsocCk6CiAgICAgICAgICAgICAgICBsaW5rcyArPSAxCiAgICAgICAgICAgIGVsaWYgb3MucGF0aC5pc2ZpbGUocCk6CiAgICAgICAgICAgICAgICBmaWxlcyArPSAxCnByaW50KCJicmVlemVfZmlsZXM9IiArIHN0cihmaWxlcykpCnByaW50KCJicmVlemVfc3ltbGlua3M9IiArIHN0cihsaW5rcykpCmZvciBuYW1lIGluICgnZm9sZGVyJywgJ3RleHQteC1nZW5lcmljJywgJ2ltYWdlLXgtZ2VuZXJpYycsICd1dGlsaXRpZXMtdGVybWluYWwnLCAncHJlZmVyZW5jZXMtc3lzdGVtJyk6CiAgICBmb3VuZCA9ICIiCiAgICBmb3IgdGhlbWUgaW4gKCJGbGFyaXVtIiwgImJyZWV6ZSIsICJoaWNvbG9yIik6CiAgICAgICAgcGF0aHMgPSBzb3J0ZWQoY2FjaGUuZ2V0KHRoZW1lLCB7fSkuZ2V0KG5hbWUsIFtdKSkKICAgICAgICBpZiBwYXRoczoKICAgICAgICAgICAgZm91bmQgPSBwYXRoc1swXQogICAgICAgICAgICBi >>/tmp/flarium-python-check.b64; echo E778[?25h[?2026l[J
+[?2004lB7
+E7
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+
+
+
+
+[18;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B8; echo cmVhawogICAgaWYgbm90IGZvdW5kOgogICAgICAgIHByaW50KCJpY29uPUZBSUwgIiArIG5hbWUgKyAiIG1pc3NpbmciKQogICAgICAgIGNvbnRpbnVlCiAgICByZWFsID0gb3MucGF0aC5yZWFscGF0aChmb3VuZCkKICAgIGlmIG5vdCBvcy5wYXRoLmlzZmlsZShyZWFsKToKICAgICAgICBwcmludCgiaWNvbj1GQUlMICIgKyBuYW1lICsgIiBicm9rZW4gIiArIGZvdW5kICsgIiAtPiAiICsgcmVhbCkKICAgICAgICBjb250aW51ZQogICAgcHJpbnQoImljb249T0sgIiArIG5hbWUgKyAiICIgKyBmb3VuZCArICIgLT4gIiArIHJlYWwgKwogICAgICAgICAgIiBzeW1saW5rPSIgKyBzdHIoaW50KG9zLnBhdGguaXNsaW5rKGZvdW5kKSkpKQo= >>/tmp/flarium-python-check.b64; echo E878[?25h[?2026l[J
+[?2004lB8
+E8
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B9; base64 -d /tmp/flarium-python-check.b64 | python3 -; echo E978[?25h[?2026l[J
+[?2004lB9
+inherits=breeze,hicolor
+theme=Flarium entries=24
+theme=breeze entries=16386
+theme=hicolor entries=460
+breeze_files=7949
+breeze_symlinks=8499
+icon=OK folder /usr/share/icons/breeze/places/16/folder.svg -> /usr/share/icons/breeze/places/16/folder.svg symlink=0
+icon=OK text-x-generic /usr/share/icons/breeze/mimetypes/16/text-x-generic.svg -> /usr/share/icons/breeze/mimetypes/16/text-x-generic.svg symlink=0
+icon=OK image-x-generic /usr/share/icons/breeze/mimetypes/16/image-x-generic.svg -> /usr/share/icons/breeze/mimetypes/16/image-x-generic.svg symlink=0
+icon=OK utilities-terminal /usr/share/icons/breeze/apps/16/utilities-terminal.svg -> /usr/share/icons/breeze/apps/16/utilities-terminal.svg symlink=0
+icon=OK preferences-system /usr/share/icons/breeze/apps/16/preferences-system.svg -> /usr/share/icons/breeze/apps/16/systemsettings.svg symlink=1
+E9
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+
+
+
+
+
+[17;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B10; mkdir -p /home/alyshia/flarium-icon-check/Folder /home/alyshia/.config/Thunar; printf 'Flarium icon check\n' > /home/alyshia/flarium-icon-check/note.txt; cp /usr/share/icons/hicolor/16x16/apps/firefox.png /home/alyshia/flarium-icon-check/picture.png; printf '[Configuration]\nDefaultView=ThunarIconView\nLastWindowWidth=760\nLastWindowHeight=520\nLastWindowMaximized=false\nLastSidePane=false\nLastShowHidden=false\n' > /home/alyshia/.config/Thunar/thunarrc; chown -R alyshia:alyshia /home/alyshia/flarium-icon-check /home/alyshia/.config/Thunar; echo E1078[?25h[?2026l[J
+[?2004lB10
+E10
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+
+[22;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B11; nohup su -l alyshia -c 'DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 dbus-run-session -- /usr/bin/thunar /home/alyshia/flarium-icon-check' </dev/null >/tmp/flarium-thunar.log 2>&1 & true; echo E1178[?25h[?2026l[J
+[?2004lB11
+[1]+	<pid unknown>
+E11
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+[23;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B12; pgrep -a thunar; echo SEP; ls -l /tmp/flarium-thunar.log; echo SEP; tail -8 /tmp/flarium-thunar.log; echo E1278[?25h[?2026l[J
+[?2004lB12
+2225 /usr/bin/thunar /home/alyshia/flarium-icon-check
+SEP
+-rw-r--r-- 1 root root 3061 Dec 19 22:45 /tmp/flarium-thunar.log
+SEP
+dbus-daemon[2224]: [session uid=1000 pid=2224 pidfd=5] Activated service 'org.freedesktop.impl.portal.desktop.gtk' failed: Process org.freedesktop.impl.portal.desktop.gtk received signal 5
+
+(/usr/libexec/xdg-desktop-portal:2239): GLib-GIO-ERROR **: 22:45:35.639: No GSettings schemas are installed on the system
+dbus-daemon[2224]: [session uid=1000 pid=2224 pidfd=5] Activated service 'org.freedesktop.portal.Desktop' failed: Process org.freedesktop.portal.Desktop received signal 5
+dbus-daemon[2224]: [session uid=1000 pid=2224 pidfd=5] Activating service name='org.freedesktop.thumbnails.Thumbnailer1' requested by ':1.0' (uid=1000 pid=2225 comm="/usr/bin/thunar /home/alyshia/flarium-icon-check")
+
+(tumblerd:2259): tumbler-WARNING **: 22:45:35.894: Failed to load plugin "tumbler-ffmpeg-thumbnailer.so": Error loading shared library libmbedcrypto.so.16: No such file or directory (needed by /usr/lib/librist.so.4)
+dbus-daemon[2224]: [session uid=1000 pid=2224 pidfd=5] Successfully activated service 'org.freedesktop.thumbnails.Thumbnailer1'
+E12
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H
+[23;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B13; echo flarium39-marker > /home/alyshia/flarium39-marker; echo E1378[?25h[?2026l[J
+[?2004lB13
+E13
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B14; cat /home/alyshia/flarium39-marker; echo E1478[?25h[?2026l[J
+[?2004lB14
+flarium39-marker
+E14
 [?2004h[?25l[6n
 [6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0msync; echo FLARIUM_SYNC_DONE78[?25h[?2026l[J
 [?2004lFLARIUM_SYNC_DONE
 [?2004h[?25l[6n
 [6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mpoweroff78[?25h[?2026l[J
-[?2004l[   53.317404] reboot: Power down
+[?2004l[   90.465175] reboot: Power down

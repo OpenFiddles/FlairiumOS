@@ -9,7 +9,7 @@ signed local index, together with the public indexes.
 
 ## Where the packages live
 
-There are 182 `.airp` files and 182 `meta/<name>/package.json` folders:
+There are 194 `.airp` files and 194 `meta/<name>/package.json` folders:
 
 - **Issue #54 packages (34 `.airp` files, desktop base):** in Git under
   `packages/local/files/`. Their `meta/` metadata is also in Git.
@@ -29,6 +29,19 @@ There are 182 `.airp` files and 182 `meta/<name>/package.json` folders:
   The image build installs the apps and defaults with AirCake from the signed
   local index; all eight also travel in `/usr/share/flarium/aircake-local/`.
   They are not in the 170-package release bundle.
+- **Issue #66 packages (12 new `.airp` files, Breeze icon theme):** in Git
+  under `packages/local/files/` with their `meta/` folders. Alpine
+  `breeze-icons` 6.13.0 is split by context into `breeze-icons-actions`,
+  `-animations`, `-applets`, `-apps`, `-categories`, `-devices`, `-emblems`,
+  `-emotes`, `-mimetypes`, `-places`, `-preferences` and `-status`. The
+  `breeze-icons` meta package requires all twelve context packages plus
+  `libkf6breezeicons`, and ships the theme's `index.theme` and
+  `breeze-icons.rcc`. `xfce4` now requires `breeze-icons`, so every Light
+  install carries the theme. Built with `scripts/package-breeze-icons.sh`.
+  The packages include real symlinks (8,499 of them) and the empty `24/`
+  folders get a small `.keep` marker so upstream symlinks to those folders
+  resolve. `breeze-dark` is not shipped: Flarium inherits `breeze`, and the
+  KDE layer keeps its own Plasma icon look.
 - **Issue #60 packages (`tar.airp`, `gzip.airp`, `xz.airp`):** in Git under
   `packages/local/files/` with their `meta/` folders. They are converted from
   Alpine v3.22 `main` with `apk2airp 0.1.0` and rebuilt with AirP. `tar`
@@ -48,6 +61,10 @@ There are 182 `.airp` files and 182 `meta/<name>/package.json` folders:
   https://github.com/OpenFiddles/FlairiumOS/releases/download/local-packages-v1/flairium-local-packages-170.tar.gz
   ```
 
+  `scripts/fetch-local-packages.sh` extracts the bundle with
+  `tar --skip-old-files`, so updated package files tracked in Git (the Breeze
+  context packages, the `breeze-icons` meta payload and the rebuilt `xfce4`
+  meta) are kept instead of being replaced by the older bundle copies.
   The asset carries `files/` (all 170 local `.airp` files; the 34 Issue #54
   files are the same bytes as the ones in Git) and a `meta/` snapshot. The
   canonical metadata is the 170 `meta/` folders tracked in Git.
@@ -93,10 +110,9 @@ There are 182 `.airp` files and 182 `meta/<name>/package.json` folders:
   The 61 MB `.airp` carries only the shared library.
 - `libkf6breezeicons` was built with AirP from the
   `libKF6BreezeIcons.so.6` library extracted from Alpine `breeze-icons`
-  6.13.0. The full `breeze-icons` package (31,667 files, 125 MB) exceeds
-  AirCake's safe-unpack limit, so the desktop gets the library that
-  `libKF6IconThemes.so.6` links against; the SVG icon theme payload is not
-  included (Flairium's own theme and icons are installed by the KDE layer).
+  6.13.0. The library stays a separate package; the 6.13.0 icon theme itself
+  is now shipped as the context packages and meta package listed under Issue
+  #66, each under AirCake's 10,000-entry and 512 MB unpack limits.
 
 ## Issue #55 packages (profiles, Waydroid, Wine)
 
@@ -139,15 +155,15 @@ The Issue #55 packages are the 136 local `.airp` files published in the
   (`fetch ... --allow-scripts`) and AirP (`airp make`), using the Issue #55
   metadata (`requires`, normalized versions) and no `apk` tool. Each was
   checked with `airp verify`.
-- **AirP meta/stub packages** with a marker file under
-  `/usr/share/flarium/`:
-  - `xfce4` 4.20 requires the Xfce Light stack packages (the Alpine `xfce4`
-    meta package has an empty payload).
+- **AirP meta packages:**
+  - `xfce4` 4.20 requires the Xfce Light stack packages plus `breeze-icons`
+    (the Alpine `xfce4` meta package has an empty payload).
   - `adwaita-fonts` 48.2 requires `adwaita-fonts-sans` and
     `adwaita-fonts-mono` (the Alpine meta package has an empty payload).
-  - `breeze-icons` 6.13.0 requires `libkf6breezeicons`; it is a stub because
-    the full 31,667-file theme is over AirCake's 10,000-file unpack limit and
-    Flairium's icons come from the KDE layer.
+  - `breeze-icons` 6.13.0 is a real meta package (issue #66): it requires
+    `libkf6breezeicons` and all twelve `breeze-icons-<context>` packages, and
+    owns `/usr/share/icons/breeze/index.theme` and `breeze-icons.rcc`. It is
+    no longer a stub.
   - `windows-runtime` 1.0.0 requires `wine`; `android-runtime` 0.1.0 and
     `macos-runtime` 0.1.0 are the stub runtime packages named by
     `flarium-runtimes`.

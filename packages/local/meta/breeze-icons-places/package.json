@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - places context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-places",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "aa1026874359844ae9260cba651bb0b389ec8cc673811562dc860cb9ed1fb1a9",
+  "size": 531498,
+  "url": "http://127.0.0.1:18080/breeze-icons-places.airp",
+  "version": "6.13.0"
+}

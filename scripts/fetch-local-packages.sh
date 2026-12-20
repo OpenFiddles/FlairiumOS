@@ -103,7 +103,9 @@ if [ "$actual" != "$expected" ]; then
 fi
 echo "fetch-local-packages: bundle SHA-256 ok ($actual)"
 
-tar -xzf "$OUT" -C "$ROOT/packages/local" --no-same-owner files
+# Keep package files already in Git (the Breeze packages and other later
+# additions or updates); the old bundle only supplies the 170 release files.
+tar -xzf "$OUT" -C "$ROOT/packages/local" --no-same-owner --skip-old-files files
 if ! verify_all; then
     echo "fetch-local-packages: FATAL: unpacked packages failed checksum verification" >&2
     exit 1

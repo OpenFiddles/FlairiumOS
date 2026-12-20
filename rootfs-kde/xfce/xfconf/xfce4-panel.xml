@@ -39,22 +39,22 @@
     </property>
     <property name="plugin-2" type="string" value="launcher">
       <property name="items" type="array">
-        <value type="string" value="xfce4-terminal-emulator.desktop"/>
+        <value type="string" value="flarium-terminal.desktop"/>
       </property>
     </property>
     <property name="plugin-3" type="string" value="launcher">
       <property name="items" type="array">
-        <value type="string" value="xfce4-file-manager.desktop"/>
+        <value type="string" value="flarium-files.desktop"/>
       </property>
     </property>
     <property name="plugin-4" type="string" value="launcher">
       <property name="items" type="array">
-        <value type="string" value="firefox.desktop"/>
+        <value type="string" value="flarium-browser.desktop"/>
       </property>
     </property>
     <property name="plugin-5" type="string" value="launcher">
       <property name="items" type="array">
-        <value type="string" value="xfce-settings-manager.desktop"/>
+        <value type="string" value="flarium-xfce-settings.desktop"/>
       </property>
     </property>
     <property name="plugin-6" type="string" value="separator">

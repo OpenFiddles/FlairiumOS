@@ -43,6 +43,7 @@ profile gets its own names, e.g. artifacts/flarium-boot-installed-light-*.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import math
 import os
@@ -662,6 +663,459 @@ def judge_xfce_screen(data: bytes, png_path: str) -> tuple[bool, str]:
                    f"(saved {png_path})")
 
 
+LIGHT_ICON_NAMES = ("folder", "text-x-generic", "image-x-generic",
+                    "utilities-terminal", "preferences-system")
+LIGHT_ICON_SCRIPT = r"""
+import os
+root = "/usr/share/icons"
+index = os.path.join(root, "Flarium", "index.theme")
+inherits = ""
+try:
+    for line in open(index, errors="replace"):
+        if line.startswith("Inherits="):
+            inherits = line.strip().split("=", 1)[1]
+            break
+except OSError:
+    pass
+print("inherits=" + inherits)
+def walk(theme):
+    base = os.path.join(root, theme)
+    found = {}
+    for dp, dns, fns in os.walk(base):
+        for f in fns:
+            if f.endswith((".svg", ".png")):
+                found.setdefault(f[:-4], []).append(os.path.join(dp, f))
+    return found
+cache = {}
+for theme in ("Flarium", "breeze", "hicolor"):
+    base = os.path.join(root, theme)
+    if os.path.isdir(base):
+        cache[theme] = walk(theme)
+        print("theme=" + theme + " entries=" + str(sum(len(v) for v in cache[theme].values())))
+    else:
+        print("theme=" + theme + " missing")
+breeze = os.path.join(root, "breeze")
+files = 0
+links = 0
+if os.path.isdir(breeze):
+    for dp, dns, fns in os.walk(breeze):
+        for n in fns + dns:
+            p = os.path.join(dp, n)
+            if os.path.islink(p):
+                links += 1
+            elif os.path.isfile(p):
+                files += 1
+print("breeze_files=" + str(files))
+print("breeze_symlinks=" + str(links))
+for name in %r:
+    found = ""
+    for theme in ("Flarium", "breeze", "hicolor"):
+        paths = sorted(cache.get(theme, {}).get(name, []))
+        if paths:
+            found = paths[0]
+            break
+    if not found:
+        print("icon=FAIL " + name + " missing")
+        continue
+    real = os.path.realpath(found)
+    if not os.path.isfile(real):
+        print("icon=FAIL " + name + " broken " + found + " -> " + real)
+        continue
+    print("icon=OK " + name + " " + found + " -> " + real +
+          " symlink=" + str(int(os.path.islink(found))))
+""" % (LIGHT_ICON_NAMES,)
+
+
+def ask_python_script(ask, script: str, timeout: float) -> str | None:
+    """Send a Python script over the serial console in bounded shell lines.
+
+    The guest tty line discipline keeps at most 1024 bytes per line, so a
+    single base64 command for a longer script is silently cut short. Write
+    the base64 text to a file in chunks, then run it.
+    """
+    blob = base64.b64encode(script.encode()).decode()
+    path = "/tmp/flarium-python-check.b64"
+    if ask(f"rm -f {path}", 8.0) is None:
+        return None
+    for i in range(0, len(blob), 700):
+        chunk = blob[i:i + 700]
+        if ask(f"echo {chunk} >>{path}", 8.0) is None:
+            return None
+    return ask(f"base64 -d {path} | python3 -", timeout)
+
+
+def judge_light_icons(output: str | None) -> tuple[bool, str]:
+    """Judge the guest's own icon lookup: Flarium -> breeze -> hicolor."""
+    if output is None:
+        return False, "session: breeze icons FAILED: guest icon lookup wrote no output"
+    clean = ANSI_RE.sub("", output).replace("\r", "")
+    inherits = None
+    files = links = 0
+    missing_themes = []
+    icons: dict[str, tuple[str, str, bool]] = {}
+    for line in clean.splitlines():
+        line = line.strip()
+        if line.startswith("inherits="):
+            inherits = line.split("=", 1)[1]
+        elif line.startswith("theme=") and line.endswith(" missing"):
+            missing_themes.append(line.split("=", 1)[1].split()[0])
+        elif line.startswith("breeze_files="):
+            try:
+                files = int(line.split("=", 1)[1])
+            except ValueError:
+                pass
+        elif line.startswith("breeze_symlinks="):
+            try:
+                links = int(line.split("=", 1)[1])
+            except ValueError:
+                pass
+        elif line.startswith("icon="):
+            parts = line.split()
+            if len(parts) >= 5 and parts[0] == "icon=OK":
+                name, found, arrow, real = parts[1], parts[2], parts[3], parts[4]
+                icons[name] = (found, real, "symlink=1" in line)
+    problems = []
+    if inherits != "breeze,hicolor":
+        problems.append(f"Flarium Inherits={inherits!r} (expected 'breeze,hicolor')")
+    if "breeze" in missing_themes:
+        problems.append("/usr/share/icons/breeze is missing")
+    if files <= 25:
+        problems.append(f"breeze has {files} regular files (need >25)")
+    if links <= 25:
+        problems.append(f"breeze has {links} symlinks (need >25)")
+    found_list = []
+    for name in LIGHT_ICON_NAMES:
+        if name not in icons:
+            problems.append(f"{name} does not resolve to a file")
+            continue
+        found, real, is_link = icons[name]
+        if not found.startswith("/usr/share/icons/breeze/") or not real.startswith("/usr/share/icons/breeze/"):
+            problems.append(f"{name} resolved to {found} -> {real}, not under breeze")
+            continue
+        found_list.append(f"{name}->{os.path.relpath(found, '/usr/share/icons')}"
+                          + ("(link)" if is_link else ""))
+    if problems:
+        return False, "session: breeze icons FAILED: " + "; ".join(problems)
+    return True, (f"session: Flarium Inherits={inherits}; /usr/share/icons/breeze "
+                  f"has {files} regular files and {links} symlinks; "
+                  f"all {len(LIGHT_ICON_NAMES)} named icons resolve through "
+                  f"breeze and exist: " + ", ".join(found_list))
+
+
+def panel_icon_boxes(width: int, height: int, pixels: bytes) -> tuple[list[tuple[int, int, int, int, int]], tuple[int, int, int]]:
+    """Find the square launcher icon components in the Xfce panel.
+
+    Returns [(x0, y0, x1, y1, non_background_pixels), ...] for the panel's
+    icon-sized components after the menu button, plus the panel background
+    colour. The menu ember is skipped (x < 35), and the clock/systray on the
+    right is skipped (x beyond 75% of the width).
+    """
+    from collections import Counter
+    counts: Counter[tuple[int, int, int]] = Counter()
+    for y in range(max(0, height - 40), max(0, height - 4), 2):
+        off = y * width * 3
+        for x in range(0, width, 4):
+            i = off + x * 3
+            counts[(pixels[i], pixels[i + 1], pixels[i + 2])] += 1
+    bg = counts.most_common(1)[0][0] if counts else (15, 43, 61)
+    y0 = max(0, height - 36)
+    y1 = max(y0 + 1, height - 11)
+    active: list[tuple[int, int]] = []
+    for x in range(width):
+        n = 0
+        for y in range(y0, y1):
+            i = (y * width + x) * 3
+            if (abs(pixels[i] - bg[0]) + abs(pixels[i + 1] - bg[1])
+                    + abs(pixels[i + 2] - bg[2])) > 25:
+                n += 1
+        if n:
+            active.append((x, n))
+    clusters: list[list[int]] = []
+    for x, n in active:
+        if not clusters or x > clusters[-1][1] + 1:
+            clusters.append([x, x, n])
+        else:
+            clusters[-1][1] = x
+            clusters[-1][2] += n
+    boxes: list[tuple[int, int, int, int, int]] = []
+    for x0, x1, _ in clusters:
+        if x0 < 35 or x1 > int(width * 0.75):
+            continue
+        minx, maxx, miny, maxy = x1, x0, y1, y0
+        count = 0
+        for y in range(y0, y1):
+            for x in range(x0, x1 + 1):
+                i = (y * width + x) * 3
+                if (abs(pixels[i] - bg[0]) + abs(pixels[i + 1] - bg[1])
+                        + abs(pixels[i + 2] - bg[2])) > 25:
+                    count += 1
+                    if x < minx: minx = x
+                    if x > maxx: maxx = x
+                    if y < miny: miny = y
+                    if y > maxy: maxy = y
+        w = maxx - minx + 1
+        h = maxy - miny + 1
+        if 12 <= w <= 34 and 14 <= h <= 34 and count >= 80:
+            boxes.append((minx, miny, maxx + 1, maxy + 1, count))
+    boxes.sort(key=lambda b: b[0])
+    return boxes, bg
+
+
+def _diff_bbox(before: tuple[int, int, bytes], after: tuple[int, int, bytes],
+               max_y: int) -> tuple[int, int, int, int] | None:
+    w, h, bp = before
+    aw, ah, ap = after
+    if (w, h) != (aw, ah):
+        return None
+    minx, miny, maxx, maxy = w, max_y, -1, -1
+    for y in range(0, max_y, 2):
+        off = y * w * 3
+        for x in range(0, w, 2):
+            i = off + x * 3
+            if (abs(ap[i] - bp[i]) + abs(ap[i + 1] - bp[i + 1])
+                    + abs(ap[i + 2] - bp[i + 2])) > 30:
+                if x < minx: minx = x
+                if x > maxx: maxx = x
+                if y < miny: miny = y
+                if y > maxy: maxy = y
+    if maxx < minx or maxy < miny:
+        return None
+    return minx, miny, maxx + 1, maxy + 1
+
+
+def thunar_icon_boxes(after: tuple[int, int, bytes],
+                      window: tuple[int, int, int, int]) -> tuple[list[tuple[int, int, int, int, int]], tuple[int, int, int]]:
+    """Find the item icons drawn in a Thunar window's view.
+
+    Bright pixels inside the window (below the toolbar) are grouped into
+    connected components. Icon-sized components are merged when close, then
+    each item's icon box is the top band; text labels (height < 18) are not
+    counted as icons. Returns boxes and the view background colour.
+    """
+    from collections import Counter
+    width, height, pixels = after
+    wx0, wy0, wx1, wy1 = window
+    view_top = min(wy1 - 20, wy0 + 95)
+    counts: Counter[tuple[int, int, int]] = Counter()
+    for y in range(view_top, wy1 - 4, 2):
+        off = y * width * 3
+        for x in range(wx0 + 6, wx1 - 6, 2):
+            i = off + x * 3
+            counts[(pixels[i], pixels[i + 1], pixels[i + 2])] += 1
+    view_bg = counts.most_common(1)[0][0] if counts else (20, 54, 78)
+    mask = bytearray(width * height)
+    xlo = max(0, wx0 + 6)
+    xhi = min(width, wx1 - 6)
+    ylo = max(0, view_top)
+    yhi = min(height, wy1 - 4)
+    for y in range(ylo, yhi):
+        off = y * width * 3
+        row = y * width
+        for x in range(xlo, xhi):
+            i = off + x * 3
+            r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+            if max(r, g, b) >= 120:
+                mask[row + x] = 1
+    seen = bytearray(width * height)
+    comps: list[tuple[int, int, int, int, int]] = []
+    for y in range(ylo, yhi):
+        row = y * width
+        for x in range(xlo, xhi):
+            idx = row + x
+            if not mask[idx] or seen[idx]:
+                continue
+            seen[idx] = 1
+            stack = [idx]
+            cx0 = cx1 = x
+            cy0 = cy1 = y
+            count = 0
+            while stack:
+                cur = stack.pop()
+                cy, cx = divmod(cur, width)
+                count += 1
+                if cx < cx0: cx0 = cx
+                if cx > cx1: cx1 = cx
+                if cy < cy0: cy0 = cy
+                if cy > cy1: cy1 = cy
+                for dy in (-1, 0, 1):
+                    ny = cy + dy
+                    if ny < ylo or ny >= yhi:
+                        continue
+                    nrow = ny * width
+                    for dx in (-1, 0, 1):
+                        nx = cx + dx
+                        if nx < xlo or nx >= xhi:
+                            continue
+                        ni = nrow + nx
+                        if mask[ni] and not seen[ni]:
+                            seen[ni] = 1
+                            stack.append(ni)
+            cw = cx1 - cx0 + 1
+            ch = cy1 - cy0 + 1
+            if count >= 50 and cw >= 14 and ch >= 16:
+                comps.append((cx0, cy0, cx1 + 1, cy1 + 1, count))
+    groups: list[list[int]] = []
+    for cx0, cy0, cx1, cy1, count in sorted(comps, key=lambda c: (c[1], c[0])):
+        merged = False
+        for g in groups:
+            if (cx0 <= g[2] + 10 and cx1 >= g[0] - 10
+                    and cy0 <= g[3] + 10 and cy1 >= g[1] - 10):
+                g[0] = min(g[0], cx0)
+                g[1] = min(g[1], cy0)
+                g[2] = max(g[2], cx1)
+                g[3] = max(g[3], cy1)
+                g[4] += count
+                merged = True
+                break
+        if not merged:
+            groups.append([cx0, cy0, cx1, cy1, count])
+    boxes: list[tuple[int, int, int, int, int]] = []
+    for gx0, gy0, gx1, gy1, _ in groups:
+        if gx1 - gx0 < 18 or gy1 - gy0 < 18:
+            continue
+        band_x0, band_x1 = max(0, gx0 - 3), min(width, gx1 + 3)
+        rows = []
+        for y in range(max(0, gy0 - 3), min(height, gy1 + 12)):
+            off = y * width * 3
+            n = 0
+            for x in range(band_x0, band_x1):
+                i = off + x * 3
+                if (abs(pixels[i] - view_bg[0]) + abs(pixels[i + 1] - view_bg[1])
+                        + abs(pixels[i + 2] - view_bg[2])) > 30:
+                    n += 1
+            rows.append((y, n))
+        bands: list[list[int]] = []
+        for y, n in rows:
+            if n:
+                if not bands or y > bands[-1][1] + 2:
+                    bands.append([y, y])
+                else:
+                    bands[-1][1] = y
+        icon_band = next((b for b in bands if b[1] - b[0] + 1 >= 18), None)
+        if icon_band is None:
+            continue
+        iy0, iy1 = icon_band
+        ix0, ix1 = width, -1
+        for y in range(iy0, iy1 + 1):
+            off = y * width * 3
+            for x in range(band_x0, band_x1):
+                i = off + x * 3
+                if (abs(pixels[i] - view_bg[0]) + abs(pixels[i + 1] - view_bg[1])
+                        + abs(pixels[i + 2] - view_bg[2])) > 30:
+                    if x < ix0: ix0 = x
+                    if x > ix1: ix1 = x
+        if ix1 < ix0:
+            continue
+        bx0, by0 = max(0, ix0 - 3), max(0, iy0 - 3)
+        bx1, by1 = min(width, ix1 + 4), min(height, iy1 + 4)
+        count = 0
+        for y in range(by0, by1):
+            off = y * width * 3
+            for x in range(bx0, bx1):
+                i = off + x * 3
+                if (abs(pixels[i] - view_bg[0]) + abs(pixels[i + 1] - view_bg[1])
+                        + abs(pixels[i + 2] - view_bg[2])) > 30:
+                    count += 1
+        if count >= 100 and (bx1 - bx0) >= 18 and (by1 - by0) >= 18:
+            boxes.append((bx0, by0, bx1, by1, count))
+    boxes.sort(key=lambda b: b[0])
+    return boxes, view_bg
+
+
+def prove_light_icons(guest: Guest, ask, screen_png: str,
+                      thunar_png: str) -> tuple[bool, str]:
+    """Prove panel and Thunar draw Breeze icons in real screendumps."""
+    ppm = str(guest.work / f"light-icons-{guest.name}.ppm")
+    before_data = guest.screendump(ppm)
+    if before_data is None:
+        return False, "session: breeze screendump FAILED: QEMU wrote no baseline screendump"
+    before = parse_ppm(before_data)
+    w, h, _ = before
+    if w < 400 or h < 300:
+        return False, f"session: breeze screendump FAILED: odd framebuffer {w}x{h}"
+    strip = min(48, max(24, h // 16))
+    before_boxes, bg = panel_icon_boxes(w, h, before[2])
+    if len(before_boxes) != 4:
+        return False, (f"session: breeze panel FAILED: found {len(before_boxes)} "
+                       f"square panel icon boxes before Thunar, expected 4")
+    before_counts = [b[4] for b in before_boxes]
+
+    folder = "/home/alyshia/flarium-icon-check"
+    setup_cmd = (
+        f"mkdir -p {folder}/Folder /home/alyshia/.config/Thunar; "
+        f"printf 'Flarium icon check\\n' > {folder}/note.txt; "
+        f"cp /usr/share/icons/hicolor/16x16/apps/firefox.png {folder}/picture.png; "
+        "printf '[Configuration]\\nDefaultView=ThunarIconView\\n"
+        "LastWindowWidth=760\\nLastWindowHeight=520\\nLastWindowMaximized=false\\n"
+        "LastSidePane=false\\nLastShowHidden=false\\n' "
+        "> /home/alyshia/.config/Thunar/thunarrc; "
+        "chown -R alyshia:alyshia /home/alyshia/flarium-icon-check /home/alyshia/.config/Thunar"
+    )
+    if ask(setup_cmd, 12.0) is None:
+        return False, "session: breeze Thunar FAILED: could not create the check folder in the guest"
+    launch_cmd = (
+        "nohup su -l alyshia -c 'DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 "
+        "dbus-run-session -- /usr/bin/thunar /home/alyshia/flarium-icon-check' "
+        "</dev/null >/tmp/flarium-thunar.log 2>&1 & true"
+    )
+    if ask(launch_cmd, 30.0) is None:
+        return False, "session: breeze Thunar FAILED: could not launch Thunar in the guest"
+    time.sleep(2.0)
+    debug = ask("pgrep -a thunar; echo SEP; ls -l /tmp/flarium-thunar.log; echo SEP; tail -8 /tmp/flarium-thunar.log", 8.0)
+
+    after_data = None
+    after = None
+    window = None
+    deadline = time.monotonic() + 25.0
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        data = guest.screendump(ppm)
+        if data is None:
+            continue
+        parsed = parse_ppm(data)
+        if parsed[:2] != (w, h):
+            continue
+        win = _diff_bbox(before, parsed, h - strip)
+        if win is None:
+            continue
+        if (win[2] - win[0]) >= 200 and (win[3] - win[1]) >= 150:
+            after_data, after, window = data, parsed, win
+            break
+    if after is None or window is None or after_data is None:
+        dbg = ANSI_RE.sub("", debug or "").replace("\r", "").strip().replace("\n", " | ")
+        return False, ("session: breeze Thunar FAILED: Thunar did not draw a "
+                       f"window on the framebuffer within 25 s ({dbg[:400]})")
+    write_ppm_png(after_data, thunar_png)
+    after_boxes, _ = panel_icon_boxes(w, h, after[2])
+    after_counts = [b[4] for b in after_boxes]
+    if len(after_boxes) != 4:
+        return False, (f"session: breeze panel FAILED: found {len(after_boxes)} "
+                       f"panel icon boxes after opening Thunar, expected 4")
+    if min(before_counts) < 80 or min(after_counts) < 80:
+        return False, (f"session: breeze panel FAILED: an icon box is empty: "
+                       f"non-background pixels before {before_counts}, after "
+                       f"{after_counts} (need >=80 each)")
+    boxes, view_bg = thunar_icon_boxes(after, window)
+    if len(boxes) < 3:
+        return False, (f"session: breeze Thunar FAILED: found {len(boxes)} icon "
+                       f"boxes in the Thunar window at {window}, expected 3 "
+                       f"(folder, text-x-generic, image-x-generic); saved {thunar_png}")
+    chosen = boxes[:3]
+    counts = [b[4] for b in chosen]
+    if min(counts) < 100:
+        return False, (f"session: breeze Thunar FAILED: an icon box is empty: "
+                       f"non-background pixels {counts} at {chosen} "
+                       f"(need >=100 each); saved {thunar_png}")
+    names = ("folder", "text-x-generic", "image-x-generic")
+    detail = ", ".join(f"{n}={c}px@{b[0]},{b[1]},{b[2]},{b[3]}"
+                       for n, c, b in zip(names, counts, chosen))
+    return True, (f"session: panel icon boxes draw Breeze icons: non-background "
+                  f"pixels before {before_counts}, after {after_counts} "
+                  f"(panel bg {bg}); Thunar window {window[2]-window[0]}x"
+                  f"{window[3]-window[1]} icons {detail} (view bg {view_bg}); "
+                  f"saved {thunar_png}")
+
+
 def judge_plasma_screen(data: bytes, png_path: str) -> tuple[bool, str]:
     """Judge a Full/Mobile framebuffer: a drawn desktop, not a blank screen."""
     width, height, colours, lit = ppm_to_png(data, png_path)
@@ -933,6 +1387,18 @@ def boot_once(qemu: str, image: str, work: Path, name: str, bios: bool,
                         guest)
             report("PASS", "file",
                    f"guest ls -l found {found_line}")
+
+        if profile == "light":
+            icon_out = ask_python_script(ask, LIGHT_ICON_SCRIPT, 20.0)
+            icons_ok, icons_line = judge_light_icons(icon_out)
+            if not icons_ok:
+                return ("NO SESSION", icons_line, guest)
+            report("PASS", "icons", icons_line)
+            thunar_png = screen_png[:-4] + "-thunar.png"
+            draw_ok, draw_line = prove_light_icons(guest, ask, screen_png, thunar_png)
+            if not draw_ok:
+                return ("NO SESSION", draw_line, guest)
+            report("PASS", "draw", draw_line)
 
         if first_boot:
             # Write the marker as a guest file, then read it back in the guest.

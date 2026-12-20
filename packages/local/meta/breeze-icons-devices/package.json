@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - devices context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-devices",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "19c97fc0474cb2e62bb414dac196a40987891ef791a4c9c4aa59aed208f587e8",
+  "size": 225234,
+  "url": "http://127.0.0.1:18080/breeze-icons-devices.airp",
+  "version": "6.13.0"
+}

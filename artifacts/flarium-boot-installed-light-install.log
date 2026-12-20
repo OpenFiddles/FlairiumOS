@@ -1,4 +1,4 @@
-target        /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-boot-installed-x6xbk164/installed-disk.img  (6.0 GiB)
+target        /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-boot-installed-jqe18jbx/installed-disk.img  (6.0 GiB)
 layout        GPT: 1 MiB BIOS boot + 512 MiB EFI (FAT32) + rest ext4 LABEL=flarium
 copy          base system (EmberKen + AirBase userland + cage + AirCake)
 user          alyshia (Alyshia), wheel+doas, password set (hashed into target shadow)
@@ -25,7 +25,7 @@ drivers: installed into target root: driver-wifi-intel
 drivers: driver-wifi-intel payload -> etc/modprobe.d/flarium-iwlwifi.conf
 setup log: no live setup log found at /var/log/flarium-setup.log or /tmp/flarium-setup.log; nothing copied
 partition: GPT written (BIOS 1 MiB @LBA 2048, ESP 512 MiB @LBA 4096, root 5629 MiB @LBA 1052672)
-  $ unshare -r mke2fs -t ext4 -L flarium -d /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-jn9c9ys6/root -F -q /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-jn9c9ys6/root.img
+  $ unshare -r mke2fs -t ext4 -L flarium -d /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-ray88d42/root -F -q /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-ray88d42/root.img
 format: root ext4 LABEL=flarium packed from staging
 user: alyshia created in target passwd/shadow (password hashed)
 payloads queued: desktop-xfce
@@ -132,7 +132,7 @@ verify: /boot/grub/grub.cfg:
       linux /boot/vmlinuz-ember flarium.root=auto root=LABEL=flarium flarium.safe=1 quiet splash console=tty0 console=ttyS0,115200 rw
       initrd /boot/flarium-initramfs.gz
   }
-  $ /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/toolchain/disk/usr/sbin/mkfs.vfat -F 32 -n FLARIUMESP /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-jn9c9ys6/esp.img
+  $ /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/toolchain/disk/usr/sbin/mkfs.vfat -F 32 -n FLARIUMESP /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/flarium-install-ray88d42/esp.img
 bootloader: UEFI Flybuc/GRUB on ESP @LBA 4096: /EFI/BOOT/BOOTX64.EFI (860160 bytes), /EFI/FLYBUC/FLYBUC.EFI (860160 bytes)
 bootloader: BIOS Flybuc/GRUB boot.img in MBR, core.img (185675 bytes) at LBA 2048
 verify: bootloader BIOS: GRUB stage1 in MBR, core.img 185675 bytes (363 sectors) at LBA 2048, diskboot reads LBA 2049 for 362 more

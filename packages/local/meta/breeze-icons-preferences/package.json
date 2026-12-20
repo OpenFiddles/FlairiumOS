@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - preferences context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-preferences",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "376354b49b5d6ae9dd2b858ad1f64a73a1c9191983c98c008360b3374ef5a82a",
+  "size": 442075,
+  "url": "http://127.0.0.1:18080/breeze-icons-preferences.airp",
+  "version": "6.13.0"
+}

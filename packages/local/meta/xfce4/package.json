@@ -9,8 +9,9 @@
   "maintainer": "OpenFiddles",
   "name": "xfce4",
   "provides": [],
-  "release": 1,
+  "release": 2,
   "requires": {
+    "breeze-icons": "",
     "exo": "",
     "font-dejavu": "",
     "garcon": "",
@@ -30,8 +31,8 @@
     "xfwm4": ""
   },
   "scope": "system",
-  "sha256": "0ee358d29a6db106862bb0e0b07a1182d61fe9688dce8349b33c5c729cc46813",
-  "size": 691,
+  "sha256": "fc3f0352524f6e434f1aa5bcc8b76768c040b8c6c62771e590b879eed8d0bfb9",
+  "size": 701,
   "url": "http://127.0.0.1:18080/xfce4.airp",
   "version": "4.20"
 }

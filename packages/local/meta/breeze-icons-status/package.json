@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - status context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-status",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "949d26c6c7e6c90aedacbdbb35eb3d2288758491213f74f6d0b68872ed2028cc",
+  "size": 1148793,
+  "url": "http://127.0.0.1:18080/breeze-icons-status.airp",
+  "version": "6.13.0"
+}

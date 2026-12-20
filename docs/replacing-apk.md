@@ -41,17 +41,23 @@ no `apk`:
 - **Packages missing from the public signed indexes are local `.airp` files.**
   Issue #55 converted the Light, Minimal, Waydroid and Wine dependency sets
   with `apk2airp` and built meta packages with AirP (`xfce4`,
-  `adwaita-fonts`, `windows-runtime`, `android-runtime`, `macos-runtime`, and
-  the `breeze-icons` stub). They live under `packages/local/` (the 136 Issue #55 `.airp` files are in
+  `adwaita-fonts`, `windows-runtime`, `android-runtime`, `macos-runtime`).
+  The Breeze icon theme (issue #66) is a real meta package, `breeze-icons`,
+  requiring twelve `breeze-icons-<context>` packages (apps, places, mimetypes,
+  actions, categories, devices, status, emblems, preferences, animations,
+  applets, emotes) plus `libkf6breezeicons`; each context package stays under
+  AirCake's 10,000-entry limit, and symlinks are stored as first-class archive
+  entries. `breeze-dark` is dropped because Flarium inherits `breeze` and the
+  KDE layer keeps its own Plasma look. They live under `packages/local/` (the 136 Issue #55 `.airp` files are in
   the public `local-packages-v1` GitHub Release asset, fetched by
   `scripts/fetch-local-packages.sh`), are signed into the temporary localhost
   index during `scripts/kde-rootfs.sh` and by
   `/usr/local/bin/flarium-aircake-local` at runtime, and the converted
   packages declare their shared-library provider packages in `requires` so
   AirCake resolves them. Publishing them in the public signed
-  indexes still needs the OpenFiddles index signing key. `breeze-icons` is a
-  library-only stub because the full 31,667-file theme exceeds AirCake's
-  10,000-file unpack limit; `llvm19-libs` (644 MB) exceeds the 512 MB limit
+  indexes still needs the OpenFiddles index signing key. The Breeze icon
+  theme is shipped as the context packages and meta package described above,
+  not as a stub; `llvm19-libs` (644 MB) exceeds the 512 MB limit
   and is not needed by any profile (only by the unused `clang19-libs`).
   See [packages/local/README.md](../packages/local/README.md).
 - **Runtime library providers are explicit.** The converted index packages

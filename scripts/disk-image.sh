@@ -194,6 +194,8 @@ rm -rf "$R/usr/share/themes/Flarium" "$R/usr/share/icons/Flarium"
 cp -a rootfs-kde/xfce/themes/Flarium "$R/usr/share/themes/Flarium"
 cp -a rootfs-kde/xfce/icons/Flarium "$R/usr/share/icons/Flarium"
 cp -a rootfs-kde/xfce/xfconf rootfs-kde/xfce/terminal "$R/usr/share/flarium/xfce/"
+mkdir -p "$R/usr/share/applications"
+install -m 0644 rootfs-kde/xfce/applications/*.desktop "$R/usr/share/applications/"
 install -m 0644 "$R/usr/local/share/wallpapers/Flarium/contents/images/flarium-wallpaper.svg" \
     "$R/usr/share/backgrounds/flarium/flarium-wallpaper.svg"
 install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png \

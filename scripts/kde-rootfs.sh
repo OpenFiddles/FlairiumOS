@@ -369,6 +369,10 @@ install_desktop_overlay() {
         cp -a rootfs-kde/xfce/icons/Flarium "$R/usr/share/icons/Flarium"
         cp -a rootfs-kde/xfce/xfconf rootfs-kde/xfce/terminal "$R/usr/share/flarium/xfce/"
     fi
+    if [ -d rootfs-kde/xfce/applications ]; then
+        mkdir -p "$R/usr/share/applications"
+        install -m 0644 rootfs-kde/xfce/applications/*.desktop "$R/usr/share/applications/"
+    fi
     [ -f rootfs-kde/xfce/wallpaper/flarium-wallpaper.png ] && \
         install -m 0644 rootfs-kde/xfce/wallpaper/flarium-wallpaper.png "$R/usr/share/backgrounds/flarium/flarium-wallpaper.png"
     # Legacy /usr/share look paths that check-image.py and older session

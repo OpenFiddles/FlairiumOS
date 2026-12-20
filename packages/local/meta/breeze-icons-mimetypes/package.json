@@ -1,0 +1,21 @@
+{
+  "arch": [
+    "x86_64"
+  ],
+  "conflicts": [],
+  "description": "Breeze icon theme 6.13.0 - mimetypes context icons",
+  "format": 2,
+  "homepage": "https://invent.kde.org/frameworks/breeze-icons",
+  "icon": "",
+  "license": "LGPL-3.0-or-later",
+  "maintainer": "OpenFiddles",
+  "name": "breeze-icons-mimetypes",
+  "provides": [],
+  "release": 1,
+  "requires": {},
+  "scope": "system",
+  "sha256": "442038e1400c259821c7d330ffe3834b42c2c0e16e00b84df4826488210a9f55",
+  "size": 1434886,
+  "url": "http://127.0.0.1:18080/breeze-icons-mimetypes.airp",
+  "version": "6.13.0"
+}

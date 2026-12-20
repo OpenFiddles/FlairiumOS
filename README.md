@@ -1183,7 +1183,9 @@ supplies 34 missing or normalized converted packages (including `hwdata`,
 `libkf6breezeicons` and `libllvm20`). The `qml` runner for the cage installer
 is not yet part of the `packages/local/` set — the old path extracted it from
 an Alpine package, and `qt6-qtdeclarative-dev` (the package that carries it)
-exceeds AirCake's safe-unpack limit (1329 files, 568 MB). The full
-`breeze-icons` icon payload and the LLVM/clang/QtWebEngine developer libraries
-are likewise over that limit, so only the runtime libraries the desktop links
-(`libKF6BreezeIcons.so.6`, `libLLVM.so.20.1`) are packaged locally.
+exceeds AirCake's safe-unpack limit (1329 files, 568 MB). The Breeze icon theme is now shipped locally as
+context packages plus the `breeze-icons` meta package (issue #66), with the
+empty directories kept by small markers so its symlinks resolve. The
+LLVM/clang/QtWebEngine developer libraries are over the limit, so only the
+runtime libraries the desktop links (`libKF6BreezeIcons.so.6`,
+`libLLVM.so.20.1`) are packaged locally.
