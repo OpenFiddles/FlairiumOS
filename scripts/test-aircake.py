@@ -714,6 +714,7 @@ def main():
     test_owns()
     test_size()
     test_free_space()
+    test_dry_run()
 
     print()
     if FAILURES:
@@ -1780,6 +1781,212 @@ def test_free_space():
                   code == 0 and dest.is_file()
                   and dest.read_bytes() == payload["bin/spacey"]
                   and "spacey" in aircake.load_db())
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+def test_dry_run():
+    """aircake install/remove/upgrade --dry-run: real plan, truly read-only."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF",
+                                          "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES")}
+    for key in ("AIRCAKE_CONF", "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES"):
+        os.environ.pop(key, None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            root = Path(tmp)
+            key_path = root / "dry.key"
+            pub_path = root / "dry.pub"
+            code, _ = run(None, "keygen", "--secret", str(key_path),
+                          "--public", str(pub_path))
+            check("dry-run: throwaway signing key", code == 0)
+            trusted = root / "etc/aircake/trusted-keys"
+            trusted.mkdir(parents=True, exist_ok=True)
+            (trusted / "dry.pub").write_text(pub_path.read_text())
+            signer = aircake.load_minisign_secret_key(key_path)
+
+            lib, lib_zip = make_package("libplan", "1.0.0",
+                {"share/libplan/data.txt": "libplan data\n"})
+            app, app_zip = make_package("appplan", "2.0.0",
+                {"bin/appplan": "#!/bin/sh\necho appplan\n",
+                 "share/appplan/readme.txt": "readme\n"},
+                {"requires": {"libplan": ">=1.0"}})
+            badarch, badarch_zip = make_package("badarch", "1.0.0",
+                payload={"bin/badarch": "x\n"},
+                meta_extra={"arch": ["riscv64"]})
+            clash, clash_zip = make_package("clash", "1.0.0",
+                payload={"bin/clash": "x\n"},
+                meta_extra={"conflicts": ["libplan"]})
+            heldpkg, held_zip = make_package("heldpkg", "1.0.0",
+                payload={"bin/heldpkg": "old\n"})
+            gone, gone_zip = make_package("gone", "1.0.0",
+                payload={"bin/gone": "gone\n"})
+            fixtures = (lib, app, badarch, clash, heldpkg, gone)
+            zips = (lib_zip, app_zip, badarch_zip, clash_zip, held_zip, gone_zip)
+            main_index = {e["name"]: e for e in fixtures}
+            archives = {e["source"]: z for e, z in zip(fixtures, zips)}
+            client = FakeClient({aircake.DEFAULT_INDEX: main_index}, archives,
+                                signer=signer)
+
+            def tree_snapshot(base: Path):
+                snap = {}
+                for path in sorted(base.rglob("*")):
+                    rel = path.relative_to(base).as_posix()
+                    if path.is_symlink():
+                        snap[rel] = "link:" + os.readlink(path)
+                    elif path.is_dir():
+                        snap[rel] = "dir"
+                    else:
+                        snap[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+                return snap
+
+            code, _ = run(client, "init")
+            check("dry-run: scratch root init", code == 0)
+            before = tree_snapshot(root)
+
+            code, out = run(client, "install", "appplan", "--dry-run")
+            check("dry-run install: direct + pulled dependency with reasons, sizes, fit",
+                  code == 0 and "appplan 2.0.0 (explicit)" in out
+                  and "libplan 1.0.0 (dependency)" in out
+                  and "[AirCake] Total download:" in out
+                  and "Estimated unpacked:" in out
+                  and "Free space at" in out and "Fit: ok" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing installed."))
+            code, out = run(client, "install", "appplan", "--dry-run", "--json")
+            plan = json.loads(out) if code == 0 else {}
+            rows = {r["name"]: r for r in plan.get("packages", [])}
+            check("dry-run install --json: same data",
+                  code == 0 and plan.get("dry_run") is True
+                  and plan.get("command") == "install"
+                  and rows.get("appplan", {}).get("reason") == "explicit"
+                  and rows.get("libplan", {}).get("reason") == "dependency"
+                  and isinstance(rows.get("appplan", {}).get("download_bytes"), int)
+                  and rows["appplan"]["download_bytes"] > 0
+                  and rows["appplan"]["unpacked_bytes"] > 0
+                  and plan.get("total_download_bytes")
+                  == sum(r["download_bytes"] for r in plan["packages"])
+                  and plan.get("total_unpacked_bytes")
+                  == sum(r["unpacked_bytes"] for r in plan["packages"])
+                  and plan.get("fit", {}).get("ok") is True
+                  and plan.get("free_space"))
+            check("dry-run install: writes nothing under root",
+                  tree_snapshot(root) == before
+                  and not (root / "usr/local/bin/appplan").exists()
+                  and not (root / "var/lib/aircake/writer.lock").exists()
+                  and not (root / "var/lib/aircake/index-cache.json").exists()
+                  and not (root / "var/lib/aircake/receipts.jsonl").exists())
+            os.environ["AIRCAKE_FREE_SPACE_BYTES"] = "1"
+            code, out = run(client, "install", "appplan", "--dry-run")
+            check("dry-run install: space refusal reported, nothing written",
+                  code == 0 and "not enough free disk space" in out
+                  and "would be refused" in out
+                  and not (root / "usr/local/bin/appplan").exists()
+                  and tree_snapshot(root) == before)
+            os.environ.pop("AIRCAKE_FREE_SPACE_BYTES", None)
+            code, out = run(client, "install", "badarch", "--dry-run")
+            check("dry-run install: arch refusal reported",
+                  code == 0 and "is for riscv64" in out
+                  and "would be refused" in out
+                  and tree_snapshot(root) == before)
+
+            for name in ("appplan", "heldpkg", "gone"):
+                code, out = run(client, "install", name)
+                check(f"dry-run setup: install {name}", code == 0)
+            code, out = run(client, "hold", "heldpkg", "--reason", "pin")
+            check("dry-run setup: hold heldpkg", code == 0)
+            snap_before_dry = tree_snapshot(root)
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+
+            code, out = run(client, "install", "clash", "--dry-run")
+            check("dry-run install: conflict refusal reported",
+                  code == 0 and "clash conflicts with libplan" in out
+                  and "would be refused" in out
+                  and tree_snapshot(root) == snap_before_dry)
+
+            db = aircake.load_db()
+            app_bytes = sum(Path(f["path"]).lstat().st_size
+                            for f in db["appplan"]["files"])
+            code, out = run(client, "remove", "appplan", "--dry-run")
+            check("dry-run remove: what goes, orphan, bytes freed",
+                  code == 0 and "would remove" in out
+                  and f"freeing {app_bytes} bytes" in out
+                  and "dependents left broken: none" in out
+                  and "orphaned dependencies autoremove would then offer: libplan" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing removed."))
+            code, out = run(client, "remove", "appplan", "--dry-run", "--json")
+            rplan = json.loads(out) if code == 0 else {}
+            check("dry-run remove --json: same data",
+                  code == 0 and rplan.get("dry_run") is True
+                  and rplan.get("package", {}).get("name") == "appplan"
+                  and rplan.get("package", {}).get("bytes_freed") == app_bytes
+                  and rplan.get("removable") is True
+                  and rplan.get("dependents") == []
+                  and rplan.get("orphans") == ["libplan"])
+            code, out = run(client, "remove", "libplan", "--dry-run")
+            check("dry-run remove: dependents left broken reported",
+                  code == 0 and "dependents left broken: appplan" in out
+                  and "would be refused" in out
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before)
+
+            app_new, app_new_zip = make_package("appplan", "2.1.0",
+                {"bin/appplan": "#!/bin/sh\necho appplan new\n"},
+                {"requires": {"libplan": ">=1.0"}})
+            held_new, held_new_zip = make_package("heldpkg", "2.0.0",
+                {"bin/heldpkg": "new\n"})
+            main_index["appplan"] = app_new
+            main_index["heldpkg"] = held_new
+            main_index.pop("gone", None)
+            archives[app_new["source"]] = app_new_zip
+            archives[held_new["source"]] = held_new_zip
+
+            code, out = run(client, "--refresh", "upgrade", "--dry-run")
+            check("dry-run upgrade: old -> new, held wording, missing source",
+                  code == 0 and "appplan 2.0.0 -> 2.1.0" in out
+                  and "heldpkg: held (pin), skipping — release with: "
+                      "aircake hold heldpkg --release" in out
+                  and "gone: not in any enabled source, skipping" in out
+                  and "[AirCake] Total download:" in out
+                  and "Estimated unpacked:" in out and "Fit: ok" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing upgraded."))
+            code, out = run(client, "--refresh", "upgrade", "appplan",
+                           "--dry-run", "--json")
+            uplan = json.loads(out) if code == 0 else {}
+            urows = uplan.get("packages") or [{}]
+            check("dry-run upgrade --json: same data",
+                  code == 0 and uplan.get("dry_run") is True
+                  and any(u.get("name") == "appplan"
+                          and u.get("old_version") == "2.0.0"
+                          and u.get("new_version") == "2.1.0"
+                          for u in uplan.get("upgrades", []))
+                  and urows[0].get("name") == "appplan"
+                  and urows[0].get("old_version") == "2.0.0"
+                  and urows[0].get("version") == "2.1.0"
+                  and isinstance(urows[0].get("download_bytes"), int)
+                  and uplan.get("total_download_bytes") == urows[0].get("download_bytes")
+                  and uplan.get("fit", {}).get("ok") is True)
+            code, out = run(client, "--refresh", "upgrade", "--dry-run", "--json")
+            uall = json.loads(out) if code == 0 else {}
+            check("dry-run upgrade --json: held + missing source recorded",
+                  code == 0
+                  and any(h.get("name") == "heldpkg" and h.get("reason") == "pin"
+                          for h in uall.get("held", []))
+                  and any(m.get("name") == "gone"
+                          for m in uall.get("not_in_source", []))
+                  and not any(r.get("name") == "heldpkg"
+                              for r in uall.get("packages", [])))
+            os.environ["AIRCAKE_FREE_SPACE_BYTES"] = "1"
+            code, out = run(client, "--refresh", "upgrade", "appplan", "--dry-run")
+            check("dry-run upgrade: space refusal reported, nothing written",
+                  code == 0 and "not enough free disk space" in out
+                  and "would be refused" in out)
+            os.environ.pop("AIRCAKE_FREE_SPACE_BYTES", None)
+            check("dry-run: root tree and DB identical after all dry runs",
+                  tree_snapshot(root) == snap_before_dry
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before
+                  and not (root / "var/lib/aircake/writer.lock").exists())
     finally:
         for key, value in old.items():
             if value is None:

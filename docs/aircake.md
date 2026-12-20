@@ -15,9 +15,11 @@ aircake list                   # every package in enabled sources
 aircake search hello           # filter
 aircake info hello             # metadata + installed state
 aircake install hello          # dependencies resolved and installed first
+aircake install hello --dry-run [--json] # show the plan; write nothing
 aircake installed              # what is on this system
-aircake upgrade                # newer versions from enabled sources
+aircake upgrade [hello] --dry-run [--json] # show the upgrade plan; write nothing
 aircake verify                 # re-hash files, check symlink targets
+aircake remove hello --dry-run [--json] # show what would go; write nothing
 aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
@@ -459,6 +461,33 @@ free. Each dependency is checked the same way before it is written. The check
 only reads; it never deletes or moves anything. `AIRCAKE_FREE_SPACE_BYTES`
 forces the free-space figure, so tests can trigger the refusal with a small
 limit without filling a disk.
+
+## Dry run
+
+`--dry-run` shows a plan before AirCake changes anything. It works on
+`install`, `remove` and `upgrade`; `autoremove --dry-run` keeps its own
+behaviour. A dry run is read-only: it writes no file under the root, does not
+change the package DB, writes no receipt and takes no writer lock.
+
+- `aircake install <pkg> --dry-run` lists every package that would be
+  installed, direct and pulled in, with its version and reason (explicit or
+  dependency). It shows the download bytes when the index or file gives them,
+  the estimated unpacked bytes, the free space at the target root, and the
+  same fit verdict the real install gives: space refusal, conflicts, arch and
+  held packages. It ends with `[AirCake] Dry run: nothing installed.`
+- `aircake remove <pkg> --dry-run` lists what would be removed, the
+  dependents that would be left broken, the orphaned dependencies
+  `autoremove` would then offer, and the bytes that would be freed.
+- `aircake upgrade [pkg] --dry-run` lists every old -> new version pair. Held
+  packages are skipped with the same wording the real upgrade prints, and
+  packages not in any enabled source are named. It shows download and
+  unpacked totals and the fit verdict.
+- `--json` on all three prints the same plan data as JSON, so Flair Store can
+  show a plan before it acts. It needs `--dry-run`.
+
+When a size cannot be estimated (for example an archive cannot be read), the
+plan says `unknown` and never invents a number. Sizes and free space come from
+the real index, the real package archive and the real filesystem.
 
 ## Testing
 

@@ -10,7 +10,7 @@ package ships a files/ payload tree that mirrors its install root; aircake
 never runs package code. See docs/aircake.md for the format, the
 sources/mirrors model and the trust model.
 """
-import argparse, base64, difflib, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
+import argparse, base64, contextlib, difflib, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
 import subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
@@ -899,7 +899,7 @@ def _index_specs(client: ForgeClient) -> list:
     specs += [(s["name"], s["spec"]) for s in load_sources() if s.get("enabled")]
     return specs
 
-def merged_index(client: ForgeClient, refresh: bool = False) -> dict:
+def merged_index(client: ForgeClient, refresh: bool = False, write: bool = True) -> dict:
     """Main mirror first (it wins name clashes), then enabled extra sources.
 
     Extra sources are disabled by default and contribute nothing until the
@@ -932,8 +932,9 @@ def merged_index(client: ForgeClient, refresh: bool = False) -> dict:
                   "using the cached copy.", file=sys.stderr)
             return cached["packages"]
         raise
-    save_json(cache_path, {"fetched_at": time.time(), "specs": spec_list,
-                           "trust": trust, "packages": merged})
+    if write:
+        save_json(cache_path, {"fetched_at": time.time(), "specs": spec_list,
+                               "trust": trust, "packages": merged})
     return merged
 
 def _fetch_merged_index(client: ForgeClient, specs: list, plan: list = None) -> dict:
@@ -1432,7 +1433,7 @@ def _refuse_symlink_parents(dest: Path):
         if cur.is_symlink():
             raise ValueError(f"Refusing to write through symlink: {cur}")
 
-def _migrate_v1_lock() -> dict:
+def _migrate_v1_lock(save: bool = True) -> dict:
     """Adopt packages aircake v1 installed, recorded only in the lockfile.
 
     v1 kept no db.json: aircake-lock.json maps a source key
@@ -1483,15 +1484,15 @@ def _migrate_v1_lock() -> dict:
             "reason": "explicit", "requires": {}, "conflicts": [],
             "provides": [], "files": files, "migrated_from": "v1-lock",
         }
-    if packages:
+    if packages and save:
         save_db(packages)
     return packages
 
-def load_db() -> dict:
+def load_db(read_only: bool = False) -> dict:
     packages = load_json(paths()["db"], {"packages": {}}).get("packages", {})
     # sync_compat_files clears the lock when the last package is removed,
     # so an empty db beside a non-empty lock can only mean a v1 install.
-    return packages or _migrate_v1_lock()
+    return packages or _migrate_v1_lock(save=not read_only)
 
 def save_db(packages: dict):
     save_json(paths()["db"], {"format": 2, "packages": packages})
@@ -2889,9 +2890,8 @@ def print_index(packages: dict, needle: str = ""):
     if not shown:
         print("No package matches." if needle else "The index is empty.")
 
-def autoremove(dry_run: bool = False) -> list:
+def _orphans(packages: dict) -> list:
     """Dependency-reason packages nothing installed requires anymore."""
-    packages = load_db()
     needed = set()
     for name, rec in packages.items():
         if rec.get("reason") == "explicit":
@@ -2901,8 +2901,13 @@ def autoremove(dry_run: bool = False) -> list:
     for name, rec in packages.items():
         if needed & set(rec.get("provides", [])):
             needed.add(name)
-    orphans = sorted(n for n, rec in packages.items()
-                     if rec.get("reason") == "dependency" and n not in needed)
+    return sorted(n for n, rec in packages.items()
+                  if rec.get("reason") == "dependency" and n not in needed)
+
+def autoremove(dry_run: bool = False) -> list:
+    """Dependency-reason packages nothing installed requires anymore."""
+    packages = load_db()
+    orphans = _orphans(packages)
     if not orphans:
         print("Nothing to autoremove.")
         return []
@@ -2914,12 +2919,402 @@ def autoremove(dry_run: bool = False) -> list:
         remove_package(name)
     return orphans
 
+# ------------------------------------------------------------- dry-run plan
+
+def _unpacked_bytes(data: bytes):
+    """Sum of unpacked file sizes from a zip, or None when unreadable."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            return sum(item.file_size for item in zf.infolist()
+                       if not item.is_dir())
+    except (zipfile.BadZipFile, OSError):
+        return None
+
+
+def _plan_sizes(client: ForgeClient, entry: dict) -> tuple:
+    """(download, unpacked, needed) bytes, None where it cannot be known."""
+    entry_size = entry.get("size")
+    known_size = int(entry_size) if entry_size is not None else None
+    airp_path = entry.get("_airp_path")
+    if airp_path:
+        try:
+            data = Path(airp_path).read_bytes()
+        except OSError:
+            return known_size, None, None
+        unpacked = _unpacked_bytes(data)
+        if unpacked is None:
+            return len(data), None, None
+        return len(data), unpacked, estimate_install_bytes(data, entry)
+    data = None
+    try:
+        if entry.get("url"):
+            # fetch_url_airp announces the download; keep --json clean.
+            with contextlib.redirect_stdout(io.StringIO()):
+                data = client.fetch_url_airp(entry)
+        elif entry.get("source"):
+            data, _commit, _prefix = client.fetch_archive(entry)
+    except Exception:
+        data = None
+    if data is not None:
+        unpacked = _unpacked_bytes(data)
+        archive = max(len(data), int(entry_size or 0))
+        download = known_size if known_size is not None else len(data)
+        needed = archive + unpacked if unpacked is not None else None
+        return download, unpacked, needed
+    return known_size, None, None
+
+
+def _plan_row(client: ForgeClient, entry: dict, reason: str,
+              old_version=None) -> dict:
+    download, unpacked, needed = _plan_sizes(client, entry)
+    return {
+        "name": entry.get("name"),
+        "version": entry.get("version"),
+        "release": entry.get("release") or 1,
+        "reason": reason,
+        "scope": str(entry.get("scope") or "local").strip().lower(),
+        "download_bytes": download,
+        "unpacked_bytes": unpacked,
+        "needed_bytes": needed,
+        "old_version": old_version,
+    }
+
+
+def _sum_known(rows: list, key: str):
+    values = [row.get(key) for row in rows]
+    if not values:
+        return 0
+    if any(value is None for value in values):
+        return None
+    return sum(values)
+
+
+def _fmt_bytes(value) -> str:
+    return "unknown" if value is None else f"{value} bytes"
+
+
+def _target_root(row: dict) -> str:
+    return str(paths()["system"] if row.get("scope") == "system"
+               else paths()["install"])
+
+
+def _build_fit(rows: list, issues: list) -> tuple:
+    """Same refusals the real install would hit, plus free space."""
+    issues = list(issues)
+    free_space = {}
+    needed_by_root = {}
+    unknown = []
+    for row in rows:
+        root = _target_root(row)
+        free_space[root] = _filesystem_free_bytes(Path(root))
+        if row.get("needed_bytes") is None:
+            unknown.append(row["name"])
+        else:
+            needed_by_root[root] = needed_by_root.get(root, 0) + row["needed_bytes"]
+    if not free_space:
+        root = str(paths()["install"])
+        free_space[root] = _filesystem_free_bytes(Path(root))
+    for root, needed in needed_by_root.items():
+        free = free_space[root]
+        if needed > free:
+            names = ", ".join(row["name"] for row in rows
+                              if _target_root(row) == root)
+            issues.append(
+                f"{names}: not enough free disk space — needs {needed} bytes, "
+                f"only {free} bytes free at {root}. Nothing was installed.")
+    fit = {"ok": not issues, "issues": issues, "unknown_sizes": unknown,
+           "complete": not unknown}
+    return fit, free_space
+
+
+def _plan_resolve(names: list, index: dict, installed: dict,
+                  top_explicit: bool = True) -> tuple:
+    """resolve() for a plan: keeps arch/conflict refusals as issues."""
+    providers = {}
+    for entry in index.values():
+        for virtual in entry["provides"]:
+            providers.setdefault(virtual, entry)
+    plan, selected, visiting = [], set(), []
+    issues = []
+
+    def entry_for(name: str) -> dict:
+        if name in index:
+            return index[name]
+        if name in providers:
+            return providers[name]
+        raise not_found(name, index)
+
+    def visit(name: str, spec: str, explicit: bool):
+        entry = entry_for(name)
+        real = entry["name"]
+        if real in visiting:
+            cycle = " -> ".join(visiting[visiting.index(real):] + [real])
+            raise ValueError(f"Dependency cycle: {cycle}")
+        if not satisfies(entry["version"], spec):
+            raise ValueError(
+                f"{name} {entry['version']} does not satisfy {spec!r} "
+                f"(required by {visiting[-1] if visiting else 'you'})")
+        if real in selected:
+            return
+        if not explicit and real in installed and satisfies(installed[real]["version"], spec):
+            return
+        try:
+            check_arch(entry)
+        except ValueError as exc:
+            issues.append(str(exc))
+        visiting.append(real)
+        for dep, dep_spec in entry["requires"].items():
+            visit(dep, dep_spec, explicit=False)
+        visiting.pop()
+        for clash in entry["conflicts"]:
+            other = entry_for(clash)["name"] if clash in index or clash in providers else clash
+            if other in selected or (other in installed and other != real):
+                issues.append(f"{real} conflicts with {other}")
+        selected.add(real)
+        plan.append(entry)
+
+    for name in names:
+        visit(name.lower(), "", explicit=top_explicit)
+    return plan, issues
+
+
+def _remember(simulated: dict, entry: dict, reason: str) -> None:
+    simulated[entry["name"]] = {
+        "version": entry.get("version"),
+        "release": entry.get("release") or 1,
+        "reason": reason,
+        "requires": entry.get("requires", {}),
+        "provides": entry.get("provides", []),
+        "scope": entry.get("scope", "local"),
+    }
+
+
+def cmd_install_plan(args, client: ForgeClient):
+    """Read-only `aircake install ... --dry-run` plan (text or --json)."""
+    airps = [r for r in args.pkg if r.endswith(".airp")]
+    rest = [r for r in args.pkg if not r.endswith(".airp")]
+    index = merged_index(client, refresh=args.refresh, write=False) if rest else {}
+    names, direct = [], []
+    for raw in rest:
+        if raw.lower() in index or (":" not in raw and "/" not in raw):
+            names.append(raw.lower())
+        else:
+            direct.append(raw)
+    installed = load_db(read_only=True)
+    simulated = {k: dict(v) for k, v in installed.items()}
+    rows, issues = [], []
+    if names:
+        plan_entries, res_issues = _plan_resolve(names, index, simulated)
+        issues += res_issues
+        explicit_names = {n.lower() for n in names}
+        for entry in plan_entries:
+            reason = "explicit" if entry["name"] in explicit_names else "dependency"
+            rows.append(_plan_row(client, entry, reason))
+            _remember(simulated, entry, reason)
+    for raw in airps:
+        path = Path(raw)
+        if not path.is_file():
+            raise ValueError(f"{raw}: no such .airp file")
+        meta = read_airp_meta(path)
+        if meta.get("requires") and not index:
+            index = merged_index(client, refresh=args.refresh, write=False)
+        if meta.get("requires"):
+            deps, dep_issues = _plan_resolve(list(meta["requires"]), index,
+                                             simulated, top_explicit=False)
+            issues += dep_issues
+            for dep in deps:
+                rows.append(_plan_row(client, dep, "dependency"))
+                _remember(simulated, dep, "dependency")
+        entry = {**meta, "source": f"airp:{path}",
+                 "_source": f"airp:{path}", "_source_name": "airp",
+                 "_airp_path": str(path)}
+        rows.append(_plan_row(client, entry, "explicit"))
+        _remember(simulated, entry, "explicit")
+    for raw in direct:
+        sub_name = raw.split("@")[0].rsplit("/", 1)[-1].lower()
+        entry = normalize_meta({"name": sub_name, "source": raw})
+        entry.update({"source": raw, "_source": raw, "_source_name": "direct"})
+        entry["version"] = None
+        rows.append(_plan_row(client, entry, "explicit"))
+    fit, free_space = _build_fit(rows, issues)
+    total_download = _sum_known(rows, "download_bytes")
+    total_unpacked = _sum_known(rows, "unpacked_bytes")
+    plan = {
+        "dry_run": True, "command": "install", "packages": rows,
+        "total_download_bytes": total_download,
+        "total_unpacked_bytes": total_unpacked,
+        "free_space": free_space, "fit": fit,
+    }
+    if args.json:
+        print(json.dumps(plan, indent=2))
+        return
+    print("[AirCake] Dry run plan: install")
+    if not rows:
+        print("Nothing to install.")
+    for row in rows:
+        print(f"  {row['name']} {row['version'] or 'unknown'} ({row['reason']})"
+              f"  download {_fmt_bytes(row['download_bytes'])},"
+              f" unpacked {_fmt_bytes(row['unpacked_bytes'])}")
+    print(f"[AirCake] Total download: {_fmt_bytes(total_download)}")
+    print(f"[AirCake] Estimated unpacked: {_fmt_bytes(total_unpacked)}")
+    for root, free in free_space.items():
+        print(f"[AirCake] Free space at {root}: {free} bytes")
+    if fit["ok"]:
+        if fit["unknown_sizes"]:
+            print("[AirCake] Fit: sizes unknown for "
+                  f"{', '.join(fit['unknown_sizes'])}; space not fully checked")
+        else:
+            print("[AirCake] Fit: ok")
+    else:
+        print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
+    print("[AirCake] Dry run: nothing installed.")
+
+
+def cmd_remove_plan(args, client: ForgeClient):
+    """Read-only `aircake remove ... --dry-run` plan (text or --json)."""
+    packages = load_db(read_only=True)
+    name = args.pkg.lower().rsplit("/", 1)[-1].split("@")[0]
+    if name not in packages:
+        match = [n for n, rec in packages.items()
+                 if rec.get("source", "").split("@")[0].endswith("/" + name)]
+        if not match:
+            raise ValueError(f"{name} is not installed")
+        name = match[0]
+    record = packages[name]
+    provided = {name, *record.get("provides", [])}
+    dependents = sorted(n for n, rec in packages.items()
+                        if n != name and provided & set(rec.get("requires", {})))
+    remaining = {k: v for k, v in packages.items() if k != name}
+    orphans = _orphans(remaining)
+    owned = list(record.get("files", [])) + list(record.get("links", []))
+    freed = 0
+    for item in owned:
+        dest = Path(item["path"])
+        if os.path.lexists(dest):
+            try:
+                freed += dest.lstat().st_size
+            except OSError:
+                pass
+    plan = {
+        "dry_run": True, "command": "remove",
+        "package": {"name": name, "version": record.get("version"),
+                    "scope": record.get("scope", "local"),
+                    "paths": len(owned), "bytes_freed": freed},
+        "removable": not dependents,
+        "dependents": dependents,
+        "orphans": orphans,
+    }
+    if args.json:
+        print(json.dumps(plan, indent=2))
+        return
+    print(f"[AirCake] Dry run plan: remove {name} "
+          f"{record.get('version') or 'unknown'}")
+    print(f"  would remove {len(owned)} path(s), freeing {freed} bytes")
+    if dependents:
+        print("  would be refused: dependents left broken: "
+              + ", ".join(dependents))
+    else:
+        print("  dependents left broken: none")
+    print("  orphaned dependencies autoremove would then offer: "
+          + (", ".join(orphans) if orphans else "none"))
+    print("[AirCake] Dry run: nothing removed.")
+
+
+def cmd_upgrade_plan(args, client: ForgeClient):
+    """Read-only `aircake upgrade [pkg] --dry-run` plan (text or --json)."""
+    index = merged_index(client, refresh=args.refresh, write=False)
+    packages = load_db(read_only=True)
+    simulated = {k: dict(v) for k, v in packages.items()}
+    targets = [args.pkg.lower()] if args.pkg else sorted(packages)
+    rows, issues, upgrades = [], [], []
+    held, missing, uptodate, messages = [], [], [], []
+    upgraded = 0
+    for name in targets:
+        if name not in packages:
+            raise ValueError(f"{name} is not installed")
+        old_rec = packages[name]
+        if isinstance(old_rec.get("hold"), dict):
+            reason = old_rec["hold"].get("reason")
+            msg = (f"{name}: held{f' ({reason})' if reason else ''}, skipping — "
+                   f"release with: aircake hold {name} --release")
+            messages.append(msg)
+            held.append({"name": name, "reason": reason or None, "message": msg})
+            continue
+        entry = index.get(name)
+        if not entry:
+            msg = f"{name}: not in any enabled source, skipping"
+            messages.append(msg)
+            missing.append({"name": name, "message": msg})
+            continue
+        oldv = old_rec["version"]
+        newer = compare_versions(entry["version"], oldv) > 0 or (
+            entry["version"] == oldv
+            and entry.get("release", 1) > old_rec.get("release", 1))
+        if not newer:
+            msg = f"{name} {oldv} is up to date"
+            messages.append(msg)
+            uptodate.append({"name": name, "version": oldv, "message": msg})
+            continue
+        plan_entries, res_issues = _plan_resolve([name], index, simulated,
+                                                 top_explicit=True)
+        issues += res_issues
+        for pe in plan_entries:
+            reason = "explicit" if pe["name"] == name else "dependency"
+            old_version = (simulated[pe["name"]].get("version")
+                           if pe["name"] in simulated else None)
+            rows.append(_plan_row(client, pe, reason, old_version=old_version))
+            _remember(simulated, pe, reason)
+        upgrades.append({"name": name, "old_version": oldv,
+                         "new_version": entry["version"]})
+        upgraded += 1
+    if targets and not upgraded:
+        messages.append("Everything is up to date.")
+    fit, free_space = _build_fit(rows, issues)
+    total_download = _sum_known(rows, "download_bytes")
+    total_unpacked = _sum_known(rows, "unpacked_bytes")
+    plan = {
+        "dry_run": True, "command": "upgrade", "packages": rows,
+        "upgrades": upgrades, "held": held, "not_in_source": missing,
+        "up_to_date": uptodate,
+        "total_download_bytes": total_download,
+        "total_unpacked_bytes": total_unpacked,
+        "free_space": free_space, "fit": fit,
+    }
+    if args.json:
+        print(json.dumps(plan, indent=2))
+        return
+    print("[AirCake] Dry run plan: upgrade")
+    for msg in messages:
+        print(msg)
+    for row in rows:
+        old = row.get("old_version")
+        change = (f"{old} -> {row['version']}" if old
+                  else f"{row['version']} (new)")
+        print(f"  {row['name']} {change} ({row['reason']})"
+              f"  download {_fmt_bytes(row['download_bytes'])},"
+              f" unpacked {_fmt_bytes(row['unpacked_bytes'])}")
+    print(f"[AirCake] Total download: {_fmt_bytes(total_download)}")
+    print(f"[AirCake] Estimated unpacked: {_fmt_bytes(total_unpacked)}")
+    for root, free in free_space.items():
+        print(f"[AirCake] Free space at {root}: {free} bytes")
+    if fit["ok"]:
+        if fit["unknown_sizes"]:
+            print("[AirCake] Fit: sizes unknown for "
+                  f"{', '.join(fit['unknown_sizes'])}; space not fully checked")
+        else:
+            print("[AirCake] Fit: ok")
+    else:
+        print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
+    print("[AirCake] Dry run: nothing upgraded.")
+
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
             "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
     """Commands that change the package database or installed files."""
+    if args.cmd in ("install", "remove", "upgrade") and getattr(args, "dry_run", False):
+        return False
     if args.cmd in ("init", "install", "remove", "upgrade"):
         return True
     if args.cmd == "hold" and getattr(args, "pkg", None):
@@ -2950,9 +3345,18 @@ def main(argv=None, client: ForgeClient = None):
     p.add_argument("--refresh", action="store_true", help="ignore the index cache")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("init")
-    sub.add_parser("install").add_argument("pkg", nargs="*")
-    sub.add_parser("remove").add_argument("pkg")
-    sub.add_parser("upgrade").add_argument("pkg", nargs="?")
+    inst = sub.add_parser("install", help="install packages (--dry-run shows the plan)")
+    inst.add_argument("pkg", nargs="*")
+    inst.add_argument("--dry-run", action="store_true", help="show the plan; install nothing")
+    inst.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
+    rm = sub.add_parser("remove", help="remove a package (--dry-run shows the plan)")
+    rm.add_argument("pkg")
+    rm.add_argument("--dry-run", action="store_true", help="show the plan; remove nothing")
+    rm.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
+    up = sub.add_parser("upgrade", help="upgrade packages (--dry-run shows the plan)")
+    up.add_argument("pkg", nargs="?")
+    up.add_argument("--dry-run", action="store_true", help="show the plan; upgrade nothing")
+    up.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
     sub.add_parser("info").add_argument("pkg")
     sub.add_parser("installed")
     sub.add_parser("verify").add_argument("pkg", nargs="?")
@@ -3035,7 +3439,9 @@ def main(argv=None, client: ForgeClient = None):
         if _needs_writer_lock(args):
             lock = acquire_writer_lock()
             recover_pending_transaction()
-        elif paths_["journal"].exists():
+        elif paths_["journal"].exists() and not (
+                args.cmd in ("install", "remove", "upgrade")
+                and getattr(args, "dry_run", False)):
             _recover_if_needed()
         if not args.cmd:
             installed = load_db()
@@ -3220,6 +3626,11 @@ def main(argv=None, client: ForgeClient = None):
                 if not args.pkg:
                     print("Nothing to install.")
                     return
+            if args.json and not args.dry_run:
+                raise ValueError("--json is only for --dry-run plans")
+            if args.dry_run:
+                cmd_install_plan(args, client)
+                return
             # Local .airp files install without touching the index (their
             # dependencies, if any, still resolve from it).
             airps = [r for r in args.pkg if r.endswith(".airp")]
@@ -3250,6 +3661,11 @@ def main(argv=None, client: ForgeClient = None):
                 entry.update({"source": raw, "_source": raw, "_source_name": "direct"})
                 install_entry(client, entry, "explicit", index)
         elif args.cmd == "upgrade":
+            if args.json and not args.dry_run:
+                raise ValueError("--json is only for --dry-run plans")
+            if args.dry_run:
+                cmd_upgrade_plan(args, client)
+                return
             index = merged_index(client, refresh=args.refresh)
             packages = load_db()
             targets = [args.pkg.lower()] if args.pkg else sorted(packages)
@@ -3277,6 +3693,11 @@ def main(argv=None, client: ForgeClient = None):
             if targets and not upgraded:
                 print("Everything is up to date.")
         elif args.cmd == "remove":
+            if args.json and not args.dry_run:
+                raise ValueError("--json is only for --dry-run plans")
+            if args.dry_run:
+                cmd_remove_plan(args, client)
+                return
             remove_package(args.pkg)
     except PermissionError:
         sys.exit("Error: Run as root (or doas/sudo) to modify FlairiumOS system directories.")
