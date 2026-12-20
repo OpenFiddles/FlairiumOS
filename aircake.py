@@ -2265,6 +2265,44 @@ def cmd_history(args):
               + "; ".join(report["chain_problems"]))
 
 
+def licenses_report(packages: dict = None) -> dict:
+    """License census of installed packages. Read-only.
+
+    OpenFiddles' promise is open and free, code always public — this is
+    the receipt: every installed package grouped by its declared
+    license. A package with no license recorded is listed as unknown,
+    never quietly assumed free.
+    """
+    if packages is None:
+        packages = load_db()
+    groups = {}
+    for name in sorted(packages):
+        lic = str(packages[name].get("license") or "").strip()
+        groups.setdefault(lic or "unknown", []).append(name)
+    ordered = [{"license": lic, "count": len(names), "packages": names}
+               for lic, names in sorted(groups.items(),
+                                        key=lambda kv: (-len(kv[1]), kv[0]))]
+    return {"total": len(packages), "licenses": ordered,
+            "unknown": groups.get("unknown", [])}
+
+def cmd_licenses(args):
+    report = licenses_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["total"]:
+        print("No packages installed — nothing to census.")
+        return
+    print(f"{report['total']} installed package(s), "
+          f"{len(report['licenses'])} license(s):")
+    for group in report["licenses"]:
+        print(f"  {group['license']}: {group['count']} "
+              f"({', '.join(group['packages'])})")
+    if report["unknown"]:
+        print("Unknown means no license was recorded — not assumed free. "
+              "Licenses only reports; it changed nothing.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2827,7 +2865,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2905,6 +2943,8 @@ def main(argv=None, client: ForgeClient = None):
     hi = sub.add_parser("history", help="one package's story from Ember Receipts")
     hi.add_argument("pkg")
     hi.add_argument("--json", action="store_true", help="print the report as JSON")
+    li = sub.add_parser("licenses", help="license census of installed packages")
+    li.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3116,6 +3156,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_twins(args)
         elif args.cmd == "history":
             cmd_history(args)
+        elif args.cmd == "licenses":
+            cmd_licenses(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

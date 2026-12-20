@@ -710,6 +710,7 @@ def main():
     test_rdepends()
     test_twins()
     test_history()
+    test_licenses()
     test_size()
     test_free_space()
 
@@ -1562,6 +1563,46 @@ def test_history():
                   and bool(report.get("chain_problems")))
             check("history: in completion commands",
                   "history" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_licenses():
+    """aircake licenses: grouped census, unknown flagged, empty friendly."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            base = {"version": "1.0", "reason": "explicit", "requires": {},
+                    "provides": [], "files": []}
+            aircake.save_db({
+                "app": {**base, "license": "GPL-3.0-or-later"},
+                "libfoo": {**base, "license": "MIT"},
+                "libbar": {**base, "license": "MIT"},
+                "mystery": {**base},
+                "blank": {**base, "license": "  "},
+            })
+            code, out = run(None, "licenses")
+            check("licenses: census groups and flags unknown honestly",
+                  code == 0 and "5 installed package(s), 3 license(s)" in out
+                  and "MIT: 2 (libbar, libfoo)" in out
+                  and "unknown: 2 (blank, mystery)" in out
+                  and "not assumed free" in out)
+            code, out = run(None, "licenses", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("licenses: json shape, biggest group first",
+                  report.get("total") == 5
+                  and report.get("unknown") == ["blank", "mystery"]
+                  and report["licenses"][0]["count"] == 2)
+            aircake.save_db({})
+            code, out = run(None, "licenses")
+            check("licenses: empty system is friendly",
+                  code == 0 and "nothing to census" in out)
+            check("licenses: in completion commands",
+                  "licenses" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
