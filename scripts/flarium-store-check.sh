@@ -25,7 +25,6 @@ AIRCAKE_BIN="${FLARIUM_AIRCAKE_BIN:-aircake}"
 AIRCAKE_DIR="${FLARIUM_AIRCAKE_DIR:-/var/lib/aircake}"
 TEST_PKG="${FLARIUM_STORE_PROOF_PACKAGE:-hello}"
 TEST_FILE="/usr/local/bin/hello"
-BAD_PKG="no-such-package-flairium-62"
 
 say() {
     printf '%s\n' "$*"
@@ -81,10 +80,14 @@ cleanup() {
             kill $children 2>/dev/null || true
         fi
         wait "$WPID" 2>/dev/null || true
+        WPID=""
     fi
-    rm -rf "$WORK"
+    if [ -n "$WORK" ]; then
+        rm -rf "$WORK"
+        WORK=""
+    fi
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup' EXIT INT TERM
 
 PW="$WORK/password"
 umask 077
@@ -226,4 +229,7 @@ if [ "$ok_count" = "$total" ]; then
     exit 0
 fi
 say "apps: store proof $ok_count/$total FAILED"
+# Call cleanup here explicitly as well: the EXIT trap still runs it on every
+# earlier exit and signal, and this path makes the cleanup code plainly reachable.
+cleanup
 exit 1

@@ -22,6 +22,11 @@ cd "$(cd "$(dirname "$0")/.." && pwd)"
 SHELL_FILES=(flarium build build.sh detect-arch.sh scripts/*.sh)
 
 fail=0
+FAILED_CHECKS=()
+fail_check() {
+    FAILED_CHECKS+=("$1")
+    fail=1
+}
 step() { printf '\n== %s ==\n' "$*"; }
 
 step "[1/8] shellcheck"
@@ -32,7 +37,7 @@ if shellcheck -f gcc "${SHELL_FILES[@]}"; then
     echo "  clean: ${#SHELL_FILES[@]} files"
 else
     echo "  shellcheck found problems (above)" >&2
-    fail=1
+    fail_check "shellcheck"
 fi
 
 step "[2/8] syntax: bash -n, and sh -n for the POSIX one"
@@ -41,7 +46,7 @@ for f in "${SHELL_FILES[@]}"; do
         echo "  bash -n $f: ok"
     else
         echo "  bash -n $f: FAILED" >&2
-        fail=1
+        fail_check "bash -n $f"
     fi
 done
 # flarium is POSIX sh and runs on hosts without bash; keep that promise checked.
@@ -49,7 +54,7 @@ if sh -n flarium; then
     echo "  sh -n flarium: ok"
 else
     echo "  sh -n flarium: FAILED" >&2
-    fail=1
+    fail_check "sh -n flarium"
 fi
 
 step "[3/8] python3 -m py_compile: every Python file in the tree"
@@ -84,14 +89,14 @@ PY
 )
 if [ "${#PY_FILES[@]}" -eq 0 ]; then
     echo "  no Python files found in the tree" >&2
-    fail=1
+    fail_check "no Python files found"
 fi
 for f in "${PY_FILES[@]}"; do
     if PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile "$f"; then
         echo "  py_compile $f: ok"
     else
         echo "  py_compile $f: FAILED" >&2
-        fail=1
+        fail_check "py_compile $f"
     fi
 done
 echo "  ${#PY_FILES[@]} Python files compiled"
@@ -110,7 +115,7 @@ for f in scripts/test-*.py; do
 done
 if [ "${#TESTS[@]}" -eq 0 ]; then
     echo "  no test suite found: expected scripts/test-*.py" >&2
-    fail=1
+    fail_check "no test suite found"
 fi
 for t in "${TESTS[@]}"; do
     log=$(mktemp)
@@ -126,7 +131,7 @@ for t in "${TESTS[@]}"; do
     else
         echo "  FAILED $t (exit $code), last 15 lines of its output:" >&2
         tail -n 15 "$log" | sed 's/^/    /' >&2
-        fail=1
+        fail_check "test suite $t"
     fi
     rm -f "$log"
 done
@@ -136,7 +141,7 @@ step "[5/8] sources.lock format"
 # The pins are checked as data, never fetched: a hash that is wrong here is
 # reported, not downloaded. scripts/fetch-sources.sh still checks at build time
 # that the pin matches the file it downloads.
-python3 - <<'PY' || fail=1
+python3 - <<'PY' || fail_check "sources.lock format"
 import re
 import sys
 
@@ -188,7 +193,7 @@ else
         echo "  installed disk: passed twice (logs in artifacts/flarium-boot-installed-*.log)"
     else
         echo "  installed disk: FAILED (see artifacts/flarium-boot-installed-*.log)" >&2
-        fail=1
+        fail_check "installed disk boot"
     fi
 fi
 step "[7/8] Secure Boot boot check"
@@ -214,7 +219,7 @@ if [ "$sb_code" -eq 0 ]; then
 else
     echo "  FAILED scripts/boot-secureboot.py (exit $sb_code), last 40 lines of its output:" >&2
     tail -n 40 "$sb_log" | sed 's/^/    /' >&2
-    fail=1
+    fail_check "Secure Boot boot check"
 fi
 rm -f "$sb_log"
 
@@ -234,13 +239,16 @@ else
         echo "  login: passed (logs in artifacts/flarium-boot-login-*.log, screenshots artifacts/flarium-boot-login-*.png)"
     else
         echo "  login: FAILED (see artifacts/flarium-boot-login-*.log)" >&2
-        fail=1
+        fail_check "login boot check"
     fi
 fi
 
 echo
 if [ "$fail" -ne 0 ]; then
     echo "== checks failed ==" >&2
+    for name in "${FAILED_CHECKS[@]}"; do
+        echo "  FAILED: $name" >&2
+    done
     exit 1
 fi
 echo "== all checks passed =="
