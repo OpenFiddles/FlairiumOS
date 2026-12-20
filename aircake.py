@@ -2896,6 +2896,81 @@ def cmd_cycles(args):
               "not removing packages at random.")
 
 
+def leaves_report(packages: dict = None) -> dict:
+    """Installed packages nothing else needs, split by why they stay.
+
+    Read-only. A package is "needed" when another installed package
+    requires it, resolved the way AirCake resolves requirements: a
+    real package wins, else the first provider of the virtual name.
+    Requiring only itself does not make a package needed. Leaves are
+    split into chosen roots (installed explicitly — the owner's
+    picks, exactly what `aircake export` packs) and orphans
+    (dependency-marked but needed by nobody — what `aircake
+    autoremove` would sweep). Held packages are marked, never
+    hidden. Reports only; removes nothing.
+    """
+    if packages is None:
+        packages = load_db()
+    providers = {}
+    for pkg in sorted(packages):
+        provided = packages[pkg].get("provides")
+        for alias in provided if isinstance(provided, list) else []:
+            if isinstance(alias, str) and alias.lower() != pkg:
+                providers.setdefault(alias.lower(), []).append(pkg)
+    needed = set()
+    for pkg in sorted(packages):
+        raw = packages[pkg].get("requires")
+        wanted = sorted({r.lower() for r in raw
+                         if isinstance(r, str) and r.strip()}) \
+            if isinstance(raw, dict) else []
+        for req in wanted:
+            if req in packages:
+                target = req
+            elif providers.get(req):
+                target = providers[req][0]
+            else:
+                continue
+            if target != pkg:
+                needed.add(target)
+    held = held_packages(packages)
+    roots, orphans = [], []
+    for pkg in sorted(packages):
+        if pkg in needed:
+            continue
+        rec = packages[pkg]
+        row = {"package": pkg, "version": rec.get("version") or "unknown",
+               "reason": rec.get("reason") or "unknown",
+               "held": pkg in held}
+        (roots if row["reason"] == "explicit" else orphans).append(row)
+    return {"installed": len(packages), "needed": len(needed),
+            "roots": roots, "orphans": orphans,
+            "leaf_count": len(roots) + len(orphans)}
+
+def cmd_leaves(args):
+    report = leaves_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    def show(title, rows):
+        if rows:
+            print(title)
+            for row in rows:
+                held = " (held)" if row["held"] else ""
+                print(f"  {row['package']} {row['version']}{held}")
+    show("Chosen roots — installed explicitly, needed by nobody "
+         "(your picks; `aircake export` packs these):", report["roots"])
+    show("Orphans — dependency-marked, needed by nobody "
+         "(`aircake autoremove` would sweep these):", report["orphans"])
+    if not report["leaf_count"]:
+        print("No leaves: every installed package is needed by another. "
+              "(A requirement loop can cause that — see `aircake cycles`.)")
+    else:
+        print(f"{report['leaf_count']} leaf package(s) of "
+              f"{report['installed']} installed; {report['needed']} "
+              "needed by something else. Leaves only reports; "
+              "it removed nothing.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -4051,7 +4126,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4173,6 +4248,8 @@ def main(argv=None, client: ForgeClient = None):
     cy = sub.add_parser("cycles", help="installed packages whose requirements loop back")
     cy.add_argument("name", nargs="?", help="only loops involving this package")
     cy.add_argument("--json", action="store_true", help="print the report as JSON")
+    lv = sub.add_parser("leaves", help="packages nothing else needs (roots vs orphans)")
+    lv.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4379,6 +4456,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_conflicts(args)
         elif args.cmd == "cycles":
             cmd_cycles(args)
+        elif args.cmd == "leaves":
+            cmd_leaves(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

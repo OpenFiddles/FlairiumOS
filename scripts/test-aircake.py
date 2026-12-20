@@ -728,6 +728,7 @@ def main():
     test_provides()
     test_conflicts()
     test_cycles()
+    test_leaves()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1986,6 +1987,62 @@ def test_cycles():
                   code == 0 and "No dependency loops" in out)
             check("cycles: in completion commands",
                   "cycles" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_leaves():
+    """aircake leaves: roots vs orphans, provides-aware, self not needed."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            aircake.save_db({
+                "app": {**rec, "reason": "explicit",
+                        "requires": {"lib": ">=1.0", "mail-api": ">=1.0"}},
+                "lib": {**rec, "reason": "dependency"},
+                "mailer": {**rec, "reason": "dependency",
+                           "provides": ["mail-api"]},
+                "spare-mailer": {**rec, "reason": "dependency",
+                                 "provides": ["mail-api"]},
+                "solo": {**rec, "reason": "explicit",
+                         "hold": {"reason": "pinned for now"}},
+                "stray": {**rec, "reason": "dependency"},
+                "selfy": {**rec, "reason": "dependency",
+                          "requires": {"selfy": ">=1.0"}},
+            })
+            code, out = run(None, "leaves", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("leaves: roots are explicit leaves, held marked",
+                  code == 0
+                  and [r["package"] for r in report.get("roots", [])]
+                      == ["app", "solo"]
+                  and report["roots"][1]["held"] is True)
+            check("leaves: orphans incl. second provider + self-requirer",
+                  [r["package"] for r in report.get("orphans", [])]
+                      == ["selfy", "spare-mailer", "stray"]
+                  and report.get("needed") == 2
+                  and report.get("installed") == 7)
+            code, out = run(None, "leaves")
+            check("leaves: text names both groups, removes nothing",
+                  code == 0 and "Chosen roots" in out and "Orphans" in out
+                  and "removed nothing" in out)
+            aircake.save_db({
+                "a": {**rec, "reason": "explicit",
+                      "requires": {"b": ">=1.0"}},
+                "b": {**rec, "reason": "dependency",
+                      "requires": {"a": ">=1.0"}},
+            })
+            code, out = run(None, "leaves")
+            check("leaves: loop means no leaves, said plainly",
+                  code == 0 and "No leaves" in out)
+            check("leaves: in completion commands",
+                  "leaves" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

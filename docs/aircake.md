@@ -43,6 +43,7 @@ aircake import kit.json [--json] # Travel Kit rebuild plan (read-only)
 aircake provides [mail-reader] # who answers to a virtual name?
 aircake conflicts [hello]    # installed packages that cannot coexist
 aircake cycles [hello]       # requirement loops, named as a path
+aircake leaves [--json]      # packages nothing else needs
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -535,6 +536,16 @@ is flagged as sloppy metadata, not a neighbour loop; requirements
 nothing answers to are `aircake doctor`'s job. `aircake cycles <name>`
 narrows to loops involving one package (virtual names work); `--json`
 prints the same data for Flair Store. It removes nothing.
+
+`aircake leaves` is the read-only leaf census: installed packages
+nothing else needs, resolved as AirCake resolves requirements (a
+real package wins, else the first provider of a virtual name;
+requiring only itself does not count). Leaves split into chosen
+roots — installed explicitly, the owner's picks that `aircake
+export` packs — and orphans, dependency-marked packages needed by
+nobody, which is exactly what `aircake autoremove` would sweep.
+Held packages are marked `(held)`, never hidden; `--json` prints
+the same data for Flair Store. It removes nothing.
 
 ## Repair
 
