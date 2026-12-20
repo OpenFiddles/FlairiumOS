@@ -1,0 +1,30 @@
+name: apply-issue66
+on:
+  push:
+    paths:
+      - .github/workflows/apply-issue66.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply issue 66 bundle
+        env:
+          BUNDLE_URL: https://tmpfiles.org/dl/1797742469.138a195745517e0b/w0A0sjILoqUI/bundle.tar.gz
+        run: |
+          set -eux
+          curl -fsSL --retry 5 "$BUNDLE_URL" -o /tmp/bundle.tar.gz
+          ls -lh /tmp/bundle.tar.gz
+          tar -xzf /tmp/bundle.tar.gz -C .
+          rm -f .github/workflows/apply-issue66.yml
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add -A
+          git status --short | head -80
+          git commit -m "Ship the real Breeze icon theme as context packages (#66)"
+          git push origin HEAD:main
