@@ -5,43 +5,112 @@ BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [m[4;2H+----------------------------------------------------------------------------+[5;2H|[5;79H|[6;2H|[6;79H|[7;2H|[7;79H|[8;2H|[8;79H|[9;2H|[9;79H|[10;2H|[10;79H|[11;2H|[11;79H|[12;2H|[12;79H|[13;2H|[13;79H|[14;2H|[14;79H|[15;2H|[15;79H|[16;2H+----------------------------------------------------------------------------+[m[17;2H[18;2H[m     Use the ^ and v keys to select which entry is highlighted.          
       Press enter to boot the selected OS, `e' to edit the commands       
       before booting or `c' for a command-line. ESC to return             
-      previous menu.                                                      [5;80H [7m[5;3H*Start FlariumOS                                                            [m[5;78H[m[m[6;3H Desktop profile for this boot                                              [m[6;78H[m[m[7;3H FlariumOS (EmberKen kernel)                                                [m[7;78H[m[m[8;3H About Flybuc                                                               [m[8;78H[m[m[9;3H FlariumOS safe mode                                                        [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[22;1H   The highlighted entry will be executed automatically in 8s.                 [5;78H[22;1H                                                                               [23;1H                                                                               [5;78H[?25h[H[J[1;1H[H[J[1;1HFLARIUM-INIT: kernel modules: 6.12.121-flarium-ember
-FLARIUM-INIT: root disk: auto
-FLARIUM-INIT: drivers: 15 of 24 loaded, ext4 registered: 1
-FLARIUM-INIT: no disk yet, loading every module in the initramfs
-FLARIUM-INIT: partitions: major minor  #blocks  name     1        0       4096 ram0    1        1       4096 ram1    1        2       4096 ram2    1        3       4096 ram3    1        4       4096 ram4    1        5       4096 ram5    1        6       4096 ram6    1        7       4096 ram7    1        8       4096 ram8    1        9       4096 ram9    1       10       4096 ram10    1       11       4096 ram11    1       12       4096 ram12    1       13       4096 ram13    1       14       4096 ram14    1       15       4096 ram15    8        0    2097152 sda    8        1       1024 sda1    8        2     524288 sda2    8        3    1569792 sda3   11        0    1048575 sr0 
-FLARIUM-INIT: mount /dev/sda: mount: mounting /dev/sda on /newroot failed: Invalid argument
-FLARIUM-INIT: mount /dev/sda1: mount: mounting /dev/sda1 on /newroot failed: Invalid argument
-FLARIUM-INIT: mount /dev/sda2: mount: mounting /dev/sda2 on /newroot failed: Invalid argument
+      previous menu.                                                      [5;80H [7m[5;3H*Start FlariumOS                                                            [m[5;78H[m[m[6;3H Desktop profile for this boot                                              [m[6;78H[m[m[7;3H FlariumOS (EmberKen kernel)                                                [m[7;78H[m[m[8;3H About Flybuc                                                               [m[8;78H[m[m[9;3H FlariumOS safe mode                                                        [m[9;78H[m[m[10;3H                                                                            [m[10;78H[m[m[11;3H                                                                            [m[11;78H[m[m[12;3H                                                                            [m[12;78H[m[m[13;3H                                                                            [m[13;78H[m[m[14;3H                                                                            [m[14;78H[m[m[15;3H                                                                            [m[15;78H[m[15;80H [5;78H[22;1H   The highlighted entry will be executed automatically in 8s.                 [5;78H[22;1H                                                                               [23;1H                                                                               [5;78H[?25h[H[J[1;1H[H[J[1;1HFLARIUM-INIT: flarium-initrd 0.1.0 initramfs PID 1 (Rust)
+FLARIUM-INIT: kernel modules: 6.12.121-flarium-ember
+FLARIUM-INIT: root disk: 
+FLARIUM-INIT: drivers: 15 of 24 loaded
 FLARIUM-INIT: root filesystem: /dev/sda3
 FLARIUM-INIT: splash: plymouthd running, theme flarium
 FLARIUM-INIT: handing over to 6.12.121-flarium-ember userspace
-disk: / size 1.5 GB, used 741.9 MB, free 671.0 MB, 53% used
+FLARIUM-INIT: flarium-init 0.1.0 PID 1 (Rust), inittab=yes
+[?2004h[?25l[6nflarium-login: console login for alyshia
+Password for alyshia: 
+[6n
+LOGIN ACCEPTED: alyshia
+flarium-login: starting the desktop as alyshia
+apps: flarium-notes 0.2.0 ok
+apps: flarium-store 0.2.0 ok
+apps: flarium-settings 0.2.0 ok
+apps: flarium-shot 0.2.0 ok
+apps: flarium-archive 0.2.0 ok
+apps: 5/5 present and start
+apps: package flarium-notes 0.2.0 installed from local index ok
+apps: package flarium-store 0.2.0 installed from local index ok
+apps: package flarium-settings 0.2.0 installed from local index ok
+apps: package flarium-shot 0.2.0 installed from local index ok
+apps: package flarium-archive 0.2.0 installed from local index ok
+apps: aircake 5/5 installed packages
+apps: default text/plain flarium-notes.desktop ok
+apps: default image/png org.kde.gwenview.desktop ok
+apps: default application/zip flarium-archive.desktop ok
+apps: defaults 3/3 set
+apps: Flair Shot does not claim image/png ok
+apps: absent kate ok
+apps: absent ark ok
+apps: absent spectacle ok
+apps: old apps 3/3 absent
+apps: archive zip list, extract, create ok
+apps: archive tar.gz list, extract, create ok
+[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026lapps: archive 7z list, extract, create ok
+apps: archive formats 3/3 ok
+apps: open flarium-notes file ok
+apps: open flarium-archive file ok
+apps: file open handlers 2/2 ok
+apps: store boot proof skipped (installed image: run flarium-store-check as the desktop user)
+disk: / size 5.6 GB, used 4.1 GB, free 1.1 GB, 79% used
 
   FLARIUM  --  profile minimal (tui), portrait 720x1280
   ------------------------------------------
   host:   emberbox
   drm:    card0 
   kernel: 6.12.121-flarium-ember
+SecureBoot state: unknown (no SecureBoot efivar and no mokutil)
+Shim: no MokListRT efivar
+FlairiumOS MOK: not checked (mokutil not installed)
   screen: 720x1280 (portrait)
-
-Welcome to Alpine Linux 3.22
-Kernel 6.12.121-flarium-ember on x86_64 (/dev/ttyS0)
-
-emberbox login:   bus:    dbus=934 elogind=938
+  bus:    dbus=981 elogind=986
   input:  event0 event1 event2 
-  udev:   udevd= data=present
+  udev:   udevd=1044 data=present
   network: NetworkManager started (ethernet + wifi via wpa_supplicant)
   clock: no network, so the clock was not set from pool.ntp.org
-  clock:  2026-12-16 06:17:06 UTC, the time the desktop starts at
-  splash: plymouth released the screen
+  clock:  2026-12-20 02:29:08 UTC, the time the desktop starts at
+  update: background update check started (result /run/flarium/update-notify.state)
   user:   alyshia (uid 1000), /home/alyshia
-login[2125]: root login on 'tty2'
-root
-B1
+  login:  id -un: alyshia
+  audio:  sound card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  pipewire running as alyshia (pid 1917, uid 1000)
+  audio:  wireplumber running as alyshia (pid 1925, uid 1000)
+  audio:  pipewire-pulse running as alyshia (pid 1933, uid 1000)
+  audio:  default sink: auto_null
+AUDIOBEGIN
+  audio:  card: 0 [Intel          ]: HDA-Intel - HDA Intel
+  audio:  aplay: aplay: device_list:279: no soundcards found...
+  audio:  server: pipewire pid 1917 user alyshia uid 1000
+  audio:  server: wireplumber pid 1925 user alyshia uid 1000
+  audio:  server: pipewire-pulse pid 1933 user alyshia uid 1000
+  audio:  pulse: Server Name: PulseAudio (on PipeWire 1.4.7)
+  audio:  pulse: Server Version: 15.0.0
+  audio:  pulse: Default Sink: auto_null
+  audio:  pulse: Default Source: auto_null.monitor
+  audio:  sink: 39	auto_null	PipeWire	float32le 2ch 48000Hz	SUSPENDED
+  audio:  playback: speaker-test -D default -t sine -f 440 -c 2 -l 1
+  audio:  speaker-test: speaker-test 1.2.14
+  audio:  speaker-test: Playback device is default
+  audio:  speaker-test: Stream parameters are 48000Hz, S16_LE, 2 channels
+  audio:  speaker-test: Sine wave rate is 440.0000Hz
+  audio:  speaker-test: Rate set to 48000Hz (requested 48000Hz)
+  audio:  speaker-test: Buffer size range from 64 to 1048576
+  audio:  speaker-test: Period size range from 32 to 524288
+  audio:  speaker-test: Periods = 4
+  audio:  speaker-test: was set period_size = 12000
+  audio:  speaker-test: was set buffer_size = 48000
+  audio:  speaker-test:  0 - Front Left
+  audio:  speaker-test:  1 - Front Right
+  audio:  speaker-test: Time per period = 4.993586
+  audio:  speaker-test exit 0
+  audio:  playback: paplay /tmp/flarium-audio-tone.wav
+  audio:  paplay exit 0
+AUDIOEND
+  profile: minimal -> tui session
+  session: minimal TUI desktop (flarium-tui), no X
+echo B1; hostname; echo E1
+[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B1; hostname; echo E178[?25h[?2026l[J
+[?2004lB1
 emberbox
 E1
-B2
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B2; cat /etc/flarium/setup.conf; echo E278[?25h[?2026l[J
+[?2004lB2
 DESKTOP_PROFILE=minimal
 RUNTIMES=airpacket
 USERNAME=alyshia
@@ -51,20 +120,26 @@ LANGUAGE=en_US.UTF-8
 KEYBOARD=us
 HOSTNAME=emberbox
 TIMEZONE=America/Chicago
-MIRROR=https://dl-cdn.alpinelinux.org/alpine/v3.22
+MIRROR=github:OpenFiddles/Flairium-KDE@main
 PARTITION=guided-whole-disk
 BOOTLOADER=grub-efi
+DONE=1
 DRIVERS=driver-wifi-intel
 DRIVERS_MATCHED=driver-wifi-intel
 E2
-B3
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B3; id alyshia; echo E378[?25h[?2026l[J
+[?2004lB3
 uid=1000(alyshia) gid=1000(alyshia) groups=1000(alyshia),10(wheel)
 E3
-B4
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mecho B4; cat /home/alyshia/flarium39-marker; echo E478[?25h[?2026l[J
+[?2004lB4
 flarium39-marker
 E4
-The system is going down NOW!
-Sent SIGTERM to all processes
-Sent SIGKILL to all processes
-Requesting system reboot
-[   30.199337] reboot: Restarting system
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0msync; echo FLARIUM_SYNC_DONE78[?25h[?2026l[J
+[?2004lFLARIUM_SYNC_DONE
+[?2004h[?25l[6n
+[6n[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0m78[?25h[?2026l[0m[?25l[?2026h[24;1H[24;1H[J[39msh-0.6# [36m[38;5;5m[0m[0mpoweroff78[?25h[?2026l[J
+[?2004l[   42.606174] reboot: Power down

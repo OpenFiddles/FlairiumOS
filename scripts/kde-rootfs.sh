@@ -68,6 +68,13 @@ PACKAGES_AUDIO="pipewire wireplumber pipewire-pulse pipewire-alsa alsa-utils"
 # viewer, archive manager, PDF reader, screenshots, and the standard user
 # folders. Without these first boot is a panel with almost nothing to launch.
 PACKAGES_APPS="firefox gwenview okular xdg-user-dirs"
+# The Light and Minimal profile bodies and the tools they need ship in the
+# full image too (issue #65): a recorded Light or Minimal profile then boots the
+# desktop it names without a network, and flarium-setup never has to promise a
+# profile whose session body is absent. The Xfce body and panel are real
+# packages from the Bitbucket index; the TUI body comes from desktop-tui.
+PACKAGES_LIGHT="xfce4 xfce4-terminal xfce4-whiskermenu-plugin xdg-user-dirs desktop-xfce"
+PACKAGES_TUI="tmux micro htop mc curl git desktop-tui"
 # The five FlairiumOS default apps are local .airp packages under
 # packages/local, installed from the signed local index with AirCake. They
 # replace Kate (Flair Notes), Spectacle (Flair Shot) and Ark (Flair Archive),
@@ -423,6 +430,97 @@ EOF
     sh scripts/build-info.sh "$R"
 }
 
+fix_light_runtime() {
+    # Local .airp packages converted from apk carry 0600 modes inside the
+    # archive, so AirCake restores no execute bit outside bin/. Xfconfd is
+    # D-Bus-activated from /usr/lib and must be executable for Xfce.
+    [ -e "$R/usr/lib/xfce4/xfconf/xfconfd" ] && chmod 0755 "$R/usr/lib/xfce4/xfconf/xfconfd"
+    [ -e "$R/usr/lib/libxfconf-0.so.3" ] && chmod 0644 "$R/usr/lib/libxfconf-0.so.3"
+    [ -e "$R/usr/lib/libxfconf-0.so.3.0.0" ] && chmod 0644 "$R/usr/lib/libxfconf-0.so.3.0.0"
+    # Local packages carry 0600 modes; /etc config files (Xfce session/panel,
+    # xdg) must be readable by the desktop user.
+    [ -d "$R/etc" ] && find "$R/etc" -xdev -type f ! -perm -004 -exec chmod o+r {} +
+    # Local packages also lose execute bits for helpers outside bin/ (the
+    # Xfce panel wrapper-2.0, xfconfd, xfsm-shutdown-helper, ...). Restore x
+    # for real executables (ELF with PT_INTERP or a #! script) under lib dirs.
+    python3 - "$R" <<'PY'
+import os
+import stat
+import struct
+import sys
+
+root = sys.argv[1]
+for sub in ("usr/lib", "usr/libexec", "usr/local/lib"):
+    base = os.path.join(root, sub)
+    for dirpath, _, files in os.walk(base):
+        for name in files:
+            if ".so" in name:
+                continue
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            mode = os.stat(path).st_mode
+            if mode & 0o001:
+                continue
+            try:
+                with open(path, "rb") as handle:
+                    head = handle.read(64)
+            except OSError:
+                continue
+            exe = head.startswith(b"#!")
+            if head[:4] == b"\x7fELF" and len(head) >= 64 and head[4] == 2:
+                phoff = struct.unpack_from("<Q", head, 32)[0]
+                phentsize = struct.unpack_from("<H", head, 54)[0]
+                phnum = struct.unpack_from("<H", head, 56)[0]
+                try:
+                    with open(path, "rb") as handle:
+                        for i in range(phnum):
+                            handle.seek(phoff + i * phentsize)
+                            ph = handle.read(phentsize)
+                            if struct.unpack_from("<I", ph, 0)[0] == 3:
+                                exe = True
+                                break
+                except (OSError, struct.error):
+                    pass
+            if exe:
+                os.chmod(path, stat.S_IMODE(mode) | 0o111)
+PY
+    # AirCake skips the gdk-pixbuf-loaders trigger. Generate the cache the
+    # way the package trigger would, with guest paths (not build-tree paths).
+    local loaders="$R/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders"
+    local cache="$R/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+    if [ -x "$R/lib/ld-musl-x86_64.so.1" ] && [ -x "$R/usr/bin/gdk-pixbuf-query-loaders" ] && [ -d "$loaders" ]; then
+        local tmp="$cache.tmp"
+        if LD_LIBRARY_PATH="$R/lib:$R/usr/lib" "$R/lib/ld-musl-x86_64.so.1" \
+                --library-path "$R/lib:$R/usr/lib" \
+                "$R/usr/bin/gdk-pixbuf-query-loaders" "$loaders"/*.so > "$tmp" 2>/dev/null; then
+            python3 - "$tmp" "$R" "$cache" <<'PY'
+import sys
+from pathlib import Path
+tmp, root, cache = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+text = tmp.read_text().replace(root, "")
+cache.write_text(text)
+tmp.unlink()
+PY
+        else
+            rm -f "$tmp"
+            echo "kde-rootfs: WARNING: could not generate gdk-pixbuf loaders.cache" >&2
+        fi
+    fi
+    # AirCake skips the shared-mime-info trigger. Without mime.cache, GIO
+    # reports PNG files as octet-stream and GTK's pixbuf loader cannot match
+    # its PNG module, so every GTK app falls back to image-missing and aborts.
+    if [ -x "$R/usr/bin/update-mime-database" ] && [ -d "$R/usr/share/mime/packages" ]; then
+        if [ "$(id -u)" = 0 ]; then
+            chroot "$R" /usr/bin/update-mime-database /usr/share/mime >/dev/null 2>&1 \
+                || echo "kde-rootfs: WARNING: update-mime-database failed" >&2
+        else
+            unshare -r chroot "$R" /usr/bin/update-mime-database /usr/share/mime >/dev/null 2>&1 \
+                || echo "kde-rootfs: WARNING: update-mime-database failed" >&2
+        fi
+    fi
+}
+
 cmd_packages() {
     [ -d "$R/etc" ] || { echo "run 'base' first" >&2; exit 1; }
     echo "== packages from signed OpenFiddles indexes (Rust AirCake) =="
@@ -430,10 +528,11 @@ cmd_packages() {
     # shellcheck disable=SC2086  # package names are a word list on purpose
     aircake_install $PACKAGES_CORE $PACKAGES_LIBS $PACKAGES_NETWORK $PACKAGES_PLASMA $PACKAGES_KDE \
         $PACKAGES_AUDIO $PACKAGES_APPS $PACKAGES_FLAIR $PACKAGES_BOOT $PACKAGES_INSTALLER \
-        $PACKAGES_XORG $PACKAGES_DISPLAY
+        $PACKAGES_XORG $PACKAGES_DISPLAY $PACKAGES_LIGHT $PACKAGES_TUI
     sanitise_rootfs
     install_userland
     install_desktop_overlay
+    fix_light_runtime
     assert_flair_apps
     cmd_status
     check_no_alpine
@@ -537,6 +636,8 @@ cmd_status() {
              /usr/bin/dbus-daemon /usr/bin/pipewire /usr/bin/wireplumber \
              /usr/bin/pipewire-pulse /usr/bin/speaker-test /usr/bin/firefox \
              /usr/bin/nmcli /usr/sbin/NetworkManager \
+             /usr/bin/xfce4-session /usr/bin/xfce4-panel /usr/bin/xfwm4 \
+             /usr/local/bin/flarium-xfce /usr/local/bin/flarium-tui \
              /usr/sbin/plymouthd /usr/bin/plymouth /usr/local/bin/flarium-desktop; do
         if [ -x "$R$b" ]; then echo "  present:    $b"; else echo "  MISSING:    $b"; fi
     done

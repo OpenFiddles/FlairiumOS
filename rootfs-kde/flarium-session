@@ -192,7 +192,37 @@ case "$_boot_profile" in
     full|light|minimal|mobile) DESKTOP_PROFILE=$_boot_profile ;;
 esac
 [ -n "$DESKTOP_PROFILE" ] || DESKTOP_PROFILE=full
-PROFILE_SESSION=$(profile_session "$DESKTOP_PROFILE")
+# Choose the session that will really run before printing the header. A
+# missing profile body falls back to Plasma here, so the header never names a
+# session that will not start and the wanted profile stays visible beside it.
+WANTED_SESSION=$(profile_session "$DESKTOP_PROFILE")
+PROFILE_SESSION=$WANTED_SESSION
+PROFILE_FALLBACK=""
+case "$PROFILE_SESSION" in
+    tui)
+        if [ ! -x /usr/local/bin/flarium-tui ]; then
+            PROFILE_FALLBACK="flarium-tui is not installed; falling back to Plasma"
+            PROFILE_SESSION=plasma
+        fi
+        ;;
+    xfce)
+        if [ ! -x /usr/local/bin/flarium-xfce ] \
+                || ! command -v xfce4-session >/dev/null 2>&1 \
+                || ! command -v xfwm4 >/dev/null 2>&1 \
+                || ! command -v xfce4-panel >/dev/null 2>&1; then
+            PROFILE_FALLBACK="Xfce is not installed; falling back to Plasma"
+            PROFILE_SESSION=plasma
+        fi
+        ;;
+    mobile)
+        if [ ! -x /usr/local/bin/flarium-mobile ] \
+                || ! command -v startplasmamobile >/dev/null 2>&1 \
+                || [ ! -e /dev/dri/card0 ]; then
+            PROFILE_FALLBACK="Plasma Mobile unavailable (package or DRM device missing); falling back to Plasma"
+            PROFILE_SESSION=plasma
+        fi
+        ;;
+esac
 # BusyBox init has no service manager to apply /etc/hostname, so the installed
 # system's chosen name must be set here or the kernel keeps its default.
 HOST_NAME=$(head -1 /etc/hostname 2>/dev/null)
@@ -206,6 +236,10 @@ else
 fi
 say ""
 say "  FLARIUM  --  profile $DESKTOP_PROFILE ($PROFILE_SESSION), ${ORIENT} ${W}x${H}"
+if [ -n "$PROFILE_FALLBACK" ]; then
+    say "  profile: $DESKTOP_PROFILE (wanted $WANTED_SESSION), running $PROFILE_SESSION"
+    say "  profile: $PROFILE_FALLBACK"
+fi
 say "  ------------------------------------------"
 say "  host:   ${HOST_NAME:-unknown}"
 say "  drm:    $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
@@ -436,7 +470,11 @@ else
     say "  audio:  /usr/local/bin/flarium-audio is not installed"
 fi
 
-say "  profile: $DESKTOP_PROFILE -> $PROFILE_SESSION session"
+if [ "$PROFILE_SESSION" = "$WANTED_SESSION" ]; then
+    say "  profile: $DESKTOP_PROFILE -> $PROFILE_SESSION session"
+else
+    say "  profile: $DESKTOP_PROFILE (wanted $WANTED_SESSION) -> $PROFILE_SESSION session"
+fi
 
 # Minimal is text only: no X server, no compositor. Plymouth must release
 # the console first, then the TUI runs as the setup user on tty1. When it
@@ -448,6 +486,10 @@ if [ "$PROFILE_SESSION" = tui ]; then
     fi
     CONSOLE=1
     clear 2>/dev/null
+    # flarium-init starts tty1 with stdin on /dev/null. The TUI needs the
+    # console keyboard on stdin, or its first menu read gets EOF and it exits
+    # (respawn loops back to flarium-login).
+    exec </dev/tty1
     if [ -x /usr/local/bin/flarium-tui ]; then
         say "  session: minimal TUI desktop (flarium-tui), no X"
         if [ "$DESKTOP_UID" != 0 ]; then
@@ -456,8 +498,6 @@ if [ "$PROFILE_SESSION" = tui ]; then
             exec /usr/local/bin/flarium-tui
         fi
     fi
-    say "  profile: flarium-tui is not installed; falling back to Plasma"
-    PROFILE_SESSION=plasma
 fi
 
 # Mobile is Plasma Mobile on Wayland (kwin_wayland + mobileshell via
@@ -505,8 +545,6 @@ if [ "$PROFILE_SESSION" = mobile ]; then
         sleep 10
         exit 0
     fi
-    say "  profile: Plasma Mobile unavailable (package or DRM device missing); falling back to Plasma"
-    PROFILE_SESSION=plasma
 fi
 
 # X stays root: Xorg opens the DRM device and the VT, which needs root. The
@@ -572,29 +610,25 @@ if [ -n "$SERVER_CMD" ]; then
     else
         SESSION_BODY=/usr/local/bin/flarium-x11
         if [ "$PROFILE_SESSION" = xfce ]; then
-            if [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1; then
-                SESSION_BODY=/usr/local/bin/flarium-xfce
-                say "  session: light profile, Xfce body"
-                # Report the two Xfce pieces that make a desktop: the window
-                # manager and the panel, from the guest's process table.
-                (
-                    _wm=0; _panel=0; _n=0
-                    while [ "$_n" -lt 90 ] && { [ "$_wm" -eq 0 ] || [ "$_panel" -eq 0 ]; }; do
-                        sleep 1
-                        if [ "$_wm" -eq 0 ] && pgrep -x xfwm4 >/dev/null 2>&1; then
-                            say "  session: xfwm4 is running"
-                            _wm=1
-                        fi
-                        if [ "$_panel" -eq 0 ] && pgrep -x xfce4-panel >/dev/null 2>&1; then
-                            say "  session: xfce4-panel is running"
-                            _panel=1
-                        fi
-                        _n=$((_n + 1))
-                    done
-                ) &
-            else
-                say "  profile: Xfce is not installed; falling back to Plasma"
-            fi
+            SESSION_BODY=/usr/local/bin/flarium-xfce
+            say "  session: light profile, Xfce body"
+            # Report the two Xfce pieces that make a desktop: the window
+            # manager and the panel, from the guest's process table.
+            (
+                _wm=0; _panel=0; _n=0
+                while [ "$_n" -lt 90 ] && { [ "$_wm" -eq 0 ] || [ "$_panel" -eq 0 ]; }; do
+                    sleep 1
+                    if [ "$_wm" -eq 0 ] && pgrep -x xfwm4 >/dev/null 2>&1; then
+                        say "  session: xfwm4 is running"
+                        _wm=1
+                    fi
+                    if [ "$_panel" -eq 0 ] && pgrep -x xfce4-panel >/dev/null 2>&1; then
+                        say "  session: xfce4-panel is running"
+                        _panel=1
+                    fi
+                    _n=$((_n + 1))
+                done
+            ) &
         fi
         if [ "$DESKTOP_UID" != 0 ]; then
             # DISPLAY is set inside the target user's shell: su -l starts a

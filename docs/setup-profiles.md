@@ -12,7 +12,7 @@ The four profiles are four different desktops, not trims of one:
 | | Full (default) | Light | Minimal | Mobile |
 | --- | --- | --- | --- | --- |
 | Desktop | KDE Plasma 6 | Xfce 4.20 | text only, `flarium-tui` | Plasma Mobile 6.3 (phone shell) |
-| In the base image | yes — Plasma is the image default | no | no | no |
+| In the base image | yes — Plasma is the image default | yes — Xfce body, panel and tools | yes — `flarium-tui` and TUI tools | no |
 | Default apps | Firefox, Kate, Gwenview, Ark, Okular, Spectacle, Dolphin, Konsole, Settings | same apps, Thunar + Xfce Terminal added | tmux, micro, htop, mc, curl, git | Plasma Mobile shell + maliit keyboard (via `plasma-mobile`) |
 | Panel / launchers | Dolphin, Konsole, Settings, Firefox pins | Flarium-branded bottom panel: Whisker "Flarium" menu, terminal, files, Firefox, settings | TUI menu + tmux workspace | phone home screen + app drawer |
 | Night light, indexing | on | Plasma defaults seeded, unused by Xfce | n/a | Plasma Mobile defaults |
@@ -35,9 +35,16 @@ Plasma and the Flairium-KDE layers. The desktop packages are:
 - `desktop-tui` — `files/bin/flarium-tui`, the TUI dashboard/menu, in the same
   Bitbucket source.
 
-Choosing Light, Minimal or Mobile at setup therefore needs the network once.
-`flarium-setup` and `flarium-mode` install every profile package through
-AirCake from the signed indexes: Full `desktop-plasma-flair flarium-kde-desktop`
+Choosing Mobile at setup therefore needs the network once for the
+Plasma Mobile package. Light and Minimal do not need a network to boot their
+desktop: the full base image now ships the Light Xfce body, panel and tools
+(`desktop-xfce`, `xfce4`, `xfce4-terminal`, `xfce4-whiskermenu-plugin`) and the
+Minimal TUI body and tools (`desktop-tui`, `tmux`, `micro`, `htop`, `mc`,
+`curl`, `git`), installed by `scripts/kde-rootfs.sh` (`PACKAGES_LIGHT` and
+`PACKAGES_TUI`). `flarium-setup` and `flarium-mode` still run AirCake for the
+profile package list, which finds the shipped packages already installed and
+only needs the network for anything missing:
+Full `desktop-plasma-flair flarium-kde-desktop`
 (the local `desktop-plasma-flair` replaces public `desktop-plasma` so kate, ark
 and spectacle are not installed; the Flair apps are included),
 Light `xfce4 xfce4-terminal xfce4-whiskermenu-plugin firefox gwenview okular
@@ -45,14 +52,32 @@ xdg-user-dirs desktop-xfce`, Minimal `tmux micro htop mc curl git desktop-tui`,
 and Mobile `plasma-mobile firefox flarium-kde-mobile xdg-desktop-portal-kde`,
 each plus the five Flair apps and `flarium-apps-defaults`. Full installs
 `xdg-desktop-portal-kde` through `desktop-plasma-flair`; the local package
-provides the Screenshot portal backend Flair Shot uses on Wayland. The missing Light/Minimal/Mobile packages
-come from `packages/local/` (signed into the local index at rootfs build);
-converted packages declare their library provider packages in `requires`.
-There is no `apk` call and no Alpine mirror.
-If an install fails (offline or index missing), setup reports the error and
-falls back as before. A profile must never leave a machine without a desktop.
-The same fallback exists at boot: if the recorded profile's session files are
-missing, `flarium-session` logs it and starts Plasma.
+provides the Screenshot portal backend Flair Shot uses on Wayland. The missing
+packages come from `packages/local/` or the public Bitbucket index (signed into
+the local index at rootfs build); converted packages declare their library
+provider packages in `requires`. There is no `apk` call and no Alpine mirror.
+
+Setup's rule is that `DESKTOP_PROFILE` records the desktop the machine will
+really boot. `install_profile` checks the real session body after AirCake:
+`flarium-tui` for Minimal, `flarium-xfce` plus `xfce4-session`, `xfwm4` and
+`xfce4-panel` for Light, `flarium-mobile` plus `startplasmamobile` for Mobile,
+and `plasmashell` for Full. If that check fails (offline with a missing body,
+or an install error), setup reports the error and records `full`, so the
+recorded profile matches the Plasma session that starts. A profile must never
+leave a machine without a desktop.
+
+The same rule holds at every boot. `flarium-session` chooses the real session
+before it prints the header. When the wanted body is missing (or Mobile has no
+package or DRM device), the header names the real session, for example
+`profile minimal (plasma)`, and two lines say `profile: minimal (wanted tui),
+running plasma` and `flarium-tui is not installed; falling back to Plasma`.
+The old wording `profile: minimal (tui)` and `profile: minimal -> tui session`
+is printed only when the TUI really runs. `scripts/boot-installed.py` fails on
+any fallback line for the installed profile, proves the real session body and
+judges a real QEMU screendump (TUI dashboard glyphs or the bottom Xfce panel),
+and on Minimal proves `/usr/local/bin/flarium-tui` on the disk with `ls -l`.
+The installed-disk check now proves the TUI dashboard is drawn, not just a
+header line.
 
 Minimal's TUI is a dashboard (host, kernel, memory, disk, network,
 aircake package count) and a menu: files (`mc`), editor (`micro`),

@@ -136,7 +136,7 @@ install_profile() {
         *) return 0 ;;
     esac
     out "  profile: installing $1 (aircake: $_pkgs)"
-    out "  profile: setup downloads everything; this needs the network"
+    out "  profile: packages not already in the image need the network"
     log "install_profile $1: aircake -y install $_pkgs"
     if ! command -v aircake >/dev/null 2>&1; then
         out "  profile: aircake is not installed; will retry on next boot"
@@ -167,7 +167,10 @@ install_profile() {
     fi
     # The session body must actually be there, or the fallback is a lie.
     case $1 in
-        light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
+        light)   [ -x /usr/local/bin/flarium-xfce ] \
+                     && command -v xfce4-session >/dev/null 2>&1 \
+                     && command -v xfwm4 >/dev/null 2>&1 \
+                     && command -v xfce4-panel >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
         mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
         full)    command -v plasmashell >/dev/null 2>&1 ;;

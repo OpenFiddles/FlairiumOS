@@ -159,7 +159,10 @@ pkg_installed() {  # pkg_installed <aircake package>
 # The session body a mode needs on disk before setup.conf may name it.
 session_present() {
     case $1 in
-        light)   [ -x /usr/local/bin/flarium-xfce ] && command -v xfce4-session >/dev/null 2>&1 ;;
+        light)   [ -x /usr/local/bin/flarium-xfce ] \
+                     && command -v xfce4-session >/dev/null 2>&1 \
+                     && command -v xfwm4 >/dev/null 2>&1 \
+                     && command -v xfce4-panel >/dev/null 2>&1 ;;
         minimal) [ -x /usr/local/bin/flarium-tui ] ;;
         mobile)  [ -x /usr/local/bin/flarium-mobile ] && command -v startplasmamobile >/dev/null 2>&1 ;;
         full)    command -v plasmashell >/dev/null 2>&1 ;;

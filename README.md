@@ -294,29 +294,69 @@ check runs `flarium-install` against a new disk image, using the root filesystem
 from the built image and a known `choices.json`: desktop `minimal` (not the
 default `full`), hostname `emberbox` and user `alyshia`. It then boots that
 installed disk twice in QEMU with the same machine settings and no ISO attached.
-The drive is writable this time, so state can persist. The guest serial log must
-show its own session header with `hostname emberbox` and `profile minimal (tui)`.
-The check logs in on the guest's tty2 through the emulated keyboard, reads the
-hostname/profile/user back from the guest, writes
-`/home/alyshia/flarium39-marker` in the guest, syncs, asks the guest init to shut
-down with Ctrl-Alt-Del, and boots the same image a second time. The second
-boot's guest log must show the same hostname and profile and read the marker
-back from the guest. Nothing in the pass comes from the host script.
+The drive is writable this time, so state can persist.
+
+The guest serial log must show its own session header with `hostname emberbox`
+and the installed profile with the session that really ran. A fallback line for
+the installed profile fails the run at once: for example
+`profile: minimal (wanted tui), running plasma` or
+`flarium-tui is not installed; falling back to Plasma` means the recorded
+profile is not the session that booted. The log must also show the real session
+body started: `session: minimal TUI desktop (flarium-tui), no X` for Minimal,
+or `session: light profile, Xfce body` with `xfwm4` and `xfce4-panel` running
+for Light.
+
+The check then takes a real QEMU screendump of the installed disk's session and
+judges the framebuffer pixels, the same way the app and Settings checks judge
+windows. A Minimal run must draw the TUI dashboard with real character glyphs
+and lit text pixels on the console; a Light run must draw the desktop and the
+bottom Xfce panel bar (one dominant panel colour with the orange ember icon);
+a Full or Mobile run must draw a non-blank desktop. A `tui` session with no
+dashboard on screen, or a `light` run with no Xfce panel, fails plainly with
+`NO SESSION:`.
+
+The check sends shell commands over the guest's real serial console (the root
+rescue shell that inittab starts on ttyS0), reads the hostname/profile/user
+back from the guest, and on a Minimal disk proves
+`/usr/local/bin/flarium-tui` exists on the installed disk with a real
+`ls -l /usr/local/bin/flarium-tui` in the guest before the first shutdown. It
+writes `/home/alyshia/flarium39-marker` in the guest, syncs, runs the guest's
+own `poweroff` (flarium-power), and boots the same image a second time. The
+second boot must show the same hostname, profile, real session and judged
+screendump, and read the marker back from the guest. Nothing in the pass comes
+from the host script, and nothing is painted into a screenshot.
 
 Run it on its own with:
 
 ```sh
-python3 scripts/boot-installed.py [IMAGE] [--source DIR] [--choices FILE] [--bios]
+python3 scripts/boot-installed.py [IMAGE] [--source DIR] [--choices FILE] [--profile NAME] [--bios]
 ```
 
-The logs are saved one per boot: `artifacts/flarium-boot-installed-first.log`,
-`artifacts/flarium-boot-installed-second.log`, and the combined
-`artifacts/flarium-boot-installed.log`; the installer output is
-`artifacts/flarium-boot-installed-install.log`. Failures print one clear line:
-`NO BOOT:` when the installed disk never reaches the session or guest login,
-`WRONG PROFILE:` when the guest starts with another hostname or desktop profile,
-and `LOST STATE:` when the marker written in the first boot is gone in the
-second. A broken target such as `bootloader: none` fails with `NO BOOT:`.
+`--profile minimal` is the default; `--profile light`, `full` or `mobile` use
+the same default hostname and user. For Minimal the logs are saved one per
+boot as `artifacts/flarium-boot-installed-first.log` and
+`artifacts/flarium-boot-installed-second.log`, the combined log is
+`artifacts/flarium-boot-installed.log`, the installer output is
+`artifacts/flarium-boot-installed-install.log`, and the real screendumps are
+`artifacts/flarium-boot-installed-first.png` and
+`artifacts/flarium-boot-installed-second.png`. A non-default profile gets its
+own names, such as `artifacts/flarium-boot-installed-light-first.log` and
+`artifacts/flarium-boot-installed-light-first.png`. Failures print one clear
+line: `NO BOOT:` when the installed disk never reaches the session or the guest
+serial shell, `WRONG PROFILE:` when the guest starts with another hostname or desktop
+profile or the profile fell back to another session, `NO SESSION:` when the
+session body did not start or did not draw its dashboard or panel on the real
+screen, and `LOST STATE:` when the marker written in the first boot is gone in
+the second. A broken target such as `bootloader: none` fails with `NO BOOT:`.
+
+The full image ships the Minimal TUI body and tools (`desktop-tui`, `tmux`,
+`micro`, `htop`, `mc`, `curl`, `git`) and the Light Xfce body, panel and tools
+(`desktop-xfce`, `xfce4`, `xfce4-terminal`, `xfce4-whiskermenu-plugin`) in the
+base rootfs, so a Minimal or Light install boots the desktop its
+`DESKTOP_PROFILE` names without a network. If a profile's session files are
+missing, `flarium-session` prints the real session in the header and a
+`(wanted ..., running plasma)` fallback line, and `flarium-setup` records
+`full` when its chosen profile cannot be installed.
 
 The UEFI boot needs `qemu-system-x86_64` and the OVMF firmware, so run
 `./scripts/setup-host.sh` and `./scripts/setup-disk-tools.sh` first. The BIOS
@@ -508,10 +548,13 @@ What it checks:
   by `scripts/fetch-sources.sh` when the source is fetched at build time;
 - the installed disk check runs when `dist/flarium-disk.img` and QEMU are
   present: `scripts/boot-installed.py` installs with `flarium-install`, boots the
-  installed disk twice with no ISO, and checks hostname, profile and the guest
-  marker after the second boot. GitLab's CI job has no image and no emulator, so
-  it prints a clear `SKIP:` line there instead of faking a pass. On a host with
-  both, a failure fails `ci-check.sh`.
+  installed disk twice with no ISO, fails on any profile fallback line, proves
+  the real session body with a judged QEMU screendump (TUI dashboard or Xfce
+  panel), proves `/usr/local/bin/flarium-tui` on a Minimal disk with `ls -l`,
+  and checks hostname, profile and the guest marker after the second boot.
+  GitLab's CI job has no image and no emulator, so it prints a clear `SKIP:`
+  line there instead of faking a pass. On a host with both, a failure fails
+  `ci-check.sh`.
 - the login boot check, `scripts/boot-login.py`: it installs a Full (Plasma)
   disk with `flarium-install` using a known user password, boots the installed
   disk in QEMU, sends three wrong passwords and proves `LOGIN REFUSED` with the

@@ -291,7 +291,7 @@ rm -rf "$S"
 find "$R" -xdev -type f -exec chmod u+r {} +
 # Some package archives carry 0600 modes; system files under /usr (Qt QML,
 # shared libraries) and terminfo data must be readable by the desktop user.
-for d in "$R/usr" "$R/etc/terminfo"; do
+for d in "$R/usr" "$R/etc"; do
     [ -d "$d" ] && find "$d" -xdev -type f ! -perm -004 -exec chmod o+r {} +
 done
 # The lua5.4-libs package carries the library under /usr/lib/lua5.4 but no
