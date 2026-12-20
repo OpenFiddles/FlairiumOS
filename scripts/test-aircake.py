@@ -711,6 +711,7 @@ def main():
     test_twins()
     test_history()
     test_licenses()
+    test_owns()
     test_size()
     test_free_space()
 
@@ -1603,6 +1604,59 @@ def test_licenses():
                   code == 0 and "nothing to census" in out)
             check("licenses: in completion commands",
                   "licenses" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_owns():
+    """aircake owns: reverse lookup, twins named, unowned is honest."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            base = Path(tmp) / "usr/local"
+            (base / "bin").mkdir(parents=True)
+            real = base / "bin" / "hello"
+            real.write_text("hi\n")
+            link = base / "bin" / "hello-link"
+            link.symlink_to(real)
+            shared = str(base / "bin" / "shared")
+            gone = str(base / "bin" / "gone")
+            rec = {"version": "1.0", "reason": "explicit", "requires": {},
+                   "provides": []}
+            aircake.save_db({
+                "hello": {**rec, "files": [{"path": str(real)},
+                                           {"path": shared},
+                                           {"path": gone}],
+                          "links": [{"path": str(link),
+                                     "target": str(real)}]},
+                "other": {**rec, "version": "2.0",
+                          "files": [{"path": shared}], "links": []},
+            })
+            code, out = run(None, "owns", str(real))
+            check("owns: names the owning package and version",
+                  code == 0 and f"owned by hello 1.0 (file)" in out)
+            code, out = run(None, "owns", str(link), "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("owns: link owned as itself, target shown",
+                  report.get("count") == 1
+                  and report["owners"][0]["kind"] == "link"
+                  and report["owners"][0]["target"] == str(real)
+                  and report["owners"][0]["present"] is True)
+            code, out = run(None, "owns", shared)
+            check("owns: shared path names both owners + twins hint",
+                  code == 0 and "hello 1.0" in out and "other 2.0" in out
+                  and "aircake twins" in out)
+            code, out = run(None, "owns", gone)
+            check("owns: recorded but missing is said plainly",
+                  code == 0 and "missing on disk" in out)
+            code, out = run(None, "owns", str(base / "bin" / "mine.txt"))
+            check("owns: unowned path is honest and exits nonzero",
+                  code != 0 and "No installed package owns" in out)
+            check("owns: in completion commands", "owns" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

@@ -32,6 +32,7 @@ aircake rdepends hello [--json] # who needs it (removal preview)
 aircake twins [--json]         # paths claimed by more than one package
 aircake history hello [--json] # one package's story from Ember Receipts
 aircake licenses [--json]      # license census (open-and-free receipt)
+aircake owns /usr/local/bin/x  # which package owns this path?
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```

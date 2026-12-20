@@ -2303,6 +2303,56 @@ def cmd_licenses(args):
               "Licenses only reports; it changed nothing.")
 
 
+def owns_report(path: str, packages: dict = None) -> dict:
+    """Which installed package(s) own a path? Read-only reverse of `files`.
+
+    Exact recorded-path match (the query is made absolute first, symlinks
+    are not resolved — a link is owned as itself). More than one owner is
+    the `twins` problem, named here too. No owner is an honest answer:
+    the path is yours, the system's, or left behind — AirCake never
+    guesses.
+    """
+    if packages is None:
+        packages = load_db()
+    wanted = os.path.abspath(path)
+    owners = []
+    for name in sorted(packages):
+        rec = packages[name]
+        for kind, key in (("file", "files"), ("link", "links")):
+            for entry in rec.get(key, []):
+                if os.path.abspath(entry.get("path", "")) == wanted:
+                    owner = {"package": name, "version": rec.get("version"),
+                             "kind": kind,
+                             "present": os.path.lexists(wanted)}
+                    if kind == "link":
+                        owner["target"] = entry.get("target")
+                    owners.append(owner)
+    return {"path": wanted, "owners": owners, "count": len(owners)}
+
+def cmd_owns(args):
+    report = owns_report(args.path)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    elif not report["owners"]:
+        print(f"No installed package owns {report['path']} — it is yours, "
+              "the system's, or left behind. Owns only reports; it "
+              "changed nothing.")
+    else:
+        for owner in report["owners"]:
+            line = (f"{report['path']} is owned by {owner['package']} "
+                    f"{owner['version']} ({owner['kind']}")
+            if owner["kind"] == "link":
+                line += f" -> {owner.get('target')}"
+            line += ")"
+            if not owner["present"]:
+                line += " (missing on disk)"
+            print(line)
+        if report["count"] > 1:
+            print("More than one owner — see `aircake twins`.")
+    if not report["owners"]:
+        raise ValueError(f"no installed package owns {report['path']}")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2865,7 +2915,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2945,6 +2995,9 @@ def main(argv=None, client: ForgeClient = None):
     hi.add_argument("--json", action="store_true", help="print the report as JSON")
     li = sub.add_parser("licenses", help="license census of installed packages")
     li.add_argument("--json", action="store_true", help="print the report as JSON")
+    ow = sub.add_parser("owns", help="which package owns this path?")
+    ow.add_argument("path")
+    ow.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3158,6 +3211,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_history(args)
         elif args.cmd == "licenses":
             cmd_licenses(args)
+        elif args.cmd == "owns":
+            cmd_owns(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
