@@ -696,6 +696,7 @@ def main():
     test_lock_and_journal()
     test_receipts()
     test_why()
+    test_doctor()
 
     print()
     if FAILURES:
@@ -1212,6 +1213,47 @@ def test_why():
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+def test_doctor():
+    """aircake doctor: healthy, then missing file + broken dep + orphan."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            present = os.path.join(tmp, "present.txt")
+            with open(present, "w") as f:
+                f.write("hi")
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {"lib": ""}, "provides": [],
+                        "files": [{"path": present}], "links": []},
+                "lib": {"version": "1.0", "reason": "dependency",
+                        "requires": {}, "provides": [], "files": [], "links": []},
+            })
+            code, out = run(None, "doctor")
+            check("doctor: healthy system passes", code == 0 and "healthy" in out)
+            code, out = run(None, "doctor", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("doctor: --json healthy", report.get("healthy") is True
+                  and report.get("errors") == 0)
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {"gone-lib": ""}, "provides": [],
+                        "files": [{"path": os.path.join(tmp, "missing.txt")}],
+                        "links": []},
+                "leftover": {"version": "0.1", "reason": "dependency",
+                             "requires": {}, "provides": [], "files": [], "links": []},
+            })
+            code, out = run(None, "doctor")
+            check("doctor: problems fail loudly, orphan is only a warning",
+                  code != 0 and "missing" in out and "gone-lib" in out
+                  and "[warn] orphans" in out and "changed nothing" in out)
+            check("doctor: in completion commands", "doctor" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1677,6 +1677,84 @@ def cmd_why(args):
     for chain in info["chains"]:
         print("  " + " -> ".join(chain))
 
+def doctor_report(packages: dict = None) -> dict:
+    """Read-only health check; reports, never fixes or deletes anything.
+
+    Each finding is ok/warn/error. Orphans and a leftover writer lock are
+    warnings (a human decides); a broken receipt chain, missing files and
+    unsatisfied requires are errors. `healthy` means no errors.
+    """
+    if packages is None:
+        packages = load_db()
+    findings = []
+
+    def add(check, severity, detail):
+        findings.append({"check": check, "severity": severity, "detail": detail})
+
+    add("database", "ok", f"{len(packages)} package(s) installed")
+    try:
+        receipts = load_receipts()
+        problems = verify_receipts(receipts)
+        if problems:
+            add("receipts", "error", "; ".join(problems))
+        else:
+            add("receipts", "ok", f"{len(receipts)} Ember Receipt(s), chain ok")
+    except ValueError as e:
+        add("receipts", "error", str(e))
+    missing = []
+    for name in sorted(packages):
+        for owned in list(packages[name].get("files", [])) + list(packages[name].get("links", [])):
+            if not os.path.lexists(owned.get("path", "")):
+                missing.append(f"{name}: {owned.get('path')}")
+    if missing:
+        shown = "; ".join(missing[:10])
+        more = f" (+{len(missing) - 10} more)" if len(missing) > 10 else ""
+        add("files", "error", f"{len(missing)} missing: {shown}{more}")
+    else:
+        add("files", "ok", "every recorded file/link is present")
+    provided = set(packages)
+    for rec in packages.values():
+        provided.update(rec.get("provides", []))
+    broken = sorted(f"{name} requires {dep}"
+                    for name, rec in packages.items()
+                    for dep in rec.get("requires", {}) if dep not in provided)
+    if broken:
+        add("dependencies", "error", "unsatisfied: " + "; ".join(broken))
+    else:
+        add("dependencies", "ok", "every requirement is installed or provided")
+    orphans = sorted(name for name, rec in packages.items()
+                     if rec.get("reason") == "dependency"
+                     and not explain_why(name, packages)["required_by"])
+    if orphans:
+        add("orphans", "warn", "nothing requires: " + ", ".join(orphans)
+            + " (`aircake autoremove --dry-run` to preview)")
+    else:
+        add("orphans", "ok", "no orphaned dependencies")
+    p = paths()
+    if p["journal"].exists():
+        add("transaction", "warn",
+            "a transaction journal is left over (interrupted install/remove?)")
+    if p["writer_lock"].exists():
+        add("writer-lock", "warn", "a writer lock file is present")
+    errors = sum(1 for f in findings if f["severity"] == "error")
+    warnings = sum(1 for f in findings if f["severity"] == "warn")
+    return {"healthy": errors == 0, "errors": errors, "warnings": warnings,
+            "packages": len(packages), "findings": findings}
+
+def cmd_doctor(args):
+    report = doctor_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        marks = {"ok": "ok  ", "warn": "warn", "error": "FAIL"}
+        for finding in report["findings"]:
+            print(f"[{marks[finding['severity']]}] {finding['check']}: {finding['detail']}")
+        print("AirCake doctor: " + ("healthy" if report["healthy"] else "problems found")
+              + f" ({report['errors']} error(s), {report['warnings']} warning(s)). "
+              "Doctor only reports; it changed nothing.")
+    if not report["healthy"]:
+        raise ValueError(f"doctor found {report['errors']} error(s)")
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2198,7 +2276,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2245,6 +2323,8 @@ def main(argv=None, client: ForgeClient = None):
     wy = sub.add_parser("why", help="why is this package installed?")
     wy.add_argument("pkg")
     wy.add_argument("--json", action="store_true", help="print the explanation as JSON")
+    dr = sub.add_parser("doctor", help="read-only health check (reports, never fixes)")
+    dr.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2437,6 +2517,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_receipt(args)
         elif args.cmd == "why":
             cmd_why(args)
+        elif args.cmd == "doctor":
+            cmd_doctor(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

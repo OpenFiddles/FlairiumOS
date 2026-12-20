@@ -22,6 +22,7 @@ aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
 aircake why hello [--json]     # why is this package installed?
+aircake doctor [--json]        # read-only health check
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -361,6 +362,17 @@ chain back to the explicit package that needs it (`app -> lib -> helper`),
 following virtual names a package `provides`. A dependency nothing requires
 anymore is called out as an autoremove candidate. `--json` gives the same
 explanation machine-readable for the Store. It is read-only.
+
+## Doctor
+
+`aircake doctor` is a read-only health check: database loads, Ember
+Receipts chain verifies, every recorded file/link is present, every
+requirement is installed or provided, orphaned dependencies, and leftover
+transaction journal / writer lock. Orphans and leftovers are warnings;
+a broken chain, missing files and unsatisfied requirements are errors and
+make it exit nonzero. `--json` is machine-readable for the Store. Doctor
+only reports — it never fixes, deletes or removes anything; a human (or
+`aircake autoremove --dry-run`) decides what happens next.
 
 ## Testing
 
