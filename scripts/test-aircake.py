@@ -42,22 +42,32 @@ def make_package(name, version="1.0.0", payload=None, meta_extra=None, legacy=Fa
             f"[Desktop Entry]\nType=Application\nName={name}\nExec={name}\nIcon={name}\n").encode()
         files[f"{name}.svg"] = b"<svg/>\n"
         files["aircake.sh"] = b"#!/bin/sh\necho should never run\n"
-    else:
+    symlink_rels = set()
+    if not legacy:
         for rel, content in (payload or {f"bin/{name}": f"#!/bin/sh\necho {name}\n".encode()}).items():
-            files[f"files/{rel}"] = content if isinstance(content, bytes) else content.encode()
+            if isinstance(content, tuple) and len(content) == 2 and content[0] == "symlink":
+                files[f"files/{rel}"] = str(content[1]).encode()
+                symlink_rels.add(rel)
+            else:
+                files[f"files/{rel}"] = content if isinstance(content, bytes) else content.encode()
     entry = dict(meta)
     entry["source"] = f"bitbucket:openfiddles/flairium-packages/{name}@main"
     entry["path"] = f"packages/{name}"
-    entry["sha256"] = tree_hash(files)
+    hash_files = {k: v for k, v in files.items()
+                  if not (k.startswith("files/") and k[6:] in symlink_rels)}
+    entry["sha256"] = tree_hash(hash_files)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         for rel, content in files.items():
             info = zipfile.ZipInfo(f"repo/packages/{name}/{rel}")
-            extra = (file_meta or {}).get(rel[len("files/"):] if rel.startswith("files/") else rel, {})
-            mode = extra.get("mode", 0o755 if rel.endswith(name) or "/bin/" in rel else 0o644)
-            info.external_attr = mode << 16
-            if extra.get("uid") is not None:
-                info.extra = zip_owner_extra(extra["uid"], extra["gid"])
+            if rel.startswith("files/") and rel[6:] in symlink_rels:
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+            else:
+                extra = (file_meta or {}).get(rel[len("files/"):] if rel.startswith("files/") else rel, {})
+                mode = extra.get("mode", 0o755 if rel.endswith(name) or "/bin/" in rel else 0o644)
+                info.external_attr = mode << 16
+                if extra.get("uid") is not None:
+                    info.extra = zip_owner_extra(extra["uid"], extra["gid"])
             zf.writestr(info, content)
     return entry, buf.getvalue()
 
@@ -719,6 +729,7 @@ def main():
     test_size()
     test_free_space()
     test_dry_run()
+    test_repair()
 
     print()
     if FAILURES:
@@ -2192,6 +2203,242 @@ def test_dry_run():
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+def test_repair():
+    """aircake repair: real four-way damage repaired in place, honestly."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF",
+                                          "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES")}
+    for key in ("AIRCAKE_CONF", "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES"):
+        os.environ.pop(key, None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            root = Path(tmp)
+            usr = root / "usr/local"
+            key_path = root / "repair.key"
+            pub_path = root / "repair.pub"
+            code, _ = run(None, "keygen", "--secret", str(key_path),
+                          "--public", str(pub_path))
+            check("repair: throwaway signing key", code == 0)
+            trusted = root / "etc/aircake/trusted-keys"
+            trusted.mkdir(parents=True, exist_ok=True)
+            (trusted / "repair.pub").write_text(pub_path.read_text())
+            signer = aircake.load_minisign_secret_key(key_path)
+
+            lib1, lib1_zip = make_package("librepair", "1.0.0", {
+                "share/librepair/delete-me.txt": "delete me\n",
+                "share/librepair/corrupt-me.txt": "original bytes\n",
+                "share/librepair/link-me": ("symlink", "delete-me.txt"),
+                "share/librepair/mode-me.sh": "#!/bin/sh\necho mode\n",
+                "share/librepair/twin.txt": "twin\n",
+            }, file_meta={"share/librepair/mode-me.sh": {"mode": 0o750}})
+            app1, app1_zip = make_package("apprepair", "1.0.0", {
+                "bin/apprepair": "#!/bin/sh\necho apprepair\n",
+                "share/apprepair/data.txt": "app data\n",
+            }, {"requires": {"librepair": ">=1.0"}})
+            twin, twin_zip = make_package("twinowner", "1.0.0", {
+                "share/twinowner/own.txt": "own\n",
+            })
+            main_index = {e["name"]: e for e in (lib1, app1, twin)}
+            archives = {e["source"]: z for e, z in
+                        ((lib1, lib1_zip), (app1, app1_zip), (twin, twin_zip))}
+            client = FakeClient({aircake.DEFAULT_INDEX: main_index}, archives,
+                                signer=signer)
+
+            code, _ = run(client, "init")
+            check("repair: scratch root init", code == 0)
+            code, _ = run(client, "install", "apprepair")
+            check("repair setup: install apprepair + librepair", code == 0)
+            code, _ = run(client, "install", "twinowner")
+            check("repair setup: install twinowner", code == 0)
+            code, _ = run(client, "mark", "librepair", "--explicit")
+            check("repair setup: librepair explicit", code == 0)
+            code, _ = run(client, "hold", "librepair", "--reason", "pin repair")
+            check("repair setup: hold librepair", code == 0)
+            code, _ = run(client, "mark", "apprepair", "--dependency")
+            check("repair setup: apprepair dependency", code == 0)
+            code, _ = run(client, "hold", "apprepair", "--reason", "keep dep")
+            check("repair setup: hold apprepair", code == 0)
+
+            # Make a real twin: both records own the real file on disk.
+            db = aircake.load_db()
+            twin_path = (usr / "share/librepair/twin.txt")
+            twin_entry = dict(next(f for f in db["librepair"]["files"]
+                                   if f["path"] == str(twin_path)))
+            db["twinowner"]["files"].append(twin_entry)
+            aircake.save_db(db)
+            code, out = run(client, "twins")
+            check("repair setup: twin recorded by two packages",
+                  code == 0 and str(twin_path) in out and "librepair" in out
+                  and "twinowner" in out)
+
+            del_path = usr / "share/librepair/delete-me.txt"
+            bad_path = usr / "share/librepair/corrupt-me.txt"
+            link_path = usr / "share/librepair/link-me"
+            mode_path = usr / "share/librepair/mode-me.sh"
+            app_data = usr / "share/apprepair/data.txt"
+
+            # Break librepair four ways, and apprepair one way.
+            del_path.unlink()
+            bad_path.write_text("changed bytes\n")
+            link_path.unlink()
+            os.symlink("corrupt-me.txt", link_path)
+            mode_path.chmod(0o600)
+            app_data.write_text("app broken\n")
+            code, out = run(client, "verify", "librepair")
+            check("repair: verify reports all four kinds of damage",
+                  code != 0 and "missing " + str(del_path) in out
+                  and "changed " + str(bad_path) in out
+                  and "changed " + str(link_path) in out
+                  and f"changed {mode_path} (mode)" in out)
+
+            code, out = run(client, "repair", "librepair")
+            check("repair: named package repaired in place",
+                  code == 0 and "Repaired librepair 1.0.0" in out)
+            check("repair: deleted file restored",
+                  del_path.exists() and del_path.read_text() == "delete me\n")
+            check("repair: changed bytes restored",
+                  bad_path.read_text() == "original bytes\n")
+            check("repair: symlink target restored",
+                  link_path.is_symlink() and os.readlink(link_path) == "delete-me.txt")
+            check("repair: mode restored",
+                  stat.S_IMODE(mode_path.stat().st_mode) == 0o750)
+            check("repair: twin file not deleted",
+                  twin_path.exists() and twin_path.read_text() == "twin\n")
+            db = aircake.load_db()
+            check("repair: reason and hold survive (explicit)",
+                  db["librepair"]["reason"] == "explicit"
+                  and db["librepair"].get("hold", {}).get("reason") == "pin repair"
+                  and db["librepair"]["version"] == "1.0.0")
+            check("repair: dependent stays installed and untouched",
+                  db["apprepair"]["version"] == "1.0.0"
+                  and app_data.read_text() == "app broken\n"
+                  and "apprepair" in run(client, "installed")[1])
+            receipts = aircake.load_receipts()
+            last = receipts[-1] if receipts else {}
+            check("repair: Ember Receipt action repair with version and reason",
+                  last.get("action") == "repair" and last.get("package") == "librepair"
+                  and last.get("from") == "1.0.0" and last.get("to") == "1.0.0"
+                  and last.get("reason") == "explicit")
+            code, out = run(client, "receipt", "--verify")
+            check("repair: receipt chain verifies after repair",
+                  code == 0 and "chain ok" in out)
+
+            code, out = run(client, "repair")
+            check("repair: no names checks all and repairs apprepair",
+                  code == 0 and "Repaired apprepair 1.0.0" in out
+                  and "librepair" not in out)
+            check("repair: apprepair dependent file restored",
+                  app_data.read_text() == "app data\n")
+            db = aircake.load_db()
+            check("repair: reason and hold survive (dependency)",
+                  db["apprepair"]["reason"] == "dependency"
+                  and db["apprepair"].get("hold", {}).get("reason") == "keep dep")
+            code, out = run(client, "verify")
+            check("repair: whole system verifies after repair",
+                  code == 0 and "librepair: ok" in out and "apprepair: ok" in out)
+            code, out = run(client, "repair")
+            check("repair: healthy system says nothing to repair",
+                  code == 0 and "Nothing to repair" in out)
+
+            # Dry run of repair writes nothing.
+            bad_path.write_text("dry broken\n")
+            receipts_before = (root / "var/lib/aircake/receipts.jsonl").read_bytes()
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+            code, out = run(client, "repair", "--dry-run")
+            check("repair --dry-run: plan lists only failed package",
+                  code == 0 and "[AirCake] Dry run plan: repair" in out
+                  and "librepair 1.0.0 (explicit)" in out
+                  and "changed " + str(bad_path) in out
+                  and "Fit: ok" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing repaired."))
+            code, out = run(client, "repair", "--dry-run", "--json")
+            plan = json.loads(out) if code == 0 else {}
+            rows = {r["name"]: r for r in plan.get("packages", [])}
+            check("repair --dry-run --json: same plan data",
+                  code == 0 and plan.get("dry_run") is True
+                  and plan.get("command") == "repair"
+                  and rows.get("librepair", {}).get("reason") == "explicit"
+                  and rows.get("librepair", {}).get("old_version") == "1.0.0"
+                  and rows.get("librepair", {}).get("version") == "1.0.0"
+                  and isinstance(rows.get("librepair", {}).get("download_bytes"), int)
+                  and rows["librepair"]["download_bytes"] > 0
+                  and rows["librepair"].get("problems")
+                  and plan.get("fit", {}).get("ok") is True
+                  and plan.get("total_download_bytes")
+                  == sum(r["download_bytes"] for r in plan["packages"]))
+            check("repair --dry-run: writes nothing",
+                  bad_path.read_text() == "dry broken\n"
+                  and (root / "var/lib/aircake/receipts.jsonl").read_bytes() == receipts_before
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before
+                  and not (root / "var/lib/aircake/writer.lock").exists())
+            code, out = run(client, "repair")
+            check("repair: dry-broken file restored", code == 0
+                  and bad_path.read_text() == "original bytes\n")
+
+            # Missing recorded version is refused and leaves the system as it was.
+            lib_new, lib_new_zip = make_package("librepair", "2.0.0", {
+                "share/librepair/corrupt-me.txt": "new version\n",
+            })
+            main_index["librepair"] = lib_new
+            archives[lib_new["source"]] = lib_new_zip
+            bad_path.write_text("gone version broken\n")
+            receipts_before = (root / "var/lib/aircake/receipts.jsonl").read_bytes()
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+            code, out = run(client, "--refresh", "repair", "librepair")
+            check("repair: missing recorded version refused with a clear line",
+                  code != 0 and "librepair: cannot repair" in out
+                  and "recorded version 1.0.0" in out
+                  and "not in any enabled source" in out
+                  and "System unchanged" in out)
+            check("repair: missing version left system as it was",
+                  bad_path.read_text() == "gone version broken\n"
+                  and (root / "var/lib/aircake/receipts.jsonl").read_bytes() == receipts_before
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before
+                  and app_data.read_text() == "app data\n")
+            code, out = run(client, "--refresh", "repair", "librepair", "--dry-run")
+            check("repair --dry-run: missing version shown as refusal",
+                  code == 0 and "librepair: cannot repair" in out
+                  and "would be refused" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing repaired."))
+
+            # --version is explicit, keeps reason/hold, and never deletes a twin.
+            lib2, lib2_zip = make_package("librepair", "1.1.0", {
+                "share/librepair/delete-me.txt": "delete me 1.1\n",
+                "share/librepair/corrupt-me.txt": "original bytes 1.1\n",
+                "share/librepair/link-me": ("symlink", "delete-me.txt"),
+                "share/librepair/mode-me.sh": "#!/bin/sh\necho mode 1.1\n",
+            }, file_meta={"share/librepair/mode-me.sh": {"mode": 0o750}})
+            main_index["librepair"] = lib2
+            archives[lib2["source"]] = lib2_zip
+            code, out = run(client, "--refresh", "repair", "librepair",
+                            "--version", "1.1.0")
+            check("repair --version: owner-requested version repaired",
+                  code == 0 and "Repaired librepair 1.1.0" in out
+                  and bad_path.read_text() == "original bytes 1.1\n")
+            db = aircake.load_db()
+            check("repair --version: version changed only as asked, reason/hold kept",
+                  db["librepair"]["version"] == "1.1.0"
+                  and db["librepair"]["reason"] == "explicit"
+                  and db["librepair"].get("hold", {}).get("reason") == "pin repair")
+            check("repair --version: stale twin file not deleted",
+                  twin_path.exists() and twin_path.read_text() == "twin\n"
+                  and any(f["path"] == str(twin_path)
+                          for f in db["twinowner"]["files"]))
+            last = aircake.load_receipts()[-1]
+            check("repair --version: receipt records repair 1.0.0 -> 1.1.0",
+                  last.get("action") == "repair" and last.get("package") == "librepair"
+                  and last.get("from") == "1.0.0" and last.get("to") == "1.1.0")
+            code, out = run(client, "receipt", "--verify")
+            check("repair: receipt chain verifies at end",
+                  code == 0 and "chain ok" in out)
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
 
 if __name__ == "__main__":
     sys.exit(main())

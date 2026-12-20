@@ -19,6 +19,7 @@ aircake install hello --dry-run [--json] # show the plan; write nothing
 aircake installed              # what is on this system
 aircake upgrade [hello] --dry-run [--json] # show the upgrade plan; write nothing
 aircake verify                 # re-hash files, check symlink targets
+aircake repair [pkg ...] [--dry-run] [--json] # put back damaged files; not an upgrade
 aircake remove hello --dry-run [--json] # show what would go; write nothing
 aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
@@ -353,7 +354,7 @@ way. `aircake keys` shows the trusted keys AirCake will use.
 
 ## Ember Receipts
 
-Every committed install, upgrade and remove appends one line to
+Every committed install, upgrade, repair and remove appends one line to
 `/var/lib/aircake/receipts.jsonl`: sequence number, time, action, package,
 from/to versions, reason, the previous receipt's hash, and this receipt's
 SHA-256 over all of that. Editing or deleting an old line breaks every hash
@@ -510,12 +511,32 @@ package wins). `aircake provides <name>` answers for one name: real
 package, virtual provider(s), or an honest error when nothing installed
 answers to it. `--json` prints the same data for Flair Store.
 
+## Repair
+
+`aircake repair [pkg ...]` checks installed packages with the same checks as
+`aircake verify` (SHA-256, mode, uid/gid, symlink presence and target) and
+puts back only the packages that really failed. With no package named it
+checks every installed package; with names it checks only those. Files come
+from the version recorded in the package DB, and are put back in place
+without removing the package first, so installed dependents do not block it.
+
+A repaired package keeps its reason (explicit or dependency) and its hold
+state. Repair is not an upgrade: it never changes a version unless the owner
+asks with `--version`. It never deletes a file another package also owns
+(see `aircake twins`), and never writes through a symlinked parent. If the
+recorded version is not in any enabled source, or no source can be reached,
+AirCake names the package and the reason, repairs nothing, and leaves the
+system as it was. Each repaired package gets one Ember Receipt with action
+`repair` (with its version and reason), so `aircake history` and `aircake
+receipt --verify` cover it. `--dry-run` shows the plan and changes nothing;
+`--json` prints the same plan as JSON and needs `--dry-run`.
+
 ## Dry run
 
 `--dry-run` shows a plan before AirCake changes anything. It works on
-`install`, `remove` and `upgrade`; `autoremove --dry-run` keeps its own
-behaviour. A dry run is read-only: it writes no file under the root, does not
-change the package DB, writes no receipt and takes no writer lock.
+`install`, `remove`, `upgrade` and `repair`; `autoremove --dry-run` keeps its
+own behaviour. A dry run is read-only: it writes no file under the root, does
+not change the package DB, writes no receipt and takes no writer lock.
 
 - `aircake install <pkg> --dry-run` lists every package that would be
   installed, direct and pulled in, with its version and reason (explicit or
@@ -530,8 +551,12 @@ change the package DB, writes no receipt and takes no writer lock.
   packages are skipped with the same wording the real upgrade prints, and
   packages not in any enabled source are named. It shows download and
   unpacked totals and the fit verdict.
-- `--json` on all three prints the same plan data as JSON, so Flair Store can
-  show a plan before it acts. It needs `--dry-run`.
+- `aircake repair [pkg ...] --dry-run` lists only the packages that failed
+  verification, what is wrong with each, and the refusal when the recorded
+  version is not in any enabled source or no source can be reached. It ends
+  with `[AirCake] Dry run: nothing repaired.`
+- `--json` on all of them prints the same plan data as JSON, so Flair Store
+  can show a plan before it acts. It needs `--dry-run`.
 
 When a size cannot be estimated (for example an archive cannot be read), the
 plan says `unknown` and never invents a number. Sizes and free space come from

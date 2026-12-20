@@ -2852,7 +2852,7 @@ def check_free_space(name: str, needed: int, target_root: Path) -> None:
             f"only {free} bytes free at {target_root}. Nothing was installed.")
 
 def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
-                  depth: int = 0) -> dict:
+                  depth: int = 0, repair: bool = False) -> dict:
     """Stage, verify, then place one package; roll back on any failure."""
     p = paths()
     name = entry["name"]
@@ -2927,7 +2927,7 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                     f"{name}: .airp payload hash mismatch (package.json says "
                     f"{str(inner_meta['sha256'])[:12]}…, archive holds {actual[:12]}…). "
                     "Refusing to install.")
-        if depth == 0 and meta["requires"]:
+        if depth == 0 and meta["requires"] and not repair:
             # Direct-spec installs learn their dependencies from the tree.
             for dep_entry in resolve(list(meta["requires"]), index, load_db(), top_explicit=False):
                 if dep_entry["name"] != name:
@@ -2942,19 +2942,25 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             dest = install_root / rel
             kind = "symlink" if target is not None else "file"
             actions.append((staged, dest, mode, kind, target, uid, gid))
+        old = packages.get(name, {})
+        own_old_paths = set(package_paths(old)) if repair else set()
         for _, dest, *_ in actions:
             owner = owners.get(str(dest))
-            if owner and owner != name:
+            if owner and owner != name and str(dest) not in own_old_paths:
                 raise ValueError(f"{dest} is already owned by {owner}; refusing to overwrite")
             if os.path.lexists(dest) and not owner:
                 raise ValueError(f"{dest} exists and no package owns it; refusing to overwrite")
             _refuse_symlink_parents(dest)
-        old = packages.get(name, {})
         new_paths = {str(action[1]) for action in actions}
         old_scope = old.get("scope", "local")
         old_root = p["system"] if old_scope == "system" else p["install"]
         stale_paths = [old_path for old_path in package_paths(old)
                        if old_path not in new_paths]
+        if repair:
+            # A twin is owned by another package too: never delete it.
+            other_owned = {path for pkg, rec in packages.items() if pkg != name
+                           for path in package_paths(rec)}
+            stale_paths = [path for path in stale_paths if path not in other_owned]
         record = {
             "name": name, "version": meta["version"], "release": meta["release"],
             "scope": scope,
@@ -2962,13 +2968,15 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             "source_name": entry.get("_source_name", "main"),
             "commit": commit, "archive_sha256": archive_digest,
             "requires": meta["requires"], "provides": meta["provides"],
-            "reason": old.get("reason", reason) if reason == "dependency" else reason,
+            "reason": (old.get("reason", reason) if repair or reason == "dependency" else reason),
             "files": [{"path": str(dest), "mode": mode, "uid": uid, "gid": gid,
                        "sha256": hashlib.sha256(Path(staged).read_bytes()).hexdigest()}
                       for staged, dest, mode, kind, _, uid, gid in actions if kind == "file"],
             "links": [{"path": str(dest), "kind": "symlink", "target": target}
                       for _, dest, _, kind, target, _, _ in actions if kind == "symlink"],
         }
+        if repair and isinstance(old.get("hold"), dict):
+            record["hold"] = old["hold"]
         txn_actions = []
         for staged, dest, mode, kind, target, uid, gid in actions:
             txn_actions.append({
@@ -3093,10 +3101,16 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         else:
             _cleanup_transaction(journal_path, txn_dir)
         refresh_sycoca()
-        _record_receipt_quietly("upgrade" if old.get("version") else "install",
-                                name, old.get("version"), meta["version"], reason)
-        print(f"[AirCake] Installed {name} {meta['version']} "
-              f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
+        if repair:
+            _record_receipt_quietly("repair", name, old.get("version"),
+                                    meta["version"], old.get("reason", reason))
+            print(f"[AirCake] Repaired {name} {meta['version']} "
+                  f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
+        else:
+            _record_receipt_quietly("upgrade" if old.get("version") else "install",
+                                    name, old.get("version"), meta["version"], reason)
+            print(f"[AirCake] Installed {name} {meta['version']} "
+                  f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
         return record
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -3303,7 +3317,7 @@ def _target_root(row: dict) -> str:
                else paths()["install"])
 
 
-def _build_fit(rows: list, issues: list) -> tuple:
+def _build_fit(rows: list, issues: list, nothing: str = "installed") -> tuple:
     """Same refusals the real install would hit, plus free space."""
     issues = list(issues)
     free_space = {}
@@ -3326,7 +3340,7 @@ def _build_fit(rows: list, issues: list) -> tuple:
                               if _target_root(row) == root)
             issues.append(
                 f"{names}: not enough free disk space — needs {needed} bytes, "
-                f"only {free} bytes free at {root}. Nothing was installed.")
+                f"only {free} bytes free at {root}. Nothing was {nothing}.")
     fit = {"ok": not issues, "issues": issues, "unknown_sizes": unknown,
            "complete": not unknown}
     return fit, free_space
@@ -3612,15 +3626,202 @@ def cmd_upgrade_plan(args, client: ForgeClient):
         print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
     print("[AirCake] Dry run: nothing upgraded.")
 
-COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
+def verify_package_record(record: dict) -> list:
+    """Problems with an installed package's files and links (verify's checks)."""
+    problems = []
+    for f in record.get("files", []):
+        dest = Path(f["path"])
+        if dest.is_symlink():
+            problems.append(f"changed {f['path']}")
+        elif not dest.exists():
+            problems.append(f"missing {f['path']}")
+        else:
+            st = dest.stat()
+            if hashlib.sha256(dest.read_bytes()).hexdigest() != f["sha256"]:
+                problems.append(f"changed {f['path']}")
+            if ("uid" in f and "gid" in f
+                    and (st.st_uid, st.st_gid) != (f["uid"], f["gid"])):
+                problems.append(f"changed {f['path']} (owner)")
+            want_mode = f.get("mode")
+            if isinstance(want_mode, str):
+                try:
+                    want_mode = int(want_mode, 8)
+                except ValueError:
+                    want_mode = int(want_mode)
+            if want_mode is not None and stat.S_IMODE(st.st_mode) != (int(want_mode) & 0o7777):
+                problems.append(f"changed {f['path']} (mode)")
+    for link in record.get("links", []):
+        dest = Path(link["path"])
+        if not dest.is_symlink():
+            if os.path.lexists(dest):
+                problems.append(f"changed {link['path']}")
+            else:
+                problems.append(f"missing {link['path']}")
+        elif os.readlink(dest) != link["target"]:
+            problems.append(f"changed {link['path']}")
+    return problems
+
+
+def _repair_targets(args, packages: dict) -> list:
+    if getattr(args, "target_version", None) and not args.pkg:
+        raise ValueError("--version needs a package name")
+    names = [n.lower() for n in args.pkg] if args.pkg else sorted(packages)
+    if getattr(args, "target_version", None) and len(names) > 1:
+        raise ValueError("--version needs one package name")
+    for name in names:
+        if name not in packages:
+            raise ValueError(f"{name} is not installed")
+    return names
+
+
+def _repair_entry_for(name: str, record: dict, index: dict,
+                      target_version: str = None):
+    """The index entry for the recorded version, or (None, refusal)."""
+    wanted = target_version or record.get("version")
+    entry = index.get(name)
+    if not entry:
+        return None, (f"{name}: cannot repair — recorded version {wanted} "
+                      "is not in any enabled source")
+    if entry.get("version") != wanted:
+        return None, (f"{name}: cannot repair — recorded version {wanted} "
+                      f"is not in any enabled source "
+                      f"(index has {entry.get('version')})")
+    if target_version is None:
+        old_release = int(record.get("release") or 1)
+        new_release = int(entry.get("release") or 1)
+        if old_release != new_release:
+            return None, (f"{name}: cannot repair — recorded version {wanted} "
+                          f"release {old_release} is not in any enabled source "
+                          f"(index has release {new_release})")
+    return entry, None
+
+
+def _repair_scan(args, packages: dict):
+    targets = _repair_targets(args, packages)
+    failed, ok = [], []
+    for name in targets:
+        problems = verify_package_record(packages[name])
+        if problems:
+            failed.append((name, problems))
+        else:
+            ok.append(name)
+    return targets, failed, ok
+
+
+def cmd_repair_plan(args, client: ForgeClient):
+    """Read-only `aircake repair [pkg ...] --dry-run` plan (text or --json)."""
+    packages = load_db(read_only=True)
+    targets, failed, ok = _repair_scan(args, packages)
+    target_version = getattr(args, "target_version", None)
+    rows, issues, refused = [], [], []
+    index, index_error = {}, None
+    if failed:
+        try:
+            index = merged_index(client, refresh=args.refresh, write=False)
+        except Exception as exc:
+            index_error = exc
+    for name, problems in failed:
+        if index_error is not None:
+            msg = (f"{name}: cannot repair — no source could be reached "
+                   f"({index_error})")
+            issues.append(msg)
+            refused.append({"name": name, "version": packages[name].get("version"),
+                            "message": msg, "problems": problems})
+            continue
+        entry, refusal = _repair_entry_for(
+            name, packages[name], index,
+            target_version if len(targets) == 1 else None)
+        if refusal:
+            issues.append(refusal)
+            refused.append({"name": name, "version": packages[name].get("version"),
+                            "message": refusal, "problems": problems})
+            continue
+        reason = packages[name].get("reason") or "unknown"
+        row = _plan_row(client, entry, reason,
+                        old_version=packages[name].get("version"))
+        row["problems"] = problems
+        rows.append(row)
+    fit, free_space = _build_fit(rows, issues, nothing="repaired")
+    total_download = _sum_known(rows, "download_bytes")
+    total_unpacked = _sum_known(rows, "unpacked_bytes")
+    plan = {
+        "dry_run": True, "command": "repair", "packages": rows,
+        "checked": targets, "ok": ok, "refused": refused,
+        "total_download_bytes": total_download,
+        "total_unpacked_bytes": total_unpacked,
+        "free_space": free_space, "fit": fit,
+    }
+    if args.json:
+        print(json.dumps(plan, indent=2))
+        return
+    print("[AirCake] Dry run plan: repair")
+    if not rows and not refused:
+        print("Nothing to repair: all checked packages verify.")
+    for row in rows:
+        print(f"  {row['name']} {row['version']} ({row['reason']})"
+              f"  download {_fmt_bytes(row['download_bytes'])},"
+              f" unpacked {_fmt_bytes(row['unpacked_bytes'])}")
+        for problem in row.get("problems", []):
+            print(f"    {problem}")
+    for item in refused:
+        print(f"  {item['message']}")
+    print(f"[AirCake] Total download: {_fmt_bytes(total_download)}")
+    print(f"[AirCake] Estimated unpacked: {_fmt_bytes(total_unpacked)}")
+    for root, free in free_space.items():
+        print(f"[AirCake] Free space at {root}: {free} bytes")
+    if fit["ok"]:
+        if fit["unknown_sizes"]:
+            print("[AirCake] Fit: sizes unknown for "
+                  f"{', '.join(fit['unknown_sizes'])}; space not fully checked")
+        else:
+            print("[AirCake] Fit: ok")
+    else:
+        print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
+    print("[AirCake] Dry run: nothing repaired.")
+
+
+def repair_packages(client: ForgeClient, args) -> list:
+    """Check with verify's rules, then put back only failed packages in place."""
+    packages = load_db()
+    targets, failed, _ok = _repair_scan(args, packages)
+    target_version = getattr(args, "target_version", None)
+    if not failed:
+        print("Nothing to repair: all checked packages verify.")
+        return []
+    try:
+        index = merged_index(client, refresh=args.refresh, write=False)
+    except Exception as exc:
+        refusals = [f"{name}: cannot repair — no source could be reached ({exc})"
+                    for name, _ in failed]
+        raise ValueError("; ".join(refusals) + ". System unchanged.")
+    plans, refusals = [], []
+    for name, problems in failed:
+        entry, refusal = _repair_entry_for(
+            name, packages[name], index,
+            target_version if len(targets) == 1 else None)
+        if refusal:
+            refusals.append(refusal)
+        else:
+            plans.append((name, packages[name], entry))
+    if refusals:
+        raise ValueError("; ".join(refusals) + ". System unchanged.")
+    repaired = []
+    for name, record, entry in plans:
+        reason = record.get("reason") or "dependency"
+        install_entry(client, entry, reason, index, repair=True)
+        repaired.append(name)
+    return repaired
+
+
+COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
             "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
     """Commands that change the package database or installed files."""
-    if args.cmd in ("install", "remove", "upgrade") and getattr(args, "dry_run", False):
+    if args.cmd in ("install", "remove", "upgrade", "repair") and getattr(args, "dry_run", False):
         return False
-    if args.cmd in ("init", "install", "remove", "upgrade"):
+    if args.cmd in ("init", "install", "remove", "upgrade", "repair"):
         return True
     if args.cmd == "hold" and getattr(args, "pkg", None):
         return True
@@ -3667,6 +3868,12 @@ def main(argv=None, client: ForgeClient = None):
     sub.add_parser("info").add_argument("pkg")
     sub.add_parser("installed")
     sub.add_parser("verify").add_argument("pkg", nargs="?")
+    rp = sub.add_parser("repair", help="repair damaged installed packages (--dry-run shows the plan)")
+    rp.add_argument("pkg", nargs="*")
+    rp.add_argument("--dry-run", action="store_true", help="show the plan; repair nothing")
+    rp.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
+    rp.add_argument("--version", dest="target_version", metavar="VERSION",
+                    help="repair to a different version from the source")
     rc = sub.add_parser("receipt", help="show Ember Receipts (hash-chained install history)")
     rc.add_argument("--verify", action="store_true", help="verify the whole receipt chain")
     rc.add_argument("--json", action="store_true", help="print receipts as JSON")
@@ -3761,7 +3968,7 @@ def main(argv=None, client: ForgeClient = None):
             lock = acquire_writer_lock()
             recover_pending_transaction()
         elif paths_["journal"].exists() and not (
-                args.cmd in ("install", "remove", "upgrade")
+                args.cmd in ("install", "remove", "upgrade", "repair")
                 and getattr(args, "dry_run", False)):
             _recover_if_needed()
         if not args.cmd:
@@ -3879,41 +4086,18 @@ def main(argv=None, client: ForgeClient = None):
             for name in names:
                 if name not in packages:
                     raise ValueError(f"{name} is not installed")
-                problems = []
-                for f in packages[name]["files"]:
-                    dest = Path(f["path"])
-                    if dest.is_symlink():
-                        problems.append(f"changed {f['path']}")
-                    elif not dest.exists():
-                        problems.append(f"missing {f['path']}")
-                    else:
-                        st = dest.stat()
-                        if hashlib.sha256(dest.read_bytes()).hexdigest() != f["sha256"]:
-                            problems.append(f"changed {f['path']}")
-                        if ("uid" in f and "gid" in f
-                                and (st.st_uid, st.st_gid) != (f["uid"], f["gid"])):
-                            problems.append(f"changed {f['path']} (owner)")
-                        want_mode = f.get("mode")
-                        if isinstance(want_mode, str):
-                            try:
-                                want_mode = int(want_mode, 8)
-                            except ValueError:
-                                want_mode = int(want_mode)
-                        if want_mode is not None and stat.S_IMODE(st.st_mode) != (int(want_mode) & 0o7777):
-                            problems.append(f"changed {f['path']} (mode)")
-                for link in packages[name].get("links", []):
-                    dest = Path(link["path"])
-                    if not dest.is_symlink():
-                        if os.path.lexists(dest):
-                            problems.append(f"changed {link['path']}")
-                        else:
-                            problems.append(f"missing {link['path']}")
-                    elif os.readlink(dest) != link["target"]:
-                        problems.append(f"changed {link['path']}")
+                problems = verify_package_record(packages[name])
                 print(f"{name}: {'ok' if not problems else '; '.join(problems)}")
                 bad += bool(problems)
             if bad:
                 raise ValueError(f"{bad} package(s) failed verification")
+        elif args.cmd == "repair":
+            if args.json and not args.dry_run:
+                raise ValueError("--json is only for --dry-run plans")
+            if args.dry_run:
+                cmd_repair_plan(args, client)
+                return
+            repair_packages(client, args)
         elif args.cmd == "receipt":
             cmd_receipt(args)
         elif args.cmd == "why":
