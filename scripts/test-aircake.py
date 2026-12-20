@@ -727,6 +727,7 @@ def main():
     test_import()
     test_provides()
     test_conflicts()
+    test_cycles()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1931,6 +1932,66 @@ def test_conflicts():
             os.environ.pop("AIRCAKE_ROOT", None)
         else:
             os.environ["AIRCAKE_ROOT"] = old
+
+def test_cycles():
+    """aircake cycles: requirement loops, via provides too, self separate."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            aircake.save_db({
+                "alpha": {**rec, "reason": "explicit",
+                          "requires": {"beta": ">=1.0"}},
+                "beta": {**rec, "reason": "dependency",
+                         "requires": {"gamma": ">=1.0"}},
+                "gamma": {**rec, "reason": "dependency",
+                          "requires": {"alpha": ">=1.0"}},
+                "delta": {**rec, "reason": "explicit",
+                          "requires": {"eps-api": ">=1.0"}},
+                "epsilon": {**rec, "reason": "dependency",
+                            "provides": ["eps-api"],
+                            "requires": {"delta": ">=1.0"}},
+                "calm": {**rec, "reason": "explicit",
+                         "requires": {"alpha": ">=1.0", "ghost": ">=1.0"}},
+                "selfy": {**rec, "reason": "dependency",
+                          "requires": {"selfy": ">=1.0"}},
+            })
+            code, out = run(None, "cycles", "--json")
+            report = json.loads(out) if code == 0 else {}
+            groups = [tuple(loop["packages"]) for loop in report.get("loops", [])]
+            check("cycles: real + provides loops found, feeder excluded",
+                  code == 0 and report.get("clean") is False
+                  and groups == [("alpha", "beta", "gamma"),
+                                 ("delta", "epsilon")]
+                  and "calm" not in report.get("packages", []))
+            paths = [loop["path"] for loop in report["loops"]]
+            check("cycles: concrete closed paths, virtual edge named",
+                  paths == [["alpha", "beta", "gamma", "alpha"],
+                            ["delta", "epsilon", "delta"]]
+                  and report["loops"][1]["edges"][0]["via"] == "provides:eps-api")
+            check("cycles: self-requirement separate from neighbour loops",
+                  report.get("self_loops") == [
+                      {"package": "selfy", "declared_name": "selfy"}])
+            code, out = run(None, "cycles", "eps-api")
+            check("cycles: virtual-name focus finds only its loop",
+                  code == 0 and "delta" in out and "alpha" not in out)
+            code, out = run(None, "cycles", "nope")
+            check("cycles: unknown name errors honestly",
+                  code != 0 and "nothing installed answers to nope" in out)
+            aircake.save_db({"calm": {**rec, "reason": "explicit"}})
+            code, out = run(None, "cycles")
+            check("cycles: clean case said plainly",
+                  code == 0 and "No dependency loops" in out)
+            check("cycles: in completion commands",
+                  "cycles" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""

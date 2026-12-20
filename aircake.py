@@ -2754,6 +2754,148 @@ def cmd_conflicts(args):
               "Remove one side with: aircake remove <pkg>")
 
 
+def cycles_report(name: str = None, packages: dict = None) -> dict:
+    """Installed packages whose requirements loop back on themselves.
+
+    Read-only. Install-time resolution refuses a dependency cycle, but
+    a database can still hold one (older AirCake, a hand-restored
+    backup, a virtual name whose provider changed). Requirements
+    resolve the way AirCake resolves them: a real package wins, else
+    the first provider of the virtual name. Each loop is reported as
+    one concrete path (alpha -> beta -> alpha) with the virtual name
+    named where an edge goes through one. A package requiring only
+    itself is flagged separately, like a self-conflict. Requirements
+    nothing installed answers to are doctor's job, not a cycle.
+    With a name, only loops involving that package (virtual names
+    work) are shown. Reports only; removes nothing.
+    """
+    if packages is None:
+        packages = load_db()
+    providers = {}
+    for pkg in sorted(packages):
+        provided = packages[pkg].get("provides")
+        for alias in provided if isinstance(provided, list) else []:
+            if isinstance(alias, str) and alias.lower() != pkg:
+                providers.setdefault(alias.lower(), []).append(pkg)
+    focus = None
+    if name is not None:
+        wanted = name.lower()
+        focus = ({wanted} if wanted in packages else set()) | set(providers.get(wanted, []))
+        if not focus:
+            raise ValueError(f"nothing installed answers to {wanted} "
+                             "(not a real package, and no package provides it)")
+    edges, self_loops = {}, []
+    for pkg in sorted(packages):
+        raw = packages[pkg].get("requires")
+        wanted_names = sorted({r.lower() for r in raw if isinstance(r, str) and r.strip()}) \
+            if isinstance(raw, dict) else []
+        resolved = {}
+        for req in wanted_names:
+            if req in packages:
+                target, via = req, "package"
+            elif providers.get(req):
+                target, via = providers[req][0], f"provides:{req}"
+            else:
+                continue
+            if target == pkg:
+                self_loops.append({"package": pkg, "declared_name": req})
+            elif target not in resolved:
+                resolved[target] = via
+        edges[pkg] = resolved
+    # Strongly connected groups (Kosaraju): a group of 2+ is a loop.
+    visited, order = set(), []
+    for start in sorted(edges):
+        if start in visited:
+            continue
+        stack = [(start, iter(sorted(edges[start])))]
+        visited.add(start)
+        while stack:
+            node, neighbours = stack[-1]
+            nxt = next((n for n in neighbours if n not in visited), None)
+            if nxt is None:
+                order.append(node)
+                stack.pop()
+            else:
+                visited.add(nxt)
+                stack.append((nxt, iter(sorted(edges[nxt]))))
+    reverse = {pkg: [] for pkg in edges}
+    for pkg, targets in edges.items():
+        for target in targets:
+            reverse[target].append(pkg)
+    groups, assigned = [], set()
+    for start in reversed(order):
+        if start in assigned:
+            continue
+        group, stack = [], [start]
+        assigned.add(start)
+        while stack:
+            node = stack.pop()
+            group.append(node)
+            for parent in reverse[node]:
+                if parent not in assigned:
+                    assigned.add(parent)
+                    stack.append(parent)
+        if len(group) > 1:
+            groups.append(sorted(group))
+    def cycle_path(group):
+        members = set(group)
+        start = group[0]
+        stack = [(start, [start])]
+        seen = {start}
+        while stack:
+            node, path = stack.pop()
+            for target in sorted(edges[node], reverse=True):
+                if target == start and len(path) > 1:
+                    return path + [start]
+                if target in members and target not in seen:
+                    seen.add(target)
+                    stack.append((target, path + [target]))
+        return group + [group[0]]  # unreachable in a real loop; stay honest
+    loops = []
+    for group in sorted(groups):
+        if focus is not None and not focus & set(group):
+            continue
+        path = cycle_path(group)
+        loops.append({
+            "packages": group,
+            "path": path,
+            "edges": [{"from": a, "to": b, "via": edges[a][b]}
+                      for a, b in zip(path, path[1:])],
+        })
+    shown_self = [s for s in self_loops if focus is None or s["package"] in focus]
+    return {"clean": not loops, "loop_count": len(loops),
+            "loops": loops, "self_loops": shown_self,
+            "packages": sorted({p for loop in loops for p in loop["packages"]})}
+
+def cmd_cycles(args):
+    report = cycles_report(args.name)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    for loop in report["loops"]:
+        steps = []
+        for edge in loop["edges"]:
+            via = "" if edge["via"] == "package" else f" (via {edge['via'].split(':', 1)[1]})"
+            steps.append(f"{edge['from']} ->{via} {edge['to']}")
+        print("  loop: " + "; ".join(steps))
+        extra = sorted(set(loop["packages"]) - set(loop["path"]))
+        if extra:
+            print(f"    also in this loop: {', '.join(extra)}")
+    for row in report["self_loops"]:
+        print(f"  {row['package']} requires itself ({row['declared_name']}) "
+              "— sloppy metadata, no neighbour involved")
+    if report["clean"] and not report["self_loops"]:
+        print("No dependency loops: every installed package's requirements "
+              "end somewhere instead of circling back.")
+    elif report["clean"]:
+        print("No neighbour loops; only the self-requirement(s) above.")
+    else:
+        print(f"{report['loop_count']} dependency loop(s) installed. "
+              "Cycles only reports; it changed nothing. "
+              "Breaking one means fixing a package's requires, "
+              "not removing packages at random.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3909,7 +4051,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4028,6 +4170,9 @@ def main(argv=None, client: ForgeClient = None):
     cf = sub.add_parser("conflicts", help="installed packages that declare they cannot coexist")
     cf.add_argument("name", nargs="?", help="only conflicts involving this package")
     cf.add_argument("--json", action="store_true", help="print the report as JSON")
+    cy = sub.add_parser("cycles", help="installed packages whose requirements loop back")
+    cy.add_argument("name", nargs="?", help="only loops involving this package")
+    cy.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4232,6 +4377,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_provides(args)
         elif args.cmd == "conflicts":
             cmd_conflicts(args)
+        elif args.cmd == "cycles":
+            cmd_cycles(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

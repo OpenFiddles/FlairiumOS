@@ -42,6 +42,7 @@ aircake export [--json]        # Travel Kit: explicit apps to rebuild
 aircake import kit.json [--json] # Travel Kit rebuild plan (read-only)
 aircake provides [mail-reader] # who answers to a virtual name?
 aircake conflicts [hello]    # installed packages that cannot coexist
+aircake cycles [hello]       # requirement loops, named as a path
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -522,6 +523,18 @@ package conflicting only with itself is flagged as sloppy metadata,
 not a neighbour clash. `aircake conflicts <name>` narrows to one
 package (virtual names work); `--json` prints the same data for Flair
 Store. It removes nothing.
+
+`aircake cycles` is the read-only loop census: install-time resolution
+refuses a dependency cycle, but a database can still hold one (older
+AirCake, a restored backup, a virtual name whose provider changed).
+Requirements resolve as AirCake resolves them — a real package wins,
+else the first provider of the virtual name — and each loop is named
+as one concrete path (`alpha -> beta -> alpha`), with the virtual name
+shown where an edge goes through one. A package requiring only itself
+is flagged as sloppy metadata, not a neighbour loop; requirements
+nothing answers to are `aircake doctor`'s job. `aircake cycles <name>`
+narrows to loops involving one package (virtual names work); `--json`
+prints the same data for Flair Store. It removes nothing.
 
 ## Repair
 
