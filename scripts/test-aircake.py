@@ -695,6 +695,7 @@ def main():
     test_signed_index()
     test_lock_and_journal()
     test_receipts()
+    test_why()
 
     print()
     if FAILURES:
@@ -1160,6 +1161,51 @@ def test_receipts():
                 check("receipts: broken chain not extended", False)
             except ValueError:
                 check("receipts: broken chain not extended", True)
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+def test_why():
+    """aircake why: explicit vs dependency chains, provides, orphans."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX")}
+    os.environ.pop("AIRCAKE_INDEX", None)
+    os.environ.pop("AIRCAKE_CONF", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({
+                "flair-notes": {"version": "1.0.0", "reason": "explicit",
+                                "requires": {"libember": ""}, "provides": []},
+                "libember": {"version": "2.0.0", "reason": "dependency",
+                             "requires": {"ember-core": ""}, "provides": []},
+                "ember-core-pkg": {"version": "3.0.0", "reason": "dependency",
+                                   "requires": {}, "provides": ["ember-core"]},
+                "leftover": {"version": "0.1.0", "reason": "dependency",
+                             "requires": {}, "provides": []},
+            })
+            code, out = run(None, "why", "flair-notes")
+            check("why: explicit says you installed it",
+                  code == 0 and "yourself (explicit)" in out)
+            code, out = run(None, "why", "libember")
+            check("why: dependency chain to explicit root",
+                  code == 0 and "Required by: flair-notes" in out
+                  and "flair-notes -> libember" in out)
+            code, out = run(None, "why", "ember-core", "--json")
+            info = json.loads(out) if code == 0 else {}
+            check("why: virtual name resolves to provider with full chain",
+                  info.get("package") == "ember-core-pkg"
+                  and info.get("chains") == [["flair-notes", "libember", "ember-core-pkg"]]
+                  and info.get("orphan") is False)
+            code, out = run(None, "why", "leftover")
+            check("why: orphan flagged for autoremove",
+                  code == 0 and "Nothing installed requires it" in out)
+            code, out = run(None, "why", "nope")
+            check("why: not installed is an error",
+                  code != 0 and "not installed" in out)
+            check("why: in completion commands", "why" in aircake.COMMANDS)
     finally:
         for key, value in old.items():
             if value is None:

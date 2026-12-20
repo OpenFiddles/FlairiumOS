@@ -1601,6 +1601,82 @@ def cmd_receipt(args):
         print(f"#{entry.get('seq')} {when}  {entry.get('action')} "
               f"{entry.get('package')}  {change}  [{str(entry.get('hash', ''))[:12]}]")
 
+def explain_why(name: str, packages: dict = None) -> dict:
+    """Why an installed package is here: explicit, required-by chains, orphan.
+
+    Read-only and honest: chains walk installed `requires` (including
+    virtual names a package `provides`) up to packages installed explicitly.
+    A dependency nothing requires anymore is flagged as an autoremove
+    candidate instead of pretending something still needs it.
+    """
+    if packages is None:
+        packages = load_db()
+    wanted = name.lower()
+    real = wanted
+    if real not in packages:
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        if not providers:
+            raise ValueError(f"{wanted} is not installed")
+        real = providers[0]
+    rec = packages[real]
+    names_it_answers_to = {real} | set(rec.get("provides", []))
+
+    def required_by(target: str) -> list:
+        answers = {target} | set(packages[target].get("provides", []))
+        return sorted(n for n, other in packages.items()
+                      if n != target and answers & set(other.get("requires", {})))
+
+    direct = required_by(real)
+    chains = []
+
+    def walk(current: str, trail: list):
+        if len(chains) >= 20:  # plenty to explain; never hang on a web of deps
+            return
+        parents = [p for p in required_by(current) if p not in trail]
+        if packages[current].get("reason") == "explicit" and current != real:
+            chains.append(list(reversed(trail)))
+            return
+        if not parents:
+            if current != real:
+                chains.append(list(reversed(trail)))
+            return
+        for parent in parents:
+            walk(parent, trail + [parent])
+
+    for parent in direct:
+        walk(parent, [real, parent])
+    reason = rec.get("reason") or "unknown"
+    return {
+        "package": real,
+        "asked": wanted,
+        "version": rec.get("version"),
+        "reason": reason,
+        "provides": sorted(rec.get("provides", [])),
+        "required_by": direct,
+        "chains": chains,
+        "orphan": reason == "dependency" and not direct,
+    }
+
+def cmd_why(args):
+    info = explain_why(args.pkg)
+    if args.json:
+        print(json.dumps(info, indent=2))
+        return
+    alias = "" if info["asked"] == info["package"] else f" (provided by {info['package']})"
+    print(f"{info['package']} {info['version']}{alias}")
+    if info["reason"] == "explicit":
+        print("  You installed this one yourself (explicit).")
+    elif info["orphan"]:
+        print("  Nothing installed requires it anymore — "
+              "`aircake autoremove --dry-run` would offer to remove it.")
+    else:
+        print(f"  Installed as a dependency ({info['reason']}).")
+    if info["required_by"]:
+        print("  Required by: " + ", ".join(info["required_by"]))
+    for chain in info["chains"]:
+        print("  " + " -> ".join(chain))
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2122,7 +2198,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2166,6 +2242,9 @@ def main(argv=None, client: ForgeClient = None):
     rc.add_argument("--json", action="store_true", help="print receipts as JSON")
     rc.add_argument("-n", "--limit", type=int, default=10,
                     help="show the last N receipts (0 = all)")
+    wy = sub.add_parser("why", help="why is this package installed?")
+    wy.add_argument("pkg")
+    wy.add_argument("--json", action="store_true", help="print the explanation as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2356,6 +2435,8 @@ def main(argv=None, client: ForgeClient = None):
                 raise ValueError(f"{bad} package(s) failed verification")
         elif args.cmd == "receipt":
             cmd_receipt(args)
+        elif args.cmd == "why":
+            cmd_why(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

@@ -21,6 +21,7 @@ aircake verify                 # re-hash files, check symlink targets
 aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
+aircake why hello [--json]     # why is this package installed?
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -351,6 +352,15 @@ Receipts are a record, not a rollback mechanism: they name what changed and
 when. A receipt write failure never fails a committed install/remove — it
 warns instead — and AirCake refuses to extend a chain that no longer
 verifies.
+
+## Why is this here?
+
+`aircake why <package>` explains an installed package in plain words: you
+installed it yourself (explicit), or it came in as a dependency — with the
+chain back to the explicit package that needs it (`app -> lib -> helper`),
+following virtual names a package `provides`. A dependency nothing requires
+anymore is called out as an autoremove candidate. `--json` gives the same
+explanation machine-readable for the Store. It is read-only.
 
 ## Testing
 
