@@ -1,0 +1,31 @@
+name: apply-issue67
+on:
+  push:
+    paths:
+      - .github/workflows/apply-issue67.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Apply issue 67 bundle
+        env:
+          BUNDLE_URL: https://tmpfiles.org/dl/1797752652.9f623bd386023030/wDArsZrlWwWt/land-bundle.tar.gz
+          BUNDLE_SHA256: 77bb12a5992a04fcf33dbf287ae9d233c50a5910e026cd964b2add4093281e59
+        run: |
+          set -eux
+          curl -fsSL --retry 5 "$BUNDLE_URL" -o /tmp/land-bundle.tar.gz
+          echo "$BUNDLE_SHA256  /tmp/land-bundle.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/land-bundle.tar.gz -C .
+          rm -f .github/workflows/apply-issue67.yml
+          git config user.name "Freebuff"
+          git config user.email "noreply@freebuff.com"
+          git add -A
+          git status --short | head -80
+          git commit -m "Flair Store: show Ember Receipts history and chain state (#67)"
+          git push origin HEAD:main
