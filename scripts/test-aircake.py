@@ -697,6 +697,7 @@ def main():
     test_receipts()
     test_why()
     test_doctor()
+    test_snapshot()
 
     print()
     if FAILURES:
@@ -1249,6 +1250,50 @@ def test_doctor():
                   code != 0 and "missing" in out and "gone-lib" in out
                   and "[warn] orphans" in out and "changed nothing" in out)
             check("doctor: in completion commands", "doctor" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_snapshot():
+    """aircake snapshot: save, match, then added/removed/changed diff."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {}, "provides": []},
+                "lib": {"version": "2.0", "reason": "dependency",
+                        "requires": {}, "provides": []},
+            })
+            code, out = run(None, "snapshot", "--json")
+            snap = json.loads(out) if code == 0 else {}
+            check("snapshot: format + packages, no file paths leaked",
+                  snap.get("format") == "aircake-snapshot-1"
+                  and snap.get("packages", {}).get("app", {}).get("version") == "1.0"
+                  and "files" not in out)
+            saved = os.path.join(tmp, "mine.json")
+            with open(saved, "w") as f:
+                f.write(out)
+            code, out = run(None, "snapshot", "--check", saved)
+            check("snapshot: unchanged system matches",
+                  code == 0 and "matches" in out)
+            aircake.save_db({
+                "app": {"version": "1.1", "reason": "explicit",
+                        "requires": {}, "provides": []},
+                "newpkg": {"version": "0.1", "reason": "explicit",
+                           "requires": {}, "provides": []},
+            })
+            code, out = run(None, "snapshot", "--check", saved)
+            check("snapshot: diff shows added/removed/changed and fails",
+                  code != 0 and "+ newpkg" in out and "- lib" in out
+                  and "~ app 1.0 -> 1.1" in out)
+            code, out = run(None, "snapshot", "--check", os.path.join(tmp, "nope.json"))
+            check("snapshot: unreadable file is an error",
+                  code != 0 and "cannot read snapshot" in out)
+            check("snapshot: in completion commands", "snapshot" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

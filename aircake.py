@@ -1755,6 +1755,81 @@ def cmd_doctor(args):
     if not report["healthy"]:
         raise ValueError(f"doctor found {report['errors']} error(s)")
 
+def snapshot_report(packages: dict = None) -> dict:
+    """A reproducible picture of what is installed, for sharing/comparing.
+
+    Read-only. Packages are name -> version/reason only (no file paths, no
+    machine details), plus the Ember Receipt head so two snapshots can be
+    tied to the install history that produced them. Save it with
+    `aircake snapshot > mine.json`; compare later (or on another machine)
+    with `aircake snapshot --check mine.json`.
+    """
+    if packages is None:
+        packages = load_db()
+    try:
+        receipts = load_receipts()
+        head = receipts[-1].get("hash", "") if receipts else ""
+        count = len(receipts)
+    except ValueError:
+        head, count = "", -1  # unreadable chain: say so, never fake a head
+    return {
+        "format": "aircake-snapshot-1",
+        "packages": {name: {"version": rec.get("version"),
+                            "reason": rec.get("reason") or "unknown"}
+                     for name, rec in sorted(packages.items())},
+        "receipt_head": head,
+        "receipt_count": count,
+    }
+
+def snapshot_diff(saved: dict, current: dict) -> dict:
+    """Added/removed/changed packages between a saved snapshot and now."""
+    if not isinstance(saved, dict) or saved.get("format") != "aircake-snapshot-1" \
+            or not isinstance(saved.get("packages"), dict):
+        raise ValueError("not an aircake snapshot (want format aircake-snapshot-1)")
+    old, new = saved["packages"], current["packages"]
+    return {
+        "added": sorted(set(new) - set(old)),
+        "removed": sorted(set(old) - set(new)),
+        "changed": sorted(name for name in set(old) & set(new)
+                          if old[name].get("version") != new[name].get("version")),
+        "same": not (set(new) ^ set(old)) and all(
+            old[n].get("version") == new[n].get("version") for n in old),
+    }
+
+def cmd_snapshot(args):
+    current = snapshot_report()
+    if args.check:
+        try:
+            saved = json.loads(Path(args.check).read_text())
+        except (OSError, ValueError) as e:
+            raise ValueError(f"cannot read snapshot {args.check}: {e}") from e
+        diff = snapshot_diff(saved, current)
+        if args.json:
+            print(json.dumps(diff, indent=2))
+        elif diff["same"]:
+            print(f"Snapshot matches: {len(current['packages'])} package(s), "
+                  "nothing added, removed or changed.")
+        else:
+            for name in diff["added"]:
+                print(f"+ {name} {current['packages'][name]['version']}")
+            for name in diff["removed"]:
+                print(f"- {name} {saved['packages'][name].get('version')}")
+            for name in diff["changed"]:
+                print(f"~ {name} {saved['packages'][name].get('version')} -> "
+                      f"{current['packages'][name]['version']}")
+        if not diff["same"]:
+            raise ValueError("snapshot differs from what is installed now")
+        return
+    if args.json:
+        print(json.dumps(current, indent=2))
+        return
+    for name, rec in current["packages"].items():
+        print(f"{name:<18} {rec['version']:<9} {rec['reason']}")
+    head = current["receipt_head"][:12] or "none"
+    print(f"{len(current['packages'])} package(s); Ember Receipt head {head} "
+          f"({current['receipt_count']} receipt(s)). "
+          "Save a copy: aircake snapshot --json > mine.json")
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2276,7 +2351,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2325,6 +2400,10 @@ def main(argv=None, client: ForgeClient = None):
     wy.add_argument("--json", action="store_true", help="print the explanation as JSON")
     dr = sub.add_parser("doctor", help="read-only health check (reports, never fixes)")
     dr.add_argument("--json", action="store_true", help="print the report as JSON")
+    sn = sub.add_parser("snapshot", help="picture of installed packages, or compare one")
+    sn.add_argument("--json", action="store_true", help="print the snapshot/diff as JSON")
+    sn.add_argument("--check", metavar="FILE",
+                    help="compare a saved snapshot file against what is installed")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2519,6 +2598,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_why(args)
         elif args.cmd == "doctor":
             cmd_doctor(args)
+        elif args.cmd == "snapshot":
+            cmd_snapshot(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

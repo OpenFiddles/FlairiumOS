@@ -23,6 +23,8 @@ aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
 aircake why hello [--json]     # why is this package installed?
 aircake doctor [--json]        # read-only health check
+aircake snapshot [--json]      # picture of installed packages
+aircake snapshot --check FILE  # compare a saved snapshot to now
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -386,6 +388,17 @@ a broken chain, missing files and unsatisfied requirements are errors and
 make it exit nonzero. `--json` is machine-readable for the Store. Doctor
 only reports — it never fixes, deletes or removes anything; a human (or
 `aircake autoremove --dry-run`) decides what happens next.
+
+## Snapshot
+
+`aircake snapshot` is a reproducible picture of what is installed:
+package name, version and reason only — no file paths or machine details —
+plus the Ember Receipt head hash tying it to the install history.
+`aircake snapshot --json > mine.json` saves one (share it, keep it with a
+backup, compare two machines); `aircake snapshot --check mine.json` lists
+what was added (`+`), removed (`-`) or changed version (`~`) since, and
+exits nonzero when anything differs. It is read-only: comparing never
+installs or removes anything to make the system match.
 
 ## Testing
 
