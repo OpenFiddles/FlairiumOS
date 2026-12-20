@@ -705,6 +705,7 @@ def main():
     test_doctor()
     test_snapshot()
     test_hold()
+    test_tree()
 
     print()
     if FAILURES:
@@ -1337,6 +1338,44 @@ def test_hold():
             check("hold: releasing twice is a no-op, not an error",
                   code == 0 and "was not held" in out)
             check("hold: in completion commands", "hold" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_tree():
+    """aircake tree: recursion, provides, missing, cycle, depth, roots."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {"foo-api": "", "gone": ""}, "provides": []},
+                "libfoo": {"version": "2.0", "reason": "dependency",
+                           "requires": {"helper": ""}, "provides": ["foo-api"],
+                           "hold": {"reason": "pin", "time": 1, "version": "2.0"}},
+                "helper": {"version": "0.5", "reason": "dependency",
+                           "requires": {"libfoo": ""}, "provides": []},
+            })
+            code, out = run(None, "tree", "app")
+            check("tree: recursive with provides + held + missing + cycle",
+                  code == 0 and "app 1.0" in out
+                  and "libfoo 2.0 (provides foo-api) (held)" in out
+                  and "gone (missing" in out and "(cycle" in out)
+            code, out = run(None, "tree", "app", "--depth", "1")
+            check("tree: --depth 1 stops with ellipsis, no grandchildren",
+                  code == 0 and "…" in out and "helper" not in out)
+            code, out = run(None, "tree", "--json")
+            tree = json.loads(out) if code == 0 else {}
+            roots = [r["package"] for r in tree.get("roots", [])]
+            check("tree: no pkg roots at explicit packages only",
+                  roots == ["app"])
+            code, out = run(None, "tree", "ghost")
+            check("tree: uninstalled package is an error",
+                  code != 0 and "not installed" in out)
+            check("tree: in completion commands", "tree" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

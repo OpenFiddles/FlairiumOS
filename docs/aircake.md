@@ -409,6 +409,17 @@ marks it `(held)`, until `aircake hold hello --release`. `aircake hold` with
 no package lists current holds with their reasons (`--json` for the Store).
 A hold is the owner's word — nothing upgrades past it silently.
 
+## Dependency tree
+
+`aircake tree <package>` shows what a package pulls in — its requirements,
+recursively — the flip side of `aircake why`. Virtual names resolve through
+`provides` (`libfoo (provides foo-api)`), a requirement nothing installed
+satisfies is marked `(missing — not installed)` instead of being dropped,
+dependency cycles are cut and labelled, and held packages say `(held)`.
+`aircake tree` with no package roots the tree at everything installed
+explicitly; `--depth N` stops after N levels (`…` marks more below) and
+`--json` gives the same tree machine-readable for the Store. It is read-only.
+
 ## Testing
 
 `AIRCAKE_ROOT` prefixes every absolute system path (`/var/lib/aircake`,

@@ -1875,6 +1875,92 @@ def cmd_hold(args):
     print(f"{name} {packages[name].get('version')} held{reason}. "
           f"Release it with: aircake hold {name} --release")
 
+def dependency_tree(name: str = None, packages: dict = None,
+                    max_depth: int = None) -> dict:
+    """What a package pulls in: its requires, recursively. Read-only.
+
+    The flip side of `why`. Virtual names resolve through `provides`,
+    missing requirements are marked (never silently dropped), cycles are
+    cut and labelled instead of looping, and held packages say so.
+    With no name, the roots are the packages installed explicitly.
+    """
+    if packages is None:
+        packages = load_db()
+    if max_depth is not None and max_depth < 0:
+        raise ValueError("--depth must be 0 or more")
+
+    def resolve(wanted: str):
+        if wanted in packages:
+            return wanted
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        return providers[0] if providers else None
+
+    def node(wanted: str, trail: list, depth: int) -> dict:
+        real = resolve(wanted)
+        if real is None:
+            return {"name": wanted, "package": None, "missing": True,
+                    "children": []}
+        rec = packages[real]
+        out = {"name": wanted, "package": real,
+               "version": rec.get("version"),
+               "reason": rec.get("reason") or "unknown",
+               "held": isinstance(rec.get("hold"), dict),
+               "missing": False, "cycle": real in trail, "children": []}
+        if out["cycle"]:
+            return out
+        if max_depth is not None and depth >= max_depth:
+            out["truncated"] = bool(rec.get("requires"))
+            return out
+        for dep in sorted(rec.get("requires", {})):
+            out["children"].append(node(dep, trail + [real], depth + 1))
+        return out
+
+    if name:
+        wanted = name.lower()
+        if resolve(wanted) is None:
+            raise ValueError(f"{wanted} is not installed")
+        return {"roots": [node(wanted, [], 0)]}
+    roots = sorted(n for n, rec in packages.items()
+                   if rec.get("reason") == "explicit")
+    return {"roots": [node(n, [], 0) for n in roots]}
+
+def cmd_tree(args):
+    tree = dependency_tree(args.pkg, max_depth=args.depth)
+    if args.json:
+        print(json.dumps(tree, indent=2))
+        return
+    if not tree["roots"]:
+        print("Nothing installed explicitly yet — no tree to show.")
+        return
+
+    def label(entry):
+        if entry["missing"]:
+            return f"{entry['name']} (missing — not installed)"
+        text = f"{entry['package']} {entry['version']}"
+        if entry["name"] != entry["package"]:
+            text += f" (provides {entry['name']})"
+        if entry.get("held"):
+            text += " (held)"
+        if entry.get("cycle"):
+            text += " (cycle — already above)"
+        if entry.get("truncated"):
+            text += " …"
+        return text
+
+    def show(entry, prefix, last, is_root):
+        if is_root:
+            print(label(entry))
+            child_prefix = ""
+        else:
+            print(prefix + ("└─ " if last else "├─ ") + label(entry))
+            child_prefix = prefix + ("   " if last else "│  ")
+        for i, child in enumerate(entry["children"]):
+            show(child, child_prefix, i == len(entry["children"]) - 1, False)
+
+    for root in tree["roots"]:
+        show(root, "", True, True)
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2396,7 +2482,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2456,6 +2542,10 @@ def main(argv=None, client: ForgeClient = None):
     hd.add_argument("--release", action="store_true", help="unpin the package")
     hd.add_argument("--reason", help="why it is held, shown when listing holds")
     hd.add_argument("--json", action="store_true", help="list holds as JSON")
+    tr = sub.add_parser("tree", help="what a package pulls in (no pkg = explicit roots)")
+    tr.add_argument("pkg", nargs="?")
+    tr.add_argument("--depth", type=int, help="stop after N levels of dependencies")
+    tr.add_argument("--json", action="store_true", help="print the tree as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2655,6 +2745,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_snapshot(args)
         elif args.cmd == "hold":
             cmd_hold(args)
+        elif args.cmd == "tree":
+            cmd_tree(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
