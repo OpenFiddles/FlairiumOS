@@ -22,7 +22,6 @@ aircake remove hello           # refused while something requires it
 aircake outdated               # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
 aircake why hello [--json]     # why is this package installed?
-aircake doctor [--json]        # read-only health check
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -354,6 +353,19 @@ when. A receipt write failure never fails a committed install/remove — it
 warns instead — and AirCake refuses to extend a chain that no longer
 verifies.
 
+**Flair Store History view.** The Store's **History** tab shows the same
+receipts, newest first: sequence number, time, action, package, from/to
+version and reason. It runs `aircake receipt --json -n 0` and
+`aircake receipt --verify` through `aircake_bin()` as the desktop user,
+never through doas; `record_receipt` sets `receipts.jsonl` to 0644 so the
+non-root window can read it. A fresh image shows a clear empty state. When
+the chain verifies, the tab says the chain is intact. When a line is edited
+or deleted, the tab marks the history as untrusted and shows the broken
+receipt line from `--verify`. If the file cannot be read, the window shows
+the reason (for example `Permission denied`) instead of an empty list.
+`flarium-store history [--json]` prints the same view from the CLI and
+exits non-zero for an untrusted chain or a read error.
+
 ## Why is this here?
 
 `aircake why <package>` explains an installed package in plain words: you
@@ -362,17 +374,6 @@ chain back to the explicit package that needs it (`app -> lib -> helper`),
 following virtual names a package `provides`. A dependency nothing requires
 anymore is called out as an autoremove candidate. `--json` gives the same
 explanation machine-readable for the Store. It is read-only.
-
-## Doctor
-
-`aircake doctor` is a read-only health check: database loads, Ember
-Receipts chain verifies, every recorded file/link is present, every
-requirement is installed or provided, orphaned dependencies, and leftover
-transaction journal / writer lock. Orphans and leftovers are warnings;
-a broken chain, missing files and unsatisfied requirements are errors and
-make it exit nonzero. `--json` is machine-readable for the Store. Doctor
-only reports — it never fixes, deletes or removes anything; a human (or
-`aircake autoremove --dry-run`) decides what happens next.
 
 ## Testing
 

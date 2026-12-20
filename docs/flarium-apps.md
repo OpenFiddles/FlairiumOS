@@ -86,6 +86,16 @@ Nothing calls `Qt.quit()` for an action. The old `FLARIUM_ACTION` stdout
 line protocol is gone; the loopback bridge also ignores the action
 requests unless they carry the process's random token.
 
+**History.** The **History** tab beside **Packages** lists Ember Receipts,
+newest first: sequence number, time, action, package, from/to version and
+reason. It runs `aircake receipt --json -n 0` and `aircake receipt --verify`
+through `aircake_bin()` as the desktop user (no root, no doas). The chain
+banner says the chain is intact when `--verify` passes, and marks the
+history as untrusted with the broken receipt line when it fails. A fresh
+image shows a clear empty state. A read failure shows the reason in the
+window, never a silent empty list. `FLARIUM_STORE_PAGE=history` opens the
+window on this tab (used by screenshot proofs).
+
 **Boot proof.** `scripts/flarium-apps-check.sh` runs the new
 `/usr/local/bin/flarium-store-check` as a non-root user in the boot smoke:
 it proves doas refuses a wrong password, refreshes the index and shows the
@@ -154,7 +164,7 @@ window must really stay open. A serial `FLARIUM_STORE_STATE` line alone is
 not accepted as the glass proof.
 
 CLI: `list`, `search <q>`, `installed`, `install|remove <pkg>`,
-`update`, `--privileged <update|install|remove> [pkg]`.
+`update`, `history [--json]`, `--privileged <update|install|remove> [pkg]`.
 
 ## Flair Settings 0.2.0
 

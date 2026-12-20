@@ -28,6 +28,13 @@ PlasmoidItem {
     property string pendingPackage: ""
     property string lastResult: ""
     property bool autotestDone: false
+    property string page: "packages"
+    property var historyData: ({receipts: [], chainOk: false, chainMessage: "Checking receipt chain...", chainProblems: [], error: null})
+
+    Component.onCompleted: {
+        if (root.appData && root.appData.history) root.historyData = root.appData.history
+        if (root.appData && root.appData.startPage === "history") root.showPage("history")
+    }
 
     // Test automation (boot proof only): when the Store was started with
     // FLARIUM_STORE_AUTOTEST=1, run the one action the harness asked for
@@ -69,9 +76,68 @@ PlasmoidItem {
             busy: root.busy,
             ok: root.statusOk,
             message: message,
+            page: root.page,
             indexAvailable: !!(root.appData && root.appData.indexAvailable),
-            packages: (root.appData && root.appData.packages || []).length
+            packages: (root.appData && root.appData.packages || []).length,
+            receipts: root.historyReceipts().length,
+            chainOk: !!(root.historyData && root.historyData.chainOk),
+            historyError: root.historyData && root.historyData.error ? root.historyData.error : null
         }))
+        if (message === "history loaded" && root.historyData) {
+            console.log("FLARIUM_STORE_HISTORY " + JSON.stringify({
+                receipts: root.historyReceipts().length,
+                chainOk: !!root.historyData.chainOk,
+                chainMessage: root.historyData.chainMessage || "",
+                chainProblems: root.historyData.chainProblems || [],
+                error: root.historyData.error || null
+            }))
+        }
+    }
+    function historyReceipts() {
+        return (root.historyData && root.historyData.receipts) ? root.historyData.receipts : []
+    }
+    function historyTime(t) {
+        if (typeof t !== "number") return "—"
+        return Qt.formatDateTime(new Date(t * 1000), "yyyy-MM-dd HH:mm")
+    }
+    function historyChange(r) {
+        var from = (r.from === null || r.from === undefined || r.from === "") ? "—" : r.from
+        var to = (r.to === null || r.to === undefined || r.to === "") ? "—" : r.to
+        return from + " -> " + to
+    }
+    function historyReason(r) {
+        return (r.reason === null || r.reason === undefined || r.reason === "") ? "—" : r.reason
+    }
+    function historyAction(a) {
+        return a ? String(a).toUpperCase() : "?"
+    }
+    function showPage(p) {
+        root.page = p
+        if (p === "history") root.loadHistory()
+    }
+    function loadHistory() {
+        if (!root.appData || !root.appData.bridgePort) return
+        var port = root.appData.bridgePort
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + port + "/history")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 200) {
+                try {
+                    root.historyData = JSON.parse(xhr.responseText)
+                    root.logState("history loaded")
+                } catch (e) {
+                    var msg = "History failed: bad reply from the Store backend"
+                    root.historyData = {receipts: [], chainOk: false, chainMessage: msg, chainProblems: [], error: msg}
+                    root.logState(msg)
+                }
+            } else {
+                var msg = "History failed: could not reach the Store backend (HTTP " + xhr.status + ")"
+                root.historyData = {receipts: [], chainOk: false, chainMessage: msg, chainProblems: [], error: msg}
+                root.logState(msg)
+            }
+        }
+        xhr.send()
     }
     function ask(action, pkg) {
         if (root.busy) return
@@ -113,6 +179,7 @@ PlasmoidItem {
                         autotest: false,
                         autotestDelay: root.appData.autotestDelay || 1200
                     }
+                    if (r.history) root.historyData = r.history
                 } catch (e) {
                     root.statusOk = false
                     root.statusText = "Action failed: bad reply from the Store backend"
@@ -171,8 +238,23 @@ PlasmoidItem {
             RowLayout {
                 spacing: 12
                 Text { text: "Flair Store"; color: "#ffb27a"; font.pixelSize: 28; font.bold: true }
+                Rectangle {
+                    width: 112; height: 34; radius: 6
+                    color: root.page === "packages" ? "#f2762e" : "#14364e"
+                    border.color: "#a9ddf5"; border.width: 1
+                    Text { anchors.centerIn: parent; text: "PACKAGES"; color: root.page === "packages" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; onClicked: root.showPage("packages") }
+                }
+                Rectangle {
+                    width: 112; height: 34; radius: 6
+                    color: root.page === "history" ? "#f2762e" : "#14364e"
+                    border.color: "#a9ddf5"; border.width: 1
+                    Text { anchors.centerIn: parent; text: "HISTORY"; color: root.page === "history" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; onClicked: root.showPage("history") }
+                }
                 Item { Layout.fillWidth: true }
                 Rectangle {
+                    visible: root.page === "packages"
                     width: 280; height: 36; radius: 18; color: "#14364e"; border.color: "#a9ddf5"; border.width: 1
                     TextInput {
                         anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 12
@@ -184,6 +266,7 @@ PlasmoidItem {
                     Text { anchors.left: parent.left; anchors.leftMargin: 16; anchors.verticalCenter: parent.verticalCenter; text: "Search packages"; color: "#b9d2e0"; visible: root.query === "" }
                 }
                 Rectangle {
+                    visible: root.page === "packages"
                     width: 130; height: 36; radius: 4
                     color: root.appData.indexAvailable ? "#1d4a66" : "#f2762e"
                     border.color: "#a9ddf5"
@@ -194,6 +277,7 @@ PlasmoidItem {
             }
 
             Rectangle {
+                visible: root.page === "packages"
                 Layout.fillWidth: true; height: 64; radius: 8; color: "#14364e"; border.color: "#2a5a7a"
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 14; spacing: 16
@@ -228,8 +312,138 @@ PlasmoidItem {
                 }
             }
 
+            // History page: chain state, read errors, then receipts newest first.
+            Rectangle {
+                visible: root.page === "history"
+                Layout.fillWidth: true
+                height: chainCol.height + 24
+                radius: 8
+                color: (root.historyData && root.historyData.chainOk) ? "#173f2f" : "#5a1f1f"
+                border.color: (root.historyData && root.historyData.chainOk) ? "#7fd6a0" : "#ff8a7a"
+                border.width: 1
+                ColumnLayout {
+                    id: chainCol
+                    x: 14; y: 12
+                    width: parent.width - 28
+                    spacing: 4
+                    Text {
+                        text: (root.historyData && root.historyData.chainOk)
+                            ? "Ember Receipts chain intact"
+                            : "History untrusted — receipt chain check failed"
+                        color: (root.historyData && root.historyData.chainOk) ? "#d8ffe6" : "#ffd6cf"
+                        font.pixelSize: 15; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: (root.historyData && root.historyData.chainOk) ? "#b9f0ce" : "#ffd6cf"
+                        font.pixelSize: 12
+                        text: (root.historyData && root.historyData.chainProblems && root.historyData.chainProblems.length)
+                            ? root.historyData.chainProblems.join("\n")
+                            : ((root.historyData && root.historyData.chainMessage) || "Checking receipt chain...")
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.page === "history" && !!(root.historyData && root.historyData.error)
+                Layout.fillWidth: true
+                height: histErrorCol.height + 20
+                radius: 8
+                color: "#5a1f1f"
+                border.color: "#ff8a7a"
+                border.width: 1
+                ColumnLayout {
+                    id: histErrorCol
+                    x: 12; y: 10
+                    width: parent.width - 24
+                    spacing: 4
+                    Text {
+                        text: "Cannot read Ember Receipt history"
+                        color: "#ffd6cf"; font.pixelSize: 14; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: "#ffd6cf"; font.pixelSize: 12
+                        text: (root.historyData && root.historyData.error) ? root.historyData.error : ""
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.page === "history" && root.historyReceipts().length === 0 && !(root.historyData && root.historyData.error)
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 8
+                color: "#14364e"
+                border.color: "#2a5a7a"
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.7
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: "No Ember Receipts yet"
+                        color: "#fff7ed"; font.pixelSize: 18; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        text: "Install, upgrade or remove a package and AirCake writes a receipt here."
+                        color: "#b9d2e0"; font.pixelSize: 13
+                    }
+                }
+            }
+            ListView {
+                id: historyList
+                visible: root.page === "history" && root.historyReceipts().length > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: root.historyReceipts()
+                delegate: Rectangle {
+                    width: historyList.width
+                    height: histRow.height + 20
+                    radius: 8
+                    color: "#14364e"
+                    border.color: "#2a5a7a"
+                    border.width: 1
+                    ColumnLayout {
+                        id: histRow
+                        x: 14; y: 10
+                        width: parent.width - 28
+                        spacing: 4
+                        RowLayout {
+                            spacing: 12
+                            Text { text: "#" + (modelData.seq !== undefined ? modelData.seq : "?"); color: "#ffb27a"; font.bold: true; font.pixelSize: 14 }
+                            Text { text: root.historyAction(modelData.action); color: "#fff7ed"; font.bold: true; font.pixelSize: 14 }
+                            Text { text: modelData.package || "?"; color: "#fff7ed"; font.pixelSize: 14 }
+                            Text { text: root.historyChange(modelData); color: "#a9ddf5"; font.pixelSize: 13 }
+                            Item { Layout.fillWidth: true }
+                            Text { text: root.historyTime(modelData.time); color: "#b9d2e0"; font.pixelSize: 12 }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: "#b9d2e0"; font.pixelSize: 12
+                            text: "Reason: " + root.historyReason(modelData)
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: root.page === "history"
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                color: "#b9d2e0"; font.pixelSize: 12
+                text: root.historyReceipts().length + (root.historyReceipts().length === 1 ? " receipt" : " receipts")
+            }
+
             ListView {
                 id: grid
+                visible: root.page === "packages"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -272,6 +486,7 @@ PlasmoidItem {
                 }
             }
             Text {
+                visible: root.page === "packages"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignRight
                 color: "#b9d2e0"; font.pixelSize: 12

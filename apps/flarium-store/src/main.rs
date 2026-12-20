@@ -108,30 +108,48 @@ impl<'a> Parser<'a> {
         }
         Some(Json::Arr(items))
     }
+    fn hex4(&mut self) -> Option<u32> {
+        let hex = std::str::from_utf8(self.b.get(self.i..self.i + 4)?).ok()?;
+        self.i += 4;
+        u32::from_str_radix(hex, 16).ok()
+    }
     fn string(&mut self) -> Option<String> {
         if *self.b.get(self.i)? != b'"' { return None; }
         self.i += 1;
         let mut out = String::new();
         while self.i < self.b.len() {
-            let c = self.b[self.i]; self.i += 1;
+            let c = self.b[self.i];
             match c {
-                b'"' => return Some(out),
+                b'"' => { self.i += 1; return Some(out); }
                 b'\\' => {
+                    self.i += 1;
                     let e = *self.b.get(self.i)?; self.i += 1;
                     match e {
                         b'"' => out.push('"'), b'\\' => out.push('\\'), b'/' => out.push('/'),
                         b'n' => out.push('\n'), b'r' => out.push('\r'), b't' => out.push('\t'),
                         b'b' => out.push('\u{8}'), b'f' => out.push('\u{c}'),
                         b'u' => {
-                            let hex = std::str::from_utf8(self.b.get(self.i..self.i + 4)?).ok()?;
-                            self.i += 4;
-                            let v = u32::from_str_radix(hex, 16).ok()?;
-                            out.push(char::from_u32(v).unwrap_or('\u{fffd}'));
+                            let v = self.hex4()?;
+                            if (0xD800..=0xDBFF).contains(&v)
+                                && self.b.get(self.i..self.i + 2) == Some(b"\\u") {
+                                self.i += 2;
+                                let low = self.hex4()?;
+                                let joined = 0x10000 + ((v - 0xD800) << 10) + (low - 0xDC00);
+                                out.push(char::from_u32(joined).unwrap_or('\u{fffd}'));
+                            } else {
+                                out.push(char::from_u32(v).unwrap_or('\u{fffd}'));
+                            }
                         }
                         _ => return None,
                     }
                 }
-                _ => out.push(c as char),
+                c if c < 0x80 => { out.push(c as char); self.i += 1; }
+                _ => {
+                    let rest = std::str::from_utf8(&self.b[self.i..]).ok()?;
+                    let ch = rest.chars().next()?;
+                    out.push(ch);
+                    self.i += ch.len_utf8();
+                }
             }
         }
         None
@@ -225,6 +243,226 @@ fn json_field(raw: &str, key: &str) -> Option<String> {
     json.get(key).and_then(|v| v.as_str()).map(|s| s.to_string())
 }
 
+fn json_text(value: &Json) -> String {
+    match value {
+        Json::Null => "null".into(),
+        Json::Bool(b) => if *b { "true".into() } else { "false".into() },
+        Json::Num(n) => n.clone(),
+        Json::Str(s) => json_escape(s),
+        Json::Arr(items) => format!("[{}]", items.iter().map(json_text).collect::<Vec<_>>().join(",")),
+        Json::Obj(items) => format!("{{{}}}", items.iter().map(|(k, v)| {
+            format!("{}:{}", json_escape(k), json_text(v))
+        }).collect::<Vec<_>>().join(",")),
+    }
+}
+
+fn clip(text: &str, max: usize) -> String {
+    if text.chars().count() <= max { text.to_string() }
+    else { text.chars().take(max).collect::<String>() + "..." }
+}
+
+// Ember Receipts history for the Store window and the CLI. Both AirCake
+// reads run as the desktop user (never through doas): record_receipt makes
+// receipts.jsonl 0644 so the non-root Store can read it. A failed read is
+// returned with the reason, never turned into an empty list.
+struct History {
+    receipts: Vec<Json>,
+    chain_ok: bool,
+    chain_message: String,
+    chain_problems: Vec<String>,
+    error: Option<String>,
+}
+
+impl History {
+    fn json(&self) -> String {
+        let receipts = self.receipts.iter().map(json_text).collect::<Vec<_>>().join(",");
+        let problems = self.chain_problems.iter().map(|p| json_escape(p)).collect::<Vec<_>>().join(",");
+        let error = self.error.as_ref().map(|e| json_escape(e)).unwrap_or_else(|| "null".into());
+        format!("{{\"receipts\":[{}],\"chainOk\":{},\"chainMessage\":{},\"chainProblems\":[{}],\"error\":{}}}",
+            receipts,
+            if self.chain_ok { "true" } else { "false" },
+            json_escape(&self.chain_message), problems, error)
+    }
+}
+
+struct AirCakeRun { ok: bool, code: Option<i32>, stdout: String, stderr: String }
+
+fn apply_aircake_dir_env(cmd: &mut Command) {
+    // AIRCAKE_ROOT is AirCake's own root prefix; the Store reads db.json and
+    // index-cache.json through FLARIUM_AIRCAKE_DIR. When the Store is pointed
+    // at a scratch directory (proof, tests), point the aircake child at the
+    // same tree so receipts come from the same place.
+    if env::var_os("AIRCAKE_ROOT").is_none() {
+        if let Ok(dir) = env::var("FLARIUM_AIRCAKE_DIR") {
+            let trimmed = dir.trim_end_matches('/');
+            if let Some(root) = trimmed.strip_suffix("/var/lib/aircake") {
+                let root = if root.is_empty() { "/" } else { root };
+                cmd.env("AIRCAKE_ROOT", root);
+            }
+        }
+    }
+}
+
+fn run_aircake(args: &[&str]) -> Result<AirCakeRun, String> {
+    let bin = aircake_bin();
+    let mut cmd = Command::new(&bin);
+    cmd.args(args);
+    apply_aircake_dir_env(&mut cmd);
+    match cmd.output() {
+        Ok(out) => Ok(AirCakeRun {
+            ok: out.status.success(),
+            code: out.status.code(),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }),
+        Err(e) => Err(format!("cannot run {bin}: {e}")),
+    }
+}
+
+fn command_error(label: &str, run: &AirCakeRun) -> String {
+    let mut text = run.stderr.trim().to_string();
+    if text.is_empty() { text = run.stdout.trim().to_string(); }
+    if text.is_empty() {
+        text = format!("{label} failed with exit {}",
+            run.code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()));
+    }
+    clip(&text, 2000)
+}
+
+fn verify_problems(text: &str) -> Vec<String> {
+    let body = text.split_once("receipt chain broken: ")
+        .map(|(_, rest)| rest).unwrap_or(text);
+    let mut out = Vec::new();
+    for part in body.split("; ") {
+        let item = part.trim().trim_end_matches('.').to_string();
+        let numbered = item.strip_prefix("receipt ").and_then(|s| s.chars().next())
+            .map(|c| c.is_ascii_digit()).unwrap_or(false);
+        if numbered { out.push(item); }
+    }
+    if out.is_empty() { out.push(text.trim().trim_end_matches('.').to_string()); }
+    out
+}
+
+fn gather_history() -> History {
+    let mut error: Option<String> = None;
+    let mut receipts = Vec::new();
+    match run_aircake(&["receipt", "--json", "-n", "0"]) {
+        Ok(run) if run.ok => {
+            let raw = run.stdout.trim();
+            match Parser::parse(raw) {
+                Some(Json::Arr(mut items)) => { items.reverse(); receipts = items; }
+                _ => {
+                    error = Some(format!("aircake receipt --json did not return a JSON list: {}",
+                        clip(raw, 300)));
+                }
+            }
+        }
+        Ok(run) => { error = Some(command_error("aircake receipt --json", &run)); }
+        Err(e) => { error = Some(e); }
+    }
+    let (mut chain_ok, mut chain_message, mut chain_problems) =
+        match run_aircake(&["receipt", "--verify"]) {
+        Ok(run) if run.ok => {
+            let message = if run.stdout.trim().is_empty() {
+                "receipt chain ok".to_string()
+            } else { run.stdout.trim().to_string() };
+            (true, message, Vec::new())
+        }
+        Ok(run) => {
+            let message = command_error("aircake receipt --verify", &run);
+            let problems = verify_problems(&message);
+            (false, message, problems)
+        }
+        Err(e) => (false, e, Vec::new()),
+    };
+    // AirCake maps a PermissionError from reading a file to a generic "run as
+    // root" message. Say the real reason in the window instead.
+    let receipts_path = aircake_dir().join("receipts.jsonl");
+    let read_error = if receipts_path.exists() {
+        match fs::read(&receipts_path) {
+            Err(e) => Some(format!("cannot read {}: {e}", receipts_path.display())),
+            Ok(_) => None,
+        }
+    } else { None };
+    if let Some(reason) = read_error {
+        if error.is_some() { error = Some(reason.clone()); }
+        if !chain_ok && chain_message.contains("Run as root") {
+            chain_ok = false;
+            chain_message = reason.clone();
+            chain_problems = vec![reason];
+        }
+    }
+    History { receipts, chain_ok, chain_message, chain_problems, error }
+}
+
+fn history_json() -> String {
+    gather_history().json()
+}
+
+fn scalar_text(value: &Json) -> String {
+    match value {
+        Json::Null => "—".into(),
+        Json::Str(s) => s.clone(),
+        Json::Num(n) => n.clone(),
+        Json::Bool(b) => if *b { "true".into() } else { "false".into() },
+        _ => value_text(value),
+    }
+}
+
+fn value_text(value: &Json) -> String {
+    json_text(value)
+}
+
+fn format_epoch_utc(seconds: i64) -> String {
+    let days = seconds.div_euclid(86400);
+    let rem = seconds.rem_euclid(86400);
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02} {:02}:{:02} UTC", y, m, d, rem / 3600, (rem % 3600) / 60)
+}
+
+fn history_cli(as_json: bool) -> i32 {
+    let history = gather_history();
+    if as_json {
+        println!("{}", history.json());
+        return if history.error.is_none() && history.chain_ok { 0 } else { 3 };
+    }
+    if history.chain_ok {
+        println!("Chain: intact ({})", history.chain_message);
+    } else {
+        println!("Chain: UNTRUSTED - {}", history.chain_message);
+        for problem in &history.chain_problems { println!("  broken: {problem}"); }
+    }
+    if let Some(error) = &history.error {
+        println!("History read error: {error}");
+    } else if history.receipts.is_empty() {
+        println!("No Ember Receipts yet. Install or remove a package and a receipt is written.");
+    }
+    for entry in &history.receipts {
+        let seq = entry.get("seq").map(scalar_text).unwrap_or_else(|| "?".into());
+        let when = match entry.get("time") {
+            Some(Json::Num(n)) => n.parse::<i64>().map(format_epoch_utc).unwrap_or_else(|_| n.clone()),
+            Some(v) => scalar_text(v),
+            None => "—".into(),
+        };
+        let action = entry.get("action").map(scalar_text).unwrap_or_else(|| "?".into());
+        let package = entry.get("package").map(scalar_text).unwrap_or_else(|| "?".into());
+        let from = entry.get("from").map(scalar_text).unwrap_or_else(|| "—".into());
+        let to = entry.get("to").map(scalar_text).unwrap_or_else(|| "—".into());
+        let reason = entry.get("reason").map(scalar_text).unwrap_or_else(|| "—".into());
+        println!("#{seq} {when}  {action} {package}  {from} -> {to}  reason: {reason}");
+    }
+    if history.error.is_some() || !history.chain_ok { 3 } else { 0 }
+}
+
 // AirCake package names are lowercase letters, digits, '.', '_', '+' and '-'.
 // The Store refuses anything else before it reaches a privileged helper.
 fn valid_package(name: &str) -> bool {
@@ -246,6 +484,7 @@ usage: flarium-store [--window]\n\
        flarium-store install <package>\n\
        flarium-store remove <package>\n\
        flarium-store update\n\
+       flarium-store history [--json]\n\
        flarium-store --privileged <update|install|remove> [package]\n\
        flarium-store --version");
 }
@@ -282,9 +521,14 @@ fn state_json(port: u16, token: &str) -> String {
         .ok()
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(1200);
-    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"packages\":{}}}",
+    let start_page = match env::var("FLARIUM_STORE_PAGE").unwrap_or_default().as_str() {
+        "history" => "history",
+        _ => "packages",
+    };
+    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"startPage\":{},\"history\":{},\"packages\":{}}}",
         if has_index { "true" } else { "false" }, port, json_escape(token),
-        if autotest { "true" } else { "false" }, autotest_delay, packages_json())
+        if autotest { "true" } else { "false" }, autotest_delay, json_escape(start_page),
+        history_json(), packages_json())
 }
 
 // Run the privileged part of an action. This branch is reached only through
@@ -522,10 +766,11 @@ fn handle_action(raw: &str) -> String {
     let has_index = aircake_dir().join("index-cache.json").is_file();
     let mut message = result.1;
     if message.len() > 8000 { message.truncate(8000); }
-    format!("{{\"ok\":{},\"message\":{},\"indexAvailable\":{},\"packages\":{}}}",
+    format!("{{\"ok\":{},\"message\":{},\"indexAvailable\":{},\"history\":{},\"packages\":{}}}",
         if result.0 { "true" } else { "false" },
         json_escape(&message),
         if has_index { "true" } else { "false" },
+        history_json(),
         packages_json())
 }
 
@@ -590,9 +835,13 @@ fn serve_client(mut stream: TcpStream, token: &str) {
     }
     if method == "GET" && path == "/data" {
         let has_index = aircake_dir().join("index-cache.json").is_file();
-        let body = format!("{{\"indexAvailable\":{},\"packages\":{}}}",
-            if has_index { "true" } else { "false" }, packages_json());
+        let body = format!("{{\"indexAvailable\":{},\"history\":{},\"packages\":{}}}",
+            if has_index { "true" } else { "false" }, history_json(), packages_json());
         write_http(&mut stream, "200 OK", &body);
+        return;
+    }
+    if method == "GET" && path == "/history" {
+        write_http(&mut stream, "200 OK", &history_json());
         return;
     }
     if method == "GET" && path.starts_with("/autotest?") {
@@ -822,6 +1071,7 @@ fn main() {
             None => { eprintln!("flarium-store: remove needs a package"); 2 }
         },
         Some("update") => cli_elevated("update", None),
+        Some("history") => history_cli(args.iter().skip(1).any(|a| a == "--json")),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };
     if code != 0 { std::process::exit(code); }

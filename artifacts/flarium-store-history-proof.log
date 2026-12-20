@@ -1,0 +1,35 @@
+# Issue #67 real proof: real aircake.py install/upgrade/remove in a scratch AIRCAKE_ROOT
+# Store history code: flarium-store history (same gather_history() as the History tab)
+# scratch AIRCAKE_ROOT=.tmp/issue67/scratch FLARIUM_AIRCAKE_DIR=.tmp/issue67/scratch/var/lib/aircake
+# commands: python3 aircake.py init; install receipt-demo-1.0.0.airp; install receipt-demo-2.0.0.airp; remove receipt-demo
+
+=== store history (real 3 receipts from real aircake.py) ===
+Chain: intact (Ember Receipts: 3 receipt(s), chain ok)
+#3 2026-12-20 07:12 UTC  remove receipt-demo  2.0.0 -> —  reason: explicit
+#2 2026-12-20 07:12 UTC  upgrade receipt-demo  1.0.0 -> 2.0.0  reason: explicit
+#1 2026-12-20 07:12 UTC  install receipt-demo  — -> 1.0.0  reason: explicit
+rc=0
+{"receipts":[{"action":"remove","from":"2.0.0","hash":"8ce4e01afda2a1e1b943363b6932f77cccac815d67fa3882094e0e22c5df1caf","package":"receipt-demo","prev":"00847c3ec701b18854d418f790ef1a66675eeaafb3baec46ce23f59b2b90e454","reason":"explicit","seq":3,"time":1797750740,"to":null},{"action":"upgrade","from":"1.0.0","hash":"00847c3ec701b18854d418f790ef1a66675eeaafb3baec46ce23f59b2b90e454","package":"receipt-demo","prev":"45df806ad8c6c29444f8e6423d53632f5da3bdf0f8e2741db76b261d4e4f4272","reason":"explicit","seq":2,"time":1797750740,"to":"2.0.0"},{"action":"install","from":null,"hash":"45df806ad8c6c29444f8e6423d53632f5da3bdf0f8e2741db76b261d4e4f4272","package":"receipt-demo","prev":"","reason":"explicit","seq":1,"time":1797750740,"to":"1.0.0"}],"chainOk":true,"chainMessage":"Ember Receipts: 3 receipt(s), chain ok","chainProblems":[],"error":null}
+rc=0
+
+=== empty fresh scratch ===
+Chain: intact (Ember Receipts: 0 receipt(s), chain ok)
+No Ember Receipts yet. Install or remove a package and a receipt is written.
+rc=0
+
+# then line 2 was edited on purpose: from 2.0.0 to 9.9.9 (hash left unchanged)
+=== store history after editing line 2 (to 9.9.9) ===
+Chain: UNTRUSTED - Error: receipt chain broken: receipt 2: hash mismatch (edited after the fact?)
+  broken: receipt 2: hash mismatch (edited after the fact?)
+#3 2026-12-20 07:12 UTC  remove receipt-demo  2.0.0 -> —  reason: explicit
+#2 2026-12-20 07:12 UTC  upgrade receipt-demo  1.0.0 -> 9.9.9  reason: explicit
+#1 2026-12-20 07:12 UTC  install receipt-demo  — -> 1.0.0  reason: explicit
+rc=3
+{"receipts":[{"action":"remove","from":"2.0.0","hash":"8ce4e01afda2a1e1b943363b6932f77cccac815d67fa3882094e0e22c5df1caf","package":"receipt-demo","prev":"00847c3ec701b18854d418f790ef1a66675eeaafb3baec46ce23f59b2b90e454","reason":"explicit","seq":3,"time":1797750740,"to":null},{"action":"upgrade","from":"1.0.0","hash":"00847c3ec701b18854d418f790ef1a66675eeaafb3baec46ce23f59b2b90e454","package":"receipt-demo","prev":"45df806ad8c6c29444f8e6423d53632f5da3bdf0f8e2741db76b261d4e4f4272","reason":"explicit","seq":2,"time":1797750740,"to":"9.9.9"},{"action":"install","from":null,"hash":"45df806ad8c6c29444f8e6423d53632f5da3bdf0f8e2741db76b261d4e4f4272","package":"receipt-demo","prev":"","reason":"explicit","seq":1,"time":1797750740,"to":"1.0.0"}],"chainOk":false,"chainMessage":"Error: receipt chain broken: receipt 2: hash mismatch (edited after the fact?)","chainProblems":["receipt 2: hash mismatch (edited after the fact?)"],"error":null}
+rc=3
+
+=== unreadable receipts (chmod 000) ===
+Chain: UNTRUSTED - cannot read /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/issue67/scratch/var/lib/aircake/receipts.jsonl: Permission denied (os error 13)
+  broken: cannot read /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/issue67/scratch/var/lib/aircake/receipts.jsonl: Permission denied (os error 13)
+History read error: cannot read /workspace/chats/617e0f6bebfc8fb1ff3e1a0b/.tmp/issue67/scratch/var/lib/aircake/receipts.jsonl: Permission denied (os error 13)
+rc=3

@@ -1116,6 +1116,123 @@ def prove_light_icons(guest: Guest, ask, screen_png: str,
                   f"saved {thunar_png}")
 
 
+def prove_light_history(guest: Guest, ask, screen_png: str,
+                        history_png: str) -> tuple[bool, str]:
+    """Prove Flair Store's History view in a real Light boot.
+
+    Makes real install/remove receipts with the guest's own aircake.py, opens
+    the Store window on the History tab as the non-root desktop user, takes a
+    real QEMU screendump of the window, and requires the window's own
+    FLARIUM_STORE_HISTORY line to report the receipts and an intact chain.
+    """
+    ppm = str(guest.work / f"light-history-{guest.name}.ppm")
+    ask("pkill -x thunar; sleep 1; true", 8.0)
+    time.sleep(1.0)
+    before_data = guest.screendump(ppm)
+    if before_data is None:
+        return False, "session: store history FAILED: QEMU wrote no baseline screendump"
+    before = parse_ppm(before_data)
+    w, h, _ = before
+    if w < 400 or h < 300:
+        return False, f"session: store history FAILED: odd framebuffer {w}x{h}"
+
+    pkg = "/usr/share/flarium/aircake-local/files/android-runtime.airp"
+    install_out = ask(f"aircake -y install {pkg} 2>&1; echo RC=$?", 40.0)
+    if install_out is None or "RC=0" not in install_out:
+        return False, ("session: store history FAILED: real install of "
+                       f"android-runtime did not finish ({install_out!r})")
+    remove_out = ask("aircake -y remove android-runtime 2>&1; echo RC=$?", 30.0)
+    if remove_out is None or "RC=0" not in remove_out:
+        return False, ("session: store history FAILED: real remove of "
+                       f"android-runtime did not finish ({remove_out!r})")
+    verify = ask("aircake receipt --verify; echo RC=$?", 12.0)
+    if verify is None or "chain ok" not in verify:
+        return False, ("session: store history FAILED: aircake receipt "
+                       f"--verify did not report an intact chain ({verify!r})")
+    mode = ask("stat -c %a /var/lib/aircake/receipts.jsonl; wc -l < /var/lib/aircake/receipts.jsonl", 10.0)
+    if mode is None or "644" not in mode:
+        return False, ("session: store history FAILED: receipts.jsonl is not "
+                       f"readable by the desktop user ({mode!r})")
+
+    launch_cmd = (
+        "nohup su -l alyshia -c 'DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000 "
+        "FLARIUM_STORE_PAGE=history dbus-run-session -- "
+        "/usr/local/bin/flarium-store --window' "
+        "</dev/null >/tmp/flarium-store-history.log 2>&1 & true"
+    )
+    if ask(launch_cmd, 30.0) is None:
+        return False, "session: store history FAILED: could not launch the Store window"
+    time.sleep(2.0)
+
+    after_data = None
+    after = None
+    window = None
+    deadline = time.monotonic() + 30.0
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        data = guest.screendump(ppm)
+        if data is None:
+            continue
+        parsed = parse_ppm(data)
+        if parsed[:2] != (w, h):
+            continue
+        win = _diff_bbox(before, parsed, h - min(48, max(24, h // 16)))
+        if win is None:
+            continue
+        if (win[2] - win[0]) >= 200 and (win[3] - win[1]) >= 150:
+            after_data, after, window = data, parsed, win
+            break
+    if after is None or window is None or after_data is None:
+        tail = ask("pgrep -a flarium-store; echo SEP; pgrep -a plasmawindowed; echo SEP; tail -12 /tmp/flarium-store-history.log", 8.0)
+        dbg = ANSI_RE.sub("", tail or "").replace("\r", "").strip().replace("\n", " | ")
+        return False, ("session: store history FAILED: the Store window did not "
+                       f"draw on the framebuffer within 30 s ({dbg[:400]})")
+    write_ppm_png(after_data, history_png)
+
+    # The Store window itself logs what its History view read and verified.
+    store_line = None
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        log_out = ask("grep -o 'FLARIUM_STORE_HISTORY .*' /tmp/flarium-store-history.log | tail -n 1", 8.0)
+        if log_out:
+            clean = ANSI_RE.sub("", log_out).replace("\r", "")
+            match = re.search(r"FLARIUM_STORE_HISTORY\s+(\{.*\})", clean)
+            if match:
+                try:
+                    store_line = json.loads(match.group(1))
+                    break
+                except ValueError:
+                    pass
+        time.sleep(1.0)
+    ask("pkill -x flarium-store; pkill -x plasmawindowed; sleep 1; true", 10.0)
+    if store_line is None:
+        return False, ("session: store history FAILED: the real Store window "
+                       "did not log FLARIUM_STORE_HISTORY")
+    error = store_line.get("error")
+    receipts = store_line.get("receipts", 0)
+    if error or not store_line.get("chainOk") or receipts < 2:
+        return False, ("session: store history FAILED: the Store window "
+                       f"reported {store_line}")
+
+    # Judge the drawn window: enough distinct colours for a real page.
+    wx0, wy0, wx1, wy1 = window
+    colours = set()
+    pixels = after[2]
+    for y in range(wy0, wy1, 4):
+        off = y * w * 3
+        for x in range(wx0, wx1, 4):
+            i = off + x * 3
+            colours.add((pixels[i] >> 3, pixels[i + 1] >> 3, pixels[i + 2] >> 3))
+    if len(colours) < 32:
+        return False, ("session: store history FAILED: the Store window shows "
+                       f"only {len(colours)} colours (saved {history_png})")
+    return True, (f"session: store history drawn {window[2]-window[0]}x"
+                  f"{window[3]-window[1]} at {window[0]},{window[1]}, "
+                  f"{len(colours)} distinct colours; Store window reported "
+                  f"{receipts} receipts, chainOk=true, error=null; saved "
+                  f"{history_png}")
+
+
 def judge_plasma_screen(data: bytes, png_path: str) -> tuple[bool, str]:
     """Judge a Full/Mobile framebuffer: a drawn desktop, not a blank screen."""
     width, height, colours, lit = ppm_to_png(data, png_path)
@@ -1399,6 +1516,12 @@ def boot_once(qemu: str, image: str, work: Path, name: str, bios: bool,
             if not draw_ok:
                 return ("NO SESSION", draw_line, guest)
             report("PASS", "draw", draw_line)
+            history_png = screen_png[:-4] + "-store-history.png"
+            history_ok, history_line = prove_light_history(
+                guest, ask, screen_png, history_png)
+            if not history_ok:
+                return ("NO SESSION", history_line, guest)
+            report("PASS", "history", history_line)
 
         if first_boot:
             # Write the marker as a guest file, then read it back in the guest.
