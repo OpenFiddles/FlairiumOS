@@ -25,6 +25,7 @@ aircake why hello [--json]     # why is this package installed?
 aircake doctor [--json]        # read-only health check
 aircake snapshot [--json]      # picture of installed packages
 aircake snapshot --check FILE  # compare a saved snapshot to now
+aircake hold [hello]           # pin against upgrades / list holds
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -399,6 +400,14 @@ backup, compare two machines); `aircake snapshot --check mine.json` lists
 what was added (`+`), removed (`-`) or changed version (`~`) since, and
 exits nonzero when anything differs. It is read-only: comparing never
 installs or removes anything to make the system match.
+
+## Holds
+
+`aircake hold hello --reason "new one breaks my theme"` pins an installed
+package: `aircake upgrade` skips it (even when named) and `aircake outdated`
+marks it `(held)`, until `aircake hold hello --release`. `aircake hold` with
+no package lists current holds with their reasons (`--json` for the Store).
+A hold is the owner's word — nothing upgrades past it silently.
 
 ## Testing
 

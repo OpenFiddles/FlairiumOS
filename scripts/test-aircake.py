@@ -300,8 +300,14 @@ def main():
         up_client.indexes[aircake.DEFAULT_INDEX] = {"tool": v2}
         up_client.archives[v2["source"]] = v2_zip
         run(up_client, "update")
+        run(up_client, "hold", "tool", "--reason", "v1 forever")
         code, out = run(up_client, "outdated")
-        check("outdated lists tool", code == 0 and "1.0.0 -> 1.1.0" in out)
+        check("outdated marks held tool", code == 0 and "1.0.0 -> 1.1.0 (held)" in out)
+        code, out = run(up_client, "upgrade", "tool")
+        check("upgrade skips held tool even when named", code == 0
+              and "held (v1 forever), skipping" in out
+              and aircake.load_db()["tool"]["version"] == "1.0.0")
+        run(up_client, "hold", "tool", "--release")
         code, out = run(up_client, "upgrade", "tool")
         check("upgrade to v2, stale removed", code == 0
               and (usr / "bin/tool").read_text() == "v2\n"
@@ -698,6 +704,7 @@ def main():
     test_why()
     test_doctor()
     test_snapshot()
+    test_hold()
 
     print()
     if FAILURES:
@@ -1294,6 +1301,42 @@ def test_snapshot():
             check("snapshot: unreadable file is an error",
                   code != 0 and "cannot read snapshot" in out)
             check("snapshot: in completion commands", "snapshot" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_hold():
+    """aircake hold: pin with reason, list, release; errors stay honest."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {}, "provides": []},
+            })
+            code, out = run(None, "hold")
+            check("hold: empty list is friendly", code == 0 and "No packages are held" in out)
+            code, out = run(None, "hold", "app", "--reason", "new one breaks my theme")
+            check("hold: pinning reports version + release hint",
+                  code == 0 and "app 1.0 held" in out and "--release" in out)
+            code, out = run(None, "hold", "--json")
+            holds = json.loads(out) if code == 0 else {}
+            check("hold: --json lists pin with reason + version",
+                  holds.get("app", {}).get("reason") == "new one breaks my theme"
+                  and holds.get("app", {}).get("version") == "1.0")
+            code, out = run(None, "hold", "ghost")
+            check("hold: uninstalled package is an error",
+                  code != 0 and "not installed" in out)
+            code, out = run(None, "hold", "app", "--release")
+            check("hold: release unpins", code == 0 and "released" in out
+                  and "hold" not in aircake.load_db()["app"])
+            code, out = run(None, "hold", "app", "--release")
+            check("hold: releasing twice is a no-op, not an error",
+                  code == 0 and "was not held" in out)
+            check("hold: in completion commands", "hold" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

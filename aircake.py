@@ -1830,6 +1830,51 @@ def cmd_snapshot(args):
           f"({current['receipt_count']} receipt(s)). "
           "Save a copy: aircake snapshot --json > mine.json")
 
+def held_packages(packages: dict = None) -> dict:
+    """Packages the owner pinned against upgrades: name -> hold record."""
+    if packages is None:
+        packages = load_db()
+    return {name: rec["hold"] for name, rec in sorted(packages.items())
+            if isinstance(rec.get("hold"), dict)}
+
+def cmd_hold(args):
+    """Pin/unpin a package against upgrades, or list current holds.
+
+    A hold is the owner's word: `upgrade` skips held packages (even when
+    named) and `outdated` marks them, until `aircake hold <pkg> --release`.
+    The optional reason is stored so future-you knows why it was pinned.
+    """
+    packages = load_db()
+    if not args.pkg:
+        holds = held_packages(packages)
+        if args.json:
+            print(json.dumps(holds, indent=2))
+        elif not holds:
+            print("No packages are held. Pin one: aircake hold <pkg> --reason \"why\"")
+        else:
+            for name, hold in holds.items():
+                reason = f" — {hold['reason']}" if hold.get("reason") else ""
+                print(f"{name:<18} {packages[name].get('version')} held{reason}")
+        return
+    name = args.pkg.lower()
+    if name not in packages:
+        raise ValueError(f"{name} is not installed")
+    if args.release:
+        if not isinstance(packages[name].get("hold"), dict):
+            print(f"{name} was not held.")
+            return
+        del packages[name]["hold"]
+        save_db(packages)
+        print(f"{name} released — upgrades may touch it again.")
+        return
+    packages[name]["hold"] = {"reason": args.reason or None,
+                              "time": int(time.time()),
+                              "version": packages[name].get("version")}
+    save_db(packages)
+    reason = f" ({args.reason})" if args.reason else ""
+    print(f"{name} {packages[name].get('version')} held{reason}. "
+          f"Release it with: aircake hold {name} --release")
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2351,12 +2396,14 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
     """Commands that change the package database or installed files."""
     if args.cmd in ("init", "install", "remove", "upgrade"):
+        return True
+    if args.cmd == "hold" and getattr(args, "pkg", None):
         return True
     return args.cmd == "autoremove" and not getattr(args, "dry_run", False)
 
@@ -2404,6 +2451,11 @@ def main(argv=None, client: ForgeClient = None):
     sn.add_argument("--json", action="store_true", help="print the snapshot/diff as JSON")
     sn.add_argument("--check", metavar="FILE",
                     help="compare a saved snapshot file against what is installed")
+    hd = sub.add_parser("hold", help="pin a package against upgrades (no pkg = list holds)")
+    hd.add_argument("pkg", nargs="?")
+    hd.add_argument("--release", action="store_true", help="unpin the package")
+    hd.add_argument("--reason", help="why it is held, shown when listing holds")
+    hd.add_argument("--json", action="store_true", help="list holds as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2522,7 +2574,8 @@ def main(argv=None, client: ForgeClient = None):
                 if entry and (compare_versions(entry["version"], packages[name]["version"]) > 0
                               or (entry["version"] == packages[name]["version"]
                                   and entry["release"] > packages[name].get("release", 1))):
-                    print(f"{name:<18} {packages[name]['version']} -> {entry['version']}")
+                    held = " (held)" if isinstance(packages[name].get("hold"), dict) else ""
+                    print(f"{name:<18} {packages[name]['version']} -> {entry['version']}{held}")
                     stale += 1
             if not stale:
                 print("Everything is up to date.")
@@ -2600,6 +2653,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_doctor(args)
         elif args.cmd == "snapshot":
             cmd_snapshot(args)
+        elif args.cmd == "hold":
+            cmd_hold(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
@@ -2644,6 +2699,11 @@ def main(argv=None, client: ForgeClient = None):
             for name in targets:
                 if name not in packages:
                     raise ValueError(f"{name} is not installed")
+                if isinstance(packages[name].get("hold"), dict):
+                    reason = packages[name]["hold"].get("reason")
+                    print(f"{name}: held{f' ({reason})' if reason else ''}, skipping — "
+                          f"release with: aircake hold {name} --release")
+                    continue
                 entry = index.get(name)
                 if not entry:
                     print(f"{name}: not in any enabled source, skipping")
