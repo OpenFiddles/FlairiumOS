@@ -41,6 +41,7 @@ aircake mark hello --dependency # hand it back to autoremove
 aircake export [--json]        # Travel Kit: explicit apps to rebuild
 aircake import kit.json [--json] # Travel Kit rebuild plan (read-only)
 aircake provides [mail-reader] # who answers to a virtual name?
+aircake conflicts [hello]    # installed packages that cannot coexist
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -510,6 +511,17 @@ also a real installed package is flagged as shadowing it (the real
 package wins). `aircake provides <name>` answers for one name: real
 package, virtual provider(s), or an honest error when nothing installed
 answers to it. `--json` prints the same data for Flair Store.
+
+`aircake conflicts` is the read-only clash census: install-time
+resolution refuses a declared conflict, but a database can still hold
+one (older AirCake, a restored backup, a virtual name whose provider
+changed). It names every declared conflict and flags the ones actually
+present — the named package installed, or an installed package
+providing that virtual name — plus whether both sides declare it. A
+package conflicting only with itself is flagged as sloppy metadata,
+not a neighbour clash. `aircake conflicts <name>` narrows to one
+package (virtual names work); `--json` prints the same data for Flair
+Store. It removes nothing.
 
 ## Repair
 

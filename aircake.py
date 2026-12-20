@@ -2659,6 +2659,101 @@ def cmd_provides(args):
              if report["shadowing"] else "") + ".")
 
 
+def conflicts_report(name: str = None, packages: dict = None) -> dict:
+    """Installed packages that declare they cannot coexist. Read-only.
+
+    Install-time resolution refuses a declared conflict, but a database
+    can still end up holding one (older AirCake, a hand-restored backup,
+    a virtual name whose provider changed). This census names every
+    declared conflict and flags the ones that are actually present:
+    the named package installed, or an installed package providing
+    that virtual name. A package conflicting only with itself (or a
+    virtual name only it provides) is flagged separately, never as a
+    clash with a neighbour. With a name, only rows involving that
+    package (or its providers) are shown. Reports only; removes nothing.
+    """
+    if packages is None:
+        packages = load_db()
+    providers = {}
+    for pkg in sorted(packages):
+        provided = packages[pkg].get("provides")
+        for alias in provided if isinstance(provided, list) else []:
+            if isinstance(alias, str) and alias.lower() != pkg:
+                providers.setdefault(alias.lower(), []).append(pkg)
+    focus = None
+    if name is not None:
+        wanted = name.lower()
+        focus = ({wanted} if wanted in packages else set()) | set(providers.get(wanted, []))
+        if not focus:
+            raise ValueError(f"nothing installed answers to {wanted} "
+                             "(not a real package, and no package provides it)")
+    declared, active, self_conflicts = [], [], []
+    seen_active = set()
+    for pkg in sorted(packages):
+        rec = packages[pkg]
+        raw = rec.get("conflicts")
+        names = sorted({c.lower() for c in raw if isinstance(c, str) and c.strip()}) \
+            if isinstance(raw, list) else []
+        if names and (focus is None or pkg in focus):
+            declared.append({"package": pkg, "version": rec.get("version"),
+                             "conflicts": names})
+        for clash in names:
+            targets = []
+            if clash in packages and clash != pkg:
+                targets.append((clash, "package"))
+            for provider in providers.get(clash, []):
+                if provider != pkg and provider not in [t for t, _ in targets]:
+                    targets.append((provider, f"provides:{clash}"))
+            if clash == pkg or (clash not in packages and providers.get(clash)
+                                and all(p == pkg for p in providers[clash])):
+                if focus is None or pkg in focus:
+                    self_conflicts.append({"package": pkg, "declared_name": clash})
+            for target, via in targets:
+                if focus is not None and pkg not in focus and target not in focus:
+                    continue
+                key = (pkg, target, clash)
+                if key in seen_active:
+                    continue
+                seen_active.add(key)
+                other_raw = packages[target].get("conflicts")
+                other = {c.lower() for c in other_raw if isinstance(c, str)} \
+                    if isinstance(other_raw, list) else set()
+                mutual = pkg in other or bool(other & {
+                    a.lower() for a in (packages[pkg].get("provides") or [])
+                    if isinstance(a, str)})
+                active.append({"package": pkg, "conflicts_with": target,
+                               "declared_name": clash, "via": via,
+                               "mutual": mutual})
+    active.sort(key=lambda r: (r["package"], r["conflicts_with"], r["declared_name"]))
+    return {"clean": not active, "active_count": len(active),
+            "declared": declared, "active": active,
+            "self_conflicts": self_conflicts,
+            "packages": sorted({r["package"] for r in active}
+                               | {r["conflicts_with"] for r in active})}
+
+def cmd_conflicts(args):
+    report = conflicts_report(args.name)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    for row in report["active"]:
+        via = "" if row["via"] == "package" else f" (via virtual name {row['declared_name']})"
+        mutual = " — both declare it" if row["mutual"] else ""
+        print(f"  {row['package']} conflicts with {row['conflicts_with']}{via}{mutual}")
+    for row in report["self_conflicts"]:
+        print(f"  {row['package']} declares a conflict with itself "
+              f"({row['declared_name']}) — sloppy metadata, no neighbour involved")
+    if report["clean"] and not report["self_conflicts"]:
+        print("No conflicts: no installed package declares a clash with "
+              "anything else installed.")
+    elif report["clean"]:
+        print("No installed neighbour clashes; only the self-conflict(s) above.")
+    else:
+        print(f"{report['active_count']} active conflict(s) installed. "
+              "Conflicts only reports; it changed nothing. "
+              "Remove one side with: aircake remove <pkg>")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3814,7 +3909,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -3930,6 +4025,9 @@ def main(argv=None, client: ForgeClient = None):
     pv = sub.add_parser("provides", help="who answers to a virtual name (no name = census)")
     pv.add_argument("name", nargs="?", help="virtual (or real) name to look up")
     pv.add_argument("--json", action="store_true", help="print the report as JSON")
+    cf = sub.add_parser("conflicts", help="installed packages that declare they cannot coexist")
+    cf.add_argument("name", nargs="?", help="only conflicts involving this package")
+    cf.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4132,6 +4230,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_import(args)
         elif args.cmd == "provides":
             cmd_provides(args)
+        elif args.cmd == "conflicts":
+            cmd_conflicts(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

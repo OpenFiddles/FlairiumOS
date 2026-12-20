@@ -726,6 +726,7 @@ def main():
     test_export()
     test_import()
     test_provides()
+    test_conflicts()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1874,6 +1875,62 @@ def test_provides():
         else:
             os.environ["AIRCAKE_ROOT"] = old
 
+
+
+def test_conflicts():
+    """aircake conflicts: declared clashes actually installed, via provides too."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            aircake.save_db({
+                "alpha": {**rec, "reason": "explicit",
+                          "conflicts": ["beta", "mail-reader", "ghost", "alpha"]},
+                "beta": {**rec, "reason": "explicit", "conflicts": ["alpha"]},
+                "mailone": {**rec, "reason": "dependency",
+                            "provides": ["mail-reader"]},
+                "calm": {**rec, "reason": "dependency", "conflicts": ["ghost"]},
+            })
+            code, out = run(None, "conflicts", "--json")
+            report = json.loads(out) if code == 0 else {}
+            pairs = {(r["package"], r["conflicts_with"], r["via"])
+                     for r in report.get("active", [])}
+            check("conflicts: active real + provides clashes, ghost ignored",
+                  code == 0 and report.get("clean") is False
+                  and pairs == {("alpha", "beta", "package"),
+                                ("alpha", "mailone", "provides:mail-reader"),
+                                ("beta", "alpha", "package")})
+            check("conflicts: mutual flagged, one-way not",
+                  {r["package"]: r["mutual"] for r in report["active"]
+                   if r["via"] == "package"} == {"alpha": True, "beta": True}
+                  and [r["mutual"] for r in report["active"]
+                       if r["via"] != "package"] == [False])
+            check("conflicts: self-conflict separate, declared kept",
+                  report.get("self_conflicts") == [
+                      {"package": "alpha", "declared_name": "alpha"}]
+                  and {d["package"] for d in report["declared"]}
+                      == {"alpha", "beta", "calm"})
+            code, out = run(None, "conflicts", "mail-reader")
+            check("conflicts: virtual-name focus finds the clash",
+                  code == 0 and "alpha conflicts with mailone" in out
+                  and "beta" not in out)
+            code, out = run(None, "conflicts", "nope")
+            check("conflicts: unknown name errors honestly",
+                  code != 0 and "nothing installed answers to nope" in out)
+            aircake.save_db({"calm": {**rec, "reason": "explicit",
+                                      "conflicts": ["ghost"]}})
+            code, out = run(None, "conflicts")
+            check("conflicts: clean case said plainly",
+                  code == 0 and "No conflicts" in out)
+            check("conflicts: in completion commands",
+                  "conflicts" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""
