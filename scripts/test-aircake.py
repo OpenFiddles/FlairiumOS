@@ -708,6 +708,7 @@ def main():
     test_tree()
     test_files()
     test_rdepends()
+    test_twins()
 
     print()
     if FAILURES:
@@ -1464,6 +1465,48 @@ def test_rdepends():
             check("rdepends: uninstalled package is an error",
                   code != 0 and "not installed" in out)
             check("rdepends: in completion commands", "rdepends" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_twins():
+    """aircake twins: multi-owner paths, link vs file, self-dup, clean."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            shared = os.path.join(tmp, "usr", "bin", "shared")
+            own = os.path.join(tmp, "usr", "bin", "own")
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit", "requires": {},
+                        "provides": [], "files": [{"path": shared}, {"path": own}, {"path": own}]},
+                "libfoo": {"version": "2.0", "reason": "dependency", "requires": {},
+                           "provides": [], "files": [],
+                           "links": [{"path": shared, "target": "libfoo-real"}]},
+                "solo": {"version": "0.1", "reason": "explicit", "requires": {},
+                         "provides": [], "files": [{"path": os.path.join(tmp, "usr", "bin", "solo")}]},
+            })
+            code, out = run(None, "twins")
+            check("twins: file-vs-link twin named with both owners",
+                  code == 0 and "1 path(s) claimed" in out and shared in out
+                  and "app" in out and "libfoo (link -> libfoo-real)" in out
+                  and own not in out)
+            code, out = run(None, "twins", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("twins: json shape, packages involved, not clean",
+                  report.get("clean") is False and report.get("count") == 1
+                  and report.get("packages") == ["app", "libfoo"]
+                  and [o["package"] for o in report["twins"][0]["owners"]] == ["app", "libfoo"])
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit", "requires": {},
+                        "provides": [], "files": [{"path": own}, {"path": own}]},
+            })
+            code, out = run(None, "twins")
+            check("twins: clean system (self-duplicate is not a twin) is friendly",
+                  code == 0 and "No twins" in out)
+            check("twins: in completion commands", "twins" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

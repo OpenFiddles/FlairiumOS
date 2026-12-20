@@ -2073,6 +2073,59 @@ def cmd_rdepends(args):
               + ", ".join(report["explicit_blockers"]))
 
 
+def twins_report(packages: dict = None) -> dict:
+    """Paths claimed by more than one installed package. Read-only.
+
+    Two packages owning one path means the last install silently won and
+    removing either may delete the other's file — exactly the kind of
+    quiet overwrite a little-hardware OS should surface, not hide.
+    Files and links both count; a package listing its own path twice
+    is sloppy but not a twin, so owners are distinct packages.
+    """
+    if packages is None:
+        packages = load_db()
+    owners = {}
+    for name in sorted(packages):
+        rec = packages[name]
+        claimed = [("file", e) for e in rec.get("files", [])]
+        claimed += [("link", e) for e in rec.get("links", [])]
+        seen = set()
+        for kind, entry in claimed:
+            path = entry.get("path")
+            if not path or (kind, path) in seen:
+                continue
+            seen.add((kind, path))
+            owner = {"package": name, "kind": kind}
+            if kind == "link":
+                owner["target"] = entry.get("target")
+            owners.setdefault(path, []).append(owner)
+    twins = [{"path": path, "owners": sorted(o, key=lambda x: x["package"])}
+             for path, o in sorted(owners.items())
+             if len({x["package"] for x in o}) > 1]
+    return {"clean": not twins, "count": len(twins),
+            "packages": sorted({o["package"] for t in twins
+                                for o in t["owners"]}),
+            "twins": twins}
+
+def cmd_twins(args):
+    report = twins_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if report["clean"]:
+        print("No twins: every recorded path has exactly one owner.")
+        return
+    print(f"{report['count']} path(s) claimed by more than one package:")
+    for twin in report["twins"]:
+        who = ", ".join(
+            o["package"] + (f" (link -> {o['target']})"
+                            if o["kind"] == "link" else "")
+            for o in twin["owners"])
+        print(f"  {twin['path']}  —  {who}")
+    print("Removing any of these may delete a file another package "
+          "still expects. Twins only reports; it changed nothing.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -2594,7 +2647,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "rdepends", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "rdepends", "twins", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2664,6 +2717,8 @@ def main(argv=None, client: ForgeClient = None):
     rd = sub.add_parser("rdepends", help="who needs this package (removal preview)")
     rd.add_argument("pkg")
     rd.add_argument("--json", action="store_true", help="print the report as JSON")
+    tw = sub.add_parser("twins", help="paths claimed by more than one package")
+    tw.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -2869,6 +2924,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_files(args)
         elif args.cmd == "rdepends":
             cmd_rdepends(args)
+        elif args.cmd == "twins":
+            cmd_twins(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

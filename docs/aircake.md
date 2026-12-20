@@ -29,6 +29,7 @@ aircake hold [hello]           # pin against upgrades / list holds
 aircake tree [hello]           # what a package pulls in
 aircake files hello            # every path a package owns
 aircake rdepends hello [--json] # who needs it (removal preview)
+aircake twins [--json]         # paths claimed by more than one package
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
