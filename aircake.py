@@ -2413,6 +2413,52 @@ def cmd_mark(args):
             print("  Required by: " + ", ".join(report["required_by"]))
 
 
+def export_report(packages: dict = None) -> dict:
+    """Travel Kit: the explicit packages needed to rebuild this install.
+
+    Read-only and shareable: name/version/held only — no file paths, no
+    source URLs, no machine details. Dependencies are left out on purpose;
+    installing the explicit list on a fresh FlairiumOS pulls them back in.
+    Unknown-reason packages are counted, never silently included or dropped.
+    """
+    if packages is None:
+        packages = load_db()
+    explicit = []
+    for name, rec in sorted(packages.items()):
+        if rec.get("reason") == "explicit":
+            hold = rec.get("hold") if isinstance(rec.get("hold"), dict) else None
+            explicit.append({"name": name, "version": rec.get("version"),
+                             "held": hold is not None,
+                             "hold_reason": hold.get("reason") if hold else None})
+    return {"format": "aircake-travel-kit-1",
+            "packages": explicit,
+            "explicit_count": len(explicit),
+            "dependency_count": sum(1 for r in packages.values()
+                                    if r.get("reason") == "dependency"),
+            "unknown_count": sum(1 for r in packages.values()
+                                 if r.get("reason") not in ("explicit", "dependency"))}
+
+def cmd_export(args):
+    report = export_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    print("# FlairiumOS Travel Kit — apps you meant to keep.")
+    print("# Rebuild a fresh install with: aircake install <names below>")
+    print("# Dependencies are not listed; AirCake pulls them back in.")
+    for pkg in report["packages"]:
+        held = " (held)" if pkg["held"] else ""
+        print(f"# {pkg['name']} {pkg['version']}{held}")
+        print(pkg["name"])
+    if not report["packages"]:
+        print("# (nothing marked explicit yet — see: aircake mark <pkg> --explicit)")
+    print(f"# {report['explicit_count']} explicit, "
+          f"{report['dependency_count']} dependencies left to AirCake"
+          + (f", {report['unknown_count']} unknown-reason (not included; "
+             "check with aircake installed)" if report["unknown_count"] else "")
+          + ". Save a copy: aircake export --json > travel-kit.json")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3367,7 +3413,7 @@ def cmd_upgrade_plan(args, client: ForgeClient):
     print("[AirCake] Dry run: nothing upgraded.")
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -3469,6 +3515,8 @@ def main(argv=None, client: ForgeClient = None):
     grp.add_argument("--explicit", action="store_true", help="you meant to keep it; autoremove leaves it alone")
     grp.add_argument("--dependency", action="store_true", help="hand it back to autoremove when nothing needs it")
     mk.add_argument("--json", action="store_true", help="print the report as JSON")
+    ex = sub.add_parser("export", help="Travel Kit: explicit packages to rebuild this install")
+    ex.add_argument("--json", action="store_true", help="print the Travel Kit as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3688,6 +3736,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_owns(args)
         elif args.cmd == "mark":
             cmd_mark(args)
+        elif args.cmd == "export":
+            cmd_export(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

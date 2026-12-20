@@ -37,6 +37,7 @@ aircake licenses [--json]      # license census (open-and-free receipt)
 aircake owns /usr/local/bin/x  # which package owns this path?
 aircake mark hello --explicit  # you meant to keep it (autoremove-safe)
 aircake mark hello --dependency # hand it back to autoremove
+aircake export [--json]        # Travel Kit: explicit apps to rebuild
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -473,6 +474,17 @@ dependency; marking dependency hands it back, and if nothing installed
 requires it the command says plainly that autoremove would now offer it.
 Virtual names resolve through `provides`; `--json` prints old/new reason,
 required-by and orphan status. Marking what it already is changes nothing.
+
+## Travel Kit export
+
+`aircake export` lists only the packages marked explicit — the apps you
+meant to keep — as install-ready names (held packages say `(held)`), so a
+fresh FlairiumOS can be rebuilt with `aircake install <names>`. Dependencies
+are deliberately left out; AirCake pulls them back in. `--json` saves the
+same kit as `aircake-travel-kit-1` (name, version, held, hold reason).
+No file paths, source URLs or machine details are included, and packages
+whose reason is unknown are counted and flagged, never silently included
+or dropped. It is read-only.
 
 ## Dry run
 

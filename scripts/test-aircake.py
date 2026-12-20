@@ -713,6 +713,7 @@ def main():
     test_licenses()
     test_owns()
     test_mark()
+    test_export()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1700,6 +1701,46 @@ def test_mark():
             code, out = run(None, "mark", "nope", "--explicit")
             check("mark: unknown package errors", code != 0 and "not installed" in out)
             check("mark: in completion commands", "mark" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_export():
+    """aircake export: Travel Kit = explicit only, held kept, no paths."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "files": [{"path": "/secret/path"}], "links": []}
+            aircake.save_db({
+                "lib": {**rec, "reason": "dependency"},
+                "app": {**rec, "reason": "explicit", "version": "2.0",
+                        "hold": {"reason": "theme", "time": 1, "version": "2.0"}},
+                "mystery": {**rec},
+            })
+            code, out = run(None, "export", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("export: explicit only, held + counts honest",
+                  [p["name"] for p in report.get("packages", [])] == ["app"]
+                  and report["packages"][0]["held"] is True
+                  and report["packages"][0]["hold_reason"] == "theme"
+                  and report.get("dependency_count") == 1
+                  and report.get("unknown_count") == 1
+                  and "/secret/path" not in out)
+            code, out = run(None, "export")
+            names = [l for l in out.splitlines() if l and not l.startswith("#")]
+            check("export: text is install-ready names + held note",
+                  code == 0 and names == ["app"] and "(held)" in out
+                  and "unknown-reason" in out)
+            aircake.save_db({})
+            code, out = run(None, "export")
+            check("export: empty kit said plainly",
+                  code == 0 and "nothing marked explicit" in out)
+            check("export: in completion commands", "export" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
