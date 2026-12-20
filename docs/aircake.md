@@ -433,6 +433,30 @@ through `provides`, and `--json` gives the same list machine-readable
 for the Store. It is read-only and does not hash anything; proving the
 contents are unchanged is `aircake verify`'s job.
 
+## Size
+
+`aircake size` shows how much disk space installed packages take right now.
+With no package it lists every installed package, biggest first, with its
+total bytes and file count, then a grand total. Owned paths that are missing
+from disk are counted separately and do not add to the total. `aircake size
+<package>` shows one package: total bytes, file count and its largest five
+files. A virtual name resolves through `provides`, and `--json` gives the
+same report machine-readable for the Store. It is read-only and does not hash
+anything: sizes come from the filesystem as they are now, while proving the
+contents are unchanged is `aircake verify`'s job.
+
+## Free-space check
+
+`aircake install` checks free disk space before it writes any file for a
+package. It estimates the room needed from the archive/file metadata plus the
+unpacked payload, compares that with the free space at the target root
+(`AIRCAKE_ROOT` is honoured like everywhere else), and refuses with a clear
+message naming the package, how many bytes it needs and how many bytes are
+free. Each dependency is checked the same way before it is written. The check
+only reads; it never deletes or moves anything. `AIRCAKE_FREE_SPACE_BYTES`
+forces the free-space figure, so tests can trigger the refusal with a small
+limit without filling a disk.
+
 ## Testing
 
 `AIRCAKE_ROOT` prefixes every absolute system path (`/var/lib/aircake`,

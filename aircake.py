@@ -2010,6 +2010,93 @@ def cmd_files(args):
             line += " (missing)"
         print(line)
 
+SIZE_LARGEST = 5
+
+def _size_on_disk(path: str):
+    """Bytes on disk via lstat, or None when the path is missing."""
+    try:
+        return os.lstat(path).st_size
+    except OSError:
+        return None
+
+def _package_size(name: str, rec: dict) -> dict:
+    """Real sizes on disk for one package's owned files and links."""
+    total = count = missing = 0
+    largest = []
+    owned = [e["path"] for e in rec.get("files", [])]
+    owned += [e["path"] for e in rec.get("links", [])]
+    for path in owned:
+        size = _size_on_disk(path)
+        if size is None:
+            missing += 1
+            continue
+        total += size
+        count += 1
+        largest.append({"path": path, "bytes": size})
+    largest.sort(key=lambda e: (-e["bytes"], e["path"]))
+    return {"package": name, "version": rec.get("version"),
+            "bytes": total, "files": count, "missing": missing,
+            "largest": largest[:SIZE_LARGEST]}
+
+def size_report(name: str = None, packages: dict = None) -> dict:
+    """Disk usage of installed packages, read from the filesystem now.
+
+    Read-only and never hashes anything (`aircake verify` owns hashes).
+    Missing owned paths are counted separately and do not add to the
+    total. With no name every installed package is listed biggest first;
+    with a name only that package is reported, plus its largest files.
+    """
+    if packages is None:
+        packages = load_db()
+    if name is None:
+        rows = [_package_size(pkg, packages[pkg]) for pkg in sorted(packages)]
+        rows.sort(key=lambda r: (-r["bytes"], r["package"]))
+        return {"packages": rows,
+                "total_bytes": sum(r["bytes"] for r in rows),
+                "total_files": sum(r["files"] for r in rows),
+                "missing": sum(r["missing"] for r in rows)}
+    wanted = name.lower()
+    real = wanted if wanted in packages else None
+    if real is None:
+        providers = sorted(n for n, rec in packages.items()
+                           if wanted in rec.get("provides", []))
+        real = providers[0] if providers else None
+    if real is None:
+        raise ValueError(f"{wanted} is not installed")
+    report = _package_size(real, packages[real])
+    report["asked"] = wanted
+    return report
+
+def cmd_size(args):
+    report = size_report(args.pkg)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if args.pkg is None:
+        if not report["packages"]:
+            print("No packages installed.")
+            return
+        for row in report["packages"]:
+            line = (f"{row['package']} {row['version']} — {row['bytes']} bytes, "
+                    f"{row['files']} file(s)")
+            if row["missing"]:
+                line += f", {row['missing']} missing"
+            print(line)
+        print(f"Total: {report['total_bytes']} bytes in {report['total_files']} file(s)")
+        if report["missing"]:
+            print(f"Missing files: {report['missing']} (not counted in the total)")
+        return
+    print(f"{report['package']} {report['version']} — {report['bytes']} bytes in "
+          f"{report['files']} file(s)")
+    if report["missing"]:
+        print(f"Missing files: {report['missing']} (not counted in the total)")
+    if not report["largest"]:
+        print("No files present on disk.")
+        return
+    print("Largest files:")
+    for entry in report["largest"]:
+        print(f"  {entry['bytes']} bytes  {entry['path']}")
+
 def rdepends_report(name: str, packages: dict = None) -> dict:
     """Who needs this package, directly and transitively. Read-only.
 
@@ -2281,6 +2368,43 @@ def _recover_if_needed():
     finally:
         release_writer_lock(lock)
 
+def _filesystem_free_bytes(path: Path) -> int:
+    """Free bytes on the filesystem that holds path (honours AIRCAKE_ROOT).
+
+    AIRCAKE_FREE_SPACE_BYTES overrides the figure, so tests (and a
+    cautious admin) can force a small limit without filling a disk.
+    """
+    override = os.getenv("AIRCAKE_FREE_SPACE_BYTES")
+    if override not in (None, ""):
+        try:
+            return int(override)
+        except ValueError as e:
+            raise ValueError("AIRCAKE_FREE_SPACE_BYTES must be an integer") from e
+    probe = path
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return shutil.disk_usage(probe).free
+
+def estimate_install_bytes(data: bytes, entry: dict) -> int:
+    """Room needed: archive/file metadata bytes plus the unpacked payload."""
+    archive = max(len(data), int(entry.get("size") or 0))
+    unpacked = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            unpacked = sum(item.file_size for item in zf.infolist()
+                           if not item.is_dir())
+    except (zipfile.BadZipFile, OSError):
+        unpacked = 0
+    return archive + unpacked
+
+def check_free_space(name: str, needed: int, target_root: Path) -> None:
+    """Refuse an install when the target root cannot hold needed bytes."""
+    free = _filesystem_free_bytes(target_root)
+    if needed > free:
+        raise ValueError(
+            f"{name}: not enough free disk space — needs {needed} bytes, "
+            f"only {free} bytes free at {target_root}. Nothing was installed.")
+
 def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
                   depth: int = 0) -> dict:
     """Stage, verify, then place one package; roll back on any failure."""
@@ -2304,6 +2428,10 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
         prefix = ""
     else:
         data, commit, prefix = client.fetch_archive(entry)
+    # Free-space check before any file is written (staging or target).
+    scope_hint = str(entry.get("scope") or "local").strip().lower()
+    target_root = p["system"] if scope_hint == "system" else p["install"]
+    check_free_space(name, estimate_install_bytes(data, entry), target_root)
     stage = p["staging"] / name
     try:
         archive_digest = extract_zip(data, stage, prefix, strip_root=not (airp_path or url_airp))
@@ -2647,7 +2775,7 @@ def autoremove(dry_run: bool = False) -> list:
     return orphans
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "rdepends", "twins", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -2714,6 +2842,9 @@ def main(argv=None, client: ForgeClient = None):
     fl = sub.add_parser("files", help="every path a package owns")
     fl.add_argument("pkg")
     fl.add_argument("--json", action="store_true", help="print the file list as JSON")
+    sz = sub.add_parser("size", help="disk usage of installed packages")
+    sz.add_argument("pkg", nargs="?")
+    sz.add_argument("--json", action="store_true", help="print the size report as JSON")
     rd = sub.add_parser("rdepends", help="who needs this package (removal preview)")
     rd.add_argument("pkg")
     rd.add_argument("--json", action="store_true", help="print the report as JSON")
@@ -2922,6 +3053,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_tree(args)
         elif args.cmd == "files":
             cmd_files(args)
+        elif args.cmd == "size":
+            cmd_size(args)
         elif args.cmd == "rdepends":
             cmd_rdepends(args)
         elif args.cmd == "twins":

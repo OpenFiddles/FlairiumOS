@@ -709,6 +709,8 @@ def main():
     test_files()
     test_rdepends()
     test_twins()
+    test_size()
+    test_free_space()
 
     print()
     if FAILURES:
@@ -1513,6 +1515,129 @@ def test_twins():
         else:
             os.environ["AIRCAKE_ROOT"] = old
 
+
+def test_size():
+    """aircake size: real on-disk bytes, missing excluded, json shape."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            base = Path(tmp) / "usr/local"
+            big = base / "bin" / "big"
+            small = base / "share" / "app" / "small"
+            zeta_file = base / "bin" / "zeta"
+            for path, content in ((big, b"0123456789"), (small, b"abcd"),
+                                  (zeta_file, b"1234567")):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            gone = str(base / "share" / "gone.txt")
+            before = {str(p): p.stat().st_mtime_ns for p in (big, small, zeta_file)}
+            aircake.save_db({
+                "app": {"version": "1.0", "reason": "explicit",
+                        "requires": {}, "provides": ["app-api"],
+                        "files": [{"path": gone}, {"path": str(big)},
+                                  {"path": str(small)}], "links": []},
+                "zeta": {"version": "2.0", "reason": "explicit",
+                         "requires": {}, "provides": [],
+                         "files": [{"path": str(zeta_file)}], "links": []},
+            })
+            code, out = run(None, "size")
+            check("size: lists biggest first, grand total excludes missing",
+                  code == 0
+                  and out.index("app 1.0") < out.index("zeta 2.0")
+                  and "14 bytes, 2 file(s)" in out
+                  and "7 bytes, 1 file(s)" in out
+                  and "Total: 21 bytes in 3 file(s)" in out
+                  and "Missing files: 1" in out)
+            code, out = run(None, "size", "--json")
+            report = json.loads(out) if code == 0 else {}
+            names = [p["package"] for p in report.get("packages", [])]
+            app_row = next((p for p in report.get("packages", [])
+                            if p["package"] == "app"), {})
+            check("size: --json shape with per-package bytes, files, missing",
+                  report.get("total_bytes") == 21
+                  and report.get("total_files") == 3
+                  and report.get("missing") == 1
+                  and names == ["app", "zeta"]
+                  and app_row.get("bytes") == 14
+                  and app_row.get("files") == 2
+                  and app_row.get("missing") == 1)
+            code, out = run(None, "size", "app-api", "--json")
+            one = json.loads(out) if code == 0 else {}
+            largest = one.get("largest", [])
+            check("size: package report resolves provides and lists largest first",
+                  one.get("package") == "app" and one.get("bytes") == 14
+                  and one.get("files") == 2 and one.get("missing") == 1
+                  and [e["path"] for e in largest] == [str(big), str(small)]
+                  and [e["bytes"] for e in largest] == [10, 4]
+                  and gone not in [e["path"] for e in largest])
+            code, out = run(None, "size", "app")
+            check("size: single package human output shows total and largest",
+                  code == 0 and "app 1.0 — 14 bytes in 2 file(s)" in out
+                  and f"10 bytes  {big}" in out and f"4 bytes  {small}" in out)
+            check("size: read-only leaves files and missing path untouched",
+                  before == {str(p): p.stat().st_mtime_ns for p in (big, small, zeta_file)}
+                  and not os.path.lexists(gone))
+            code, out = run(None, "size", "ghost")
+            check("size: uninstalled package is an error",
+                  code != 0 and "not installed" in out)
+            check("size: in completion commands", "size" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+def test_free_space():
+    """Install refuses before writing when free space is below the estimate."""
+    old = {k: os.environ.get(k) for k in ("AIRCAKE_ROOT", "AIRCAKE_CONF",
+                                          "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES")}
+    os.environ.pop("AIRCAKE_CONF", None)
+    os.environ.pop("AIRCAKE_INDEX", None)
+    os.environ.pop("AIRCAKE_FREE_SPACE_BYTES", None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            root = Path(tmp)
+            payload = {"bin/spacey": b"#!/bin/sh\necho spacey\n"}
+            meta = {
+                "format": 2, "name": "spacey", "version": "1.0.0", "release": 1,
+                "arch": ["any"], "license": "MIT",
+                "description": "free-space test package",
+                "requires": {}, "conflicts": [], "provides": [],
+            }
+            airp = root / "spacey-1.0.0.airp"
+            with zipfile.ZipFile(airp, "w") as zf:
+                zf.writestr("package.json", json.dumps(meta, indent=2) + "\n")
+                info = zipfile.ZipInfo("files/bin/spacey")
+                info.external_attr = 0o755 << 16
+                zf.writestr(info, payload["bin/spacey"])
+            code, out = run(None, "init")
+            check("free-space: scratch root init", code == 0)
+            dest = root / "usr/local/bin/spacey"
+            os.environ["AIRCAKE_FREE_SPACE_BYTES"] = "1"
+            code, out = run(None, "install", str(airp))
+            check("free-space: forced small limit refuses with package, needs, free",
+                  code != 0 and "spacey" in out and "needs" in out
+                  and "bytes free" in out and "not enough free disk space" in out
+                  and not dest.exists() and "spacey" not in aircake.load_db()
+                  and not (root / "var/lib/aircake/staging/spacey").exists())
+            check("free-space: refusal wrote no transaction or journal",
+                  not (root / "var/lib/aircake/journal.json").exists()
+                  and not (root / "var/lib/aircake/transaction.json").exists()
+                  and not (root / "var/lib/aircake/transaction").exists())
+            os.environ.pop("AIRCAKE_FREE_SPACE_BYTES", None)
+            code, out = run(None, "install", str(airp))
+            check("free-space: real free space lets the install complete",
+                  code == 0 and dest.is_file()
+                  and dest.read_bytes() == payload["bin/spacey"]
+                  and "spacey" in aircake.load_db())
+    finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 if __name__ == "__main__":
     sys.exit(main())
