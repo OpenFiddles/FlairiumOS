@@ -715,6 +715,7 @@ def main():
     test_mark()
     test_export()
     test_import()
+    test_provides()
     test_size()
     test_free_space()
     test_dry_run()
@@ -1810,6 +1811,58 @@ def test_import():
             os.environ.pop("AIRCAKE_ROOT", None)
         else:
             os.environ["AIRCAKE_ROOT"] = old
+
+def test_provides():
+    """aircake provides: virtual-name census, ambiguity + shadowing flags."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "files": [], "links": []}
+            aircake.save_db({
+                "app": {**rec, "reason": "explicit", "version": "2.0",
+                        "provides": ["app"]},
+                "mailone": {**rec, "reason": "explicit",
+                            "provides": ["mail-reader", "app"]},
+                "mailtwo": {**rec, "reason": "dependency",
+                            "provides": ["mail-reader"]},
+                "lib": {**rec, "reason": "dependency"},
+            })
+            code, out = run(None, "provides", "--json")
+            report = json.loads(out) if code == 0 else {}
+            rows = {r["name"]: r for r in report.get("virtual_names", [])}
+            check("provides: census flags ambiguous + shadowing, self-provide ignored",
+                  code == 0 and report.get("count") == 2
+                  and report.get("ambiguous") == ["mail-reader"]
+                  and report.get("shadowing") == ["app"]
+                  and [p["package"] for p in rows["mail-reader"]["providers"]]
+                      == ["mailone", "mailtwo"]
+                  and [p["package"] for p in rows["app"]["providers"]] == ["mailone"])
+            code, out = run(None, "provides", "mail-reader")
+            check("provides: one virtual name names providers + ambiguity",
+                  code == 0 and "virtual name" in out and "mailone" in out
+                  and "More than one provider" in out)
+            code, out = run(None, "provides", "app", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("provides: real package wins over providers",
+                  code == 0 and report.get("is_real_package") is True
+                  and report.get("real_version") == "2.0"
+                  and report.get("shadows_real_package") is True)
+            code, out = run(None, "provides", "nope")
+            check("provides: unknown name errors honestly",
+                  code != 0 and "nothing installed answers to nope" in out)
+            aircake.save_db({"lib": {**rec, "reason": "dependency"}})
+            code, out = run(None, "provides")
+            check("provides: empty census said plainly",
+                  code == 0 and "No virtual names" in out)
+            check("provides: in completion commands", "provides" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""

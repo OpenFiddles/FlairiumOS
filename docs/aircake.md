@@ -39,6 +39,7 @@ aircake mark hello --explicit  # you meant to keep it (autoremove-safe)
 aircake mark hello --dependency # hand it back to autoremove
 aircake export [--json]        # Travel Kit: explicit apps to rebuild
 aircake import kit.json [--json] # Travel Kit rebuild plan (read-only)
+aircake provides [mail-reader] # who answers to a virtual name?
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -496,6 +497,18 @@ differences — with the exact `aircake install …` / `aircake mark …
 holds nothing itself; virtual names resolve through `provides`, duplicate
 and unsafe names are refused or de-duplicated plainly, and `--json`
 prints the same plan for Flair Store.
+
+## Virtual names
+
+`aircake provides` is the read-only map of virtual names: packages may
+`provides` an alias (say `mail-reader`) that other packages require, and
+the census lists every alias with its provider(s). An alias with more
+than one provider is flagged ambiguous — AirCake resolves to the first,
+so removing it would hand the name to the next — and an alias that is
+also a real installed package is flagged as shadowing it (the real
+package wins). `aircake provides <name>` answers for one name: real
+package, virtual provider(s), or an honest error when nothing installed
+answers to it. `--json` prints the same data for Flair Store.
 
 ## Dry run
 

@@ -2574,6 +2574,91 @@ def cmd_import(args):
     print("Read-only plan: nothing was installed or changed.")
 
 
+def provides_report(name: str = None, packages: dict = None) -> dict:
+    """Who answers to which virtual name? Read-only provides census.
+
+    A package may `provides` a virtual name (say `mail-reader`) that
+    other packages require; this is the plain map of those aliases.
+    With no name every virtual name is listed with its provider(s);
+    names with more than one provider are flagged ambiguous (AirCake
+    resolves to the first, so the owner should know), and a virtual
+    name that also is a real installed package is flagged as shadowing
+    it. With a name, just that name is answered: real package, virtual
+    provider(s), or an honest error when nobody answers to it. A
+    package providing its own name is not counted as its own provider.
+    """
+    if packages is None:
+        packages = load_db()
+    virtual = {}
+    for pkg in sorted(packages):
+        rec = packages[pkg]
+        provided = rec.get("provides") if isinstance(rec.get("provides"), list) else []
+        for alias in provided:
+            if not isinstance(alias, str):
+                continue
+            alias = alias.lower()
+            if alias == pkg:
+                continue
+            reason = rec.get("reason") if rec.get("reason") in ("explicit", "dependency") else "unknown"
+            virtual.setdefault(alias, []).append(
+                {"package": pkg, "version": rec.get("version"), "reason": reason})
+    def row(alias):
+        providers = virtual.get(alias, [])
+        return {"name": alias, "providers": providers,
+                "ambiguous": len(providers) > 1,
+                "shadows_real_package": alias in packages}
+    if name is None:
+        rows = [row(alias) for alias in sorted(virtual)]
+        return {"virtual_names": rows, "count": len(rows),
+                "ambiguous": [r["name"] for r in rows if r["ambiguous"]],
+                "shadowing": [r["name"] for r in rows if r["shadows_real_package"]]}
+    wanted = name.lower()
+    if wanted not in packages and wanted not in virtual:
+        raise ValueError(f"nothing installed answers to {wanted} "
+                         "(not a real package, and no package provides it)")
+    report = row(wanted)
+    report["is_real_package"] = wanted in packages
+    report["real_version"] = packages[wanted].get("version") if wanted in packages else None
+    return report
+
+def cmd_provides(args):
+    report = provides_report(args.name)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    def provider_text(providers):
+        return ", ".join(f"{p['package']} {p['version']} ({p['reason']})"
+                         for p in providers)
+    if args.name is not None:
+        if report["is_real_package"]:
+            print(f"{report['name']} {report['real_version']} is a real installed package.")
+            if report["providers"]:
+                print(f"  Also provided by: {provider_text(report['providers'])} "
+                      "(the real package wins).")
+        else:
+            print(f"{report['name']} is a virtual name, provided by: "
+                  f"{provider_text(report['providers'])}.")
+            if report["ambiguous"]:
+                print("  More than one provider — AirCake resolves to the first; "
+                      "removing it would hand the name to the next.")
+        return
+    if not report["virtual_names"]:
+        print("No virtual names here — every installed package answers "
+              "only to its own name.")
+        return
+    for row in report["virtual_names"]:
+        flags = ""
+        if row["ambiguous"]:
+            flags += " (ambiguous: more than one provider)"
+        if row["shadows_real_package"]:
+            flags += " (also a real package — the real one wins)"
+        print(f"{row['name']} <- {provider_text(row['providers'])}{flags}")
+    print(f"{report['count']} virtual name(s)"
+          + (f", {len(report['ambiguous'])} ambiguous" if report["ambiguous"] else "")
+          + (f", {len(report['shadowing'])} shadowing a real package"
+             if report["shadowing"] else "") + ".")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -3528,7 +3613,7 @@ def cmd_upgrade_plan(args, client: ForgeClient):
     print("[AirCake] Dry run: nothing upgraded.")
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -3635,6 +3720,9 @@ def main(argv=None, client: ForgeClient = None):
     im = sub.add_parser("import", help="Travel Kit rebuild plan (read-only; installs nothing)")
     im.add_argument("file", help="travel-kit.json from aircake export, or a plain name list")
     im.add_argument("--json", action="store_true", help="print the plan as JSON")
+    pv = sub.add_parser("provides", help="who answers to a virtual name (no name = census)")
+    pv.add_argument("name", nargs="?", help="virtual (or real) name to look up")
+    pv.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -3858,6 +3946,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_export(args)
         elif args.cmd == "import":
             cmd_import(args)
+        elif args.cmd == "provides":
+            cmd_provides(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
