@@ -729,6 +729,7 @@ def main():
     test_conflicts()
     test_cycles()
     test_leaves()
+    test_age()
     test_size()
     test_free_space()
     test_dry_run()
@@ -2043,6 +2044,75 @@ def test_leaves():
                   code == 0 and "No leaves" in out)
             check("leaves: in completion commands",
                   "leaves" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_age():
+    """aircake age: oldest first, unknown/future honest, --days filter."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "reason": "explicit", "requires": {},
+                   "provides": [], "conflicts": [], "files": [], "links": []}
+            pkgs = {"old-app": dict(rec),
+                    "new-app": {**rec, "hold": {"reason": "pinned"}},
+                    "mystery": dict(rec), "skewed": dict(rec)}
+            now = 1_800_000_000
+            day = 86400
+            receipts = [
+                {"package": "old-app", "action": "install",
+                 "time": now - 100 * day},
+                {"package": "old-app", "action": "upgrade",
+                 "time": now - 40 * day},
+                {"package": "old-app", "action": "remove",
+                 "time": now - 1 * day},
+                {"package": "new-app", "action": "repair",
+                 "time": now - 2 * day},
+                {"package": "skewed", "action": "install",
+                 "time": now + 3 * day},
+                {"package": "gone", "action": "install",
+                 "time": now - 999 * day},
+            ]
+            report = aircake.age_report(pkgs, receipts, now=now)
+            check("age: unknown first, then oldest, future last",
+                  [r["package"] for r in report["packages"]]
+                  == ["mystery", "old-app", "new-app", "skewed"]
+                  and report["unknown"] == 1 and report["future"] == 1)
+            by_name = {r["package"]: r for r in report["packages"]}
+            check("age: last install/upgrade/repair wins, remove ignored",
+                  by_name["old-app"]["age_days"] == 40
+                  and by_name["old-app"]["last_action"] == "upgrade"
+                  and by_name["new-app"]["age_days"] == 2
+                  and by_name["new-app"]["held"] is True
+                  and by_name["mystery"]["age_days"] is None
+                  and by_name["skewed"]["future"] is True)
+            filtered = aircake.age_report(pkgs, receipts, now=now,
+                                          min_days=30)
+            check("age: --days keeps old + unknown, drops young/future",
+                  [r["package"] for r in filtered["packages"]]
+                  == ["mystery", "old-app"])
+            try:
+                aircake.age_report(pkgs, receipts, now=now, min_days=-1)
+                refused = False
+            except ValueError:
+                refused = True
+            check("age: negative --days refused", refused)
+            aircake.save_db({"fresh": dict(rec), "mystery": dict(rec)})
+            aircake.record_receipt("install", "fresh", None, "1.0")
+            code, out = run(None, "age")
+            check("age: CLI text honest, upgrades nothing",
+                  code == 0 and "age unknown" in out
+                  and "last install today" in out
+                  and "upgraded nothing" in out)
+            code, out = run(None, "age", "--days", "-1")
+            check("age: CLI negative --days errors", code != 0)
+            check("age: in completion commands",
+                  "age" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

@@ -44,6 +44,7 @@ aircake provides [mail-reader] # who answers to a virtual name?
 aircake conflicts [hello]    # installed packages that cannot coexist
 aircake cycles [hello]       # requirement loops, named as a path
 aircake leaves [--json]      # packages nothing else needs
+aircake age [--days N] [--json] # how long since each package last changed
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```
@@ -546,6 +547,18 @@ export` packs — and orphans, dependency-marked packages needed by
 nobody, which is exactly what `aircake autoremove` would sweep.
 Held packages are marked `(held)`, never hidden; `--json` prints
 the same data for Flair Store. It removes nothing.
+
+`aircake age` is the read-only last-change census: how long since
+each installed package last changed, oldest first, from its newest
+Ember Receipt with an install/upgrade/repair action. A package with
+no such receipt is reported as age unknown — it predates Ember
+Receipts or arrived another way — never guessed; a future-dated
+receipt is flagged as clock skew instead of trusted. `--days N`
+keeps only packages at least N days old, plus the unknowns (their
+age cannot be proven younger); held packages are marked, never
+hidden; `--json` prints the same data for Flair Store. Age is not
+outdatedness — a package can be old and current — so it upgrades
+nothing; `aircake outdated` shows what could update.
 
 ## Repair
 

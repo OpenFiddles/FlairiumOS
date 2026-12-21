@@ -2971,6 +2971,96 @@ def cmd_leaves(args):
               "it removed nothing.")
 
 
+def age_report(packages: dict = None, receipts: list = None,
+               now: int = None, min_days: int = None) -> dict:
+    """How long since each installed package last changed, oldest first.
+
+    Read-only. The last Ember Receipt naming a package with an
+    install/upgrade/repair action is its last-change time; a package
+    with no such receipt predates Ember Receipts (or arrived another
+    way) and is reported as unknown age, never guessed. A receipt
+    timestamped in the future is flagged as clock skew, not hidden.
+    ``min_days`` keeps only packages at least that old, plus the
+    unknowns (their age cannot be proven younger). Held packages are
+    marked, never hidden. Reports only; upgrades nothing — for what
+    *could* update, see ``aircake outdated``.
+    """
+    if packages is None:
+        packages = load_db()
+    if receipts is None:
+        receipts = load_receipts()
+    if now is None:
+        now = int(time.time())
+    if min_days is not None and min_days < 0:
+        raise ValueError("--days must be 0 or more")
+    last = {}
+    for entry in receipts:
+        name = entry.get("package")
+        if name in packages and entry.get("action") in (
+                "install", "upgrade", "repair"):
+            when = entry.get("time")
+            if isinstance(when, (int, float)) and not isinstance(when, bool):
+                last[name] = entry  # later receipts win: the newest story
+    held = held_packages(packages)
+    rows = []
+    for pkg in sorted(packages):
+        entry = last.get(pkg)
+        row = {"package": pkg,
+               "version": packages[pkg].get("version") or "unknown",
+               "held": pkg in held,
+               "last_change": None, "last_action": None,
+               "age_days": None, "future": False}
+        if entry is not None:
+            when = int(entry["time"])
+            row["last_change"] = when
+            row["last_action"] = entry.get("action")
+            row["future"] = when > now
+            row["age_days"] = max(0, (now - when) // 86400)
+        rows.append(row)
+    # Oldest first; unknowns lead (unprovable age), future-dated last.
+    rows.sort(key=lambda r: (r["age_days"] is not None, r["future"],
+                             -(r["age_days"] or 0), r["package"]))
+    shown = rows if min_days is None else [
+        r for r in rows
+        if r["age_days"] is None or r["age_days"] >= min_days]
+    return {"installed": len(packages), "now": now,
+            "min_days": min_days, "packages": shown,
+            "unknown": sum(1 for r in rows if r["age_days"] is None),
+            "future": sum(1 for r in rows if r["future"])}
+
+def cmd_age(args):
+    report = age_report(min_days=args.days)
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["installed"]:
+        print("No packages installed, so nothing has an age yet.")
+        return
+    for row in report["packages"]:
+        held = " (held)" if row["held"] else ""
+        if row["age_days"] is None:
+            print(f"  {row['package']} {row['version']}{held} — "
+                  "age unknown (no Ember Receipt; predates receipts?)")
+        elif row["future"]:
+            when = time.strftime("%Y-%m-%d",
+                                 time.localtime(row["last_change"]))
+            print(f"  {row['package']} {row['version']}{held} — "
+                  f"last {row['last_action']} dated {when}, in the "
+                  "future (clock skew?); age not trusted")
+        else:
+            days = row["age_days"]
+            span = "today" if days == 0 else \
+                "1 day ago" if days == 1 else f"{days} days ago"
+            print(f"  {row['package']} {row['version']}{held} — "
+                  f"last {row['last_action']} {span}")
+    scope = f" at least {args.days} day(s) old (plus unknowns)" \
+        if args.days is not None else ""
+    print(f"{len(report['packages'])} of {report['installed']} "
+          f"installed package(s){scope}, oldest first; "
+          f"{report['unknown']} unknown age. Age only reports; "
+          "it upgraded nothing (`aircake outdated` shows updates).")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -4126,7 +4216,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4250,6 +4340,10 @@ def main(argv=None, client: ForgeClient = None):
     cy.add_argument("--json", action="store_true", help="print the report as JSON")
     lv = sub.add_parser("leaves", help="packages nothing else needs (roots vs orphans)")
     lv.add_argument("--json", action="store_true", help="print the report as JSON")
+    ag = sub.add_parser("age", help="how long since each package last changed")
+    ag.add_argument("--days", type=int, default=None,
+                    help="only packages at least this many days old (plus unknowns)")
+    ag.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4458,6 +4552,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_cycles(args)
         elif args.cmd == "leaves":
             cmd_leaves(args)
+        elif args.cmd == "age":
+            cmd_age(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
