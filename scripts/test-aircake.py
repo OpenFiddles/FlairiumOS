@@ -187,6 +187,22 @@ def main():
         check("info", code == 0 and "2.0.0" in out and "installed" in out)
         code, out = run(client, "verify")
         check("verify ok", code == 0 and "app: ok" in out)
+        code, out = run(client, "verify", "--json")
+        report = json.loads(out) if code == 0 else {}
+        check("verify --json: clean system, empty problem lists, exit 0",
+              code == 0 and report.get("checked") == 2
+              and report.get("failed") == 0
+              and [row.get("name") for row in report.get("packages", [])]
+              == ["app", "libfoo"]
+              and all(row.get("ok") is True and row.get("problems") == []
+                      for row in report.get("packages", [])))
+        code, out = run(client, "verify", "app", "--json")
+        report = json.loads(out) if code == 0 else {}
+        check("verify <pkg> --json: one clean package, exit 0",
+              code == 0 and report.get("checked") == 1
+              and report.get("failed") == 0
+              and report.get("packages") == [{"name": "app", "ok": True,
+                                              "problems": []}])
 
         # ---- ownership conflict refusal
         code, out = run(client, "install", "evil")
@@ -2536,6 +2552,22 @@ def test_repair():
                   and "changed " + str(bad_path) in out
                   and "changed " + str(link_path) in out
                   and f"changed {mode_path} (mode)" in out)
+            code, out = run(client, "verify", "librepair", "--json")
+            try:
+                report, _ = json.JSONDecoder().raw_decode(out)
+            except ValueError:
+                report = {}
+            rows = report.get("packages") or []
+            problems = rows[0].get("problems", []) if rows else []
+            check("verify --json: names the broken package, checks and paths",
+                  code != 0 and report.get("checked") == 1
+                  and report.get("failed") == 1
+                  and rows == [{"name": "librepair", "ok": False,
+                                "problems": problems}]
+                  and {"check": "missing", "path": str(del_path)} in problems
+                  and {"check": "hash", "path": str(bad_path)} in problems
+                  and {"check": "symlink", "path": str(link_path)} in problems
+                  and {"check": "mode", "path": str(mode_path)} in problems)
 
             code, out = run(client, "repair", "librepair")
             check("repair: named package repaired in place",

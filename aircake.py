@@ -4028,22 +4028,22 @@ def cmd_upgrade_plan(args, client: ForgeClient):
         print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
     print("[AirCake] Dry run: nothing upgraded.")
 
-def verify_package_record(record: dict) -> list:
-    """Problems with an installed package's files and links (verify's checks)."""
+def verify_problems(record: dict) -> list:
+    """Structured problems with an installed package: check name and path."""
     problems = []
     for f in record.get("files", []):
         dest = Path(f["path"])
         if dest.is_symlink():
-            problems.append(f"changed {f['path']}")
+            problems.append({"check": "symlink", "path": f["path"]})
         elif not dest.exists():
-            problems.append(f"missing {f['path']}")
+            problems.append({"check": "missing", "path": f["path"]})
         else:
             st = dest.stat()
             if hashlib.sha256(dest.read_bytes()).hexdigest() != f["sha256"]:
-                problems.append(f"changed {f['path']}")
+                problems.append({"check": "hash", "path": f["path"]})
             if ("uid" in f and "gid" in f
                     and (st.st_uid, st.st_gid) != (f["uid"], f["gid"])):
-                problems.append(f"changed {f['path']} (owner)")
+                problems.append({"check": "uid/gid", "path": f["path"]})
             want_mode = f.get("mode")
             if isinstance(want_mode, str):
                 try:
@@ -4051,17 +4051,45 @@ def verify_package_record(record: dict) -> list:
                 except ValueError:
                     want_mode = int(want_mode)
             if want_mode is not None and stat.S_IMODE(st.st_mode) != (int(want_mode) & 0o7777):
-                problems.append(f"changed {f['path']} (mode)")
+                problems.append({"check": "mode", "path": f["path"]})
     for link in record.get("links", []):
         dest = Path(link["path"])
         if not dest.is_symlink():
             if os.path.lexists(dest):
-                problems.append(f"changed {link['path']}")
+                problems.append({"check": "symlink", "path": link["path"]})
             else:
-                problems.append(f"missing {link['path']}")
+                problems.append({"check": "missing", "path": link["path"]})
         elif os.readlink(dest) != link["target"]:
-            problems.append(f"changed {link['path']}")
+            problems.append({"check": "symlink", "path": link["path"]})
     return problems
+
+
+def _verify_problem_text(problem: dict) -> str:
+    """The plain-text line fragment for one structured verify problem."""
+    check, path = problem["check"], problem["path"]
+    if check == "missing":
+        return f"missing {path}"
+    if check == "mode":
+        return f"changed {path} (mode)"
+    if check == "uid/gid":
+        return f"changed {path} (owner)"
+    return f"changed {path}"
+
+
+def verify_package_record(record: dict) -> list:
+    """Problems with an installed package's files and links (verify's checks)."""
+    return [_verify_problem_text(p) for p in verify_problems(record)]
+
+
+def verify_report(packages: dict, names: list) -> dict:
+    """Read-only verify report: checked/failed counts and per-package problems."""
+    rows = []
+    for name in names:
+        problems = verify_problems(packages[name])
+        rows.append({"name": name, "ok": not problems, "problems": problems})
+    return {"checked": len(rows),
+            "failed": sum(1 for row in rows if not row["ok"]),
+            "packages": rows}
 
 
 def _repair_targets(args, packages: dict) -> list:
@@ -4269,7 +4297,9 @@ def main(argv=None, client: ForgeClient = None):
     up.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
     sub.add_parser("info").add_argument("pkg")
     sub.add_parser("installed")
-    sub.add_parser("verify").add_argument("pkg", nargs="?")
+    vf = sub.add_parser("verify", help="re-hash installed files and check modes, owners, symlinks")
+    vf.add_argument("pkg", nargs="?")
+    vf.add_argument("--json", action="store_true", help="print the report as JSON")
     rp = sub.add_parser("repair", help="repair damaged installed packages (--dry-run shows the plan)")
     rp.add_argument("pkg", nargs="*")
     rp.add_argument("--dry-run", action="store_true", help="show the plan; repair nothing")
@@ -4494,17 +4524,23 @@ def main(argv=None, client: ForgeClient = None):
                     print(f"{key:<12} {shown[key]}")
             print(f"{'installed':<12} {installed['version'] if installed else 'no'}")
         elif args.cmd == "verify":
-            packages = load_db()
+            packages = load_db(read_only=True)
             names = [args.pkg.lower()] if args.pkg else sorted(packages)
-            bad = 0
             for name in names:
                 if name not in packages:
                     raise ValueError(f"{name} is not installed")
-                problems = verify_package_record(packages[name])
-                print(f"{name}: {'ok' if not problems else '; '.join(problems)}")
-                bad += bool(problems)
-            if bad:
-                raise ValueError(f"{bad} package(s) failed verification")
+            report = verify_report(packages, names)
+            if args.json:
+                print(json.dumps(report, indent=2))
+            else:
+                for row in report["packages"]:
+                    if row["ok"]:
+                        print(f"{row['name']}: ok")
+                    else:
+                        text = "; ".join(_verify_problem_text(p) for p in row["problems"])
+                        print(f"{row['name']}: {text}")
+            if report["failed"]:
+                raise ValueError(f"{report['failed']} package(s) failed verification")
         elif args.cmd == "repair":
             if args.json and not args.dry_run:
                 raise ValueError("--json is only for --dry-run plans")

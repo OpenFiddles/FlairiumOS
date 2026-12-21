@@ -18,7 +18,7 @@ aircake install hello          # dependencies resolved and installed first
 aircake install hello --dry-run [--json] # show the plan; write nothing
 aircake installed              # what is on this system
 aircake upgrade [hello] --dry-run [--json] # show the upgrade plan; write nothing
-aircake verify                 # re-hash files, check symlink targets
+aircake verify [pkg] [--json]  # re-hash files, check modes, owners, symlink targets
 aircake repair [pkg ...] [--dry-run] [--json] # put back damaged files; not an upgrade
 aircake remove hello --dry-run [--json] # show what would go; write nothing
 aircake remove hello           # refused while something requires it
@@ -559,6 +559,24 @@ age cannot be proven younger); held packages are marked, never
 hidden; `--json` prints the same data for Flair Store. Age is not
 outdatedness — a package can be old and current — so it upgrades
 nothing; `aircake outdated` shows what could update.
+
+## Verify
+
+`aircake verify [pkg]` re-hashes every recorded file of installed packages
+(SHA-256) and checks mode, uid/gid, symlink presence and target. With no
+package it checks everything installed; with a name it checks only that
+package. It prints one line per package — `name: ok` or `name: problem;
+problem` — and exits non-zero when any package fails.
+
+`aircake verify --json` (and `aircake verify <pkg> --json`) prints one JSON
+document for Flair Store: `checked` and `failed` counts and `packages`, each
+with `name`, `ok` and `problems` as a list of `{"check", "path"}` objects.
+`check` is one of `hash`, `mode`, `uid/gid`, `symlink` or `missing`. The
+non-zero exit stays on failure, so a script can read the damaged packages and
+their problems from the JSON instead of one error line.
+
+Verify is read-only: it never repairs, installs or removes anything, writes no
+receipt and never touches the package database.
 
 ## Repair
 
