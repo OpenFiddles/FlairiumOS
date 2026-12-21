@@ -224,6 +224,14 @@ start. The environment variable `FLARIUM_SETTINGS_APPLY_TOOL` overrides
 the apply tool name; the boot proof uses it only to exercise the real
 missing-tool error path.
 
+**Support card.** `flarium-settings support-card [--json]` prints a
+paste-safe "about this machine" card for help questions: OS, Settings
+version, arch, kernel release, desktop profile, appearance, night
+colour and the recorded build name/id/commit/date. Only allow-listed,
+sanitised values appear — never a username, hostname, home path,
+address, serial or free-form config value; anything unsafe or missing
+reads `unknown` / `not recorded`, never a guess.
+
 **Window.** The window sends actions to the Rust backend over a
 token-protected loopback HTTP bridge and stays open while an action
 runs. It shows the running state ("Working: ..."), then the result or

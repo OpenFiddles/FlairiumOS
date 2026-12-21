@@ -354,8 +354,12 @@ fn run_cmd(bin: &str, args: &[&str]) -> i32 {
     }
 }
 
+fn build_file() -> PathBuf {
+    PathBuf::from(env::var("FLARIUM_BUILD_FILE").unwrap_or_else(|_| "/etc/flarium-build".into()))
+}
+
 fn about_text() -> String {
-    let text = fs::read_to_string("/etc/flarium-build").unwrap_or_default();
+    let text = fs::read_to_string(build_file()).unwrap_or_default();
     let mut out = String::new();
     for key in ["NAME", "ID", "COMMIT", "BRANCH", "DATE", "BUILT", "ARCH"] {
         for line in text.lines() {
@@ -366,6 +370,61 @@ fn about_text() -> String {
     }
     if out.is_empty() { out.push_str("FlairiumOS build information is not available.\n"); }
     out
+}
+
+// Paste-safe support card: only allow-listed, sanitised values. Never a
+// username, hostname, home path, IP, serial or free-form config value, so
+// it can be pasted into a help question as-is.
+fn clean_value(raw: Option<String>) -> Option<String> {
+    let v = raw?;
+    let v = v.trim().trim_matches('"').trim();
+    if v.is_empty() || v.len() > 64 { return None; }
+    if v.chars().all(|c| c.is_ascii_alphanumeric() || " .+_-".contains(c)) {
+        Some(v.to_string())
+    } else {
+        None
+    }
+}
+
+fn one_of(raw: Option<String>, allowed: &[&str]) -> String {
+    match clean_value(raw) {
+        Some(v) if allowed.contains(&v.as_str()) => v,
+        _ => "unknown".into(),
+    }
+}
+
+fn support_card() -> Vec<(String, String)> {
+    let build = build_file();
+    let mut rows: Vec<(String, String)> = vec![
+        ("os".into(), "FlairiumOS".into()),
+        ("settings".into(), VERSION.into()),
+        ("arch".into(), std::env::consts::ARCH.into()),
+        ("kernel".into(), clean_value(fs::read_to_string("/proc/sys/kernel/osrelease").ok())
+            .unwrap_or_else(|| "unknown".into())),
+        ("profile".into(), one_of(read_key(&setup_conf(), "DESKTOP_PROFILE"),
+            &["full", "light", "minimal"])),
+        ("appearance".into(), one_of(Some(appearance()), &["ember", "breeze"])),
+        ("night".into(), one_of(Some(night()), &["on", "off"])),
+    ];
+    for (label, key) in [("build name", "NAME"), ("build id", "ID"),
+        ("build commit", "COMMIT"), ("build date", "DATE")] {
+        rows.push((label.into(), clean_value(read_key(&build, key))
+            .unwrap_or_else(|| "not recorded".into())));
+    }
+    rows
+}
+
+fn cmd_support_card(json: bool) -> i32 {
+    let rows = support_card();
+    if json {
+        let parts: Vec<String> = rows.iter()
+            .map(|(k, v)| format!("{}:{}", json_escape(k), json_escape(v))).collect();
+        println!("{{{}}}", parts.join(","));
+    } else {
+        println!("FlairiumOS support card (safe to paste: no names, paths or addresses)");
+        for (k, v) in &rows { println!("{k}: {v}"); }
+    }
+    0
 }
 
 fn wallpaper_path() -> Option<PathBuf> {
@@ -410,6 +469,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings show\n\
        flarium-settings appearance ember|breeze\n\
        flarium-settings night on|off\n\
+       flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
 }
@@ -764,6 +824,11 @@ fn main() {
                 }
             },
             None => { eprintln!("flarium-settings: night needs on or off"); 2 }
+        },
+        Some("support-card") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_support_card(false),
+            Some("--json") if args.len() == 2 => cmd_support_card(true),
+            _ => { eprintln!("flarium-settings: support-card takes only --json"); 2 }
         },
         Some("update") => run_cmd("flarium-update", &["check"]),
         Some(other) => { eprintln!("flarium-settings: unknown command: {other}"); usage(); 2 }
