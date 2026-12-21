@@ -16,6 +16,7 @@ aircake search hello           # filter
 aircake info hello             # metadata + installed state
 aircake install hello          # dependencies resolved and installed first
 aircake install hello --dry-run [--json] # show the plan; write nothing
+aircake install <pkg> --version <VERSION> [--no-hold] [--dry-run] [--json]
 aircake installed              # what is on this system
 aircake upgrade [hello] --dry-run [--json] # show the upgrade plan; write nothing
 aircake verify [pkg] [--json]  # re-hash files, check modes, owners, symlink targets
@@ -318,6 +319,16 @@ aircake change github:OpenFiddles/Flairium-KDE@main
 aircake change https://example.org/flairium/index.json
 ```
 
+**Verified index history.** `aircake update` saves each verified merged index
+under `/var/lib/aircake/index-history/<UTC timestamp>.json` (mode 0644) with a
+`<timestamp>.sha256` sidecar. AirCake keeps the newest 10 snapshots and removes
+the rest. A saved copy is used only when its bytes still match its sidecar.
+`aircake update` is the only command that adds a history file, and an index
+that failed its signature check is never saved. The history is what lets
+`aircake install <pkg> --version <ver>` find an older version after the index
+has moved on. Ten snapshots mean roughly ten copies of the index JSON on disk,
+so the folder grows with the index size but is capped at ten files.
+
 **Extra sources** are other mirrors or third-party repositories. They are
 **disabled by default**: adding one changes nothing until it is enabled, and
 enabling prints a trust warning.
@@ -376,8 +387,13 @@ aircake receipt --json     # machine-readable (the Store can show these)
 aircake receipt --verify   # prove the whole chain is intact
 ```
 
-Receipts are a record, not a rollback mechanism: they name what changed and
-when. A receipt write failure never fails a committed install/remove — it
+A version install that moves a package to an older version writes a receipt
+with action `downgrade` and both the from and to versions, so `aircake history`
+and `aircake receipt --verify` cover it like any other change.
+
+Receipts are a record, not a rollback mechanism by themselves: they name what
+changed and when. To actually go back, use `aircake install <pkg> --version`
+(see "Going back a version"). A receipt write failure never fails a committed install/remove — it
 warns instead — and AirCake refuses to extend a chain that no longer
 verifies.
 
@@ -424,6 +440,36 @@ backup, compare two machines); `aircake snapshot --check mine.json` lists
 what was added (`+`), removed (`-`) or changed version (`~`) since, and
 exits nonzero when anything differs. It is read-only: comparing never
 installs or removes anything to make the system match.
+
+## Going back a version
+
+`aircake install <pkg> --version <VERSION>` installs exactly that version
+through the normal install path (same unpack, trust, conflict, free-space and
+rollback-journal checks as a normal install). AirCake looks for the version in
+the current index first, then in the verified index history, newest file
+first. It never silently installs a different version: if a package named is
+not at that version anywhere, the whole command is refused, each missing
+package is named with the versions it can offer instead, and nothing changes.
+If the version is in the history but its `.airp` artifact is gone from the
+source, that package is refused with the reason and the system is left as it
+was.
+
+A downgraded package keeps its `reason` (explicit or dependency) and its hold
+state. By default AirCake then holds the package with the reason
+`downgraded to <version>`, so `aircake outdated` shows it as `(held)` and
+`aircake upgrade` skips it instead of quietly undoing the downgrade. Pass
+`--no-hold` to skip that automatic hold. The receipt records action
+`downgrade` with the from and to versions.
+
+`--dry-run` and `--json` show the plan in the same shape as the install plan:
+package, from version, to version, download and unpacked bytes, free space,
+and which index history file the version came from. It ends with
+`[AirCake] Dry run: nothing installed.`
+
+This only works while a verified index history still names the version and
+its artifact is still reachable. The history keeps the newest 10 verified
+snapshots; after that an older version falls out and cannot be installed with
+`--version`.
 
 ## Holds
 

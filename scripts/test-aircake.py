@@ -755,6 +755,7 @@ def main():
     test_free_space()
     test_dry_run()
     test_repair()
+    test_downgrade()
 
     print()
     if FAILURES:
@@ -3085,6 +3086,310 @@ def test_repair():
             check("repair: receipt chain verifies at end",
                   code == 0 and "chain ok" in out)
     finally:
+        for key, value in old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def test_downgrade():
+    """aircake install --version: real signed local index, real .airp files, real root."""
+    import functools, http.server, threading
+    old = {k: os.environ.get(k) for k in (
+        "AIRCAKE_ROOT", "AIRCAKE_CONF", "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES")}
+    for key in ("AIRCAKE_CONF", "AIRCAKE_INDEX", "AIRCAKE_FREE_SPACE_BYTES"):
+        os.environ.pop(key, None)
+    server = None
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            root = tmp / "root"
+            root.mkdir()
+            os.environ["AIRCAKE_ROOT"] = str(root)
+            www = tmp / "www"
+            www.mkdir()
+            unserved = tmp / "unserved"
+            unserved.mkdir()
+            repo = www  # the signed index and the .airp files are served from here
+
+            class Quiet(http.server.SimpleHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+
+            handler = functools.partial(Quiet, directory=str(www))
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            base = f"http://127.0.0.1:{server.server_address[1]}"
+            os.environ["AIRCAKE_INDEX"] = base + "/index.json"
+
+            key_path = tmp / "keys/demo.key"
+            pub_path = tmp / "keys/demo.pub"
+            code, out = run(None, "keygen", "--secret", str(key_path),
+                            "--public", str(pub_path))
+            check("downgrade: throwaway signing key", code == 0)
+            trusted = root / "etc/aircake/trusted-keys"
+            trusted.mkdir(parents=True, exist_ok=True)
+            (trusted / "demo.pub").write_text(pub_path.read_text())
+
+            payload1 = {
+                "bin/demo": b"#!/bin/sh\necho demo 1.0.0\n",
+                "share/demo/version.txt": b"1.0.0\n",
+                "share/demo/only-v1.txt": b"v1 only\n",
+            }
+            payload2 = {
+                "bin/demo": b"#!/bin/sh\necho demo 1.1.0\n",
+                "share/demo/version.txt": b"1.1.0\n",
+                "share/demo/only-v2.txt": b"v2 only\n",
+            }
+
+            def make_airp(version, payload, target_dir=www):
+                meta = {"format": 2, "name": "demo", "version": version,
+                        "release": 1, "arch": ["any"], "license": "MIT",
+                        "description": f"demo {version}", "requires": {},
+                        "conflicts": [], "provides": [],
+                        "sha256": tree_hash(payload)}
+                path = target_dir / f"demo-{version}.airp"
+                with zipfile.ZipFile(path, "w") as zf:
+                    zf.writestr("package.json",
+                                json.dumps(meta, indent=2) + "\n")
+                    for rel, content in payload.items():
+                        info = zipfile.ZipInfo(f"files/{rel}")
+                        info.external_attr = (0o755 if "/bin/" in rel else 0o644) << 16
+                        zf.writestr(info, content)
+                return path
+
+            def publish_index(version, artifact_path, url):
+                data = Path(artifact_path).read_bytes()
+                stub_dir = repo / "packages/demo"
+                stub_dir.mkdir(parents=True, exist_ok=True)
+                (stub_dir / "package.json").write_text(json.dumps({
+                    "format": 2, "name": "demo", "version": version,
+                    "release": 1, "arch": ["any"], "license": "MIT",
+                    "description": f"demo {version}", "requires": {},
+                    "url": url, "sha256": hashlib.sha256(data).hexdigest(),
+                    "size": len(data)}, indent=2) + "\n")
+                return run(None, "index", "--root", str(repo), "--sign",
+                           "--key", str(key_path))
+
+            hist_dir = root / "var/lib/aircake/index-history"
+
+            def history_file_with(version):
+                for path in sorted(hist_dir.glob("*.json")):
+                    try:
+                        data = json.loads(path.read_text())
+                    except ValueError:
+                        continue
+                    entry = data.get("packages", {}).get("demo")
+                    if entry and entry.get("version") == version:
+                        return path
+                return None
+
+            def tree_snapshot(base_path: Path):
+                snap = {}
+                for path in sorted(base_path.rglob("*")):
+                    rel = path.relative_to(base_path).as_posix()
+                    if path.is_symlink():
+                        snap[rel] = "link:" + os.readlink(path)
+                    elif path.is_dir():
+                        snap[rel] = "dir"
+                    else:
+                        snap[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+                return snap
+
+            airp1 = make_airp("1.0.0", payload1)
+            code, out = publish_index("1.0.0", airp1, base + "/demo-1.0.0.airp")
+            check("downgrade: real signed local index v1.0.0", code == 0)
+            code, out = run(None, "update")
+            files = sorted(hist_dir.glob("*.json"))
+            sidecar = hist_dir / (files[0].stem + ".sha256") if files else None
+            check("downgrade: update saves verified index history + sha256 sidecar",
+                  code == 0 and len(files) == 1
+                  and stat.S_IMODE(files[0].stat().st_mode) == 0o644
+                  and sidecar is not None and sidecar.is_file()
+                  and stat.S_IMODE(sidecar.stat().st_mode) == 0o644
+                  and sidecar.read_text().split()[0]
+                      == hashlib.sha256(files[0].read_bytes()).hexdigest())
+
+            code, out = run(None, "install", "demo")
+            usr = root / "usr/local"
+            check("downgrade setup: install 1.0.0", code == 0
+                  and (usr / "bin/demo").read_bytes() == payload1["bin/demo"]
+                  and (usr / "share/demo/version.txt").read_text() == "1.0.0\n")
+
+            airp2 = make_airp("1.1.0", payload2)
+            code, out = publish_index("1.1.0", airp2, base + "/demo-1.1.0.airp")
+            check("downgrade: signed local index moved to v1.1.0", code == 0)
+            code, out = run(None, "update")
+            check("downgrade: history keeps both verified snapshots",
+                  code == 0 and len(sorted(hist_dir.glob("*.json"))) == 2)
+            code, out = run(None, "upgrade", "demo")
+            check("downgrade setup: upgrade to 1.1.0", code == 0
+                  and (usr / "share/demo/version.txt").read_text() == "1.1.0\n"
+                  and (usr / "share/demo/only-v2.txt").exists()
+                  and not (usr / "share/demo/only-v1.txt").exists())
+
+            hist1 = history_file_with("1.0.0")
+            check("downgrade setup: 1.0.0 lives only in index history",
+                  hist1 is not None and hist1.is_file())
+            before = tree_snapshot(root)
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+            code, out = run(None, "install", "demo", "--version", "1.0.0", "--dry-run")
+            check("downgrade --dry-run: plan names from/to, history file, sizes, fit",
+                  code == 0 and "demo 1.1.0 -> 1.0.0 (explicit, from index history " in out
+                  and str(hist1) in out and "[AirCake] Total download:" in out
+                  and "Estimated unpacked:" in out and "Free space at" in out
+                  and "Fit: ok" in out
+                  and out.rstrip().endswith("[AirCake] Dry run: nothing installed."))
+            code, out = run(None, "install", "demo", "--version", "1.0.0",
+                            "--dry-run", "--json")
+            plan = json.loads(out) if code == 0 else {}
+            rows = plan.get("packages") or [{}]
+            row = rows[0]
+            check("downgrade --dry-run --json: same plan data",
+                  code == 0 and plan.get("dry_run") is True
+                  and plan.get("command") == "install"
+                  and row.get("name") == "demo"
+                  and row.get("old_version") == "1.1.0"
+                  and row.get("from_version") == "1.1.0"
+                  and row.get("version") == "1.0.0"
+                  and row.get("to_version") == "1.0.0"
+                  and isinstance(row.get("download_bytes"), int)
+                  and row.get("download_bytes") > 0
+                  and isinstance(row.get("unpacked_bytes"), int)
+                  and row.get("unpacked_bytes") > 0
+                  and row.get("history_file") == str(hist1)
+                  and row.get("index_source") == "history"
+                  and plan.get("fit", {}).get("ok") is True
+                  and plan.get("free_space"))
+            check("downgrade --dry-run: tree and DB byte-identical",
+                  tree_snapshot(root) == before
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before)
+
+            code, out = run(None, "install", "demo", "--version", "1.0.0")
+            check("downgrade: install --version restores the older files",
+                  code == 0 and "Downgraded demo 1.1.0 -> 1.0.0" in out
+                  and (usr / "bin/demo").read_bytes() == payload1["bin/demo"]
+                  and (usr / "share/demo/version.txt").read_text() == "1.0.0\n"
+                  and (usr / "share/demo/only-v1.txt").exists()
+                  and not (usr / "share/demo/only-v2.txt").exists())
+            code, out = run(None, "verify")
+            check("downgrade: verify passes on the older files",
+                  code == 0 and "demo: ok" in out)
+            db = aircake.load_db()
+            check("downgrade: reason kept, default hold reason set",
+                  db["demo"]["version"] == "1.0.0"
+                  and db["demo"]["reason"] == "explicit"
+                  and db["demo"].get("hold", {}).get("reason")
+                      == "downgraded to 1.0.0")
+            last = aircake.load_receipts()[-1]
+            check("downgrade: receipt action downgrade with both versions",
+                  last.get("action") == "downgrade" and last.get("package") == "demo"
+                  and last.get("from") == "1.1.0" and last.get("to") == "1.0.0")
+            code, out = run(None, "receipt", "--verify")
+            check("downgrade: receipt chain verifies",
+                  code == 0 and "chain ok" in out)
+            code, out = run(None, "outdated")
+            check("downgrade: outdated shows the package as (held)",
+                  code == 0 and "1.0.0 -> 1.1.0 (held)" in out)
+            code, out = run(None, "upgrade")
+            check("downgrade: upgrade skips the held package",
+                  code == 0 and "held (downgraded to 1.0.0), skipping" in out
+                  and aircake.load_db()["demo"]["version"] == "1.0.0"
+                  and (usr / "share/demo/version.txt").read_text() == "1.0.0\n")
+
+            code, out = run(None, "hold", "demo", "--release")
+            code, out = run(None, "upgrade", "demo")
+            check("downgrade setup: release and upgrade back to 1.1.0",
+                  code == 0 and aircake.load_db()["demo"]["version"] == "1.1.0")
+            code, out = run(None, "install", "demo", "--version", "1.0.0", "--no-hold")
+            db = aircake.load_db()
+            check("downgrade --no-hold: skips the automatic hold",
+                  code == 0 and db["demo"]["version"] == "1.0.0"
+                  and "hold" not in db["demo"]
+                  and aircake.load_receipts()[-1].get("action") == "downgrade")
+            code, out = run(None, "outdated")
+            check("downgrade --no-hold: outdated does not show (held)",
+                  code == 0 and "1.0.0 -> 1.1.0" in out and "(held)" not in out)
+
+            snap = tree_snapshot(root)
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+            rec_before = (root / "var/lib/aircake/receipts.jsonl").read_bytes()
+            code, out = run(None, "install", "demo", "--version", "9.9.9")
+            check("downgrade: unknown version refused whole, offers versions",
+                  code != 0 and "demo: no version 9.9.9" in out
+                  and "can offer" in out and "1.1.0" in out
+                  and "System unchanged" in out)
+            check("downgrade: unknown version changed nothing",
+                  tree_snapshot(root) == snap
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before
+                  and (root / "var/lib/aircake/receipts.jsonl").read_bytes() == rec_before)
+
+            airp3 = make_airp("1.2.0", {"bin/demo": b"#!/bin/sh\necho 1.2\n"},
+                              target_dir=unserved)
+            code, out = publish_index("1.2.0", airp3, base + "/demo-1.2.0.airp")
+            check("downgrade setup: signed index lists 1.2.0", code == 0)
+            code, out = run(None, "update")
+            check("downgrade setup: history saved the 1.2.0 entry",
+                  code == 0 and history_file_with("1.2.0") is not None)
+            code, out = publish_index("1.1.0", airp2, base + "/demo-1.1.0.airp")
+            check("downgrade setup: signed index back on 1.1.0", code == 0)
+            code, out = run(None, "update")
+            check("downgrade setup: current index no longer has 1.2.0",
+                  code == 0 and json.loads((www / "index.json").read_text())
+                      ["packages"]["demo"]["version"] == "1.1.0")
+            snap = tree_snapshot(root)
+            db_before = (root / "var/lib/aircake/db.json").read_bytes()
+            rec_before = (root / "var/lib/aircake/receipts.jsonl").read_bytes()
+            code, out = run(None, "install", "demo", "--version", "1.2.0")
+            check("downgrade: missing artifact (404) refused whole with reason",
+                  code != 0 and "demo: cannot install version 1.2.0" in out
+                  and "unavailable" in out and "System unchanged" in out)
+            check("downgrade: missing artifact changed nothing",
+                  tree_snapshot(root) == snap
+                  and (root / "var/lib/aircake/db.json").read_bytes() == db_before
+                  and (root / "var/lib/aircake/receipts.jsonl").read_bytes() == rec_before
+                  and aircake.load_db()["demo"]["version"] == "1.0.0")
+
+            h1 = history_file_with("1.0.0")
+            good_bytes = h1.read_bytes()
+            h1.write_bytes(good_bytes + b" ")
+            snap = tree_snapshot(root)
+            code, out = run(None, "install", "demo", "--version", "1.0.0")
+            check("downgrade: tampered history copy refused (sha256 sidecar)",
+                  code != 0 and "demo: no version 1.0.0" in out
+                  and "System unchanged" in out)
+            check("downgrade: tampered history changed nothing",
+                  tree_snapshot(root) == snap)
+            h1.write_bytes(good_bytes)
+
+            for _ in range(10):
+                code, out = run(None, "update")
+                if code != 0:
+                    break
+            files = sorted(hist_dir.glob("*.json"))
+            sidecars = sorted(hist_dir.glob("*.sha256"))
+            check("downgrade: index history keeps the newest 10 only",
+                  code == 0 and len(files) == 10 and len(sidecars) == 10
+                  and all((hist_dir / (p.stem + ".sha256")).read_text().split()[0]
+                          == hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in files))
+
+            count_before = len(sorted(hist_dir.glob("*.json")))
+            index_path = www / "index.json"
+            good_index = index_path.read_bytes()
+            bad_index = json.loads(good_index)
+            bad_index["packages"]["demo"]["version"] = "9.9.9"
+            index_path.write_text(json.dumps(bad_index, indent=2) + "\n")
+            code, out = run(None, "update")
+            check("downgrade: bad signature index refused and never saved",
+                  code != 0 and "bad Ed25519 signature" in out
+                  and len(sorted(hist_dir.glob("*.json"))) == count_before)
+            index_path.write_bytes(good_index)
+    finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
         for key, value in old.items():
             if value is None:
                 os.environ.pop(key, None)

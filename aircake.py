@@ -66,6 +66,7 @@ def paths() -> dict:
         "aircake_dir": root / "etc/aircake",
         "trusted_keys": root / "etc/aircake/trusted-keys",
         "index_cache": base / "index-cache.json",
+        "index_history": base / "index-history",
         "receipts": base / "receipts.jsonl",
     }
 
@@ -899,7 +900,90 @@ def _index_specs(client: ForgeClient) -> list:
     specs += [(s["name"], s["spec"]) for s in load_sources() if s.get("enabled")]
     return specs
 
-def merged_index(client: ForgeClient, refresh: bool = False, write: bool = True) -> dict:
+INDEX_HISTORY_KEEP = 10
+
+def _index_history_sidecar(path: Path) -> Path:
+    return path.with_suffix(".sha256")
+
+def save_index_history(packages: dict, specs: list = None, trust: list = None) -> Path:
+    """Save a verified merged index under index-history/ and keep the newest 10.
+
+    Only called after every index signature check passed (`aircake update`).
+    The bytes are written with mode 0644 and a `.sha256` sidecar is written
+    beside them so a later read can refuse a changed copy.
+    """
+    folder = paths()["index_history"]
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%dT%H%M%S%fZ", time.gmtime())
+    path = folder / f"{stamp}.json"
+    n = 1
+    while path.exists():
+        path = folder / f"{stamp}-{n}.json"
+        n += 1
+    data = {"fetched_at": time.time(), "specs": specs or [],
+            "trust": trust or [], "packages": packages}
+    payload = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(payload)
+    os.chmod(tmp, 0o644)
+    tmp.replace(path)
+    sidecar = _index_history_sidecar(path)
+    sidecar.write_text(f"{hashlib.sha256(payload).hexdigest()}  {path.name}\n")
+    os.chmod(sidecar, 0o644)
+    history = sorted(p for p in folder.glob("*.json") if p.is_file())
+    if len(history) > INDEX_HISTORY_KEEP:
+        for old in history[:-INDEX_HISTORY_KEEP]:
+            old.unlink(missing_ok=True)
+            _index_history_sidecar(old).unlink(missing_ok=True)
+    return path
+
+def _index_history_files() -> list:
+    folder = paths()["index_history"]
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("*.json") if p.is_file())
+
+def _read_index_history(path: Path):
+    """Packages from one history file, or None when its sidecar does not match."""
+    sidecar = _index_history_sidecar(path)
+    try:
+        raw = path.read_bytes()
+        side_text = sidecar.read_text().strip()
+    except OSError as exc:
+        print(f"[AirCake] WARNING: ignoring index history {path.name}: {exc}",
+              file=sys.stderr)
+        return None
+    fields = side_text.split()
+    want = fields[0].lower() if fields else ""
+    actual = hashlib.sha256(raw).hexdigest()
+    if want != actual:
+        print(f"[AirCake] WARNING: ignoring index history {path.name}: "
+              "its sha256 sidecar does not match", file=sys.stderr)
+        return None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        print(f"[AirCake] WARNING: ignoring index history {path.name}: {exc}",
+              file=sys.stderr)
+        return None
+    packages = data.get("packages") if isinstance(data, dict) else None
+    if not isinstance(packages, dict):
+        print(f"[AirCake] WARNING: ignoring index history {path.name}: "
+              "no packages object", file=sys.stderr)
+        return None
+    return packages
+
+def load_index_history() -> list:
+    """Verified index history snapshots, newest file first."""
+    snapshots = []
+    for path in reversed(_index_history_files()):
+        packages = _read_index_history(path)
+        if packages is not None:
+            snapshots.append((path, packages))
+    return snapshots
+
+def merged_index(client: ForgeClient, refresh: bool = False, write: bool = True,
+                 history: bool = False) -> dict:
     """Main mirror first (it wins name clashes), then enabled extra sources.
 
     Extra sources are disabled by default and contribute nothing until the
@@ -935,6 +1019,8 @@ def merged_index(client: ForgeClient, refresh: bool = False, write: bool = True)
     if write:
         save_json(cache_path, {"fetched_at": time.time(), "specs": spec_list,
                                "trust": trust, "packages": merged})
+        if history:
+            save_index_history(merged, spec_list, trust)
     return merged
 
 def _fetch_merged_index(client: ForgeClient, specs: list, plan: list = None) -> dict:
@@ -3623,7 +3709,8 @@ def check_free_space(name: str, needed: int, target_root: Path) -> None:
             f"only {free} bytes free at {target_root}. Nothing was installed.")
 
 def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
-                  depth: int = 0, repair: bool = False) -> dict:
+                  depth: int = 0, repair: bool = False, downgrade: bool = False,
+                  hold_reason: str = None) -> dict:
     """Stage, verify, then place one package; roll back on any failure."""
     p = paths()
     name = entry["name"]
@@ -3742,15 +3829,18 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             "arch": meta.get("arch") or ["any"],
             "license": str(meta.get("license") or ""),
             "kind": str(meta.get("kind") or "app"),
-            "reason": (old.get("reason", reason) if repair or reason == "dependency" else reason),
+            "reason": (old.get("reason", reason) if (repair or downgrade or reason == "dependency") else reason),
             "files": [{"path": str(dest), "mode": mode, "uid": uid, "gid": gid,
                        "sha256": hashlib.sha256(Path(staged).read_bytes()).hexdigest()}
                       for staged, dest, mode, kind, _, uid, gid in actions if kind == "file"],
             "links": [{"path": str(dest), "kind": "symlink", "target": target}
                       for _, dest, _, kind, target, _, _ in actions if kind == "symlink"],
         }
-        if repair and isinstance(old.get("hold"), dict):
+        if (repair or downgrade) and isinstance(old.get("hold"), dict):
             record["hold"] = old["hold"]
+        elif downgrade and hold_reason:
+            record["hold"] = {"reason": hold_reason, "time": int(time.time()),
+                              "version": meta["version"]}
         txn_actions = []
         for staged, dest, mode, kind, target, uid, gid in actions:
             txn_actions.append({
@@ -3879,6 +3969,12 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             _record_receipt_quietly("repair", name, old.get("version"),
                                     meta["version"], old.get("reason", reason))
             print(f"[AirCake] Repaired {name} {meta['version']} "
+                  f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
+        elif downgrade:
+            _record_receipt_quietly("downgrade", name, old.get("version"),
+                                    meta["version"], old.get("reason") or reason)
+            print(f"[AirCake] Downgraded {name} {old.get('version')} -> "
+                  f"{meta['version']} "
                   f"({len(actions)} file{'s' if len(actions) != 1 else ''}, {commit[:7]})")
         else:
             _record_receipt_quietly("upgrade" if old.get("version") else "install",
@@ -4181,6 +4277,190 @@ def _remember(simulated: dict, entry: dict, reason: str) -> None:
         "scope": entry.get("scope", "local"),
     }
 
+
+def _version_offers(name: str, version: str, index: dict, history: list) -> list:
+    """Versions AirCake could offer instead of the one that was asked for."""
+    offers, seen = [], set()
+    entry = index.get(name)
+    if isinstance(entry, dict) and entry.get("version"):
+        offers.append(f"{entry['version']} in the current index")
+        seen.add(entry["version"])
+    for path, packages in history:
+        entry = packages.get(name)
+        if isinstance(entry, dict) and entry.get("version") \
+                and entry["version"] not in seen:
+            offers.append(f"{entry['version']} in index history {path.name}")
+            seen.add(entry["version"])
+        if len(offers) >= 3:
+            break
+    return offers
+
+def _select_version_entries(names: list, version: str, index: dict) -> tuple:
+    """Pick the exact version for each name: current index first, then history.
+
+    Returns (chosen, sources, refusals). chosen maps name -> entry, sources
+    maps name -> {"origin": "current"|"history", "history_file": path}.
+    Any refusal names the package and the versions it can offer instead.
+    """
+    history = load_index_history()
+    chosen, sources, refusals = {}, {}, []
+    for name in names:
+        entry = index.get(name)
+        if isinstance(entry, dict) and str(entry.get("version")) == version:
+            chosen[name] = entry
+            sources[name] = {"origin": "current", "history_file": None}
+            continue
+        found = None
+        for path, packages in history:
+            item = packages.get(name)
+            if isinstance(item, dict) and str(item.get("version")) == version:
+                found = (item, path)
+                break
+        if found is not None:
+            chosen[name] = found[0]
+            sources[name] = {"origin": "history", "history_file": str(found[1])}
+            continue
+        offers = _version_offers(name, version, index, history)
+        if offers:
+            refusals.append(
+                f"{name}: no version {version} in the current index or index "
+                f"history (can offer {', '.join(offers)})")
+        else:
+            refusals.append(
+                f"{name}: no version {version} in the current index or index "
+                "history (nothing to offer)")
+    return chosen, sources, refusals
+
+def _artifact_problem(client: ForgeClient, entry: dict):
+    """Why the entry's artifact cannot be fetched right now, or None."""
+    name, version = entry.get("name"), entry.get("version")
+    try:
+        if entry.get("url"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                client.fetch_url_airp(entry)
+        elif entry.get("source"):
+            client.fetch_archive(entry)
+        else:
+            raise ValueError("index entry has no source or url")
+    except Exception as exc:
+        return (f"{name}: cannot install version {version} — its artifact is "
+                f"unavailable ({exc})")
+    return None
+
+def cmd_install_version_plan(args, client: ForgeClient):
+    """Read-only `aircake install <pkg> --version <ver> --dry-run` plan."""
+    version = args.target_version
+    names = [p.lower() for p in args.pkg]
+    index = merged_index(client, refresh=args.refresh, write=False)
+    installed = load_db(read_only=True)
+    chosen, sources, refusals = _select_version_entries(names, version, index)
+    if refusals:
+        raise ValueError("; ".join(refusals) + ". System unchanged.")
+    install_index = dict(index)
+    install_index.update(chosen)
+    simulated = {k: dict(v) for k, v in installed.items()}
+    rows, issues = [], []
+    for name in names:
+        old = installed.get(name, {})
+        reason = old.get("reason") or "explicit"
+        planned, res_issues = _plan_resolve([name], install_index, simulated)
+        issues += res_issues
+        for pe in planned:
+            row_reason = reason if pe["name"] == name else "dependency"
+            row_old = (simulated[pe["name"]].get("version")
+                       if pe["name"] in simulated else None)
+            row = _plan_row(client, pe, row_reason, old_version=row_old)
+            row["from_version"] = row_old
+            row["to_version"] = pe.get("version")
+            if pe["name"] == name:
+                info = sources[name]
+                row["index_source"] = info["origin"]
+                row["history_file"] = info["history_file"]
+            else:
+                row["index_source"] = "current"
+                row["history_file"] = None
+            rows.append(row)
+            _remember(simulated, pe, row_reason)
+        problem = _artifact_problem(client, chosen[name])
+        if problem:
+            issues.append(problem + ". Nothing would be installed.")
+    fit, free_space = _build_fit(rows, issues)
+    total_download = _sum_known(rows, "download_bytes")
+    total_unpacked = _sum_known(rows, "unpacked_bytes")
+    plan = {
+        "dry_run": True, "command": "install", "version": version,
+        "packages": rows,
+        "total_download_bytes": total_download,
+        "total_unpacked_bytes": total_unpacked,
+        "free_space": free_space, "fit": fit,
+    }
+    if args.json:
+        print(json.dumps(plan, indent=2))
+        return
+    print("[AirCake] Dry run plan: install")
+    for row in rows:
+        old = row.get("old_version")
+        change = f"{old} -> {row['version']}" if old else str(row["version"])
+        if row.get("history_file"):
+            origin = f", from index history {row['history_file']}"
+        else:
+            origin = ", from current index"
+        print(f"  {row['name']} {change} ({row['reason']}{origin})"
+              f"  download {_fmt_bytes(row['download_bytes'])},"
+              f" unpacked {_fmt_bytes(row['unpacked_bytes'])}")
+    print(f"[AirCake] Total download: {_fmt_bytes(total_download)}")
+    print(f"[AirCake] Estimated unpacked: {_fmt_bytes(total_unpacked)}")
+    for root, free in free_space.items():
+        print(f"[AirCake] Free space at {root}: {free} bytes")
+    if fit["ok"]:
+        if fit["unknown_sizes"]:
+            print("[AirCake] Fit: sizes unknown for "
+                  f"{', '.join(fit['unknown_sizes'])}; space not fully checked")
+        else:
+            print("[AirCake] Fit: ok")
+    else:
+        print("[AirCake] Fit: would be refused — " + "; ".join(fit["issues"]))
+    print("[AirCake] Dry run: nothing installed.")
+
+def install_version(client: ForgeClient, args):
+    """`aircake install <pkg> --version <ver>`: install exactly that version."""
+    version = args.target_version
+    raw_names = list(args.pkg)
+    for raw in raw_names:
+        if raw.endswith(".airp") or ":" in raw or "/" in raw:
+            raise ValueError("--version takes package names only; .airp files "
+                             "and direct source specs cannot ask for a version")
+    names = [raw.lower() for raw in raw_names]
+    index = merged_index(client, refresh=args.refresh)
+    installed = load_db()
+    chosen, _sources, refusals = _select_version_entries(names, version, index)
+    if refusals:
+        raise ValueError("; ".join(refusals) + ". System unchanged.")
+    problems = []
+    for name in names:
+        problem = _artifact_problem(client, chosen[name])
+        if problem:
+            problems.append(problem)
+    if problems:
+        raise ValueError("; ".join(problems) + ". System unchanged.")
+    install_index = dict(index)
+    install_index.update(chosen)
+    try:
+        resolve(names, install_index, installed)
+    except ValueError as exc:
+        raise ValueError(f"{exc}. System unchanged.") from exc
+    for name in names:
+        entry = chosen[name]
+        old = installed.get(name) or {}
+        old_version = old.get("version")
+        downgrade = bool(old_version) and \
+            compare_versions(entry["version"], old_version) < 0
+        reason = old.get("reason") or "explicit"
+        hold_reason = None
+        if downgrade and not args.no_hold:
+            hold_reason = f"downgraded to {entry['version']}"
+        install_entry(client, entry, reason, install_index, downgrade=downgrade,
+                      hold_reason=hold_reason)
 
 def cmd_install_plan(args, client: ForgeClient):
     """Read-only `aircake install ... --dry-run` plan (text or --json)."""
@@ -4657,6 +4937,10 @@ def main(argv=None, client: ForgeClient = None):
     sub.add_parser("init")
     inst = sub.add_parser("install", help="install packages (--dry-run shows the plan)")
     inst.add_argument("pkg", nargs="*")
+    inst.add_argument("--version", dest="target_version", metavar="VERSION",
+                      help="install exactly this version (from the verified index history if needed)")
+    inst.add_argument("--no-hold", action="store_true",
+                      help="do not automatically hold a package after a downgrade")
     inst.add_argument("--dry-run", action="store_true", help="show the plan; install nothing")
     inst.add_argument("--json", action="store_true", help="print the dry-run plan as JSON")
     rm = sub.add_parser("remove", help="remove a package (--dry-run shows the plan)")
@@ -4868,7 +5152,7 @@ def main(argv=None, client: ForgeClient = None):
         elif args.cmd == "keygen":
             cmd_keygen(args)
         elif args.cmd == "update":
-            index = merged_index(client, refresh=True)
+            index = merged_index(client, refresh=True, history=True)
             print(f"[AirCake] Index updated: {len(index)} package(s) from "
                   f"{len(_index_specs(client))} source(s).")
         elif args.cmd == "outdated":
@@ -4987,6 +5271,8 @@ def main(argv=None, client: ForgeClient = None):
         elif args.cmd == "rescue-card":
             cmd_rescue_card(args)
         elif args.cmd == "install":
+            if args.target_version is not None and not args.pkg:
+                raise ValueError("--version needs a package name")
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
                 args.pkg = [k.rsplit("/", 1)[-1] for k in manifest["dependencies"]]
@@ -4995,6 +5281,12 @@ def main(argv=None, client: ForgeClient = None):
                     return
             if args.json and not args.dry_run:
                 raise ValueError("--json is only for --dry-run plans")
+            if args.target_version is not None:
+                if args.dry_run:
+                    cmd_install_version_plan(args, client)
+                    return
+                install_version(client, args)
+                return
             if args.dry_run:
                 cmd_install_plan(args, client)
                 return
