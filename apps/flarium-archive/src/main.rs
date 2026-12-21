@@ -193,6 +193,36 @@ fn peek(archive: &str, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Archive find: search entry names without extracting anything.
+/// Case-insensitive substring; multi-word queries join with spaces.
+/// Returns the match count so main can exit 1 when nothing matched
+/// (like grep) while still printing the JSON report.
+fn find_entries(archive: &str, query: &str, json: bool) -> Result<usize, String> {
+    if query.trim().is_empty() { return Err("find needs text to search for".into()); }
+    let list = entries(archive)?;
+    let needle = query.to_lowercase();
+    let hits: Vec<&String> = list.iter().filter(|e| e.to_lowercase().contains(&needle)).collect();
+    if json {
+        let mut s = format!("{{\"archive\":{},\"query\":{},\"entries\":{},\"matches\":[",
+            json_escape(archive), json_escape(query), list.len());
+        for (i, e) in hits.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"name\":{},\"unsafe\":{}}}", json_escape(e), unsafe_entry(e)));
+        }
+        s.push_str("]}");
+        println!("{s}");
+    } else if hits.is_empty() {
+        println!("no entries in {archive} match \"{query}\" ({} entries searched)", list.len());
+    } else {
+        for e in &hits {
+            let flag = if unsafe_entry(e) { "  UNSAFE (extract would refuse)" } else { "" };
+            println!("{e}{flag}");
+        }
+        println!("{} of {} entries match \"{query}\"", hits.len(), list.len());
+    }
+    Ok(hits.len())
+}
+
 fn extract(archive: &str, dest: &str) -> Result<(), String> {
     let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
     guard(archive)?;
@@ -265,6 +295,8 @@ fn usage() {
 usage: flarium-archive [--window [archive]]\n\
        flarium-archive open <archive>\n\
        flarium-archive list <archive>\n\
+       flarium-archive peek <archive> [--json]\n\
+       flarium-archive find <archive> <text...> [--json]\n\
        flarium-archive extract <archive> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
        flarium-archive --version\n\
@@ -448,6 +480,19 @@ fn main() {
                 Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
             },
             None => { eprintln!("flarium-archive: peek needs an archive"); 2 }
+        },
+        Some("find") => match args.get(1) {
+            Some(path) => {
+                let json = args.iter().any(|a| a == "--json");
+                let query = args[2..].iter().filter(|a| *a != "--json").cloned().collect::<Vec<_>>().join(" ");
+                if query.trim().is_empty() { eprintln!("flarium-archive: find needs text to search for"); 2 }
+                else { match find_entries(path, &query, json) {
+                    Ok(0) => 1,
+                    Ok(_) => 0,
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                } }
+            },
+            None => { eprintln!("flarium-archive: find needs an archive and text"); 2 }
         },
         Some("extract") => match args.get(1) {
             Some(path) => {

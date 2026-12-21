@@ -343,6 +343,9 @@ Window scans `~/Downloads` (+ home, `~/Documents`).
 CLI: `list <archive>`, `peek <archive> [--json]` (read-only: entries,
 sizes, unpacked total + expansion ratio, unsafe entries named,
 zip-bomb-style expansion warned before anything is extracted),
+`find <archive> <text...> [--json]` (read-only, case-insensitive
+entry-name search without extracting; exit 1 when nothing matches,
+unsafe matches flagged),
 `extract <archive> [dest]`,
 `create <out.zip|out.tar.gz|out.7z> <paths...>`, `--window [archive]`,
 `open <archive>`.
