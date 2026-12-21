@@ -45,6 +45,7 @@ aircake conflicts [hello]    # installed packages that cannot coexist
 aircake cycles [hello]       # requirement loops, named as a path
 aircake leaves [--json]      # packages nothing else needs
 aircake age [--days N] [--json] # how long since each package last changed
+aircake stats [--json]        # one-glance census (counts only, paste-safe)
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```

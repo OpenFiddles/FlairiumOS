@@ -746,6 +746,7 @@ def main():
     test_cycles()
     test_leaves()
     test_age()
+    test_stats()
     test_size()
     test_free_space()
     test_dry_run()
@@ -2135,6 +2136,73 @@ def test_age():
         else:
             os.environ["AIRCAKE_ROOT"] = old
 
+
+
+def test_stats():
+    """aircake stats: counts-only census, paste-safe, honest unknowns."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            pkgs = {
+                "app": {**rec, "reason": "explicit", "license": "GPL-3.0",
+                        "requires": {"lib": ">=1.0", "mail-api": ">=1.0"},
+                        "files": [{"path": "/x/app"}], "scope": "system"},
+                "lib": {**rec, "reason": "dependency", "license": "MIT",
+                        "files": [{"path": "/x/lib"}],
+                        "links": [{"path": "/x/lib.so", "target": "lib"}]},
+                "mailer": {**rec, "reason": "dependency",
+                           "provides": ["mail-api", "mailer"]},
+                "solo": {**rec, "reason": "explicit",
+                         "hold": {"reason": "pinned"}},
+                "stray": {**rec, "reason": "dependency", "license": "MIT"},
+                "odd": {**rec, "reason": "seeded"},
+            }
+            receipts = [{"action": "install"}, {"action": "install"},
+                        {"action": "upgrade"}, {"action": ""}, {}]
+            report = aircake.stats_report(pkgs, receipts)
+            check("stats: reason/held/root/orphan counts",
+                  report["installed"] == 6 and report["explicit"] == 2
+                  and report["dependency"] == 3
+                  and report["other_reason"] == 1
+                  and report["held"] == 1 and report["needed"] == 2
+                  and report["roots"] == 2 and report["orphans"] == 2)
+            check("stats: files/links/virtual/system/license counts",
+                  report["files"] == 2 and report["links"] == 1
+                  and report["virtual_names"] == 1
+                  and report["system_scope"] == 1
+                  and report["licenses"] == 2
+                  and report["unknown_license"] == 3)
+            check("stats: receipt tally, blank actions ignored",
+                  report["receipts"] == 5
+                  and report["receipt_actions"]
+                      == {"install": 2, "upgrade": 1})
+            check("stats: no paths leak into the report",
+                  "/x/" not in json.dumps(report))
+            aircake.save_db(pkgs)
+            code, out = run(None, "stats", "--json")
+            cli = json.loads(out) if code == 0 else {}
+            check("stats: CLI json matches, no receipts yet",
+                  code == 0 and cli.get("installed") == 6
+                  and cli.get("receipts") == 0)
+            code, out = run(None, "stats")
+            check("stats: CLI text plain, changes nothing",
+                  code == 0 and "6 package(s) installed" in out
+                  and "never assumed free" in out
+                  and "changed nothing" in out)
+            aircake.save_db({})
+            code, out = run(None, "stats")
+            check("stats: empty install said plainly",
+                  code == 0 and "No packages installed" in out)
+            check("stats: in completion commands",
+                  "stats" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""

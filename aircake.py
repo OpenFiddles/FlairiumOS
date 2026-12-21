@@ -3061,6 +3061,92 @@ def cmd_age(args):
           "it upgraded nothing (`aircake outdated` shows updates).")
 
 
+def stats_report(packages: dict = None, receipts: list = None) -> dict:
+    """One-glance census of this install. Read-only.
+
+    Counts only — no file paths, source URLs, or machine details, so
+    the JSON is safe to paste into a support thread. Explicit vs
+    dependency, held, chosen roots vs orphans (same split as
+    `aircake leaves`), recorded files/links, virtual names answered,
+    license honesty (unknown is never assumed free), system-scope
+    packages, and the Ember Receipt tally by action. Reports only;
+    changes nothing.
+    """
+    if packages is None:
+        packages = load_db()
+    if receipts is None:
+        receipts = load_receipts()
+    leaves = leaves_report(packages)
+    licenses = licenses_report(packages)
+    reasons = {"explicit": 0, "dependency": 0, "other": 0}
+    files = links = system_scope = 0
+    virtual = set()
+    for name, rec in packages.items():
+        reason = rec.get("reason")
+        reasons[reason if reason in ("explicit", "dependency")
+                else "other"] += 1
+        files += len(rec.get("files") or [])
+        links += len(rec.get("links") or [])
+        if rec.get("scope") == "system":
+            system_scope += 1
+        provided = rec.get("provides")
+        for alias in provided if isinstance(provided, list) else []:
+            if isinstance(alias, str) and alias.lower() != name:
+                virtual.add(alias.lower())
+    actions = {}
+    for entry in receipts:
+        action = entry.get("action")
+        if isinstance(action, str) and action:
+            actions[action] = actions.get(action, 0) + 1
+    return {"installed": len(packages),
+            "explicit": reasons["explicit"],
+            "dependency": reasons["dependency"],
+            "other_reason": reasons["other"],
+            "held": len(held_packages(packages)),
+            "needed": leaves["needed"],
+            "roots": len(leaves["roots"]),
+            "orphans": len(leaves["orphans"]),
+            "files": files, "links": links,
+            "virtual_names": len(virtual),
+            "system_scope": system_scope,
+            "licenses": len([g for g in licenses["licenses"]
+                             if g["license"] != "unknown"]),
+            "unknown_license": len(licenses["unknown"]),
+            "receipts": len(receipts),
+            "receipt_actions": dict(sorted(actions.items()))}
+
+def cmd_stats(args):
+    report = stats_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["installed"]:
+        print("No packages installed yet — nothing to census. "
+              "Stats only reports; it changed nothing.")
+        return
+    print(f"{report['installed']} package(s) installed: "
+          f"{report['explicit']} explicit, "
+          f"{report['dependency']} dependency"
+          + (f", {report['other_reason']} other-reason"
+             if report["other_reason"] else "")
+          + f"; {report['held']} held against upgrades.")
+    print(f"  {report['needed']} needed by something else; "
+          f"{report['roots']} chosen root(s), "
+          f"{report['orphans']} orphan(s) autoremove would sweep.")
+    print(f"  {report['files']} recorded file(s), "
+          f"{report['links']} link(s), "
+          f"{report['virtual_names']} virtual name(s) answered, "
+          f"{report['system_scope']} system-scope.")
+    print(f"  {report['licenses']} license(s) declared, "
+          f"{report['unknown_license']} package(s) with no license "
+          "recorded (never assumed free).")
+    tally = ", ".join(f"{a} {n}" for a, n in
+                      report["receipt_actions"].items())
+    print(f"  {report['receipts']} Ember Receipt(s)"
+          + (f" ({tally})" if tally else "") + ".")
+    print("Stats only reports; it changed nothing.")
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -4244,7 +4330,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4374,6 +4460,8 @@ def main(argv=None, client: ForgeClient = None):
     ag.add_argument("--days", type=int, default=None,
                     help="only packages at least this many days old (plus unknowns)")
     ag.add_argument("--json", action="store_true", help="print the report as JSON")
+    st = sub.add_parser("stats", help="one-glance census of this install (counts only)")
+    st.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4590,6 +4678,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_leaves(args)
         elif args.cmd == "age":
             cmd_age(args)
+        elif args.cmd == "stats":
+            cmd_stats(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})
