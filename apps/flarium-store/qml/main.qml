@@ -754,6 +754,15 @@ PlasmoidItem {
                             Layout.fillWidth: true; spacing: 2
                             Text { text: modelData.name + "  " + (modelData.version || ""); color: "#fff7ed"; font.pixelSize: 15; font.bold: true }
                             Text { text: modelData.description || ""; color: "#b9d2e0"; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                            // Offline badge is tri-state: null/undefined means no
+                            // permissions were recorded, so show nothing rather
+                            // than guess. Only a recorded verdict gets words.
+                            Text {
+                                visible: modelData.offline === true || modelData.offline === false
+                                text: modelData.offline === true ? "Works offline" : "Needs network"
+                                color: modelData.offline === true ? "#8fd4f5" : "#ffb27a"
+                                font.pixelSize: 11; font.bold: true
+                            }
                         }
                         Rectangle {
                             width: 94; height: 32; radius: 4

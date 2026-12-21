@@ -45,3 +45,16 @@ is installed. Nothing is written until the owner confirms and enters the
 password; every write still goes through `--privileged`.
 
 Details and the plan are read-only and run as the desktop user without root.
+
+## Works offline badge
+
+Package cards carry one honest badge from the package's recorded
+permissions: **Works offline** when permissions are recorded and none of
+them is network, **Needs network** when a network permission is recorded,
+and no badge at all when no usable permissions are recorded — the Store
+never guesses "offline". The same verdict rides along as `offline`
+(`true` / `false` / `null`) in the window's package data and as a
+`works-offline` / `needs-network` / empty last column in `list`, `search`
+and `installed`. Both permission shapes are read: a list
+(`"permissions": ["files", "network"]`) and a map
+(`"permissions": {"network": true}`); malformed records count as unknown.

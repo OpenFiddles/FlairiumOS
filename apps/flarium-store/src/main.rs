@@ -165,7 +165,58 @@ impl<'a> Parser<'a> {
 }
 
 #[derive(Clone)]
-struct Pkg { name: String, version: String, description: String, installed: bool }
+struct Pkg {
+    name: String,
+    version: String,
+    description: String,
+    installed: bool,
+    // Tri-state on purpose: Some(true) = permissions recorded and none of
+    // them is network, so it works offline; Some(false) = a network
+    // permission is recorded; None = no usable permissions recorded, so
+    // the Store says nothing instead of guessing "offline".
+    offline: Option<bool>,
+}
+
+/// Read the offline verdict from a package's recorded permissions.
+/// Accepts the list shape (`"permissions": ["files", "network"]`) and the
+/// map shape (`"permissions": {"network": true}`). Anything else — absent,
+/// wrong type, non-string entries, non-boolean values — is unknown.
+fn offline_from_permissions(pkg: &Json) -> Option<bool> {
+    fn is_network(name: &str) -> bool {
+        let n = name.trim().to_ascii_lowercase();
+        n == "network" || n == "net" || n == "internet"
+            || n.starts_with("network.") || n.starts_with("net.")
+    }
+    match pkg.get("permissions")? {
+        Json::Arr(items) => {
+            let mut needs_network = false;
+            for item in items {
+                needs_network |= is_network(item.as_str()?);
+            }
+            Some(!needs_network)
+        }
+        Json::Obj(items) => {
+            let mut needs_network = false;
+            for (name, granted) in items {
+                match granted {
+                    Json::Bool(true) => needs_network |= is_network(name),
+                    Json::Bool(false) => {}
+                    _ => return None,
+                }
+            }
+            Some(!needs_network)
+        }
+        _ => None,
+    }
+}
+
+fn offline_label(offline: Option<bool>) -> &'static str {
+    match offline {
+        Some(true) => "works-offline",
+        Some(false) => "needs-network",
+        None => "",
+    }
+}
 
 fn aircake_dir() -> PathBuf {
     PathBuf::from(env::var("FLARIUM_AIRCAKE_DIR").unwrap_or_else(|_| "/var/lib/aircake".into()))
@@ -180,31 +231,31 @@ fn package_map(json: &Json) -> Option<&Json> {
     if let Some(p) = json.get("packages") { Some(p) } else { match json { Json::Obj(_) => Some(json), _ => None } }
 }
 
-fn map_packages(map: &Json) -> Vec<(String, String, String)> {
+fn map_packages(map: &Json) -> Vec<(String, String, String, Option<bool>)> {
     let mut out = Vec::new();
     if let Json::Obj(items) = map {
         for (key, val) in items {
             let name = val.get("name").and_then(|v| v.as_str()).unwrap_or(key).to_string();
             let version = val.get("version").and_then(|v| v.as_str()).unwrap_or("0").to_string();
             let description = val.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            out.push((name, version, description));
+            out.push((name, version, description, offline_from_permissions(val)));
         }
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
 
-fn load_installed() -> Vec<(String, String)> {
+fn load_installed() -> Vec<(String, String, Option<bool>)> {
     let dir = aircake_dir();
     let Some(json) = load_json_file(&dir.join("db.json")) else { return Vec::new(); };
     let mut out = Vec::new();
     if let Some(map) = package_map(&json) {
-        for (name, version, _) in map_packages(map) { out.push((name, version)); }
+        for (name, version, _, offline) in map_packages(map) { out.push((name, version, offline)); }
     }
     out
 }
 
-fn load_index() -> Option<Vec<(String, String, String)>> {
+fn load_index() -> Option<Vec<(String, String, String, Option<bool>)>> {
     let dir = aircake_dir();
     let json = load_json_file(&dir.join("index-cache.json"))?;
     let map = package_map(&json)?;
@@ -212,14 +263,14 @@ fn load_index() -> Option<Vec<(String, String, String)>> {
 }
 
 fn packages() -> Vec<Pkg> {
-    let installed: HashSet<String> = load_installed().into_iter().map(|(n, _)| n).collect();
+    let installed: HashSet<String> = load_installed().into_iter().map(|(n, _, _)| n).collect();
     if let Some(index) = load_index() {
-        return index.into_iter().map(|(name, version, description)| Pkg {
-            installed: installed.contains(&name), name, version, description,
+        return index.into_iter().map(|(name, version, description, offline)| Pkg {
+            installed: installed.contains(&name), name, version, description, offline,
         }).collect();
     }
-    load_installed().into_iter().map(|(name, version)| Pkg {
-        installed: true, name, version, description: "installed package".into(),
+    load_installed().into_iter().map(|(name, version, offline)| Pkg {
+        installed: true, name, version, description: "installed package".into(), offline,
     }).collect()
 }
 
@@ -510,9 +561,10 @@ fn packages_json() -> String {
     let mut s = String::from("[");
     for (i, p) in packages().iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str(&format!("{{\"name\":{},\"version\":{},\"description\":{},\"installed\":{}}}",
+        s.push_str(&format!("{{\"name\":{},\"version\":{},\"description\":{},\"installed\":{},\"offline\":{}}}",
             json_escape(&p.name), json_escape(&p.version), json_escape(&p.description),
-            if p.installed { "true" } else { "false" }));
+            if p.installed { "true" } else { "false" },
+            match p.offline { Some(true) => "true", Some(false) => "false", None => "null" }));
     }
     s.push(']');
     s
@@ -1097,7 +1149,7 @@ fn main() {
                 eprintln!("flarium-store: no cached index at {} (run: flarium-store update)", aircake_dir().join("index-cache.json").display());
                 1
             } else {
-                for p in packages() { println!("{}\t{}\t{}", p.name, p.version, if p.installed { "installed" } else { "" }); }
+                for p in packages() { println!("{}\t{}\t{}\t{}", p.name, p.version, if p.installed { "installed" } else { "" }, offline_label(p.offline)); }
                 0
             }
         }
@@ -1106,13 +1158,13 @@ fn main() {
             let q = q.to_lowercase();
             for p in packages() {
                 if p.name.to_lowercase().contains(&q) || p.description.to_lowercase().contains(&q) {
-                    println!("{}\t{}\t{}", p.name, p.version, p.description);
+                    println!("{}\t{}\t{}\t{}", p.name, p.version, p.description, offline_label(p.offline));
                 }
             }
             0
         }
         Some("installed") => {
-            for (name, version) in load_installed() { println!("{}\t{}", name, version); }
+            for (name, version, offline) in load_installed() { println!("{}\t{}\t{}", name, version, offline_label(offline)); }
             0
         }
         Some("info") | Some("show") => match args.get(1) {
