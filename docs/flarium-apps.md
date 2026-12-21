@@ -1,1 +1,482 @@
-__READ_FROM_LOCAL__
+# Flarium apps
+
+FlairiumOS's own default apps: Rust backend (std-only, musl) + solid
+Ember QML window via plasmawindowed — same window on Plasma and
+Plasma Mobile, CLI for Minimal/tty. The Notes pattern, every time.
+Firefox stays. Design: solid OpenFiddles (dark ink, ember orange), no
+liquid glass. **Distinct look per app, same Ember family** (Alyshia,
+2026-12-12): the 0.1.0 windows shared one list+detail template and
+all looked the same; 0.2.0 each app has its own face — Store is a
+shopfront (awning, hero shelf, cards), Settings is sidebar
+categories, Shot is a camera viewfinder (mode dial, shutter,
+filmstrip), Archive is a file cabinet (drawers, manila folder,
+extract stamp), Notes is a paper notebook (ruled cream page, spiral
+binding, index tabs).
+
+| App | Replaces / fills | Status |
+| --- | --- | --- |
+| Flair Notes | Kate | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for text files |
+| Flair Store | Discover (absent) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
+| Flair Settings | System Settings (page by page) | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index |
+| Flair Shot | Spectacle | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; takes screenshots, not the default handler for PNG (Gwenview views images) |
+| Flair Archive | Ark | 0.2.0 `.airp` package in `packages/local`; installed by AirCake from the local index; default handler for archives |
+
+All five binaries are installed at `/usr/local/bin/flarium-*`, so the
+same apps are usable from Minimal/tty as CLI tools and from the desktop
+menu on Plasma, Plasma Mobile, Light (Xfce) and the other profiles. They
+are real AirCake packages (`flarium-notes`, `flarium-store`,
+`flarium-settings`, `flarium-shot`, `flarium-archive`), so AirCake can
+list, verify, upgrade and remove them and AirCake's `db.json` shows them
+installed. Flair Store therefore shows its own siblings.
+
+## Flair Notes 0.2.0
+
+Paper notebook window: ruled cream page, spiral binding, index tabs.
+The Rust backend owns the notes store under
+`~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
+`show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
+`delete <id>`, `trash`, `restore <id|title>`, `pin <id|title>`,
+`unpin <id|title>`, `duplicate <id|title> [new title]`, `search <text>`,
+`stats [id|title] [--json]`, `--window [file]`, `open <file>`.
+`stats` counts words/chars/lines per live note (trashed notes excluded)
+with a reading-time estimate at 200 words a minute, rounded up; an
+empty note reads in 0 seconds, never "under a minute". The window's
+note list shows the same word count and reading time under each title.
+Counts are local only — nothing leaves the machine. Delete is undoable: it moves the note
+into `.trash/` inside the notes store (the window button says TRASH),
+`trash` lists what is in there, and `restore` brings a note back —
+with a fresh suffixed id if a live note already uses its old one, so
+restoring never overwrites. Nothing empties the trash automatically.
+`pin` keeps a note at the top of the list (pinned group first,
+newest-first inside each group; the window list marks it "pinned");
+pins live in a `.pinned` sidecar in the notes store, pinning twice is a
+no-op, and trashing a note drops its pin so a later restore never
+resurrects one silently. `duplicate` copies a live note as a template:
+same body, fresh id, original untouched, pin deliberately not copied;
+without a title the copy is "<title> copy", then "copy 2", so titles
+never collide. Trashed notes cannot be duplicated — restore first.
+`flarium-notes.desktop` runs `--window %f`, so opening a text file from the
+file manager passes its path. The window shows the file contents; SAVE FILE
+writes back to that original file, and SAVE TO NOTES stores a copy in the
+notebook without changing the file. A file that cannot be read fails with an
+error instead of opening an empty notebook.
+
+## Flair Store 0.2.0
+
+The AirCake frontend. AirP creates packages, AirCake manages them,
+the Store is the friendly face — it never reimplements package
+management. Reads AirCake's cached index
+(`/var/lib/aircake/index-cache.json`) and installed db
+(`/var/lib/aircake/db.json`); Install and Remove run
+`aircake -y install/remove`, and Fetch Index runs `aircake update`.
+
+**Catalogue on a fresh image.** `scripts/kde-rootfs.sh` no longer deletes
+the index cache. After it removes the build-time local index and restores
+`/etc/aircake/sources.json` (the signed public indexes `flairium-packages`
+and `flairium-kde-desktop` sources), it runs `AIRCake_ROOT=... aircake
+--refresh update` against those public indexes and ships the resulting
+`/var/lib/aircake/index-cache.json`. Every index in that cache was checked
+against `/etc/aircake/trusted-keys/openfiddles.pub` before it was written.
+So a fresh image opens with the real public catalogue and the five local
+Flair apps marked installed, not an empty five-card shop. Fetch Index
+refreshes the same cache at runtime.
+
+**Elevation.** The Store uses a Rust helper that asks for the password in
+the window and runs doas (the setup user is in `wheel`; `doas-flarium.conf`
+is `permit persist :wheel`, and `scripts/kde-rootfs.sh` restores the setuid
+bit on `/usr/bin/doas` because the converted package installs it as 0755).
+QML sends every action to the Rust backend
+over a token-protected loopback HTTP bridge. The backend opens a pty,
+runs `doas -- /usr/local/bin/flarium-store --privileged <action> ...`,
+writes the password only when doas prints its prompt on the pty, and never
+puts the password in argv, the environment or a log. The `--privileged`
+branch refuses to run without root and accepts only `update`, `install`
+and `remove` with a validated AirCake package name. There is no root
+daemon, no full-time root shell and no `permit nopass` rule. When a person
+runs the CLI (`flarium-store install <pkg>`), doas prompts on that
+terminal; a password file via `FLARIUM_STORE_PASSWORD_FILE` is only for
+boot proofs and scripted checks.
+
+**Window.** The window stays open while an action runs. QML shows the
+running state ("Working: installing hello..."), then the result or the
+error text from aircake/doas inside the window, refreshes the installed
+state from the new package list, and remains usable after a failure.
+Nothing calls `Qt.quit()` for an action. The old `FLARIUM_ACTION` stdout
+line protocol is gone; the loopback bridge also ignores the action
+requests unless they carry the process's random token.
+
+**History.** The **History** tab beside **Packages** lists Ember Receipts,
+newest first: sequence number, time, action, package, from/to version and
+reason. It runs `aircake receipt --json -n 0` and `aircake receipt --verify`
+through `aircake_bin()` as the desktop user (no root, no doas). The chain
+banner says the chain is intact when `--verify` passes, and marks the
+history as untrusted with the broken receipt line when it fails. A fresh
+image shows a clear empty state. A read failure shows the reason in the
+window, never a silent empty list. `FLARIUM_STORE_PAGE=history` opens the
+window on this tab (used by screenshot proofs).
+
+**Boot proof.** `scripts/flarium-apps-check.sh` runs the new
+`/usr/local/bin/flarium-store-check` as a non-root user in the boot smoke:
+it proves doas refuses a wrong password, refreshes the index and shows the
+cache exists, installs the real `hello` package (aircake installed gains
+it and `/usr/local/bin/hello` is on disk), removes it (both are gone),
+and — when `plasmawindowed` and a display are present — opens the real
+window, asks it to install a package that does not exist, and checks that
+the error text appears in a `FLARIUM_STORE_STATE` line from the window
+while the process stays alive. On the live small installer image there is
+no user account yet, so the check makes a temporary `wheel` user with a
+random password and removes it and its home again in the same boot. The
+release ISO's root is read-only on the medium, so `flarium-initrd` mounts
+the live root as an overlay with a RAM upper layer; without that the live
+session could not run the proof (or install anything) because every write
+would fail. Writes in the live session stay in RAM and are gone on reboot.
+
+In the **Full profile** boot the host `scripts/smoke.py` runs the Store proof
+with `FLARIUM_STORE_REQUIRE_WINDOW=1` in the desktop user's konsole. If
+`plasmawindowed` or the display is missing there, `flarium-store-check`
+prints `apps: store window FAILED (...)` and the run fails; a skipped window
+proof is not accepted in the Full profile. The skip (`apps: store window
+skipped`, `apps: store proof 4/4 ok (window skipped)`) remains only for
+boots that really have no display, such as the small installer and the
+Minimal profile.
+
+**Window stage and screenshots (Full profile).** After the Store proof, the
+Full boot smoke runs the Rust helper `/usr/local/bin/flarium-window-proof`
+(a std-only binary installed by `flarium-apps-defaults`). The helper reads
+each app's real desktop entry under `/usr/local/share/applications` and
+runs its `Exec=` line on the live Plasma session, finds the new X11 client
+window through `_NET_CLIENT_LIST` and reports the X server's real rectangle
+on the serial port as `apps: window <app> shown <w>x<h> at <x>,<y> ...`.
+It does not paint anything and does not judge the picture.
+
+While the helper holds each window open, the host takes a real QEMU
+screendump, saves it as
+`artifacts/flarium-smoke-full-<medium>-<app>.png` (medium is `disk`, `bios`
+or `iso`), and judges the real framebuffer pixels against the bare desktop
+captured before any app opened. The host logs the measured numbers in
+`artifacts/flarium-smoke-full-<medium>-windows.log` and on the smoke output,
+for example:
+
+```
+apps: window flarium-notes drawn 940 x 640 at 170,80, 412 distinct colours ok
+  (framebuffer 1280x800; 612345 of 1024000 sampled pixels differ from the bare desktop; ...)
+```
+
+A screenshot fails if the screen did not change from the bare desktop or if
+the window rectangle has fewer than 16 distinct colours. The helper also
+checks after the capture that the window is still listed and the app process
+is alive, then closes the app and verifies the window left
+`_NET_CLIENT_LIST` before opening the next one.
+
+For Flair Store the same stage proves the missing-package error on the
+glass: the Store window is opened with the boot-proof automation asking to
+install `no-such-package-flairium-63`, the idle window is captured as
+`artifacts/flarium-smoke-full-<medium>-flarium-store.png`, then the error
+state is captured as
+`artifacts/flarium-smoke-full-<medium>-flarium-store-error.png`. The host
+judges the error screenshot against the idle window: it requires changed
+window pixels, red error-banner pixels (`#5a1f1f`) with a real banner
+bounding box, and light error-text pixels (`#ffd6cf`) inside that banner.
+The helper logs `apps: window flarium-store error-still-open ok` only after
+the error screenshot hold, and the host requires that line too, so the
+window must really stay open. A serial `FLARIUM_STORE_STATE` line alone is
+not accepted as the glass proof.
+
+CLI: `list`, `search <q>`, `installed`, `install|remove <pkg>`,
+`update`, `history [--json]`, `--privileged <update|install|remove> [pkg]`.
+
+## Flair Settings 0.2.0
+
+Sidebar categories window. Everyday pages, ours: Appearance
+(Ember/Breeze Dark colour scheme), Desktop Mode (opens the profile
+picker), Night Light (KWin Night Color toggle), Wallpaper (re-apply
+Ember), Updates (`flarium-update check`), About, and an honest link
+out to KDE System Settings for the other forty pages during
+transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
+`battery-saver [on|off] [--json]`, `support-card [--json]`, `update`.
+
+**Where the settings live.** The chosen appearance is stored in
+`~/.config/flarium/settings.conf` as `APPEARANCE=ember` or
+`APPEARANCE=breeze`. Night colour is stored in `~/.config/kwinrc` under
+`[NightColor] Active=true|false` (turning it on also sets `Mode=3`, KWin's
+constant mode, so the tint is active at any time of day). The actual
+Plasma colour scheme name is in `~/.config/kdeglobals` (`[General]
+ColorScheme=Flarium` for ember, `ColorScheme=BreezeDark` for breeze).
+The image does not ship the `breeze` package, so the official
+`BreezeDark.colors` scheme file (KDE plasma/breeze, LGPL-2.0-or-later)
+is installed by the `flarium-settings` package at
+`/usr/share/color-schemes/BreezeDark.colors` and
+`/usr/local/share/color-schemes/BreezeDark.colors`.
+
+**Boot keeps the saved look.** The Plasma session body
+(`/usr/local/bin/flarium-x11`) reads `APPEARANCE` from
+`~/.config/flarium/settings.conf` before Plasma starts, starts with the
+matching scheme (`Flarium` or `BreezeDark`, default `Flarium` when the file
+is absent), and after `flarium-desktop` applies the Flarium desktop look
+puts the saved scheme back (logged as `look: colour scheme BreezeDark
+restored from settings.conf`). `kwinrc` is KWin's own config, so the saved
+`[NightColor]` values are read by KWin when the session starts.
+
+**Honest results.** `flarium-settings appearance <value>` exits 0 only
+when `plasma-apply-colorscheme <Flarium|BreezeDark>` ran with exit 0 and
+`~/.config/kdeglobals` really names that scheme. Only then is
+`settings.conf` written. A missing tool, a non-zero exit or a mismatch
+prints `flarium-settings: appearance <value> FAILED: ...` and exits
+non-zero; the saved appearance is left unchanged and no success line is
+printed. `flarium-settings night on|off` writes `kwinrc` through KDE's
+`kwriteconfig6 --notify`, which sends KConfig's D-Bus notification so
+KWin's NightLight plugin (a `KConfigWatcher` client) reloads while running;
+it also calls KWin's `reconfigure` D-Bus method, then checks KWin's own
+`org.kde.KWin.NightLight` D-Bus properties (`enabled`, `running`, `mode`,
+`currentTemperature`, `targetTemperature`). In a running KWin session the command exits 0 only
+when KWin reports the requested state (`on`: enabled=true, running=true,
+mode=3; `off`: enabled=false, running=false); otherwise it puts the old
+`kwinrc` values back, prints a FAILED line and exits non-zero. In a
+session with no KWin (Minimal/tty) it writes `kwinrc` and says plainly
+that KWin is not running and the change takes effect at the next KWin
+start. The environment variable `FLARIUM_SETTINGS_APPLY_TOOL` overrides
+the apply tool name; the boot proof uses it only to exercise the real
+missing-tool error path.
+
+**Battery-saver profile.** `flarium-settings battery-saver on|off`
+(no argument shows the state, `--json` for scripts) is one toggle for
+little hardware: turning it on sets `MOTION=reduced` and
+`UPDATE_NUDGES=quiet` in `settings.conf` after remembering the owner's
+own choices (`BATTERY_SAVER_PREV_MOTION` / `BATTERY_SAVER_PREV_NUDGES`);
+turning it off puts those exact choices back. Turning it on twice never
+overwrites the remembered choices, and hostile stored values fall back
+to defaults instead of being echoed. Night colour is deliberately left
+alone — a tint is comfort, not a battery saving. The state also appears
+in `show`, the support card, and the window's data/action bridge
+(`batterySaver` / action `battery-saver`); the window does not show a
+toggle for it yet, and nothing yet reads `UPDATE_NUDGES` to suppress a
+nudge — this records the owner's profile honestly first.
+
+**Support card.** `flarium-settings support-card [--json]` prints a
+paste-safe "about this machine" card for help questions: OS, Settings
+version, arch, kernel release, desktop profile, appearance, night
+colour and the recorded build name/id/commit/date. Only allow-listed,
+sanitised values appear — never a username, hostname, home path,
+address, serial or free-form config value; anything unsafe or missing
+reads `unknown` / `not recorded`, never a guess.
+
+**Window.** The window sends actions to the Rust backend over a
+token-protected loopback HTTP bridge and stays open while an action
+runs. It shows the running state ("Working: ..."), then the result or
+the error text in a status banner inside the window, and refreshes the
+values it displays from the backend's reply. A failed action leaves the
+window open and usable; it does not call `Qt.quit()`. The old
+`FLARIUM_ACTION` stdout line protocol is gone.
+
+**Boot proof (Full profile, disk image).** `scripts/smoke.py` runs the
+Settings proof as the normal desktop user in konsole on the real Plasma
+session, against a writable per-run copy of the Full disk image, so the
+guest can really restart and keep its files. The Rust helper
+`/usr/local/bin/flarium-window-proof --settings-change|--settings-check|--settings-fail`
+opens the real Settings window through its desktop entry; its
+autotest hook calls the same `runAction()` path a button click uses. The
+proof does all of this and logs the measured numbers in
+`artifacts/flarium-smoke-full-disk-settings.log`:
+
+1. Sets appearance to `breeze`, reads `settings.conf` and `kdeglobals`
+   back, and judges the real QEMU screendump: the orange highlight of the
+   selected button moves from the EMBER (left) half to the BREEZE DARK
+   (right) half of the window, with changed window pixels.
+2. Turns night colour on and reads `kwinrc Active=true` plus KWin's
+   NightLight D-Bus values `enabled=true running=true mode=3`.
+3. Runs the real `flarium-settings appearance breeze` CLI with
+   `FLARIUM_SETTINGS_APPLY_TOOL=no-such-plasma-apply-colorscheme` and
+   requires a non-zero exit and the plain missing-tool error text.
+4. Opens the real Settings window with the apply tool missing: requires
+   `settings.conf` unchanged, the red error banner (`#5a1f1f` with
+   `#ffd6cf` text) measured on the glass, the window still open, and a
+   follow-up action succeeding in the same window.
+5. Reboots the guest (`sync; doas reboot` as the desktop user) and proves
+   on the glass that the Settings window still selects BREEZE DARK and
+   that the files still say `breeze`/`BreezeDark`; proves `kwinrc
+   Active=true` and KWin still reports `enabled=true running=true mode=3`.
+6. Sets appearance back to `ember` and night colour off, judges the
+   highlight moving back to EMBER and the files/KWin reporting
+   `Flarium`/off, then reboots a second time and proves both survived
+   again (`settings.conf=ember`, `kdeglobals=Flarium`, `kwinrc
+   Active=false`, KWin `enabled=false running=false`).
+
+The live release ISO boots with a read-only root and a RAM overlay, so
+settings written in an ISO boot cannot survive a restart. The Full ISO
+smoke still proves the Settings window draws, and says in its output that
+the restart proof runs in the Full disk boot (`flarium smoke --profile
+full`).
+
+## Flair Shot 0.2.0
+
+Camera viewfinder window: mode dial, shutter, filmstrip. Screenshots:
+full screen, active window, region, 3s delayed, plus recent shots.
+Shot has no external screenshot tool and does not call spectacle, grim,
+slurp or xwd.
+
+- **X11** (Plasma on X11, Light/Xfce): Shot speaks the X11 wire protocol
+  directly from Rust (std-only Unix socket to the local X server, with
+  `~/.Xauthority` cookie auth when the server needs it). Full screen uses
+  `GetImage` on the root window. Window reads `_NET_ACTIVE_WINDOW` from the
+  root window (`GetProperty`), falls back to a pointer click pick, and
+  captures that window's rectangle. Region is a pointer drag pick, or the
+  `x,y,w,h` rectangle in `FLARIUM_SHOT_REGION` for scripts. Shot writes the
+  PNG with its own encoder (8-bit RGB, zlib stored blocks).
+- **Wayland** (Plasma Wayland, Plasma Mobile): Shot calls the
+  `org.freedesktop.portal.Screenshot` Screenshot API over the session D-Bus.
+  Full screen requests a non-interactive capture; window and region request
+  an interactive capture so the portal chooses the window or area. The image already carries
+  `xdg-desktop-portal`, but the public index's `xdg-desktop-portal-gtk`
+  backend does not implement Screenshot. So the local package set carries
+  `xdg-desktop-portal-kde` 6.3.6 (converted from Alpine v3.22), and the Full
+  and Mobile profiles install it; the KDE portal provides the screenshot
+  picker on Plasma Wayland and Plasma Mobile.
+
+Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
+recent list.
+CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`,
+`redact <in.png> <x,y,w,h> [out.png]`. Redact pixelates a rectangle
+(12px block averages — averaged blocks cannot be un-blurred back into
+text) into a new `-redacted.png` and never touches the original; it
+refuses to overwrite it. It decodes 8-bit gray/gray+alpha/RGB/RGBA
+non-interlaced PNGs itself (std-only inflate + all scanline filters),
+so portal screenshots redact too; palette/interlaced/16-bit PNGs are
+refused by name, not guessed at. The window has a REDACT stage: pick a
+shot from the filmstrip, drag one or more boxes on the fit-to-window
+preview, remove boxes with REMOVE, and press PIXELATE. It applies every
+box in one pass and writes `-redacted.png` beside the original; the
+original is never touched. The window shows the output path or the
+backend's refusal in its status banner. Palette, interlaced and 16-bit
+PNGs are refused by name.
+`annotate <in.png> <x1,y1,x2,y2> [out.png]` draws one arrow (softened
+fiery `#f2762e` over a cream halo, brush scaled to the shot) into a new
+`-annotated.png`, original untouched, overwrite refused; endpoints must
+be inside the image and distinct, refused by name otherwise. The window
+does not offer annotate yet — CLI first, same as redact started.
+On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
+selection. Flair Shot is a screenshot tool, not an image viewer: it does not
+claim `image/png`. PNG files open in Gwenview.
+
+## Flair Archive 0.2.0
+
+File cabinet window: drawers, manila folder, extract stamp.
+zip / tar / tar.gz / tar.xz / 7z: list, extract, create, add. Flair Archive
+drives external engines and its AirCake package declares them in
+`requires`: `unzip`, `zip` and `7zip` come from the public index; `tar`,
+`gzip` and `xz` are local `.airp` packages under `packages/local`. AirCake
+installs them with the app, so a fresh image has them. Extraction is
+traversal-guarded: absolute or `..` entries are refused before
+anything is unpacked, and archive contents are never executed.
+Window scans `~/Downloads` (+ home, `~/Documents`).
+CLI: `list <archive>`, `peek <archive> [--json]` (read-only: entries,
+sizes, unpacked total + expansion ratio, unsafe entries named,
+zip-bomb-style expansion warned before anything is extracted),
+`find <archive> <text...> [--json]` (read-only, case-insensitive
+entry-name search without extracting; exit 1 when nothing matches,
+unsafe matches flagged),
+`extract <archive> [dest]`,
+`extract <archive> --only <entry> [dest]` (extracts just that entry with its
+directory path kept; a dest with no trailing slash that is not an existing
+directory writes a single file to that exact path; a missing entry exits 1
+with close-name suggestions; unsafe entries and symlink destinations are
+refused by the same check as a full extract),
+`create <out.zip|out.tar.gz|out.7z> <paths...>`,
+`add <archive> <paths...> [--replace]` (adds files or folders to an existing
+zip, tar, tar.gz, tar.xz or 7z archive; entry names come from the base name,
+and a folder keeps its contents under that name; the archive is replaced with
+one rename only after the new copy is written and checked, so a failure leaves
+the original unchanged; a missing input exits 1 with its path; a name that
+already exists is refused and named unless `--replace` is given),
+`--window [archive]`, `open <archive>`.
+`flarium-archive.desktop` runs `--window %f`, so double-clicking an archive
+passes its path. The window shows that archive's entries and its EXTRACT
+button extracts the whole archive, or only the selected entry when one is
+selected (the result line names it). An archive that cannot be read fails
+with an error instead of opening the empty cabinet.
+
+## Launcher guard
+
+`python3 scripts/flarium-launcher-check.py` (CI runs its tests via
+`scripts/test-launcher.py`) keeps each app's menu entry honest: required
+keys present with no duplicates, `Exec` runs exactly
+`/usr/local/bin/<app> --window` with no shell syntax or home paths, a
+clicked file (`%f`) is passed exactly when MimeTypes are claimed, no app
+claims `image/png` (Gwenview views images), the named icon exists beside
+the entry as a parseable SVG with a viewBox, the Cargo package name
+matches, and Name/GenericName/Icon/Exec stay distinct across apps. It
+launches nothing — the boot smoke proves the windows really open.
+
+## Packaging and image build
+
+Each app is its own MIT Rust project under `apps/flarium-*`
+(`Cargo.toml`, `src/main.rs`, `qml/main.qml`, `.desktop` entry and
+SVG icon). They use the Rust standard library only: no crates.io
+dependencies and no C.
+
+- `scripts/build-flarium-apps.sh` builds all five for
+  `x86_64-unknown-linux-musl` into `cache/flarium-apps/bin/`.
+- `scripts/package-flarium-apps.sh` packages each app as a real `.airp`
+  with AirP (`flarium-notes-0.2.0.airp`, ...): `package.json`, binary,
+  QML window, `.desktop` entry and SVG icon in `files/`, plus the icon at
+  the archive root. It writes the `.airp` files to `packages/local/files/`,
+  their local-index metadata to `packages/local/meta/<name>/package.json`,
+  updates `packages/local/checksums.txt`, and builds
+  `flarium-apps-defaults` (the system and skel `mimeapps.list` plus
+  `/usr/local/bin/flarium-apps-check`, `/usr/local/bin/flarium-store-check`
+  and the Rust `/usr/local/bin/flarium-window-proof` window-proof helper).
+  The GitHub image workflow runs this script before `kde-rootfs.sh`, so the
+  image always carries the apps built from the current `apps/` sources.
+- `scripts/kde-rootfs.sh` copies `packages/local/files/*.airp` and
+  `packages/local/meta/` into a temporary signed local index and installs
+  the five apps plus `flarium-apps-defaults` with AirCake during the
+  image build, for the full and small installer rootfs. A fresh clone
+  needs no Rust build for the apps: the `.airp` files are committed. The
+  local packages also travel in the image at
+  `/usr/share/flarium/aircake-local/`, so setup and Desktop Mode can
+  install the same packages from the local index on the running machine.
+  The installed binaries are also in `/usr/local/bin`, so Minimal/tty
+  keeps the CLI path.
+- `flarium-apps-defaults` sets `/etc/xdg/mimeapps.list` and
+  `/etc/skel/.config/mimeapps.list`: text files open in Flair Notes and
+  archive files open in Flair Archive, and both `.desktop` entries pass the
+  clicked path with `%f`. `image/png` stays with Gwenview (org.kde.gwenview.desktop),
+  as do the other images. Firefox, Okular and Dolphin keep their types.
+- Kate, Ark and Spectacle are no longer in `PACKAGES_APPS` for Full and
+  no longer installed by the Light, Full, Minimal or Mobile profiles.
+  The image build asserts they are absent. Gwenview and Okular stay
+  installed because Flair has not replaced them yet.
+- `rootfs-kde/flarium-spacecheck` and
+  `rootfs-kde/flarium-installer-session` run
+  `/usr/local/bin/flarium-apps-check` at boot. It proves each binary
+  starts with `--version`, that `aircake installed` and the AirCake db
+  list all five as installed packages from the local index, that the MIME
+  defaults are set, and that kate, ark and spectacle are absent. It also
+  runs `flarium-store-check` as a non-root user to prove doas password
+  elevation, the index refresh, install and remove of the real `hello`
+  package, and (when a display and `plasmawindowed` are present) the
+  in-window error path. In the Full boot smoke the host also runs the
+  window stage described above: each app window is captured with a real
+  QEMU screendump and judged on its pixels, and the Flair Store error
+  banner is measured on the glass. It also
+  builds real `.zip`, `.tar.gz` and `.7z` files with known contents, runs
+  `flarium-archive list`, `extract` and `create` on them, and checks that
+  the extracted files match the inputs. It opens a real text file and a real
+  `.zip` through the exact `Exec` lines of the Notes and Archive desktop
+  entries with a clean `HOME`, and checks that each app read the file and
+  wrote its contents or entry names into the QML window data (the installer
+  boot has no compositor, so the rendered window is not visible there).
+  `rootfs-kde/flarium-installer-session` prints a failing check as a `FATAL`
+  line on the serial port, so the boot smoke fails when these checks do not
+  pass.
+
+## Distinct faces, one family
+
+Each Flair app keeps a distinct look within the Ember family -- never
+one shared template with the labels swapped. Two guards hold that line
+in CI: the palette check proves the family colours agree, and
+`scripts/flarium-distinct-check.py` proves the faces did not collapse
+into copies (no identical QML, no pair sharing over 35% of normalised
+QML lines, no identical layout/control structure, no shared static
+labels; shared palette colours are expected and allowed). It proves
+source-level distinctness only -- it renders nothing, so how a window
+looks on glass is still the boot smoke's job.
