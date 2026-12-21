@@ -124,15 +124,30 @@ PlasmoidItem {
                             radius: 4
                             color: !root.fileMode && root.noteId === modelData.id ? "#a9ddf5" : "#1d4a66"
                             border.color: !root.fileMode && root.noteId === modelData.id ? "#fff7ed" : "#2a5a7a"
-                            Text {
+                            Column {
                                 anchors.fill: parent
                                 anchors.leftMargin: 12
                                 anchors.rightMargin: 8
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                                text: modelData.title
-                                color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#fff7ed"
-                                font.pixelSize: 14
+                                anchors.topMargin: 6
+                                spacing: 1
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: modelData.title
+                                    color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#fff7ed"
+                                    font.pixelSize: 14
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: (modelData.words || 0) === 0 ? "empty"
+                                        : (modelData.reading_seconds || 0) < 60
+                                            ? modelData.words + " words, under a minute"
+                                            : modelData.words + " words, about "
+                                                + Math.ceil(modelData.reading_seconds / 60) + " min"
+                                    color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#a9ddf5"
+                                    font.pixelSize: 10
+                                }
                             }
                             MouseArea { anchors.fill: parent; onClicked: root.loadNote(modelData) }
                         }

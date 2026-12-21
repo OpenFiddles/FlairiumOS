@@ -203,6 +203,28 @@ fn restore_note(key: &str) -> Result<String, String> {
     Ok(id)
 }
 
+/// Word/char/line counts plus a reading-time estimate for a note body.
+/// Reading time assumes 200 words a minute, rounded up to whole seconds;
+/// an empty note honestly reads in 0 seconds, never "<1 min".
+fn note_stats(body: &str) -> (usize, usize, usize, usize) {
+    let words = body.split_whitespace().count();
+    let chars = body.chars().count();
+    let lines = if body.is_empty() { 0 } else { body.lines().count() };
+    let reading_seconds = (words * 60).div_ceil(200);
+    (words, chars, lines, reading_seconds)
+}
+
+fn reading_label(words: usize, reading_seconds: usize) -> String {
+    if words == 0 {
+        "empty".to_string()
+    } else if reading_seconds < 60 {
+        format!("{words} words, under a minute to read")
+    } else {
+        let mins = reading_seconds.div_ceil(60);
+        format!("{words} words, about {mins} min to read")
+    }
+}
+
 fn find_note(notes: &[Note], key: &str) -> Option<Note> {
     notes.iter().find(|n| n.id == key)
         .or_else(|| notes.iter().find(|n| n.title.eq_ignore_ascii_case(key)))
@@ -221,6 +243,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes trash         (list trashed notes)\n\
        flarium-notes restore <id|title>\n\
        flarium-notes search <text>\n\
+       flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
 and SAVE TO NOTES copies it into the notebook.");
@@ -243,8 +266,9 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
     let mut s = String::from("{\"notes\":[");
     for (i, n) in notes.iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{}}}",
-            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body)));
+        let (words, _, _, reading_seconds) = note_stats(&n.body);
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{}}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds));
     }
     s.push_str("],\"file\":");
     match file {
@@ -428,6 +452,39 @@ fn main() {
                 if n.title.to_lowercase().contains(&q) || n.body.to_lowercase().contains(&q) {
                     println!("{}\t{}", n.id, n.title);
                 }
+            }
+            0
+        }
+        Some("stats") => {
+            let json = args.iter().any(|a| a == "--json");
+            let key = args.get(1).filter(|a| a.as_str() != "--json");
+            let notes = load_notes();
+            let picked: Vec<&Note> = match key {
+                Some(k) => match notes.iter().find(|n| &n.id == k)
+                    .or_else(|| notes.iter().find(|n| n.title.eq_ignore_ascii_case(k))) {
+                    Some(n) => vec![n],
+                    None => { eprintln!("flarium-notes: note not found: {k}"); exit(1); }
+                },
+                None => notes.iter().collect(),
+            };
+            let (mut tw, mut tc, mut tl, mut tr) = (0usize, 0usize, 0usize, 0usize);
+            if json { print!("{{\"notes\":["); }
+            for (i, n) in picked.iter().enumerate() {
+                let (words, chars, lines, reading) = note_stats(&n.body);
+                tw += words; tc += chars; tl += lines; tr += reading;
+                if json {
+                    if i > 0 { print!(","); }
+                    print!("{{\"id\":{},\"title\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{}}}",
+                        json_escape(&n.id), json_escape(&n.title), words, chars, lines, reading);
+                } else {
+                    println!("{}\t{}\t{}", n.id, n.title, reading_label(words, reading));
+                }
+            }
+            if json {
+                println!("],\"totals\":{{\"notes\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{}}}}}",
+                    picked.len(), tw, tc, tl, tr);
+            } else if key.is_none() {
+                println!("{} notes, {}", picked.len(), reading_label(tw, tr));
             }
             0
         }

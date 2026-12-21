@@ -36,7 +36,12 @@ The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `restore <id|title>`, `search <text>`,
-`--window [file]`, `open <file>`. Delete is undoable: it moves the note
+`stats [id|title] [--json]`, `--window [file]`, `open <file>`.
+`stats` counts words/chars/lines per live note (trashed notes excluded)
+with a reading-time estimate at 200 words a minute, rounded up; an
+empty note reads in 0 seconds, never "under a minute". The window's
+note list shows the same word count and reading time under each title.
+Counts are local only — nothing leaves the machine. Delete is undoable: it moves the note
 into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —
 with a fresh suffixed id if a live note already uses its old one, so
