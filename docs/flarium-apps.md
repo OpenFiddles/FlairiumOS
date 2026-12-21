@@ -345,6 +345,11 @@ box in one pass and writes `-redacted.png` beside the original; the
 original is never touched. The window shows the output path or the
 backend's refusal in its status banner. Palette, interlaced and 16-bit
 PNGs are refused by name.
+`annotate <in.png> <x1,y1,x2,y2> [out.png]` draws one arrow (softened
+fiery `#f2762e` over a cream halo, brush scaled to the shot) into a new
+`-annotated.png`, original untouched, overwrite refused; endpoints must
+be inside the image and distinct, refused by name otherwise. The window
+does not offer annotate yet — CLI first, same as redact started.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.

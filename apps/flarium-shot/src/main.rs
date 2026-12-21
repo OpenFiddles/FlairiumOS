@@ -1,6 +1,7 @@
 //! flarium-shot -- Flair Shot, screenshots on FlairiumOS.
 //! Captures X11 directly over the X11 wire protocol and Wayland through the
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
+mod annotate;
 mod png;
 mod redact;
 mod portal;
@@ -111,6 +112,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot delayed [secs] [out.png]\n\
        flarium-shot list\n\
        flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
+       flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -554,6 +556,11 @@ fn main() {
             (Some(input), Some(region)) => redact::cmd_redact(
                 std::path::Path::new(input), region, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot redact <in.png> <x,y,w,h> [out.png]"); 2 }
+        },
+        Some("annotate") => match (args.get(1), args.get(2)) {
+            (Some(input), Some(arrow)) => annotate::cmd_annotate(
+                std::path::Path::new(input), arrow, args.get(3).map(PathBuf::from)),
+            _ => { eprintln!("usage: flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]"); 2 }
         },
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
