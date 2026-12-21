@@ -3277,6 +3277,93 @@ def cmd_arches(args):
           "it changed nothing.")
 
 
+def rescue_card_report(packages: dict = None, receipts: list = None) -> dict:
+    """Rescue Card: one paste-safe page for when the screen won't help.
+
+    Read-only. The card an owner can print or save before trouble:
+    what they meant to keep (explicit packages + versions), what is
+    held, the Ember Receipt head with its chain verdict, and the
+    first plain-words steps back (LiveCD to look, BootCD to install,
+    doctor/receipt/export to check and rebuild). Deliberately no
+    file paths, source URLs, passwords, or machine details. Honest
+    gaps stay gaps: AirCake does not record a rollback slot, so the
+    card says so instead of inventing one, and a card is a record,
+    not a backup. Reports only; changes nothing.
+    """
+    if packages is None:
+        packages = load_db()
+    if receipts is None:
+        try:
+            receipts = load_receipts()
+            problems = verify_receipts(receipts)
+        except ValueError as e:
+            receipts, problems = [], [f"receipts unreadable: {e}"]
+    else:
+        problems = verify_receipts(receipts)
+    kit = export_report(packages)
+    stats = stats_report(packages, receipts)
+    return {"format": "aircake-rescue-card-1",
+            "installed": stats["installed"],
+            "explicit": kit["packages"],
+            "dependency_count": kit["dependency_count"],
+            "unknown_count": kit["unknown_count"],
+            "held": [pkg["name"] for pkg in kit["packages"] if pkg["held"]],
+            "orphans": stats["orphans"],
+            "receipt_count": len(receipts),
+            "receipt_head": receipts[-1].get("hash", "") if receipts else "",
+            "chain_ok": not problems,
+            "chain_problems": problems,
+            "rollback_slot": None}
+
+def rescue_card_text(report: dict) -> str:
+    """The Rescue Card as plain text, safe to print or paste."""
+    lines = ["FlairiumOS Rescue Card",
+             "======================",
+             f"Packages installed: {report['installed']} "
+             f"({len(report['explicit'])} you meant to keep, "
+             f"{report['dependency_count']} pulled in for them"
+             + (f", {report['unknown_count']} unknown-reason"
+                if report["unknown_count"] else "") + ")",
+             "Apps you meant to keep:"]
+    if report["explicit"]:
+        for pkg in report["explicit"]:
+            held = " (held against upgrades)" if pkg["held"] else ""
+            lines.append(f"  {pkg['name']} {pkg['version']}{held}")
+    else:
+        lines.append("  (none recorded yet)")
+    head = report["receipt_head"][:12] or "none yet"
+    verdict = "chain ok" if report["chain_ok"] else "CHAIN BROKEN — see below"
+    lines.append(f"Ember Receipts: {report['receipt_count']}, "
+                 f"head {head}, {verdict}.")
+    for problem in report["chain_problems"]:
+        lines.append(f"  ! {problem}")
+    lines.append("Rollback slot: not recorded by AirCake — this card "
+                 "does not guess one.")
+    if report["orphans"]:
+        lines.append(f"Orphans autoremove would sweep: {report['orphans']} "
+                     "(see `aircake leaves`).")
+    lines += ["",
+              "If this machine will not start:",
+              "  1. Boot the LiveCD (try-from-USB) to look without "
+              "installing; the BootCD is the installer.",
+              "  2. Check health: `aircake doctor` and "
+              "`aircake receipt --verify`.",
+              "  3. Rebuild your apps on a fresh install: save "
+              "`aircake export` now, then `aircake import` there.",
+              "",
+              "This card is a record, not a backup: it holds no "
+              "passwords, file paths, or source URLs. Rescue Card "
+              "only reports; it changed nothing."]
+    return "\n".join(lines)
+
+def cmd_rescue_card(args):
+    report = rescue_card_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    print(rescue_card_text(report))
+
+
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
     p = paths()
@@ -4463,7 +4550,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "arches", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "arches", "rescue-card", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4599,6 +4686,8 @@ def main(argv=None, client: ForgeClient = None):
     og.add_argument("--json", action="store_true", help="print the report as JSON")
     ac = sub.add_parser("arches", help="architecture census of installed packages")
     ac.add_argument("--json", action="store_true", help="print the report as JSON")
+    rc = sub.add_parser("rescue-card", help="plain-text recovery card (paste-safe)")
+    rc.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4821,6 +4910,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_origins(args)
         elif args.cmd == "arches":
             cmd_arches(args)
+        elif args.cmd == "rescue-card":
+            cmd_rescue_card(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

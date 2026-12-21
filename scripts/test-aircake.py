@@ -749,6 +749,7 @@ def main():
     test_stats()
     test_origins()
     test_arches()
+    test_rescue_card()
     test_size()
     test_free_space()
     test_dry_run()
@@ -2340,6 +2341,72 @@ def test_arches():
                   code == 0 and saved.get("arch") == ["any"]
                   and saved.get("license") == "MIT"
                   and saved.get("kind") == "runtime")
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+
+def test_rescue_card():
+    """aircake rescue-card: paste-safe recovery page, honest gaps."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": ["/secret/path"], "links": [],
+                   "source": "https://example.invalid/pkg"}
+            pkgs = {
+                "flamer-notes": {**rec, "reason": "explicit",
+                                 "hold": {"reason": "works"}},
+                "libember": {**rec, "reason": "dependency"},
+                "mystery": {**rec},
+            }
+            entry = {"seq": 1, "time": 1, "action": "install",
+                     "package": "flamer-notes", "from": None, "to": "1.0",
+                     "reason": None, "prev": ""}
+            entry["hash"] = aircake._receipt_hash(entry)
+            report = aircake.rescue_card_report(pkgs, [entry])
+            check("rescue-card: explicit/held/counts, chain ok, head kept",
+                  report["installed"] == 3
+                  and [p["name"] for p in report["explicit"]] == ["flamer-notes"]
+                  and report["held"] == ["flamer-notes"]
+                  and report["dependency_count"] == 1
+                  and report["unknown_count"] == 1
+                  and report["chain_ok"] and report["receipt_count"] == 1
+                  and report["receipt_head"] == entry["hash"]
+                  and report["rollback_slot"] is None)
+            text = aircake.rescue_card_text(report)
+            check("rescue-card: plain steps, no paths/URLs leaked",
+                  "LiveCD" in text and "BootCD" in text
+                  and "aircake doctor" in text and "not a backup" in text
+                  and "does not guess" in text
+                  and "/secret/path" not in text
+                  and "example.invalid" not in text)
+            broken = dict(entry, package="tampered")
+            bad = aircake.rescue_card_report(pkgs, [broken])
+            check("rescue-card: tampered chain flagged, never hidden",
+                  not bad["chain_ok"] and bad["chain_problems"]
+                  and "CHAIN BROKEN" in aircake.rescue_card_text(bad))
+            aircake.save_db(pkgs)
+            code, out = run(None, "rescue-card", "--json")
+            cli = json.loads(out) if code == 0 else {}
+            check("rescue-card: CLI json matches",
+                  code == 0 and cli.get("format") == "aircake-rescue-card-1"
+                  and cli.get("held") == ["flamer-notes"])
+            code, out = run(None, "rescue-card")
+            check("rescue-card: CLI text is the card",
+                  code == 0 and out.startswith("FlairiumOS Rescue Card")
+                  and "changed nothing" in out)
+            aircake.save_db({})
+            code, out = run(None, "rescue-card")
+            check("rescue-card: empty install still gets a card",
+                  code == 0 and "(none recorded yet)" in out
+                  and "head none yet" in out)
+            check("rescue-card: in completion commands",
+                  "rescue-card" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
