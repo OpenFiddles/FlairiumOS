@@ -86,6 +86,22 @@ opens the DRM device and the virtual terminal, and `kwin_x11` and `plasmashell`
 run as the setup user. The session log says which user it started and records
 `id -un` from the user's shell.
 
+**Setup recap card.** `scripts/flarium-setup-recap.py` reads
+`/etc/flarium/setup.conf` (both the `KEY=VALUE` wizard shape and the JSON
+shape `flarium-installer-essentials` writes) and prints a plain-words
+"here's what you chose" card: desktop, language/keyboard/time zone,
+reduced motion, runtimes and privacy toggles with honest maturity labels,
+accessibility picks, picked apps, and warnings (experimental glass on,
+empty-password warning shown, setup unfinished). It is paste-safe by
+construction — only an allow-list of choice keys is shown, account/machine
+names are reported as recorded-or-not and never by value, unknown keys are
+counted but never echoed, and a missing file says "no choices recorded
+yet" instead of guessing. `--json` gives the same recap machine-readably;
+`scripts/test-setup-recap.py` covers both shapes and the leak checks (CI
+picks it up by name). Not yet wired into the wizard's final screen or
+Welcome Center — that hookup is the next slice; the card itself is proven
+in tests only, untested on a booted image.
+
 **Why a console wizard and not a Plasma app.** A Plasma setup app needs a
 compositor, a session bus and a working DRM device *before* a user exists. On a
 4 GB USB stick in an older PC that is exactly the part most likely to fail, and
