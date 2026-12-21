@@ -36,7 +36,7 @@ The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `restore <id|title>`, `pin <id|title>`,
-`unpin <id|title>`, `search <text>`,
+`unpin <id|title>`, `duplicate <id|title> [new title]`, `search <text>`,
 `stats [id|title] [--json]`, `--window [file]`, `open <file>`.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
@@ -51,7 +51,10 @@ restoring never overwrites. Nothing empties the trash automatically.
 newest-first inside each group; the window list marks it "pinned");
 pins live in a `.pinned` sidecar in the notes store, pinning twice is a
 no-op, and trashing a note drops its pin so a later restore never
-resurrects one silently.
+resurrects one silently. `duplicate` copies a live note as a template:
+same body, fresh id, original untouched, pin deliberately not copied;
+without a title the copy is "<title> copy", then "copy 2", so titles
+never collide. Trashed notes cannot be duplicated — restore first.
 `flarium-notes.desktop` runs `--window %f`, so opening a text file from the
 file manager passes its path. The window shows the file contents; SAVE FILE
 writes back to that original file, and SAVE TO NOTES stores a copy in the

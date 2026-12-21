@@ -265,6 +265,36 @@ fn restore_note(key: &str) -> Result<String, String> {
     Ok(id)
 }
 
+/// Copy a live note as a fresh starting point (template use): same body,
+/// new id, original untouched. The pin is deliberately not copied -- a
+/// duplicate has not earned the top of the list yet. Without an explicit
+/// title the copy is "<title> copy", then "<title> copy 2", and so on, so
+/// duplicating twice never makes two notes with the same title. Trashed
+/// notes cannot be duplicated; restore first, so trash stays trash.
+/// Returns (new id, new title).
+fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), String> {
+    let notes = load_notes();
+    let note = find_note(&notes, key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    let title = match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => t.to_string(),
+        None => {
+            let taken = |t: &str| notes.iter().any(|n| n.title.eq_ignore_ascii_case(t));
+            let mut candidate = format!("{} copy", note.title);
+            let mut n = 2;
+            while taken(&candidate) {
+                candidate = format!("{} copy {n}", note.title);
+                n += 1;
+            }
+            candidate
+        }
+    };
+    let id = new_id(&title);
+    write_note(&id, &title, &note.body)
+        .map_err(|e| format!("cannot duplicate {}: {e}", note.id))?;
+    Ok((id, title))
+}
+
 /// Word/char/line counts plus a reading-time estimate for a note body.
 /// Reading time assumes 200 words a minute, rounded up to whole seconds;
 /// an empty note honestly reads in 0 seconds, never "<1 min".
@@ -306,6 +336,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes restore <id|title>\n\
        flarium-notes pin <id|title>    (pinned notes list first)\n\
        flarium-notes unpin <id|title>\n\
+       flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes --version\n\
@@ -521,6 +552,16 @@ fn main() {
                 Ok((id, _, false)) => {
                     println!("{id} is already {}", if want { "pinned" } else { "not pinned" }); 0
                 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+        Some("duplicate") => {
+            let Some(key) = args.get(1) else {
+                eprintln!("flarium-notes: duplicate needs an id or title"); exit(2);
+            };
+            let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
+            match duplicate_note(key, title.as_deref()) {
+                Ok((id, title)) => { println!("duplicated {id}\t{title}"); 0 }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
