@@ -3146,6 +3146,63 @@ def cmd_stats(args):
           + (f" ({tally})" if tally else "") + ".")
     print("Stats only reports; it changed nothing.")
 
+def origins_report(packages: dict = None) -> dict:
+    """Where each installed package came from, grouped by origin.
+
+    Read-only trust census: the main mirror, a named extra source, a
+    local .airp file, or a direct repository/URL spec, as recorded in
+    ``source_name`` at install time. A missing or blank origin is
+    ``unknown`` — never assumed to be the main mirror. Source URLs and
+    file paths are deliberately left out, so the report is safe to
+    paste into a support thread. Reports only; changes nothing — for
+    configured sources (not installed origins) see ``aircake source
+    list``.
+    """
+    if packages is None:
+        packages = load_db()
+    groups = {}
+    for name in sorted(packages):
+        rec = packages[name]
+        raw = rec.get("source_name")
+        origin = raw.strip().lower() if isinstance(raw, str) else ""
+        origin = origin or "unknown"
+        group = groups.setdefault(
+            origin, {"origin": origin, "packages": [], "explicit": 0})
+        group["packages"].append(name)
+        if rec.get("reason") == "explicit":
+            group["explicit"] += 1
+    rows = [{"origin": g["origin"], "count": len(g["packages"]),
+             "explicit": g["explicit"], "packages": g["packages"]}
+            for g in groups.values()]
+    rows.sort(key=lambda r: (-r["count"], r["origin"]))
+    return {"installed": len(packages),
+            "origins": len([r for r in rows if r["origin"] != "unknown"]),
+            "unknown": sum(r["count"] for r in rows
+                           if r["origin"] == "unknown"),
+            "groups": rows}
+
+def cmd_origins(args):
+    report = origins_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["installed"]:
+        print("No packages installed yet — no origins to census. "
+              "Origins only reports; it changed nothing.")
+        return
+    labels = {"main": "main mirror", "airp": "local .airp file",
+              "direct": "direct spec",
+              "unknown": "no origin recorded (never assumed main)"}
+    for row in report["groups"]:
+        label = labels.get(row["origin"], f"extra source '{row['origin']}'")
+        print(f"  {label}: {row['count']} package(s), "
+              f"{row['explicit']} explicit — "
+              + ", ".join(row["packages"]))
+    print(f"{report['installed']} installed package(s) from "
+          f"{report['origins']} named origin(s); "
+          f"{report['unknown']} unknown. Origins only reports; "
+          "it changed nothing.")
+
 
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
@@ -4330,7 +4387,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4462,6 +4519,8 @@ def main(argv=None, client: ForgeClient = None):
     ag.add_argument("--json", action="store_true", help="print the report as JSON")
     st = sub.add_parser("stats", help="one-glance census of this install (counts only)")
     st.add_argument("--json", action="store_true", help="print the report as JSON")
+    og = sub.add_parser("origins", help="where each installed package came from")
+    og.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4680,6 +4739,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_age(args)
         elif args.cmd == "stats":
             cmd_stats(args)
+        elif args.cmd == "origins":
+            cmd_origins(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

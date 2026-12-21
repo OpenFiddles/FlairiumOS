@@ -747,6 +747,7 @@ def main():
     test_leaves()
     test_age()
     test_stats()
+    test_origins()
     test_size()
     test_free_space()
     test_dry_run()
@@ -2203,6 +2204,70 @@ def test_stats():
             os.environ.pop("AIRCAKE_ROOT", None)
         else:
             os.environ["AIRCAKE_ROOT"] = old
+
+def test_origins():
+    """aircake origins: installed-origin census, unknown never assumed main."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            pkgs = {
+                "app": {**rec, "reason": "explicit", "source_name": "main",
+                        "url": "https://secret.example/app"},
+                "lib": {**rec, "reason": "dependency", "source_name": " Main "},
+                "extra": {**rec, "reason": "explicit",
+                          "source_name": "extras"},
+                "local": {**rec, "reason": "explicit", "source_name": "airp"},
+                "direct": {**rec, "reason": "dependency",
+                           "source_name": "direct"},
+                "blank": {**rec, "reason": "dependency", "source_name": "  "},
+                "missing": {**rec, "reason": "explicit"},
+                "odd": {**rec, "reason": "dependency", "source_name": 7},
+            }
+            report = aircake.origins_report(pkgs)
+            by = {g["origin"]: g for g in report["groups"]}
+            check("origins: grouped biggest first, names normalised",
+                  report["installed"] == 8 and report["origins"] == 4
+                  and report["groups"][0]["origin"] == "unknown"
+                  and by["main"]["packages"] == ["app", "lib"]
+                  and by["main"]["explicit"] == 1
+                  and by["extras"]["count"] == 1
+                  and by["airp"]["explicit"] == 1
+                  and by["direct"]["count"] == 1)
+            check("origins: blank/missing/non-string are unknown, not main",
+                  report["unknown"] == 3
+                  and by["unknown"]["packages"] == ["blank", "missing", "odd"]
+                  and by["unknown"]["explicit"] == 1)
+            check("origins: no source URLs leak into the report",
+                  "secret.example" not in json.dumps(report))
+            aircake.save_db(pkgs)
+            code, out = run(None, "origins", "--json")
+            cli = json.loads(out) if code == 0 else {}
+            check("origins: CLI json matches",
+                  code == 0 and cli.get("installed") == 8
+                  and cli.get("unknown") == 3)
+            code, out = run(None, "origins")
+            check("origins: CLI text labels every origin plainly",
+                  code == 0 and "main mirror: 2" in out
+                  and "extra source 'extras': 1" in out
+                  and "local .airp file: 1" in out
+                  and "direct spec: 1" in out
+                  and "never assumed main" in out
+                  and "changed nothing" in out)
+            aircake.save_db({})
+            code, out = run(None, "origins")
+            check("origins: empty install said plainly",
+                  code == 0 and "No packages installed" in out)
+            check("origins: in completion commands",
+                  "origins" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
 
 def test_size():
     """aircake size: real on-disk bytes, missing excluded, json shape."""
