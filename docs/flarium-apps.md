@@ -318,8 +318,13 @@ text) into a new `-redacted.png` and never touches the original; it
 refuses to overwrite it. It decodes 8-bit gray/gray+alpha/RGB/RGBA
 non-interlaced PNGs itself (std-only inflate + all scanline filters),
 so portal screenshots redact too; palette/interlaced/16-bit PNGs are
-refused by name, not guessed at. The QML window does not offer redact
-yet.
+refused by name, not guessed at. The window has a REDACT stage: pick a
+shot from the filmstrip, drag one or more boxes on the fit-to-window
+preview, remove boxes with REMOVE, and press PIXELATE. It applies every
+box in one pass and writes `-redacted.png` beside the original; the
+original is never touched. The window shows the output path or the
+backend's refusal in its status banner. Palette, interlaced and 16-bit
+PNGs are refused by name.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.

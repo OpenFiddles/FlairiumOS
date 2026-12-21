@@ -389,6 +389,53 @@ pub fn default_redacted_out(input: &Path) -> PathBuf {
     input.with_file_name(format!("{stem}-redacted.png"))
 }
 
+/// Window redact: every box must be non-empty and wholly inside the image.
+/// A partly outside box is refused before anything is written.
+pub fn validate_boxes(img: &Image, boxes: &[(u32, u32, u32, u32)]) -> Result<(), String> {
+    if boxes.is_empty() {
+        return Err("redact needs at least one box".into());
+    }
+    for (i, &(x, y, w, h)) in boxes.iter().enumerate() {
+        if w == 0 || h == 0 {
+            return Err(format!(
+                "box {} is empty (width and height must be at least 1)",
+                i + 1
+            ));
+        }
+        if x >= img.width || y >= img.height
+            || x.saturating_add(w) > img.width
+            || y.saturating_add(h) > img.height
+        {
+            return Err(format!(
+                "box {} ({x},{y},{w},{h}) is outside the {}x{} image",
+                i + 1, img.width, img.height
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Redact several boxes in one pass into `out`, never touching `input`.
+pub fn redact_boxes(input: &Path, boxes: &[(u32, u32, u32, u32)], out: &Path) -> Result<(), String> {
+    let same = match (fs::canonicalize(input), fs::canonicalize(out)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => input == out,
+    };
+    if same {
+        return Err("refusing to overwrite the original; pick a different output".into());
+    }
+    let mut img = read_png(input)?;
+    validate_boxes(&img, boxes)?;
+    for &(x, y, w, h) in boxes {
+        pixelate(&mut img, x, y, w, h, 12);
+    }
+    if let Some(parent) = out.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    png::write_png(out, img.width, img.height, &img.rgb)
+        .map_err(|e| format!("cannot write {}: {e}", out.display()))
+}
+
 /// `flarium-shot redact <in.png> <x,y,w,h> [out.png]`
 pub fn cmd_redact(input: &Path, region: &str, out: Option<PathBuf>) -> i32 {
     let (x, y, w, h) = match parse_region(region) {
