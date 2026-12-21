@@ -184,7 +184,7 @@ picker), Night Light (KWin Night Color toggle), Wallpaper (re-apply
 Ember), Updates (`flarium-update check`), About, and an honest link
 out to KDE System Settings for the other forty pages during
 transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
-`update`.
+`battery-saver [on|off] [--json]`, `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
 `~/.config/flarium/settings.conf` as `APPEARANCE=ember` or
@@ -228,6 +228,20 @@ that KWin is not running and the change takes effect at the next KWin
 start. The environment variable `FLARIUM_SETTINGS_APPLY_TOOL` overrides
 the apply tool name; the boot proof uses it only to exercise the real
 missing-tool error path.
+
+**Battery-saver profile.** `flarium-settings battery-saver on|off`
+(no argument shows the state, `--json` for scripts) is one toggle for
+little hardware: turning it on sets `MOTION=reduced` and
+`UPDATE_NUDGES=quiet` in `settings.conf` after remembering the owner's
+own choices (`BATTERY_SAVER_PREV_MOTION` / `BATTERY_SAVER_PREV_NUDGES`);
+turning it off puts those exact choices back. Turning it on twice never
+overwrites the remembered choices, and hostile stored values fall back
+to defaults instead of being echoed. Night colour is deliberately left
+alone — a tint is comfort, not a battery saving. The state also appears
+in `show`, the support card, and the window's data/action bridge
+(`batterySaver` / action `battery-saver`); the window does not show a
+toggle for it yet, and nothing yet reads `UPDATE_NUDGES` to suppress a
+nudge — this records the owner's profile honestly first.
 
 **Support card.** `flarium-settings support-card [--json]` prints a
 paste-safe "about this machine" card for help questions: OS, Settings

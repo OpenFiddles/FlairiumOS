@@ -145,6 +145,82 @@ fn night() -> String {
     }
 }
 
+fn battery_saver() -> String {
+    match read_key(&settings_file(), "BATTERY_SAVER").as_deref() {
+        Some("on") => "on".into(),
+        _ => "off".into(),
+    }
+}
+
+fn motion_setting() -> String {
+    match read_key(&settings_file(), "MOTION").as_deref() {
+        Some("reduced") => "reduced".into(),
+        _ => "full".into(),
+    }
+}
+
+fn nudges_setting() -> String {
+    match read_key(&settings_file(), "UPDATE_NUDGES").as_deref() {
+        Some("quiet") => "quiet".into(),
+        _ => "on".into(),
+    }
+}
+
+// Battery-saver profile: one toggle. Turning it on calms motion and quiets
+// update nudges, first remembering the owner's own choices; turning it off
+// puts those exact choices back. Night colour is left alone on purpose --
+// a tint is comfort, not a battery saving, and we don't claim otherwise.
+// Turning it on twice never overwrites the remembered choices.
+fn set_battery_saver(state: &str) -> Result<String, String> {
+    let file = settings_file();
+    match state {
+        "on" | "true" | "1" => {
+            if battery_saver() == "on" {
+                return Ok("battery-saver: already on (motion reduced, update nudges quiet)".into());
+            }
+            write_key(&file, "BATTERY_SAVER_PREV_MOTION", &motion_setting())
+                .map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "BATTERY_SAVER_PREV_NUDGES", &nudges_setting())
+                .map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "MOTION", "reduced").map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "UPDATE_NUDGES", "quiet").map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "BATTERY_SAVER", "on").map_err(|e| format!("cannot save settings: {e}"))?;
+            Ok("battery-saver: on (motion reduced, update nudges quiet; your old choices are remembered)".into())
+        }
+        "off" | "false" | "0" => {
+            if battery_saver() != "on" {
+                return Ok("battery-saver: already off".into());
+            }
+            let prev_motion = match read_key(&file, "BATTERY_SAVER_PREV_MOTION").as_deref() {
+                Some("reduced") => "reduced",
+                _ => "full",
+            };
+            let prev_nudges = match read_key(&file, "BATTERY_SAVER_PREV_NUDGES").as_deref() {
+                Some("quiet") => "quiet",
+                _ => "on",
+            };
+            write_key(&file, "MOTION", prev_motion).map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "UPDATE_NUDGES", prev_nudges).map_err(|e| format!("cannot save settings: {e}"))?;
+            write_key(&file, "BATTERY_SAVER", "off").map_err(|e| format!("cannot save settings: {e}"))?;
+            Ok(format!("battery-saver: off (motion {prev_motion}, update nudges {prev_nudges} restored)"))
+        }
+        _ => Err("battery-saver needs on or off".into()),
+    }
+}
+
+fn cmd_battery_saver(json: bool) -> i32 {
+    if json {
+        println!("{{\"battery_saver\":{},\"motion\":{},\"update_nudges\":{}}}",
+            json_escape(&battery_saver()), json_escape(&motion_setting()),
+            json_escape(&nudges_setting()));
+    } else {
+        println!("battery-saver: {}", battery_saver());
+        println!("motion: {}", motion_setting());
+        println!("update nudges: {}", nudges_setting());
+    }
+    0
+}
+
 fn kwin_running() -> bool {
     if let Ok(entries) = fs::read_dir("/proc") {
         for entry in entries.flatten() {
@@ -405,6 +481,7 @@ fn support_card() -> Vec<(String, String)> {
             &["full", "light", "minimal"])),
         ("appearance".into(), one_of(Some(appearance()), &["ember", "breeze"])),
         ("night".into(), one_of(Some(night()), &["on", "off"])),
+        ("battery-saver".into(), one_of(Some(battery_saver()), &["on", "off"])),
     ];
     for (label, key) in [("build name", "NAME"), ("build id", "ID"),
         ("build commit", "COMMIT"), ("build date", "DATE")] {
@@ -445,6 +522,8 @@ fn show() {
     println!("appearance: {}", appearance());
     println!("colour scheme: {}", scheme);
     println!("night: {}", night());
+    println!("battery-saver: {} (motion {}, update nudges {})",
+        battery_saver(), motion_setting(), nudges_setting());
     if kwin_running() {
         match kwin_night_state() {
             Ok(st) => println!(
@@ -469,6 +548,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings show\n\
        flarium-settings appearance ember|breeze\n\
        flarium-settings night on|off\n\
+       flarium-settings battery-saver [on|off] [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -535,11 +615,11 @@ fn data_json(port: u16, token: &str) -> String {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
     let auto = autotest_on();
     format!(
-        "{{\"appearance\":{},\"night\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
 \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
 \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
-        json_escape(&appearance()), json_escape(&night()), json_escape(&profile),
-        json_escape(&about_text()),
+        json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
+        json_escape(&profile), json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
         port, json_escape(token),
         if auto { "true" } else { "false" },
@@ -583,6 +663,10 @@ fn action_response(raw: &str) -> String {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Night colour change to '{value}' failed: {e}")),
         },
+        "battery-saver" => match set_battery_saver(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Battery-saver change to '{value}' failed: {e}")),
+        },
         "updates" => run_capture("flarium-update", &["check"]),
         "wallpaper" => match wallpaper_path() {
             Some(path) => run_capture("plasma-apply-wallpaperimage", &[&path.display().to_string()]),
@@ -598,11 +682,12 @@ fn action_response(raw: &str) -> String {
     let mut message = message;
     if message.len() > 8000 { message.truncate(8000); }
     format!(
-        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
         if ok { "true" } else { "false" },
         json_escape(&message),
         json_escape(&appearance()),
         json_escape(&night()),
+        json_escape(&battery_saver()),
         json_escape(&profile),
         json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
@@ -824,6 +909,18 @@ fn main() {
                 }
             },
             None => { eprintln!("flarium-settings: night needs on or off"); 2 }
+        },
+        Some("battery-saver") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_battery_saver(false),
+            Some("--json") if args.len() == 2 => cmd_battery_saver(true),
+            Some(v) if args.len() == 2 => match set_battery_saver(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => {
+                    eprintln!("flarium-settings: battery-saver {v} FAILED: {e}");
+                    if !matches!(v, "on" | "true" | "1" | "off" | "false" | "0") { 2 } else { 1 }
+                }
+            },
+            _ => { eprintln!("flarium-settings: battery-saver takes on, off or --json"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),
