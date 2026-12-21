@@ -35,7 +35,12 @@ Paper notebook window: ruled cream page, spiral binding, index tabs.
 The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
-`delete <id>`, `search <text>`, `--window [file]`, `open <file>`.
+`delete <id>`, `trash`, `restore <id|title>`, `search <text>`,
+`--window [file]`, `open <file>`. Delete is undoable: it moves the note
+into `.trash/` inside the notes store (the window button says TRASH),
+`trash` lists what is in there, and `restore` brings a note back —
+with a fresh suffixed id if a live note already uses its old one, so
+restoring never overwrites. Nothing empties the trash automatically.
 `flarium-notes.desktop` runs `--window %f`, so opening a text file from the
 file manager passes its path. The window shows the file contents; SAVE FILE
 writes back to that original file, and SAVE TO NOTES stores a copy in the

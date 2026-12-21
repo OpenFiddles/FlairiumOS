@@ -255,7 +255,7 @@ PlasmoidItem {
                         Rectangle {
                             visible: !root.fileMode
                             width: 110; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
-                            Text { anchors.centerIn: parent; text: "DELETE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            Text { anchors.centerIn: parent; text: "TRASH"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; onClicked: if (root.noteId !== "") root.send("delete", { id: root.noteId }) }
                         }
                         Item { Layout.fillWidth: true }

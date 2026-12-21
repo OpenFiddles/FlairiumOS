@@ -112,8 +112,19 @@ fn slug(title: &str) -> String {
     if s.is_empty() { "note".into() } else { s.chars().take(40).collect() }
 }
 
+fn trash_dir() -> PathBuf {
+    notes_dir().join(".trash")
+}
+
 fn load_notes() -> Vec<Note> {
-    let dir = notes_dir();
+    load_notes_from(&notes_dir())
+}
+
+fn load_trash() -> Vec<Note> {
+    load_notes_from(&trash_dir())
+}
+
+fn load_notes_from(dir: &PathBuf) -> Vec<Note> {
     let mut notes = Vec::new();
     let Ok(rd) = fs::read_dir(&dir) else { return notes; };
     for entry in rd.flatten() {
@@ -154,6 +165,44 @@ fn new_id(title: &str) -> String {
     id
 }
 
+/// Move a live note into .trash instead of erasing it: delete is undoable.
+/// Returns the id it has in the trash (suffixed if that name was taken).
+fn trash_note(key: &str) -> Result<String, String> {
+    let note = find_note(&load_notes(), key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    let from = notes_dir().join(format!("{}.note", note.id));
+    let dir = trash_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create trash: {e}"))?;
+    let mut id = note.id.clone();
+    let mut n = 2;
+    while dir.join(format!("{id}.note")).exists() {
+        id = format!("{}-{n}", note.id);
+        n += 1;
+    }
+    fs::rename(&from, dir.join(format!("{id}.note")))
+        .map_err(|e| format!("cannot trash {}: {e}", note.id))?;
+    Ok(id)
+}
+
+/// Bring a trashed note back. If a live note already uses its id, the
+/// restored copy gets a fresh suffixed id rather than overwriting it.
+fn restore_note(key: &str) -> Result<String, String> {
+    let note = find_note(&load_trash(), key)
+        .ok_or_else(|| format!("note not in trash: {key}"))?;
+    let from = trash_dir().join(format!("{}.note", note.id));
+    let dir = notes_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot open notes dir: {e}"))?;
+    let mut id = note.id.clone();
+    let mut n = 2;
+    while dir.join(format!("{id}.note")).exists() {
+        id = format!("{}-restored-{n}", note.id);
+        n += 1;
+    }
+    fs::rename(&from, dir.join(format!("{id}.note")))
+        .map_err(|e| format!("cannot restore {}: {e}", note.id))?;
+    Ok(id)
+}
+
 fn find_note(notes: &[Note], key: &str) -> Option<Note> {
     notes.iter().find(|n| n.id == key)
         .or_else(|| notes.iter().find(|n| n.title.eq_ignore_ascii_case(key)))
@@ -168,7 +217,9 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes show <id|title>\n\
        flarium-notes new <title> [body]\n\
        flarium-notes save <id> <title> [body]\n\
-       flarium-notes delete <id>\n\
+       flarium-notes delete <id>   (moves to trash, undoable)\n\
+       flarium-notes trash         (list trashed notes)\n\
+       flarium-notes restore <id|title>\n\
        flarium-notes search <text>\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
@@ -207,7 +258,6 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
 
 fn handle_action(raw: &str) -> i32 {
     let action = json_field(raw, "action").unwrap_or_default();
-    let notes = load_notes();
     match action.as_str() {
         "save-file" => {
             let path = json_field(raw, "path").unwrap_or_default();
@@ -237,14 +287,9 @@ fn handle_action(raw: &str) -> i32 {
         }
         "delete" => {
             let key = json_field(raw, "id").unwrap_or_default();
-            if let Some(note) = find_note(&notes, &key) {
-                let path = notes_dir().join(format!("{}.note", note.id));
-                match fs::remove_file(&path) {
-                    Ok(()) => { println!("deleted {}", note.id); 0 }
-                    Err(e) => { eprintln!("flarium-notes: cannot delete: {e}"); 1 }
-                }
-            } else {
-                eprintln!("flarium-notes: note not found: {key}"); 1
+            match trash_note(&key) {
+                Ok(id) => { println!("trashed {id} (restore with: flarium-notes restore {id})"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
         "refresh" => 0,
@@ -358,10 +403,22 @@ fn main() {
         }
         Some("delete") => {
             let Some(id) = args.get(1) else { eprintln!("flarium-notes: delete needs an id"); exit(2); };
-            let path = notes_dir().join(format!("{}.note", id));
-            match fs::remove_file(&path) {
-                Ok(()) => { println!("deleted {id}"); 0 }
-                Err(e) => { eprintln!("flarium-notes: cannot delete {id}: {e}"); 1 }
+            match trash_note(id) {
+                Ok(id) => { println!("trashed {id} (restore with: flarium-notes restore {id})"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+        Some("trash") => {
+            let trashed = load_trash();
+            if trashed.is_empty() { println!("trash is empty"); }
+            for n in trashed { println!("{}\t{}", n.id, n.title); }
+            0
+        }
+        Some("restore") => {
+            let Some(key) = args.get(1) else { eprintln!("flarium-notes: restore needs an id or title"); exit(2); };
+            match restore_note(key) {
+                Ok(id) => { println!("restored {id}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
         Some("search") => {
