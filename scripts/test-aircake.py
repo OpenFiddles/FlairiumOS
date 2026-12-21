@@ -738,6 +738,7 @@ def main():
     test_history()
     test_licenses()
     test_owns()
+    test_find()
     test_mark()
     test_export()
     test_import()
@@ -1697,6 +1698,102 @@ def test_owns():
             check("owns: unowned path is honest and exits nonzero",
                   code != 0 and "No installed package owns" in out)
             check("owns: in completion commands", "owns" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_find():
+    """aircake find: path matches, glob, missing, json, limit, links, errors."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            base = Path(tmp) / "usr/local"
+            (base / "bin").mkdir(parents=True)
+            curl = base / "bin" / "curl"
+            curl.write_text("#!/bin/sh\necho curl\n")
+            libcurl = base / "lib" / "libcurl.so"
+            libcurl.parent.mkdir(parents=True)
+            libcurl.write_text("lib\n")
+            link = base / "bin" / "curl-link"
+            link.symlink_to(curl)
+            gone = base / "bin" / "curl-helper"
+            gone_glob = base / "share" / "CURL-ca.txt"
+            rec = {"version": "1.0", "reason": "explicit", "requires": {},
+                   "provides": ["curl-api"]}
+            aircake.save_db({
+                "curl": {**rec, "files": [{"path": str(curl)},
+                                          {"path": str(gone)}],
+                         "links": [{"path": str(link), "target": str(curl)}]},
+                "libcurl": {**rec, "version": "2.0",
+                            "files": [{"path": str(libcurl)}], "links": []},
+                "bare": {**rec, "version": "0.1", "files": [], "links": []},
+            })
+            code, out = run(None, "find", "CuRL")
+            lines = [line for line in out.splitlines() if base.as_posix() in line]
+            check("find: case-insensitive substring matches files and links",
+                  code == 0 and len(lines) == 4
+                  and any(str(curl) in line and "curl 1.0" in line and "file  present" in line
+                          for line in lines)
+                  and any(str(link) in line and "curl 1.0" in line and "link  present" in line
+                          for line in lines)
+                  and any(str(gone) in line and "missing" in line for line in lines)
+                  and any(str(libcurl) in line and "libcurl 2.0" in line for line in lines))
+            code, out = run(None, "find", "*libQt6*")
+            check("find: glob with no match is a clear error",
+                  code != 0 and "no installed path matches" in out)
+            code, out = run(None, "find", "*curl*")
+            check("find: glob matches paths case-insensitively",
+                  code == 0 and str(libcurl) in out and str(curl) in out)
+            code, out = run(None, "find", "curl", "--missing")
+            check("find: --missing shows only paths gone from disk",
+                  code == 0 and str(gone) in out and "missing" in out
+                  and f"{curl}  " not in out and f"{link}  " not in out
+                  and str(libcurl) not in out)
+            code, out = run(None, "find", "curl", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("find: --json shape, count, sorted paths, present booleans",
+                  report.get("query") == "curl" and report.get("count") == 4
+                  and set(report) == {"query", "count", "matches"}
+                  and all(set(m) == {"path", "kind", "package", "version", "present"}
+                          for m in report.get("matches", []))
+                  and [m["path"] for m in report["matches"]]
+                  == sorted(m["path"] for m in report["matches"])
+                  and [m["present"] for m in report["matches"]]
+                  == [True, False, True, True])
+            code, out = run(None, "find", "curl", "--json", "--limit", "1")
+            report = json.loads(out) if code == 0 else {}
+            check("find: --json is never capped by --limit",
+                  report.get("count") == 4 and len(report.get("matches", [])) == 4)
+            code, out = run(None, "find", "curl", "--limit", "1")
+            body = [line for line in out.splitlines() if base.as_posix() in line]
+            check("find: --limit caps plain lines and says how many more",
+                  code == 0 and len(body) == 1 and "and 3 more match(es)" in out)
+            code, out = run(None, "find", "curl-link", "--json")
+            report = json.loads(out) if code == 0 else {}
+            check("find: symlink path is a link match, present true",
+                  report.get("count") == 1
+                  and report["matches"][0]["path"] == str(link)
+                  and report["matches"][0]["kind"] == "link"
+                  and report["matches"][0]["present"] is True)
+            code, out = run(None, "find", str(base / "bin" / "unowned"))
+            check("find: unowned path does not crash, exits nonzero",
+                  code != 0 and "no installed path matches" in out)
+            code, out = run(None, "find", "curl-api")
+            check("find: virtual name query does not crash",
+                  code != 0 and "no installed path matches" in out)
+            aircake.save_db({})
+            code, out = run(None, "find", "curl")
+            check("find: empty ownership DB is a clear error",
+                  code != 0 and "ownership database is empty" in out)
+            aircake.save_db({"bare": {**rec, "files": [], "links": []}})
+            code, out = run(None, "find", "curl")
+            check("find: DB with no owned paths is a clear error",
+                  code != 0 and "ownership database is empty" in out)
+            check("find: in completion commands", "find" in aircake.COMMANDS)
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)

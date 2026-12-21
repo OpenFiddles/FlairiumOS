@@ -10,7 +10,7 @@ package ships a files/ payload tree that mirrors its install root; aircake
 never runs package code. See docs/aircake.md for the format, the
 sources/mirrors model and the trust model.
 """
-import argparse, base64, contextlib, difflib, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
+import argparse, base64, contextlib, difflib, fnmatch, hashlib, io, json, os, platform, re, shutil, ssl, stat, time
 import subprocess, sys, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
@@ -2354,6 +2354,72 @@ def cmd_owns(args):
         raise ValueError(f"no installed package owns {report['path']}")
 
 
+FIND_DEFAULT_LIMIT = 200
+
+def find_report(query: str, missing: bool = False, packages: dict = None) -> dict:
+    """Search installed paths (files and links) for a name. Read-only.
+
+    The query matches a path case-insensitively: a plain substring, or a
+    glob when it contains * ? or [. With missing=True only paths gone from
+    disk are returned. Nothing is hashed and nothing is changed here.
+    """
+    if packages is None:
+        packages = load_db(read_only=True)
+    if not query or not query.strip():
+        raise ValueError("find needs non-empty search text")
+    needle = query.lower()
+    if any(ch in needle for ch in "*?["):
+        matcher = lambda path: fnmatch.fnmatchcase(path.lower(), needle)
+    else:
+        matcher = lambda path: needle in path.lower()
+    if not packages:
+        raise ValueError("The ownership database is empty — no installed packages to search. "
+                         "Install a package first.")
+    total = 0
+    matches = []
+    for name in sorted(packages):
+        rec = packages[name]
+        for kind, key in (("file", "files"), ("link", "links")):
+            for entry in rec.get(key, []):
+                total += 1
+                path = entry.get("path") or ""
+                if not path or not matcher(path):
+                    continue
+                present = os.path.lexists(path)
+                if missing and present:
+                    continue
+                matches.append({"path": path, "kind": kind,
+                                "package": name, "version": rec.get("version"),
+                                "present": present})
+    if total == 0:
+        raise ValueError("The ownership database is empty — no installed files to search. "
+                         "Install a package first.")
+    matches.sort(key=lambda m: (m["path"], m["package"], m["kind"]))
+    return {"query": query, "count": len(matches), "matches": matches}
+
+def cmd_find(args):
+    if args.limit is not None and args.limit < 1:
+        raise ValueError("--limit must be 1 or more")
+    report = find_report(args.query, missing=args.missing)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        limit = args.limit if args.limit is not None else FIND_DEFAULT_LIMIT
+        for match in report["matches"][:limit]:
+            state = "present" if match["present"] else "missing"
+            print(f"{match['path']}  {match['package']} {match['version']}  "
+                  f"{match['kind']}  {state}")
+        shown = min(report["count"], limit)
+        more = report["count"] - shown
+        if more:
+            print(f"... and {more} more match(es) not shown "
+                  f"(use --limit {report['count']} or --json to see all)")
+    if not report["matches"]:
+        if args.missing:
+            raise ValueError(f"no missing installed paths match {args.query!r}")
+        raise ValueError(f"no installed path matches {args.query!r}")
+
+
 def mark_package(name: str, reason: str, packages: dict = None) -> dict:
     """Change why a package counts as installed: explicit or dependency.
 
@@ -4550,7 +4616,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "arches", "rescue-card", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "find", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "arches", "rescue-card", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4654,6 +4720,12 @@ def main(argv=None, client: ForgeClient = None):
     ow = sub.add_parser("owns", help="which package owns this path?")
     ow.add_argument("path")
     ow.add_argument("--json", action="store_true", help="print the report as JSON")
+    fd = sub.add_parser("find", help="search installed paths for a name")
+    fd.add_argument("query", help="text or glob to match against installed paths")
+    fd.add_argument("--json", action="store_true", help="print the report as JSON")
+    fd.add_argument("--missing", action="store_true", help="only paths missing on disk")
+    fd.add_argument("--limit", type=int, default=None, metavar="N",
+                    help=f"limit plain output lines (default {FIND_DEFAULT_LIMIT})")
     mk = sub.add_parser("mark", help="mark a package explicit (keep) or dependency")
     mk.add_argument("pkg")
     grp = mk.add_mutually_exclusive_group(required=True)
@@ -4888,6 +4960,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_licenses(args)
         elif args.cmd == "owns":
             cmd_owns(args)
+        elif args.cmd == "find":
+            cmd_find(args)
         elif args.cmd == "mark":
             cmd_mark(args)
         elif args.cmd == "export":

@@ -36,6 +36,7 @@ aircake twins [--json]         # paths claimed by more than one package
 aircake history hello [--json] # one package's story from Ember Receipts
 aircake licenses [--json]      # license census (open-and-free receipt)
 aircake owns /usr/local/bin/x  # which package owns this path?
+aircake find libQt6 [--missing] [--limit N] [--json] # search installed paths
 aircake mark hello --explicit  # you meant to keep it (autoremove-safe)
 aircake mark hello --dependency # hand it back to autoremove
 aircake export [--json]        # Travel Kit: explicit apps to rebuild
@@ -451,6 +452,24 @@ files and symlinks (shown as `path -> target`), sorted, each marked
 through `provides`, and `--json` gives the same list machine-readable
 for the Store. It is read-only and does not hash anything; proving the
 contents are unchanged is `aircake verify`'s job.
+
+## find
+
+`aircake find <text>` searches the ownership database for installed files and
+links whose path matches `<text>` case-insensitively. A plain text query is a
+substring match, so `aircake find curl` lists every curl path; a glob with
+`*`, `?` or `[` matches the whole path, so `aircake find '*libQt6*'` works.
+Each plain line shows the path, package name and version, kind (`file` or
+`link`) and whether the path is present on disk right now (`present` or
+`missing`). `--missing` keeps only paths gone from disk. `--limit N` caps the
+plain lines (default 200) and prints how many more matches were hidden;
+`--json` is never capped.
+
+`--json` prints `{"query", "count", "matches": [{"path", "kind",
+"package", "version", "present"}]}`, where `present` is a boolean. The
+report is read-only: nothing is hashed (`aircake verify` owns hashes) and
+nothing on disk or in the DB is changed. A query with no match, or an empty
+ownership database, prints a clear error and exits non-zero.
 
 ## Size
 
