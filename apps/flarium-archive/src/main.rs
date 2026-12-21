@@ -84,6 +84,115 @@ fn guard(archive: &str) -> Result<Vec<String>, String> {
     Ok(list)
 }
 
+struct PeekEntry { name: String, size: Option<u64> }
+
+fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
+    let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
+    if !Path::new(archive).is_file() { return Err(format!("archive not found: {archive}")); }
+    let mut out = Vec::new();
+    match k {
+        "zip" => {
+            // unzip -l rows: "  <length>  <date> <time>   <name>"; header/footer skipped.
+            for line in output_of("unzip", &["-l", archive])?.lines() {
+                let t = line.trim_start();
+                let mut parts = t.splitn(4, char::is_whitespace).filter(|x| !x.is_empty());
+                let (Some(len), Some(_d), Some(_tm)) = (parts.next(), parts.next(), parts.next()) else { continue };
+                let Ok(size) = len.parse::<u64>() else { continue };
+                // Name is everything after the time field, spaces kept.
+                let Some(at) = t.find(|c: char| c.is_whitespace()) else { continue };
+                let rest = t[at..].trim_start();
+                let mut it = rest.splitn(3, char::is_whitespace).filter(|x| !x.is_empty());
+                let _ = it.next(); let _ = it.next();
+                if let Some(name) = it.next() { out.push(PeekEntry { name: name.trim().to_string(), size: Some(size) }); }
+            }
+        }
+        "tar" => {
+            // tar -tvf rows: "<mode> <owner> <size> <date> <time> <name>[ -> target]"
+            for line in output_of("tar", &["-tvf", archive])?.lines() {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                if fields.len() < 6 { continue; }
+                let Ok(size) = fields[2].parse::<u64>() else { continue };
+                // Name starts after the 5th field; keep any spaces in it.
+                let mut idx = 0; let mut seen = 0;
+                for (i, c) in line.char_indices() {
+                    if c.is_whitespace() && !line[..i].ends_with(char::is_whitespace) { seen += 1; if seen == 5 { idx = i; break; } }
+                }
+                if idx == 0 { continue; }
+                let name = line[idx..].trim().split(" -> ").next().unwrap_or("").to_string();
+                if !name.is_empty() { out.push(PeekEntry { name, size: Some(size) }); }
+            }
+        }
+        "7z" => {
+            let raw = output_of("7z", &["l", "-slt", archive]).or_else(|_| output_of("7zz", &["l", "-slt", archive]))?;
+            let (mut name, mut size) = (None::<String>, None::<u64>);
+            for line in raw.lines().chain([""]) {
+                if let Some(v) = line.strip_prefix("Path = ") {
+                    if let Some(n) = name.take() {
+                        if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size }); }
+                    }
+                    name = Some(v.trim().to_string()); size = None;
+                } else if let Some(v) = line.strip_prefix("Size = ") {
+                    size = v.trim().parse::<u64>().ok();
+                }
+            }
+            if let Some(n) = name {
+                if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size }); }
+            }
+        }
+        _ => return Err("unsupported".into()),
+    }
+    Ok(out)
+}
+
+fn human(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let mut v = bytes as f64; let mut u = 0;
+    while v >= 1024.0 && u < UNITS.len() - 1 { v /= 1024.0; u += 1; }
+    if u == 0 { format!("{bytes} B") } else { format!("{v:.1} {}", UNITS[u]) }
+}
+
+/// Archive peek: what extraction would actually write, before writing it.
+/// Read-only; unsafe entries and zip-bomb expansion are named, sizes the
+/// engine does not report stay unknown (never guessed).
+fn peek(archive: &str, json: bool) -> Result<(), String> {
+    let list = peek_entries(archive)?;
+    let packed = fs::metadata(archive).map(|m| m.len()).unwrap_or(0);
+    let known: Vec<u64> = list.iter().filter_map(|e| e.size).collect();
+    let total: u64 = known.iter().sum();
+    let unknown = list.len() - known.len();
+    let dirs = list.iter().filter(|e| e.name.ends_with('/')).count();
+    let unsafe_names: Vec<&str> = list.iter().filter(|e| unsafe_entry(&e.name)).map(|e| e.name.as_str()).collect();
+    let ratio = if packed > 0 { total as f64 / packed as f64 } else { 0.0 };
+    let bomb = ratio >= 20.0 && total >= 10 * 1024 * 1024;
+    if json {
+        let mut s = format!("{{\"archive\":{},\"packed_bytes\":{},\"entries\":{},\"files\":{},\"dirs\":{},\"unpacked_bytes\":{},\"unknown_sizes\":{},\"expansion_ratio\":{:.2},\"bomb_warning\":{},\"unsafe\":[",
+            json_escape(archive), packed, list.len(), list.len() - dirs, dirs, total, unknown, ratio, bomb);
+        for (i, n) in unsafe_names.iter().enumerate() { if i > 0 { s.push(','); } s.push_str(&json_escape(n)); }
+        s.push_str("],\"items\":[");
+        for (i, e) in list.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"name\":{},\"size\":{},\"unsafe\":{}}}",
+                json_escape(&e.name),
+                e.size.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                unsafe_entry(&e.name)));
+        }
+        s.push_str("]}");
+        println!("{s}");
+        return Ok(());
+    }
+    println!("peek {archive}: {} entries ({} files, {} folders)", list.len(), list.len() - dirs, dirs);
+    for e in &list {
+        let size = e.size.map(human).unwrap_or_else(|| "size unknown".into());
+        let flag = if unsafe_entry(&e.name) { "  UNSAFE (extract would refuse)" } else { "" };
+        println!("  {:>10}  {}{}", size, e.name, flag);
+    }
+    println!("packed {} -> unpacked {}{} ({:.1}x)", human(packed), human(total),
+        if unknown > 0 { format!(" + {unknown} unknown") } else { String::new() }, ratio);
+    if bomb { println!("warning: expands {ratio:.0}x to {} -- check before extracting (possible zip bomb)", human(total)); }
+    if !unsafe_names.is_empty() { println!("warning: {} unsafe entr{} -- extract will refuse this archive", unsafe_names.len(), if unsafe_names.len() == 1 { "y" } else { "ies" }); }
+    Ok(())
+}
+
 fn extract(archive: &str, dest: &str) -> Result<(), String> {
     let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
     guard(archive)?;
@@ -332,6 +441,13 @@ fn main() {
                 Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
             },
             None => { eprintln!("flarium-archive: list needs an archive"); 2 }
+        },
+        Some("peek") => match args.get(1) {
+            Some(path) => match peek(path, args.iter().any(|a| a == "--json")) {
+                Ok(()) => 0,
+                Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+            },
+            None => { eprintln!("flarium-archive: peek needs an archive"); 2 }
         },
         Some("extract") => match args.get(1) {
             Some(path) => {

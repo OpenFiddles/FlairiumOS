@@ -314,7 +314,10 @@ installs them with the app, so a fresh image has them. Extraction is
 traversal-guarded: absolute or `..` entries are refused before
 anything is unpacked, and archive contents are never executed.
 Window scans `~/Downloads` (+ home, `~/Documents`).
-CLI: `list <archive>`, `extract <archive> [dest]`,
+CLI: `list <archive>`, `peek <archive> [--json]` (read-only: entries,
+sizes, unpacked total + expansion ratio, unsafe entries named,
+zip-bomb-style expansion warned before anything is extracted),
+`extract <archive> [dest]`,
 `create <out.zip|out.tar.gz|out.7z> <paths...>`, `--window [archive]`,
 `open <archive>`.
 `flarium-archive.desktop` runs `--window %f`, so double-clicking an archive
