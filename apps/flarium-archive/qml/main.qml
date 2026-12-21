@@ -18,6 +18,7 @@ PlasmoidItem {
     property var appData: @FLARIUM_DATA@
     property string selected: ""
     property string selectedName: ""
+    property string selectedEntry: ""
     property string openedPath: ""
     property string openedName: ""
     property var openedEntries: []
@@ -32,10 +33,11 @@ PlasmoidItem {
         }
     }
 
-    function send(action, path, dest) {
+    function send(action, path, dest, entry) {
         var obj = { action: action }
         if (path) obj.path = path
         if (dest) obj.dest = dest
+        if (entry) obj.entry = entry
         console.log("FLARIUM_ACTION " + JSON.stringify(obj))
         Qt.quit()
     }
@@ -117,11 +119,23 @@ PlasmoidItem {
                                 clip: true
                                 spacing: 2
                                 model: root.openedEntries
-                                delegate: Text {
+                                delegate: Rectangle {
                                     width: ListView.view.width
-                                    text: modelData
-                                    color: "#a9ddf5"; font.pixelSize: 12
-                                    elide: Text.ElideMiddle
+                                    height: 20
+                                    radius: 2
+                                    color: root.selectedEntry === modelData ? "#a9ddf5" : "transparent"
+                                    Text {
+                                        anchors.fill: parent
+                                        verticalAlignment: Text.AlignVCenter
+                                        text: modelData
+                                        color: root.selectedEntry === modelData ? "#0f2b3d" : "#a9ddf5"
+                                        font.pixelSize: 12
+                                        elide: Text.ElideMiddle
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: root.selectedEntry = (root.selectedEntry === modelData ? "" : modelData)
+                                    }
                                 }
                             }
                         }
@@ -210,7 +224,11 @@ PlasmoidItem {
                                 var cut = root.selected.lastIndexOf("/")
                                 var dir = cut >= 0 ? root.selected.substring(0, cut) : "."
                                 var dest = dir + "/" + root.selectedName + "-extracted"
-                                root.send("extract", root.selected, dest)
+                                if (root.selectedEntry !== "") {
+                                    root.send("extract", root.selected, dest, root.selectedEntry)
+                                } else {
+                                    root.send("extract", root.selected, dest)
+                                }
                             }
                         }
                     }

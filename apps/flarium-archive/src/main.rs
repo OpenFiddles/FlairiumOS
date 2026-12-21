@@ -235,6 +235,162 @@ fn extract(archive: &str, dest: &str) -> Result<(), String> {
     }
 }
 
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for (i, ca) in a.iter().enumerate() {
+        cur[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cost = if ca == cb { 0 } else { 1 };
+            cur[j + 1] = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
+fn close_names(list: &[String], target: &str) -> Vec<String> {
+    let t = target.to_lowercase();
+    let base = Path::new(target).file_name().and_then(|s| s.to_str()).unwrap_or(target).to_lowercase();
+    let mut scored: Vec<(usize, &String)> = Vec::new();
+    for e in list {
+        let el = e.to_lowercase();
+        let eb = Path::new(e).file_name().and_then(|s| s.to_str()).unwrap_or(e).to_lowercase();
+        let mut score = edit_distance(&t, &el).min(edit_distance(&base, &eb));
+        let fuzzy = el.contains(&t) || t.contains(&el)
+            || (!base.is_empty() && (eb.contains(&base) || base.contains(&eb)));
+        if fuzzy { score = score.min(2); }
+        let limit = (target.chars().count().max(e.chars().count()) / 3).max(2);
+        if fuzzy || score <= limit { scored.push((score, e)); }
+    }
+    scored.sort_by_key(|(s, _)| *s);
+    scored.into_iter().take(3).map(|(_, e)| e.clone()).collect()
+}
+
+/// True when the path or any existing prefix of it is a symlink.
+fn path_has_symlink(path: &Path) -> bool {
+    let mut cur = PathBuf::new();
+    for comp in path.components() {
+        cur.push(comp.as_os_str());
+        if let Ok(md) = fs::symlink_metadata(&cur) {
+            if md.file_type().is_symlink() { return true; }
+        }
+    }
+    false
+}
+
+fn unique_temp_dir() -> Result<PathBuf, String> {
+    let base = env::temp_dir();
+    let pid = std::process::id();
+    for n in 0..1000u32 {
+        let p = base.join(format!("flarium-archive-{pid}-{n}"));
+        match fs::create_dir(&p) {
+            Ok(()) => return Ok(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("cannot create temp dir {}: {e}", p.display())),
+        }
+    }
+    Err("cannot create a temporary directory".into())
+}
+
+fn copy_tree(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|e| format!("cannot create {}: {e}", dst.display()))?;
+    let rd = fs::read_dir(src).map_err(|e| format!("cannot read {}: {e}", src.display()))?;
+    for item in rd.flatten() {
+        let p = item.path();
+        let md = fs::symlink_metadata(&p).map_err(|e| format!("cannot stat {}: {e}", p.display()))?;
+        if md.file_type().is_symlink() {
+            return Err(format!("refused symlink entry '{}'", p.display()));
+        }
+        let to = dst.join(item.file_name());
+        if md.is_dir() {
+            copy_tree(&p, &to)?;
+        } else {
+            fs::copy(&p, &to).map_err(|e| format!("cannot write {}: {e}", to.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Extract one named entry. Keeps the entry's directory path when dest is a
+/// directory; a file-like dest (no trailing slash, not an existing directory)
+/// writes a single file to that exact path. Reuses the full-extract safety
+/// check and refuses to write through a symlink.
+fn extract_only_into(archive: &str, entry: &str, dest: &str, force_dir: Option<bool>) -> Result<String, String> {
+    let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
+    if unsafe_entry(entry) {
+        return Err(format!("refused unsafe path '{}' in {}", entry, archive));
+    }
+    let list = guard(archive)?;
+    let matched = list.iter().find(|e| e.as_str() == entry)
+        .or_else(|| {
+            let want = entry.strip_prefix("./").unwrap_or(entry);
+            list.iter().find(|e| e.as_str() == want || e.strip_prefix("./") == Some(want))
+        })
+        .cloned();
+    let Some(actual) = matched else {
+        let close = close_names(&list, entry);
+        if close.is_empty() {
+            return Err(format!("no entry '{}' in {} ({} entries)", entry, archive, list.len()));
+        }
+        return Err(format!("no entry '{}' in {}; close names: {}", entry, archive, close.join(", ")));
+    };
+    if unsafe_entry(&actual) {
+        return Err(format!("refused unsafe path '{}' in {}", actual, archive));
+    }
+    let dir_entry = actual.ends_with('/') || actual.ends_with('\\');
+    let dest_dir = dir_entry || force_dir.unwrap_or_else(|| dest.ends_with('/') || Path::new(dest).is_dir());
+    let final_path = if dest_dir { PathBuf::from(dest).join(&actual) } else { PathBuf::from(dest) };
+    if path_has_symlink(Path::new(dest)) || path_has_symlink(&final_path) {
+        return Err(format!("refused to write through a symlink: {}", final_path.display()));
+    }
+    let tmp = unique_temp_dir()?;
+    let tmp_s = tmp.display().to_string();
+    let extracted = match k {
+        "zip" => run_engine("unzip", &["-n", archive, &actual, "-d", &tmp_s]),
+        "tar" => run_engine("tar", &["-xf", archive, "-C", &tmp_s, "--", &actual]),
+        "7z" => run_7z(&["x", "-y", &format!("-o{tmp_s}"), archive, &actual]),
+        _ => Err("unsupported".into()),
+    };
+    let result = extracted.and_then(|()| {
+        let src = tmp.join(&actual);
+        let md = fs::symlink_metadata(&src)
+            .map_err(|e| format!("entry '{}' was not extracted: {e}", actual))?;
+        if md.file_type().is_symlink() {
+            return Err(format!("refused symlink entry '{}'", actual));
+        }
+        if dest_dir {
+            if let Some(parent) = final_path.parent() {
+                fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+            }
+            if md.is_dir() {
+                copy_tree(&src, &final_path)?;
+            } else {
+                fs::copy(&src, &final_path).map_err(|e| format!("cannot write {}: {e}", final_path.display()))?;
+            }
+        } else {
+            if md.is_dir() {
+                return Err(format!("entry '{}' is a directory; give a destination directory", actual));
+            }
+            if let Some(parent) = final_path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+                }
+            }
+            fs::copy(&src, &final_path).map_err(|e| format!("cannot write {}: {e}", final_path.display()))?;
+        }
+        Ok(final_path.display().to_string())
+    });
+    let _ = fs::remove_dir_all(&tmp);
+    result
+}
+
+fn extract_only(archive: &str, entry: &str, dest: &str) -> Result<String, String> {
+    extract_only_into(archive, entry, dest, None)
+}
+
 fn create(out: &str, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() { return Err("create needs at least one path".into()); }
     let lower = out.to_lowercase();
@@ -298,9 +454,10 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive peek <archive> [--json]\n\
        flarium-archive find <archive> <text...> [--json]\n\
        flarium-archive extract <archive> [dest]\n\
+       flarium-archive extract <archive> --only <entry> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
        flarium-archive --version\n\
-With an archive, the window shows its entries and extracts it.");
+With an archive, the window shows its entries and extracts the whole archive or a selected entry.");
 }
 
 fn json_escape(s: &str) -> String {
@@ -392,15 +549,22 @@ fn handle_action(raw: &str) -> i32 {
         }
         "extract" => {
             let Some(path) = json_field(raw, "path") else { eprintln!("flarium-archive: extract needs a path"); return 2; };
+            let entry = json_field(raw, "entry").filter(|e| !e.is_empty());
             let dest = json_field(raw, "dest").unwrap_or_else(|| {
                 let p = PathBuf::from(&path);
                 let parent = p.parent().unwrap_or(Path::new("."));
                 let stem = p.file_name().and_then(|s| s.to_str()).unwrap_or("archive");
                 parent.join(format!("{}-extracted", stem)).display().to_string()
             });
-            match extract(&path, &dest) {
-                Ok(()) => { println!("extracted {path} -> {dest}"); 0 }
-                Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+            match entry {
+                Some(entry) => match extract_only_into(&path, &entry, &dest, Some(true)) {
+                    Ok(target) => { println!("extracted {entry} from {path} -> {target}"); 0 }
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                },
+                None => match extract(&path, &dest) {
+                    Ok(()) => { println!("extracted {path} -> {dest}"); 0 }
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                },
             }
         }
         "refresh" => 0,
@@ -496,10 +660,44 @@ fn main() {
         },
         Some("extract") => match args.get(1) {
             Some(path) => {
-                let dest = args.get(2).cloned().unwrap_or_else(|| ".".into());
-                match extract(path, &dest) {
-                    Ok(()) => { println!("extracted {path} -> {dest}"); 0 }
-                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                let mut only: Option<String> = None;
+                let mut dest: Option<String> = None;
+                let mut i = 2;
+                let mut code = 0;
+                while i < args.len() {
+                    if args[i] == "--only" {
+                        if only.is_some() { eprintln!("flarium-archive: --only given twice"); code = 2; break; }
+                        let Some(v) = args.get(i + 1) else {
+                            eprintln!("flarium-archive: --only needs an entry name"); code = 2; break;
+                        };
+                        only = Some(v.clone());
+                        i += 2;
+                    } else if let Some(rest) = args[i].strip_prefix("--only=") {
+                        if only.is_some() { eprintln!("flarium-archive: --only given twice"); code = 2; break; }
+                        if rest.is_empty() { eprintln!("flarium-archive: --only needs an entry name"); code = 2; break; }
+                        only = Some(rest.to_string());
+                        i += 1;
+                    } else if args[i].starts_with("--") {
+                        eprintln!("flarium-archive: unknown option: {}", args[i]); code = 2; break;
+                    } else if dest.is_none() {
+                        dest = Some(args[i].clone());
+                        i += 1;
+                    } else {
+                        eprintln!("flarium-archive: extract takes one destination"); code = 2; break;
+                    }
+                }
+                if code != 0 { code } else {
+                    let dest = dest.unwrap_or_else(|| ".".into());
+                    match only {
+                        Some(entry) => match extract_only(path, &entry, &dest) {
+                            Ok(target) => { println!("extracted {entry} from {path} -> {target}"); 0 }
+                            Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                        },
+                        None => match extract(path, &dest) {
+                            Ok(()) => { println!("extracted {path} -> {dest}"); 0 }
+                            Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                        },
+                    }
                 }
             }
             None => { eprintln!("flarium-archive: extract needs an archive"); 2 }
