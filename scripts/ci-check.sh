@@ -102,15 +102,12 @@ done
 echo "  ${#PY_FILES[@]} Python files compiled"
 
 step "[4/8] test suites"
-# Every scripts/test-*.py runs, so a new suite is picked up by its name. The one
-# exception is scripts/test-motion.py: it renders a video and needs Pillow and
-# ffmpeg, which this job does not install. Run it by hand on a host that has them.
+# Every scripts/test-*.py runs, so a new suite is picked up by its name.
+# scripts/test-motion.py renders a video by default (Pillow + ffmpeg, which
+# this job does not install), so CI runs its --checks-only mode instead:
+# the spring + reduced-motion assertions, no rendering.
 TESTS=()
 for f in scripts/test-*.py; do
-    if [ "$f" = "scripts/test-motion.py" ]; then
-        echo "  skip $f (renders a video: needs Pillow and ffmpeg)"
-        continue
-    fi
     TESTS+=("$f")
 done
 if [ "${#TESTS[@]}" -eq 0 ]; then
@@ -119,7 +116,11 @@ if [ "${#TESTS[@]}" -eq 0 ]; then
 fi
 for t in "${TESTS[@]}"; do
     log=$(mktemp)
-    if PYTHONDONTWRITEBYTECODE=1 python3 "$t" >"$log" 2>&1; then
+    extra_args=()
+    if [ "$t" = "scripts/test-motion.py" ]; then
+        extra_args=(--checks-only)
+    fi
+    if PYTHONDONTWRITEBYTECODE=1 python3 "$t" "${extra_args[@]}" >"$log" 2>&1; then
         code=0
     else
         code=$?

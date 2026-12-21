@@ -26,6 +26,22 @@ transitions. No liquid glass, ever.
   stock `scaleEnabled=false`, `blurEnabled=false`, `contrastEnabled=false`,
   compositing on, `AnimationDurationFactor=1`.
 
+## Reduced motion
+
+Designed in `docs/overnight/animation-language.md` (setup toggle,
+`AnimationDurationFactor=0`, or `flarium.motion=reduced` cmdline; recorded
+as `MOTION=reduced` in `/etc/flarium/setup.conf`): travel/scale/stagger
+become a crossfade of at most 120 ms or instant, pulse goes static, shake
+becomes text + border. The maths is now proven, not just described:
+`scripts/test-motion.py --checks-only` asserts a critically damped
+(zeta = 1) spring approaches monotonically with zero overshoot — including
+on interrupt/retarget — and that the crossfade model reaches full opacity
+by 120 ms with zero travel (position is not a parameter). CI runs
+`--checks-only` on every push; the full video proof still runs by hand on a
+host with Pillow + ffmpeg. Honest gap: the QML/KWin surfaces do not read
+`MOTION=reduced` yet — this proves the model they must match, not that they
+already honour it.
+
 ## 120Hz-ready
 
 Nothing assumes 60 fps: KWin and QML animations are vsync-driven and

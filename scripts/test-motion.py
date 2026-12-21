@@ -2,9 +2,14 @@
 """Flarium Motion proof: integrate the spring, assert quality, render video.
 Spring params mirror rootfs-kde/motion/FlariumSpring.qml (spring 3.2 in QML
 units ~ stiffness 180, damping ratio 0.72 here for visible-but-tasteful
-overshoot). Renders 120fps mp4 + contact sheet. Solid palette, no blur."""
+overshoot). Renders 120fps mp4 + contact sheet. Solid palette, no blur.
+--checks-only runs just the spring + reduced-motion assertions (no Pillow,
+no ffmpeg, no video) so CI can prove the motion maths on every push."""
 import math, os, subprocess, sys
-from PIL import Image, ImageDraw, ImageFont
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except ImportError:  # checks-only hosts (CI) need no Pillow
+    Image = ImageDraw = ImageFont = None
 
 INK=(15,43,61); SKY=(169,221,245); FIRE=(242,118,46); CREAM=(255,247,237); PEACH=(255,178,122); SURF=(20,54,78)
 FPS=120; W,H=1280,720
@@ -36,6 +41,39 @@ def checks():
     print(f"spring ok: overshoot {max(xs):.3f}, settle {xs[-1]:.4f}, interrupt continuous")
     return tr,tr2
 
+# Reduced motion (docs/overnight/animation-language.md): travel/scale/stagger
+# become a crossfade of at most 120 ms or instant; nothing overshoots, nothing
+# travels. Modelled two ways so both implementations stay honest: a critically
+# damped spring (zeta=1) for surfaces that still ease, and the plain crossfade.
+REDUCED_CROSSFADE_S = 0.120
+
+def reduced_crossfade(t, dur=REDUCED_CROSSFADE_S):
+    """Opacity 0->1 over dur; position is not a parameter — zero travel."""
+    if dur <= 0:
+        return 1.0
+    return min(1.0, max(0.0, t / dur))
+
+def reduced_checks():
+    # Critically damped: monotonic approach, never past the target.
+    s = Spring(zeta=1.0); s.target = 1.0
+    xs = [s.step(1 / FPS) for _ in range(int(1.2 * FPS))]
+    assert max(xs) <= 1.0 + 1e-9, f"reduced spring overshot: {max(xs)}"
+    assert all(b >= a - 1e-12 for a, b in zip(xs, xs[1:])), "reduced spring not monotonic"
+    assert abs(xs[-1] - 1) < 0.005, "reduced spring did not settle"
+    # Interrupt in reduced mode: retarget settles back with no overshoot either.
+    s.target = 0.0
+    xs2 = [s.step(1 / FPS) for _ in range(int(1.2 * FPS))]
+    assert min(xs2) >= -1e-9, f"reduced spring undershot on interrupt: {min(xs2)}"
+    assert abs(xs2[-1]) < 0.005, "reduced spring did not settle back"
+    # Crossfade: done by 120 ms, never exceeds full opacity, instant allowed.
+    assert reduced_crossfade(0) == 0.0
+    assert 0.0 < reduced_crossfade(0.060) < 1.0
+    assert reduced_crossfade(REDUCED_CROSSFADE_S) == 1.0
+    assert reduced_crossfade(10.0) == 1.0
+    assert reduced_crossfade(0, dur=0) == 1.0
+    print(f"reduced ok: no overshoot (peak {max(xs):.4f}), monotonic, "
+          f"crossfade done by {int(REDUCED_CROSSFADE_S * 1000)} ms, zero travel")
+
 def font(sz):
     for p in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]:
         if os.path.exists(p): return ImageFont.truetype(p,sz)
@@ -62,7 +100,13 @@ def frame(t,open_x,ws_x,gest_x,label):
     return im
 
 def main():
-    tr,tr2=checks()
+    if "--checks-only" in sys.argv[1:]:
+        checks(); reduced_checks()
+        print("motion checks-only: ok (no video rendered)")
+        return
+    if Image is None:
+        sys.exit("Pillow not installed: run with --checks-only, or install Pillow + ffmpeg for the video proof")
+    tr,tr2=checks(); reduced_checks()
     outdir="/tmp/flarium-motion-frames"; os.makedirs(outdir,exist_ok=True)
     # timeline 4s: open spring, interrupt close/open, workspace, gesture
     open_tr=simulate([(0,1.0),(1.4,0.0),(1.9,1.0)],4.0)
