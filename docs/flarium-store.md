@@ -1,0 +1,47 @@
+# Flair Store
+
+Flair Store is the desktop front end for AirCake. Click a package card to open
+its details view, and read AirCake's install plan before anything is written.
+
+## Commands
+
+```
+flarium-store list
+flarium-store search <text>
+flarium-store installed
+flarium-store info <package> [--json]
+flarium-store plan <package> [--json]
+flarium-store install <package>
+flarium-store remove <package>
+flarium-store update
+flarium-store history [--json]
+flarium-store --privileged <update|install|remove> [package]
+flarium-store --version
+```
+
+`flarium-store info <package>` prints one package's details for people.
+`--json` prints the same data for the window. `flarium-store plan <package>
+--json` prints AirCake's `aircake install <package> --dry-run --json` plan
+unchanged. Details and the plan are read-only.
+
+## Package details
+
+Clicking a package card opens a panel with one plain-words line for each field:
+name, version, description, license, installed state, installed size, download
+size, the packages it pulls in, the installed packages that need it, conflicts
+with installed packages, the source it came from, and the recorded files. Every
+field comes from AirCake's existing commands (`info`, `size`, `files`,
+`rdepends`, `tree`, `conflicts`). If AirCake cannot answer a field, the Store
+says so in plain words and never invents a number or a license.
+
+`Esc` and the **Back** control return to the package list. The same INSTALL /
+REMOVE button works from the details view.
+
+Before an install is confirmed, the Store shows the plan from `aircake install
+--dry-run --json`: the packages that would be added, total download and
+unpacked size, free space, and whether AirCake would refuse it (space, conflict,
+arch or hold). A refusal shows AirCake's line with only **CLOSE**, so nothing
+is installed. Nothing is written until the owner confirms and enters the
+password; every write still goes through `--privileged`.
+
+Details and the plan are read-only and run as the desktop user without root.

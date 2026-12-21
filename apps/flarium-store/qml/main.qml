@@ -30,6 +30,31 @@ PlasmoidItem {
     property bool autotestDone: false
     property string page: "packages"
     property var historyData: ({receipts: [], chainOk: false, chainMessage: "Checking receipt chain...", chainProblems: [], error: null})
+    property var details: ({})
+    property string detailsPackage: ""
+    property bool detailsLoading: false
+    property string detailsError: ""
+    property bool planOpen: false
+    property bool planLoading: false
+    property var planData: null
+    property string planPackage: ""
+    property string planError: ""
+
+    Shortcut {
+        sequence: "Esc"
+        enabled: root.planOpen || root.page === "detail" || root.passwordOpen
+        onActivated: {
+            if (root.planOpen) root.closePlan()
+            else if (root.page === "detail") root.backToList()
+            else if (root.passwordOpen) {
+                root.passwordOpen = false
+                root.passwordText = ""
+                root.statusOk = true
+                root.statusText = "Cancelled."
+                root.logState(root.statusText)
+            }
+        }
+    }
 
     Component.onCompleted: {
         if (root.appData && root.appData.history) root.historyData = root.appData.history
@@ -52,9 +77,13 @@ PlasmoidItem {
                 if (xhr.readyState !== XMLHttpRequest.DONE || xhr.status !== 200) return
                 try {
                     var r = JSON.parse(xhr.responseText)
-                    root.ask(r.action, r.package)
-                    root.passwordText = r.password || ""
-                    root.runPending()
+                    if (r.action === "detail" || r.action === "details") {
+                        root.openDetails(r.package)
+                    } else {
+                        root.ask(r.action, r.package)
+                        root.passwordText = r.password || ""
+                        root.runPending()
+                    }
                 } catch (e) {
                     root.statusOk = false
                     root.statusText = "Autotest request failed"
@@ -81,7 +110,10 @@ PlasmoidItem {
             packages: (root.appData && root.appData.packages || []).length,
             receipts: root.historyReceipts().length,
             chainOk: !!(root.historyData && root.historyData.chainOk),
-            historyError: root.historyData && root.historyData.error ? root.historyData.error : null
+            historyError: root.historyData && root.historyData.error ? root.historyData.error : null,
+            detailPage: root.page === "detail",
+            detailPackage: root.page === "detail" ? root.detailsPackage : "",
+            detailsLoaded: !!(root.details && root.details.name)
         }))
         if (message === "history loaded" && root.historyData) {
             console.log("FLARIUM_STORE_HISTORY " + JSON.stringify({
@@ -113,7 +145,169 @@ PlasmoidItem {
     }
     function showPage(p) {
         root.page = p
+        root.planOpen = false
         if (p === "history") root.loadHistory()
+    }
+    function sizeText(n) {
+        if (typeof n !== "number" || n < 0) return "Not recorded by AirCake."
+        return n + " bytes"
+    }
+    function listText(list, emptyText) {
+        if (!list || !list.length) return emptyText
+        return list.join(", ")
+    }
+    function detailRows() {
+        var d = root.details || {}
+        var rows = []
+        rows.push({label: "Description", value: d.description ? d.description : "No description recorded by AirCake."})
+        rows.push({label: "License", value: d.license ? d.license : "No license recorded by AirCake."})
+        rows.push({label: "Installed", value: d.installed ? ("Yes, version " + (d.installedVersion || d.version || "unknown")) : "Not installed"})
+        rows.push({label: "Installed size", value: root.sizeText(d.installedSize)})
+        rows.push({label: "Download size", value: root.sizeText(d.downloadSize)})
+        rows.push({label: "Pulls in", value: root.listText(d.pullsIn, "Nothing else is pulled in.")})
+        var needed
+        if (d.neededBy === null || d.neededBy === undefined) {
+            needed = "AirCake could not answer which packages need it."
+        } else if (!d.installed) {
+            needed = "Not installed, so no installed package needs it."
+        } else {
+            needed = root.listText(d.neededBy, "No installed package needs it.")
+        }
+        rows.push({label: "Needed by", value: needed})
+        rows.push({label: "Conflicts", value: root.listText(d.conflicts, "No conflicts with installed packages reported.")})
+        rows.push({label: "Source", value: d.source ? d.source : "No source recorded by AirCake."})
+        if (Array.isArray(d.files)) {
+            rows.push({label: "Files", value: d.files.length ? ("" + d.files.length + " recorded file(s)") : "No files recorded."})
+        }
+        return rows
+    }
+    function openDetails(pkg) {
+        if (!pkg) return
+        root.detailsPackage = pkg
+        root.details = ({})
+        root.detailsError = ""
+        root.detailsLoading = true
+        root.page = "detail"
+        root.planOpen = false
+        root.logState("details loading " + pkg)
+        if (!root.appData || !root.appData.bridgePort) {
+            root.detailsLoading = false
+            root.detailsError = "Details need the Store backend."
+            return
+        }
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + root.appData.bridgePort + "/info?package=" + encodeURIComponent(pkg))
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.detailsLoading = false
+            if (xhr.status === 200) {
+                try {
+                    root.details = JSON.parse(xhr.responseText)
+                    console.log("FLARIUM_STORE_DETAIL " + JSON.stringify({
+                        package: root.details.name || pkg,
+                        version: root.details.version || "",
+                        installed: !!root.details.installed,
+                        license: root.details.license || null,
+                        source: root.details.source || null,
+                        files: (root.details.files || []).length
+                    }))
+                    root.logState("details loaded")
+                } catch (e) {
+                    root.detailsError = "AirCake details could not be read: bad reply from the Store backend."
+                    root.logState(root.detailsError)
+                }
+            } else {
+                var msg = "AirCake could not read details for " + pkg + "."
+                try {
+                    var parsed = JSON.parse(xhr.responseText)
+                    if (parsed && parsed.error) msg = parsed.error
+                } catch (e) {}
+                root.detailsError = msg
+                root.logState(root.detailsError)
+            }
+        }
+        xhr.send()
+    }
+    function backToList() {
+        root.planOpen = false
+        root.page = "packages"
+    }
+    function openPlan(pkg) {
+        if (!pkg || root.busy) return
+        root.planPackage = pkg
+        root.planData = null
+        root.planError = ""
+        root.planLoading = true
+        root.planOpen = true
+        root.logState("plan loading " + pkg)
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + root.appData.bridgePort + "/plan?package=" + encodeURIComponent(pkg))
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.planLoading = false
+            if (xhr.status === 200) {
+                try {
+                    root.planData = JSON.parse(xhr.responseText)
+                    root.logState("plan loaded " + pkg)
+                } catch (e) {
+                    root.planError = "AirCake's install plan could not be read: bad reply from the Store backend."
+                    root.logState(root.planError)
+                }
+            } else {
+                var msg = "AirCake could not make an install plan for " + pkg + "."
+                try {
+                    var parsed = JSON.parse(xhr.responseText)
+                    if (parsed && parsed.error) msg = parsed.error
+                } catch (e) {}
+                root.planError = msg
+                root.logState(root.planError)
+            }
+        }
+        xhr.send()
+    }
+    function closePlan() {
+        root.planOpen = false
+        root.planLoading = false
+        root.planData = null
+        root.planError = ""
+    }
+    function confirmPlanInstall() {
+        if (!root.planData || !root.planData.fit || !root.planData.fit.ok) return
+        var pkg = root.planPackage
+        root.closePlan()
+        root.ask("install", pkg)
+    }
+    function packageAction(pkg) {
+        if (root.busy) return
+        var list = (root.appData && root.appData.packages) || []
+        var installed = false
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].name === pkg) installed = !!list[i].installed
+        }
+        if (root.details && root.details.name === pkg) installed = !!root.details.installed
+        if (installed) root.ask("remove", pkg)
+        else root.openPlan(pkg)
+    }
+    function planPackages() {
+        return (root.planData && root.planData.packages) ? root.planData.packages : []
+    }
+    function planIssues() {
+        if (!root.planData || !root.planData.fit || !root.planData.fit.issues) return ""
+        return root.planData.fit.issues.join("; ")
+    }
+    function freeSpaceText(fs) {
+        if (!fs) return "Not recorded by AirCake."
+        var parts = []
+        for (var key in fs) parts.push(key + ": " + root.sizeText(fs[key]))
+        return parts.length ? parts.join("; ") : "Not recorded by AirCake."
+    }
+    function fitText() {
+        if (!root.planData || !root.planData.fit) return "AirCake did not report whether this install fits."
+        var fit = root.planData.fit
+        if (!fit.ok) return "AirCake would refuse this install: " + root.planIssues()
+        var unknown = fit.unknown_sizes || []
+        if (unknown.length) return "Fit: ok, but AirCake has no size for " + unknown.join(", ") + "; space is not fully checked."
+        return "Fit: ok. AirCake says this will fit."
     }
     function loadHistory() {
         if (!root.appData || !root.appData.bridgePort) return
@@ -240,9 +434,9 @@ PlasmoidItem {
                 Text { text: "Flair Store"; color: "#ffb27a"; font.pixelSize: 28; font.bold: true }
                 Rectangle {
                     width: 112; height: 34; radius: 6
-                    color: root.page === "packages" ? "#f2762e" : "#14364e"
+                    color: (root.page === "packages" || root.page === "detail") ? "#f2762e" : "#14364e"
                     border.color: "#a9ddf5"; border.width: 1
-                    Text { anchors.centerIn: parent; text: "PACKAGES"; color: root.page === "packages" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                    Text { anchors.centerIn: parent; text: "PACKAGES"; color: (root.page === "packages" || root.page === "detail") ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                     MouseArea { anchors.fill: parent; onClicked: root.showPage("packages") }
                 }
                 Rectangle {
@@ -309,6 +503,93 @@ PlasmoidItem {
                     text: root.busy ? ("Working: " + root.statusText.replace(/^Working: /, "")) : root.statusText
                     color: root.busy ? "#a9ddf5" : (root.statusOk ? "#d8ffe6" : "#ffd6cf")
                     font.pixelSize: 12
+                }
+            }
+
+            // Details page: every field comes from AirCake; Back or Esc returns
+            // to the package list. INSTALL / REMOVE runs the same action path.
+            Rectangle {
+                visible: root.page === "detail"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 8
+                color: "#14364e"
+                border.color: "#8FD4F5"
+                border.width: 1
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 10
+                    RowLayout {
+                        spacing: 12
+                        Rectangle {
+                            width: 90; height: 32; radius: 4
+                            color: "#1d4a66"; border.color: "#8FD4F5"; border.width: 1
+                            Text { anchors.centerIn: parent; text: "BACK"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: root.backToList() }
+                        }
+                        Text {
+                            text: root.details && root.details.name
+                                ? (root.details.name + "  " + (root.details.version || ""))
+                                : root.detailsPackage
+                            color: "#fff7ed"; font.pixelSize: 18; font.bold: true
+                        }
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 104; height: 34; radius: 4
+                            color: (root.details && root.details.installed) ? "#1d4a66" : "#F26B3A"
+                            border.color: (root.details && root.details.installed) ? "#8FD4F5" : "#F26B3A"
+                            opacity: root.busy ? 0.5 : 1.0
+                            Text {
+                                anchors.centerIn: parent
+                                text: (root.details && root.details.installed) ? "REMOVE" : "INSTALL"
+                                color: (root.details && root.details.installed) ? "#fff7ed" : "#0f2b3d"
+                                font.bold: true; font.pixelSize: 12
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !root.busy && !root.detailsLoading && !!(root.details && root.details.name)
+                                onClicked: root.packageAction(root.details.name)
+                            }
+                        }
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#2a5a7a" }
+                    Text {
+                        visible: root.detailsLoading
+                        text: "Reading package details from AirCake..."
+                        color: "#a9ddf5"; font.pixelSize: 13
+                    }
+                    Text {
+                        visible: !root.detailsLoading && root.detailsError !== ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: root.detailsError
+                        color: "#ffd6cf"; font.pixelSize: 13
+                    }
+                    Repeater {
+                        model: (!root.detailsLoading && root.detailsError === "") ? root.detailRows() : []
+                        delegate: RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 14
+                            Text {
+                                Layout.preferredWidth: 130
+                                text: modelData.label
+                                color: "#a9ddf5"; font.pixelSize: 13; font.bold: true
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.value
+                                color: "#fff7ed"; font.pixelSize: 13
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Details and the install plan are read-only. Nothing changes until you confirm."
+                        color: "#b9d2e0"; font.pixelSize: 11
+                    }
                 }
             }
 
@@ -456,6 +737,13 @@ PlasmoidItem {
                     color: root.selected === modelData.name ? "#1d4a66" : "#14364e"
                     border.color: modelData.installed ? "#a9ddf5" : "#2a5a7a"
                     border.width: 1
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            root.selected = modelData.name
+                            root.openDetails(modelData.name)
+                        }
+                    }
                     RowLayout {
                         anchors.fill: parent; anchors.margins: 12; spacing: 14
                         Rectangle {
@@ -478,7 +766,7 @@ PlasmoidItem {
                                 enabled: !root.busy
                                 onClicked: {
                                     root.selected = modelData.name
-                                    root.ask(modelData.installed ? "remove" : "install", modelData.name)
+                                    root.packageAction(modelData.name)
                                 }
                             }
                         }
@@ -491,6 +779,107 @@ PlasmoidItem {
                 horizontalAlignment: Text.AlignRight
                 color: "#b9d2e0"; font.pixelSize: 12
                 text: ((root.appData && root.appData.packages || []).length) + " packages known"
+            }
+        }
+
+        // Install plan: read-only preview shown before the password prompt.
+        // It lists what would be added, the sizes and the free space, and
+        // shows AirCake's refusal line with only CLOSE when it would refuse.
+        Rectangle {
+            id: planModal
+            visible: root.planOpen
+            anchors.fill: parent
+            color: "#b00f2b3d"
+            Rectangle {
+                width: 640; height: 470; radius: 10
+                anchors.centerIn: parent
+                color: "#14364e"; border.color: "#8FD4F5"; border.width: 2
+                ColumnLayout {
+                    anchors.fill: parent; anchors.margins: 22; spacing: 10
+                    Text {
+                        text: "Install plan for " + root.planPackage
+                        color: "#ffb27a"; font.pixelSize: 18; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        text: "Read-only preview from AirCake. Nothing is written until you press INSTALL and enter your password."
+                        color: "#b9d2e0"; font.pixelSize: 12
+                    }
+                    Text {
+                        visible: root.planLoading
+                        text: "Reading the plan from AirCake..."
+                        color: "#a9ddf5"; font.pixelSize: 13
+                    }
+                    Text {
+                        visible: !root.planLoading && root.planError !== ""
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        text: root.planError
+                        color: "#ffd6cf"; font.pixelSize: 13
+                    }
+                    ColumnLayout {
+                        visible: !root.planLoading && root.planError === "" && !!root.planData
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text { text: "Packages that would be added:"; color: "#a9ddf5"; font.pixelSize: 13; font.bold: true }
+                        Text {
+                            visible: root.planPackages().length === 0
+                            text: "Nothing would be added."
+                            color: "#fff7ed"; font.pixelSize: 13
+                        }
+                        ListView {
+                            visible: root.planPackages().length > 0
+                            Layout.fillWidth: true
+                            height: Math.min(150, Math.max(24, root.planPackages().length * 24))
+                            clip: true
+                            spacing: 2
+                            model: root.planPackages()
+                            delegate: Text {
+                                width: parent ? parent.width : 0
+                                elide: Text.ElideRight
+                                color: "#fff7ed"; font.pixelSize: 13
+                                text: "  " + modelData.name + " " + (modelData.version || "unknown")
+                                    + " (" + (modelData.reason || "?") + ")  download " + root.sizeText(modelData.download_bytes)
+                                    + ", unpacked " + root.sizeText(modelData.unpacked_bytes)
+                            }
+                        }
+                        Text {
+                            text: "Total download: " + root.sizeText(root.planData.total_download_bytes)
+                            color: "#fff7ed"; font.pixelSize: 13
+                        }
+                        Text {
+                            text: "Total unpacked: " + root.sizeText(root.planData.total_unpacked_bytes)
+                            color: "#fff7ed"; font.pixelSize: 13
+                        }
+                        Text {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                            text: "Free space: " + root.freeSpaceText(root.planData.free_space)
+                            color: "#fff7ed"; font.pixelSize: 13
+                        }
+                        Text {
+                            Layout.fillWidth: true; wrapMode: Text.Wrap
+                            text: root.fitText()
+                            color: (root.planData.fit && root.planData.fit.ok) ? "#d8ffe6" : "#ffd6cf"
+                            font.pixelSize: 13; font.bold: true
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                    RowLayout {
+                        spacing: 12
+                        Item { Layout.fillWidth: true }
+                        Rectangle {
+                            width: 100; height: 34; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "CLOSE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: root.closePlan() }
+                        }
+                        Rectangle {
+                            visible: !root.planLoading && root.planError === "" && !!root.planData
+                                && !!(root.planData.fit && root.planData.fit.ok)
+                            width: 110; height: 34; radius: 4; color: "#F26B3A"
+                            Text { anchors.centerIn: parent; text: "INSTALL"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: root.confirmPlanInstall() }
+                        }
+                    }
+                }
             }
         }
 

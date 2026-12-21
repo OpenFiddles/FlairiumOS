@@ -18,6 +18,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+mod details;
+
 const VERSION: &str = "0.2.0";
 const APP: &str = "flarium-store";
 const PLUGIN: &str = "org.flarium.store";
@@ -481,6 +483,8 @@ usage: flarium-store [--window]\n\
        flarium-store list\n\
        flarium-store search <text>\n\
        flarium-store installed\n\
+       flarium-store info <package> [--json]\n\
+       flarium-store plan <package> [--json]\n\
        flarium-store install <package>\n\
        flarium-store remove <package>\n\
        flarium-store update\n\
@@ -512,6 +516,31 @@ fn packages_json() -> String {
     }
     s.push(']');
     s
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    out.push(v); i += 3; continue;
+                }
+            }
+        }
+        if bytes[i] == b'+' { out.push(b' '); } else { out.push(bytes[i]); }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query_param(query: &str, key: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        if k == key { Some(percent_decode(v)) } else { None }
+    })
 }
 
 fn state_json(port: u16, token: &str) -> String {
@@ -844,6 +873,32 @@ fn serve_client(mut stream: TcpStream, token: &str) {
         write_http(&mut stream, "200 OK", &history_json());
         return;
     }
+    if method == "GET" && (path == "/info" || path.starts_with("/info?")) {
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let pkg = query_param(query, "package").unwrap_or_default();
+        if !valid_package(&pkg) {
+            write_http(&mut stream, "400 Bad Request", &format!("{{\"error\":{}}}", json_escape(&format!("invalid package name: {pkg}"))));
+            return;
+        }
+        match details::gather_info(&pkg) {
+            Ok(body) => write_http(&mut stream, "200 OK", &body),
+            Err(e) => write_http(&mut stream, "404 Not Found", &format!("{{\"error\":{}}}", json_escape(&e))),
+        }
+        return;
+    }
+    if method == "GET" && (path == "/plan" || path.starts_with("/plan?")) {
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let pkg = query_param(query, "package").unwrap_or_default();
+        if !valid_package(&pkg) {
+            write_http(&mut stream, "400 Bad Request", &format!("{{\"error\":{}}}", json_escape(&format!("invalid package name: {pkg}"))));
+            return;
+        }
+        match details::plan_raw_for(&pkg) {
+            Ok(raw) => write_http(&mut stream, "200 OK", raw.trim()),
+            Err(e) => write_http(&mut stream, "500 Internal Server Error", &format!("{{\"error\":{}}}", json_escape(&e))),
+        }
+        return;
+    }
     if method == "GET" && path.starts_with("/autotest?") {
         // Test automation only: return the action the boot proof asked the
         // real window to run. The password is read from a user-owned file and
@@ -998,7 +1053,7 @@ fn open_window() -> i32 {
 fn cli_elevated(action: &str, package: Option<&str>) -> i32 {
     if is_root() {
         let (ok, msg) = privileged_aircake(action, package);
-        return if ok { 0 } else { println!("{}", msg); 1 };
+        return if ok { 0 } else { println!("{msg}"); 1 };
     }
     if let Ok(path) = env::var("FLARIUM_STORE_PASSWORD_FILE") {
         let password = match fs::read_to_string(&path) {
@@ -1060,6 +1115,15 @@ fn main() {
             for (name, version) in load_installed() { println!("{}\t{}", name, version); }
             0
         }
+        Some("info") | Some("show") => match args.get(1) {
+            Some(pkg) if valid_package(pkg) => details::info_cli(pkg, args.iter().skip(2).any(|a| a == "--json")),
+            Some(pkg) => { eprintln!("flarium-store: invalid package name: {pkg}"); 2 }
+            None => { eprintln!("flarium-store: info needs a package"); 2 }
+        },
+        Some("plan") => match args.get(1) {
+            Some(pkg) => details::plan_cli(pkg, args.iter().skip(2).any(|a| a == "--json")),
+            None => { eprintln!("flarium-store: plan needs a package"); 2 }
+        },
         Some("install") => match args.get(1) {
             Some(pkg) if valid_package(pkg) => cli_elevated("install", Some(pkg)),
             Some(pkg) => { eprintln!("flarium-store: invalid package name: {pkg}"); 2 }
@@ -1076,3 +1140,4 @@ fn main() {
     };
     if code != 0 { std::process::exit(code); }
 }
+
