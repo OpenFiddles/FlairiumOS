@@ -127,3 +127,14 @@ that switch to Light after install, and its session body seeds +
 live-applies before `xfce4-session`. Verified in the chroot:
 `flairium-xfce-branded.png` (real Xvfb shot, components hand-started;
 `xfce4-session` itself still not proven in the sandbox).
+
+## Palette guard
+
+`python3 scripts/flarium-palette-check.py` (CI runs its tests via
+`scripts/test-palette.py`) keeps the palette honest in the Rust apps' QML:
+every hex colour must be a known palette/semantic colour with a role, the
+retired harsh `#e8622c`/`#ffa15c`/brown `#241a16` fail on sight, and the
+documented text pairs must keep WCAG contrast >= 4.5:1 (fiery accent on ink
+>= 3:1, accent only — never body text). New colours are added to the checker
+deliberately, with a role, not sprinkled in. It guards colour drift only;
+distinct app faces and layout are still human judgement.
