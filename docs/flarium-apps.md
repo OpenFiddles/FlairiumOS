@@ -35,7 +35,8 @@ Paper notebook window: ruled cream page, spiral binding, index tabs.
 The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
-`delete <id>`, `trash`, `restore <id|title>`, `search <text>`,
+`delete <id>`, `trash`, `restore <id|title>`, `pin <id|title>`,
+`unpin <id|title>`, `search <text>`,
 `stats [id|title] [--json]`, `--window [file]`, `open <file>`.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
@@ -46,6 +47,11 @@ into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —
 with a fresh suffixed id if a live note already uses its old one, so
 restoring never overwrites. Nothing empties the trash automatically.
+`pin` keeps a note at the top of the list (pinned group first,
+newest-first inside each group; the window list marks it "pinned");
+pins live in a `.pinned` sidecar in the notes store, pinning twice is a
+no-op, and trashing a note drops its pin so a later restore never
+resurrects one silently.
 `flarium-notes.desktop` runs `--window %f`, so opening a text file from the
 file manager passes its path. The window shows the file contents; SAVE FILE
 writes back to that original file, and SAVE TO NOTES stores a copy in the

@@ -140,11 +140,12 @@ PlasmoidItem {
                                 Text {
                                     width: parent.width
                                     elide: Text.ElideRight
-                                    text: (modelData.words || 0) === 0 ? "empty"
+                                    text: (modelData.pinned ? "pinned \u00b7 " : "")
+                                        + ((modelData.words || 0) === 0 ? "empty"
                                         : (modelData.reading_seconds || 0) < 60
                                             ? modelData.words + " words, under a minute"
                                             : modelData.words + " words, about "
-                                                + Math.ceil(modelData.reading_seconds / 60) + " min"
+                                                + Math.ceil(modelData.reading_seconds / 60) + " min")
                                     color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#a9ddf5"
                                     font.pixelSize: 10
                                 }

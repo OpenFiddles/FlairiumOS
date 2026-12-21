@@ -16,6 +16,7 @@ struct Note {
     title: String,
     body: String,
     modified: u64,
+    pinned: bool,
 }
 
 struct OpenFile {
@@ -116,8 +117,62 @@ fn trash_dir() -> PathBuf {
     notes_dir().join(".trash")
 }
 
+fn pins_path() -> PathBuf {
+    notes_dir().join(".pinned")
+}
+
+/// Pinned note ids, one per line in `.pinned` beside the notes.
+/// Blank, duplicate, or path-like lines are ignored, never trusted.
+fn load_pins() -> Vec<String> {
+    let Ok(text) = fs::read_to_string(pins_path()) else { return Vec::new(); };
+    let mut pins: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let id = line.trim();
+        if id.is_empty() || id.contains('/') || id.contains('\\') || pins.iter().any(|p| p == id) {
+            continue;
+        }
+        pins.push(id.to_string());
+    }
+    pins
+}
+
+fn write_pins(pins: &[String]) -> Result<(), String> {
+    let dir = notes_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot open notes dir: {e}"))?;
+    let mut text = pins.join("\n");
+    if !text.is_empty() { text.push('\n'); }
+    fs::write(pins_path(), text).map_err(|e| format!("cannot save pins: {e}"))
+}
+
+/// Pin or unpin a live note. Returns (id, pinned now, changed).
+/// Pinning twice and unpinning an unpinned note are honest no-ops.
+fn set_pinned(key: &str, want: bool) -> Result<(String, bool, bool), String> {
+    let note = find_note(&load_notes(), key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    let mut pins = load_pins();
+    let has = pins.iter().any(|p| p == &note.id);
+    if has == want {
+        return Ok((note.id, want, false));
+    }
+    if want {
+        pins.push(note.id.clone());
+    } else {
+        pins.retain(|p| p != &note.id);
+    }
+    write_pins(&pins)?;
+    Ok((note.id, want, true))
+}
+
 fn load_notes() -> Vec<Note> {
-    load_notes_from(&notes_dir())
+    let pins = load_pins();
+    let mut notes = load_notes_from(&notes_dir());
+    for n in &mut notes {
+        n.pinned = pins.iter().any(|p| p == &n.id);
+    }
+    // Pinned first; newest-first order is kept inside each group.
+    notes.sort_by(|a, b| b.pinned.cmp(&a.pinned)
+        .then(b.modified.cmp(&a.modified)).then(a.id.cmp(&b.id)));
+    notes
 }
 
 fn load_trash() -> Vec<Note> {
@@ -138,7 +193,7 @@ fn load_notes_from(dir: &PathBuf) -> Vec<Note> {
         let modified = entry.metadata().and_then(|m| m.modified()).ok()
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs()).unwrap_or(0);
-        notes.push(Note { id, title, body, modified });
+        notes.push(Note { id, title, body, modified, pinned: false });
     }
     notes.sort_by(|a, b| b.modified.cmp(&a.modified).then(a.id.cmp(&b.id)));
     notes
@@ -181,6 +236,13 @@ fn trash_note(key: &str) -> Result<String, String> {
     }
     fs::rename(&from, dir.join(format!("{id}.note")))
         .map_err(|e| format!("cannot trash {}: {e}", note.id))?;
+    // A trashed note loses its pin, so restoring it later does not
+    // silently resurrect a pin the owner may have forgotten.
+    let pins = load_pins();
+    if pins.iter().any(|p| p == &note.id) {
+        let kept: Vec<String> = pins.into_iter().filter(|p| p != &note.id).collect();
+        let _ = write_pins(&kept);
+    }
     Ok(id)
 }
 
@@ -242,6 +304,8 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes delete <id>   (moves to trash, undoable)\n\
        flarium-notes trash         (list trashed notes)\n\
        flarium-notes restore <id|title>\n\
+       flarium-notes pin <id|title>    (pinned notes list first)\n\
+       flarium-notes unpin <id|title>\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes --version\n\
@@ -267,8 +331,8 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
     for (i, n) in notes.iter().enumerate() {
         if i > 0 { s.push(','); }
         let (words, _, _, reading_seconds) = note_stats(&n.body);
-        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{}}}",
-            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds));
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"pinned\":{}}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, n.pinned));
     }
     s.push_str("],\"file\":");
     match file {
@@ -445,6 +509,21 @@ fn main() {
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
+        Some("pin") | Some("unpin") => {
+            let want = args[0] == "pin";
+            let Some(key) = args.get(1) else {
+                eprintln!("flarium-notes: {} needs an id or title", args[0]); exit(2);
+            };
+            match set_pinned(key, want) {
+                Ok((id, _, true)) => {
+                    println!("{} {id}", if want { "pinned" } else { "unpinned" }); 0
+                }
+                Ok((id, _, false)) => {
+                    println!("{id} is already {}", if want { "pinned" } else { "not pinned" }); 0
+                }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
         Some("search") => {
             let Some(q) = args.get(1) else { eprintln!("flarium-notes: search needs text"); exit(2); };
             let q = q.to_lowercase();
@@ -474,8 +553,8 @@ fn main() {
                 tw += words; tc += chars; tl += lines; tr += reading;
                 if json {
                     if i > 0 { print!(","); }
-                    print!("{{\"id\":{},\"title\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{}}}",
-                        json_escape(&n.id), json_escape(&n.title), words, chars, lines, reading);
+                    print!("{{\"id\":{},\"title\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{},\"pinned\":{}}}",
+                        json_escape(&n.id), json_escape(&n.title), words, chars, lines, reading, n.pinned);
                 } else {
                     println!("{}\t{}\t{}", n.id, n.title, reading_label(words, reading));
                 }
