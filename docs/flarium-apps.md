@@ -317,6 +317,18 @@ passes its path. The window shows that archive's entries and its EXTRACT
 button extracts it. An archive that cannot be read fails with an error instead
 of opening the empty cabinet.
 
+## Launcher guard
+
+`python3 scripts/flarium-launcher-check.py` (CI runs its tests via
+`scripts/test-launcher.py`) keeps each app's menu entry honest: required
+keys present with no duplicates, `Exec` runs exactly
+`/usr/local/bin/<app> --window` with no shell syntax or home paths, a
+clicked file (`%f`) is passed exactly when MimeTypes are claimed, no app
+claims `image/png` (Gwenview views images), the named icon exists beside
+the entry as a parseable SVG with a viewBox, the Cargo package name
+matches, and Name/GenericName/Icon/Exec stay distinct across apps. It
+launches nothing — the boot smoke proves the windows really open.
+
 ## Packaging and image build
 
 Each app is its own MIT Rust project under `apps/flarium-*`
