@@ -2,6 +2,7 @@
 //! Captures X11 directly over the X11 wire protocol and Wayland through the
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
 mod png;
+mod redact;
 mod portal;
 mod x11;
 use std::env;
@@ -105,6 +106,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot region [out.png]\n\
        flarium-shot delayed [secs] [out.png]\n\
        flarium-shot list\n\
+       flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -248,6 +250,11 @@ fn main() {
             let out = args.get(idx).map(PathBuf::from).unwrap_or_else(default_out);
             capture("full", &out)
         }
+        Some("redact") => match (args.get(1), args.get(2)) {
+            (Some(input), Some(region)) => redact::cmd_redact(
+                std::path::Path::new(input), region, args.get(3).map(PathBuf::from)),
+            _ => { eprintln!("usage: flarium-shot redact <in.png> <x,y,w,h> [out.png]"); 2 }
+        },
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
             0

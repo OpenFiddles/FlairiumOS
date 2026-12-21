@@ -298,7 +298,15 @@ slurp or xwd.
 
 Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
 recent list.
-CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`.
+CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`,
+`redact <in.png> <x,y,w,h> [out.png]`. Redact pixelates a rectangle
+(12px block averages — averaged blocks cannot be un-blurred back into
+text) into a new `-redacted.png` and never touches the original; it
+refuses to overwrite it. It decodes 8-bit gray/gray+alpha/RGB/RGBA
+non-interlaced PNGs itself (std-only inflate + all scanline filters),
+so portal screenshots redact too; palette/interlaced/16-bit PNGs are
+refused by name, not guessed at. The QML window does not offer redact
+yet.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.
