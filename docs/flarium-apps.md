@@ -391,3 +391,15 @@ dependencies and no C.
   `rootfs-kde/flarium-installer-session` prints a failing check as a `FATAL`
   line on the serial port, so the boot smoke fails when these checks do not
   pass.
+
+## Distinct faces, one family
+
+Each Flair app keeps a distinct look within the Ember family -- never
+one shared template with the labels swapped. Two guards hold that line
+in CI: the palette check proves the family colours agree, and
+`scripts/flarium-distinct-check.py` proves the faces did not collapse
+into copies (no identical QML, no pair sharing over 35% of normalised
+QML lines, no identical layout/control structure, no shared static
+labels; shared palette colours are expected and allowed). It proves
+source-level distinctness only -- it renders nothing, so how a window
+looks on glass is still the boot smoke's job.
