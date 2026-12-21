@@ -47,6 +47,7 @@ aircake leaves [--json]      # packages nothing else needs
 aircake age [--days N] [--json] # how long since each package last changed
 aircake stats [--json]        # one-glance census (counts only, paste-safe)
 aircake origins [--json]      # where each installed package came from
+aircake arches [--json]       # architecture census (any/native/foreign/unknown)
 aircake keys                   # show trusted index signing keys
 aircake completion bash|zsh|fish
 ```

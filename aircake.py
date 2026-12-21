@@ -3203,6 +3203,79 @@ def cmd_origins(args):
           f"{report['unknown']} unknown. Origins only reports; "
           "it changed nothing.")
 
+def arches_report(packages: dict = None, machine: str = None) -> dict:
+    """Architecture census of installed packages. Read-only.
+
+    Groups packages by each architecture they declare support for
+    (a multi-arch package counts under each), and names the three
+    honesty buckets: ``any`` (runs anywhere), native (this machine
+    is listed), and foreign (recorded, but neither ``any`` nor this
+    machine — it should not have installed here, so it is named,
+    never hidden). A missing/blank/non-string arch is ``unknown``,
+    never assumed ``any``: installs before this census recorded no
+    arch, and guessing would fake portability. Reports only.
+    """
+    if packages is None:
+        packages = load_db()
+    machine = (machine or platform.machine() or "").strip().lower()
+    groups, any_pkgs, native, foreign, unknown = {}, [], [], [], []
+    for name in sorted(packages):
+        rec = packages[name]
+        raw = rec.get("arch")
+        values = raw if isinstance(raw, list) else [raw]
+        arches = sorted({v.strip().lower() for v in values
+                         if isinstance(v, str) and v.strip()})
+        if not arches:
+            unknown.append(name)
+            continue
+        for arch in arches:
+            group = groups.setdefault(
+                arch, {"arch": arch, "packages": [], "explicit": 0})
+            group["packages"].append(name)
+            if rec.get("reason") == "explicit":
+                group["explicit"] += 1
+        if "any" in arches:
+            any_pkgs.append(name)
+        elif machine and machine in arches:
+            native.append(name)
+        else:
+            foreign.append(name)
+    rows = [{"arch": g["arch"], "count": len(g["packages"]),
+             "explicit": g["explicit"], "packages": g["packages"]}
+            for g in groups.values()]
+    rows.sort(key=lambda r: (-r["count"], r["arch"]))
+    return {"installed": len(packages), "machine": machine,
+            "groups": rows, "any": any_pkgs, "native": native,
+            "foreign": foreign, "unknown": unknown}
+
+def cmd_arches(args):
+    report = arches_report()
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return
+    if not report["installed"]:
+        print("No packages installed yet — no architectures to census. "
+              "Arches only reports; it changed nothing.")
+        return
+    for row in report["groups"]:
+        label = "any (runs anywhere)" if row["arch"] == "any" else row["arch"]
+        print(f"  {label}: {row['count']} package(s), "
+              f"{row['explicit']} explicit — "
+              + ", ".join(row["packages"]))
+    if report["foreign"]:
+        print(f"  foreign to this machine ({report['machine'] or 'unknown'}): "
+              + ", ".join(report["foreign"])
+              + " — recorded for another architecture, named not hidden.")
+    if report["unknown"]:
+        print("  no architecture recorded (never assumed 'any'): "
+              + ", ".join(report["unknown"]))
+    print(f"{report['installed']} installed package(s) on "
+          f"{report['machine'] or 'an unknown machine'}: "
+          f"{len(report['any'])} any-arch, {len(report['native'])} native, "
+          f"{len(report['foreign'])} foreign, "
+          f"{len(report['unknown'])} unknown. Arches only reports; "
+          "it changed nothing.")
+
 
 def sync_compat_files(packages: dict):
     """Keep the old manifest/lockfile shapes updated alongside db.json."""
@@ -3513,6 +3586,9 @@ def install_entry(client: ForgeClient, entry: dict, reason: str, index: dict,
             "source_name": entry.get("_source_name", "main"),
             "commit": commit, "archive_sha256": archive_digest,
             "requires": meta["requires"], "provides": meta["provides"],
+            "arch": meta.get("arch") or ["any"],
+            "license": str(meta.get("license") or ""),
+            "kind": str(meta.get("kind") or "app"),
             "reason": (old.get("reason", reason) if repair or reason == "dependency" else reason),
             "files": [{"path": str(dest), "mode": mode, "uid": uid, "gid": gid,
                        "sha256": hashlib.sha256(Path(staged).read_bytes()).hexdigest()}
@@ -4387,7 +4463,7 @@ def repair_packages(client: ForgeClient, args) -> list:
 
 
 COMMANDS = ["init", "update", "install", "remove", "upgrade", "repair", "outdated",
-            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "list", "search",
+            "autoremove", "info", "installed", "verify", "receipt", "why", "doctor", "snapshot", "hold", "tree", "files", "size", "rdepends", "twins", "history", "licenses", "owns", "mark", "export", "import", "provides", "conflicts", "cycles", "leaves", "age", "stats", "origins", "arches", "list", "search",
             "change", "source", "fetch", "index", "keys", "keygen", "completion"]
 
 def _needs_writer_lock(args) -> bool:
@@ -4521,6 +4597,8 @@ def main(argv=None, client: ForgeClient = None):
     st.add_argument("--json", action="store_true", help="print the report as JSON")
     og = sub.add_parser("origins", help="where each installed package came from")
     og.add_argument("--json", action="store_true", help="print the report as JSON")
+    ac = sub.add_parser("arches", help="architecture census of installed packages")
+    ac.add_argument("--json", action="store_true", help="print the report as JSON")
     sub.add_parser("change").add_argument("spec", help="new main mirror URL or repository spec")
     src = sub.add_parser("source")
     src.add_argument("action", choices=["add", "list", "enable", "disable", "remove"])
@@ -4741,6 +4819,8 @@ def main(argv=None, client: ForgeClient = None):
             cmd_stats(args)
         elif args.cmd == "origins":
             cmd_origins(args)
+        elif args.cmd == "arches":
+            cmd_arches(args)
         elif args.cmd == "install":
             if not args.pkg:  # reinstall everything the manifest names
                 manifest = load_json(paths_["manifest"], {"dependencies": {}})

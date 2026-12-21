@@ -748,6 +748,7 @@ def main():
     test_age()
     test_stats()
     test_origins()
+    test_arches()
     test_size()
     test_free_space()
     test_dry_run()
@@ -2262,6 +2263,83 @@ def test_origins():
                   code == 0 and "No packages installed" in out)
             check("origins: in completion commands",
                   "origins" in aircake.COMMANDS)
+    finally:
+        if old is None:
+            os.environ.pop("AIRCAKE_ROOT", None)
+        else:
+            os.environ["AIRCAKE_ROOT"] = old
+
+
+def test_arches():
+    """aircake arches: arch census + arch/license/kind recorded at install."""
+    old = os.environ.get("AIRCAKE_ROOT")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["AIRCAKE_ROOT"] = tmp
+            rec = {"version": "1.0", "requires": {}, "provides": [],
+                   "conflicts": [], "files": [], "links": []}
+            pkgs = {
+                "portable": {**rec, "reason": "explicit", "arch": ["any"]},
+                "native": {**rec, "reason": "explicit",
+                           "arch": ["X86_64", "aarch64"]},
+                "army": {**rec, "reason": "dependency", "arch": ["aarch64"]},
+                "blank": {**rec, "reason": "dependency", "arch": ["  "]},
+                "missing": {**rec, "reason": "explicit"},
+                "odd": {**rec, "reason": "dependency", "arch": 7},
+                "stringy": {**rec, "reason": "dependency", "arch": "x86_64"},
+            }
+            report = aircake.arches_report(pkgs, machine="x86_64")
+            by = {g["arch"]: g for g in report["groups"]}
+            check("arches: grouped, multi-arch counts under each, normalised",
+                  report["installed"] == 7 and report["machine"] == "x86_64"
+                  and by["any"]["packages"] == ["portable"]
+                  and by["x86_64"]["packages"] == ["native", "stringy"]
+                  and by["aarch64"]["packages"] == ["army", "native"]
+                  and by["aarch64"]["explicit"] == 1)
+            check("arches: any/native/foreign buckets named honestly",
+                  report["any"] == ["portable"]
+                  and report["native"] == ["native", "stringy"]
+                  and report["foreign"] == ["army"])
+            check("arches: blank/missing/non-string are unknown, not any",
+                  report["unknown"] == ["blank", "missing", "odd"])
+            aircake.save_db(pkgs)
+            code, out = run(None, "arches", "--json")
+            cli = json.loads(out) if code == 0 else {}
+            check("arches: CLI json matches",
+                  code == 0 and cli.get("installed") == 7
+                  and cli.get("unknown") == ["blank", "missing", "odd"])
+            code, out = run(None, "arches")
+            check("arches: CLI text labels buckets plainly",
+                  code == 0 and "any (runs anywhere): 1" in out
+                  and "never assumed 'any'" in out
+                  and "changed nothing" in out)
+            aircake.save_db({})
+            code, out = run(None, "arches")
+            check("arches: empty install said plainly",
+                  code == 0 and "No packages installed" in out)
+            check("arches: in completion commands",
+                  "arches" in aircake.COMMANDS)
+            # Real fixture install records arch/license/kind (licenses
+            # census used to see every real install as unknown).
+            root = Path(tmp)
+            key_path, pub_path = root / "arch.key", root / "arch.pub"
+            run(None, "keygen", "--secret", str(key_path),
+                "--public", str(pub_path))
+            trusted = root / "etc/aircake/trusted-keys"
+            trusted.mkdir(parents=True, exist_ok=True)
+            (trusted / "arch.pub").write_text(pub_path.read_text())
+            signer = aircake.load_minisign_secret_key(key_path)
+            entry, blob = make_package("archdemo", "1.0.0",
+                                       meta_extra={"kind": "runtime"})
+            client = FakeClient({aircake.DEFAULT_INDEX: {"archdemo": entry}},
+                                {entry["source"]: blob}, signer=signer)
+            run(client, "update")
+            code, _ = run(client, "install", "archdemo")
+            saved = aircake.load_db().get("archdemo", {})
+            check("arches: install records arch/license/kind",
+                  code == 0 and saved.get("arch") == ["any"]
+                  and saved.get("license") == "MIT"
+                  and saved.get("kind") == "runtime")
     finally:
         if old is None:
             os.environ.pop("AIRCAKE_ROOT", None)
