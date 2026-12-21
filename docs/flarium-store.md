@@ -58,3 +58,15 @@ never guesses "offline". The same verdict rides along as `offline`
 and `installed`. Both permission shapes are read: a list
 (`"permissions": ["files", "network"]`) and a map
 (`"permissions": {"network": true}`); malformed records count as unknown.
+
+## Size on the card
+
+Package cards show the size before install, not just in details/plan:
+**12 MB download, 45 MB installed**, from the sizes AirCake recorded in the
+index (`download_bytes`, falling back to the payload `size`, and
+`unpacked_bytes`). Only the halves that were recorded are shown; a package
+with no recorded size shows no size line at all, and a negative, fractional
+or junk value counts as not recorded — never rounded into a believable
+number. The same label is the last column of `list`, `search` and
+`installed`, and the window's package data carries `downloadSize` /
+`installedSize` as a byte count or `null`.

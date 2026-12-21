@@ -150,7 +150,18 @@ PlasmoidItem {
     }
     function sizeText(n) {
         if (typeof n !== "number" || n < 0) return "Not recorded by AirCake."
-        return n + " bytes"
+        var units = ["B", "KB", "MB", "GB", "TB"], v = n, u = 0
+        while (v >= 1000 && u < units.length - 1) { v /= 1000; u++ }
+        if (u === 0) return n + " B"
+        return (v % 1 < 0.05 ? Math.round(v) : v.toFixed(1)) + " " + units[u]
+    }
+    // Card size line: only the halves AirCake recorded; "" when neither,
+    // so the card never invents a size before install.
+    function cardSize(p) {
+        var parts = []
+        if (typeof p.downloadSize === "number") parts.push(root.sizeText(p.downloadSize) + " download")
+        if (typeof p.installedSize === "number") parts.push(root.sizeText(p.installedSize) + " installed")
+        return parts.join(", ")
     }
     function listText(list, emptyText) {
         if (!list || !list.length) return emptyText
@@ -762,6 +773,12 @@ PlasmoidItem {
                                 text: modelData.offline === true ? "Works offline" : "Needs network"
                                 color: modelData.offline === true ? "#8fd4f5" : "#ffb27a"
                                 font.pixelSize: 11; font.bold: true
+                            }
+                            Text {
+                                visible: root.cardSize(modelData) !== ""
+                                text: root.cardSize(modelData)
+                                color: "#b9d2e0"
+                                font.pixelSize: 11
                             }
                         }
                         Rectangle {

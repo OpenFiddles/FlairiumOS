@@ -175,6 +175,46 @@ struct Pkg {
     // permission is recorded; None = no usable permissions recorded, so
     // the Store says nothing instead of guessing "offline".
     offline: Option<bool>,
+    // Recorded sizes only: None means AirCake recorded nothing usable, so
+    // the card shows no size instead of a guessed one.
+    download_bytes: Option<i64>,
+    unpacked_bytes: Option<i64>,
+}
+
+/// A recorded byte count: a non-negative whole number, as a JSON number or
+/// a numeric string. Negative, fractional, boolean or junk values are
+/// unknown, never rounded or clamped into a believable-looking size.
+fn size_field(pkg: &Json, keys: &[&str]) -> Option<i64> {
+    for key in keys {
+        let n = match pkg.get(key) {
+            Some(Json::Num(raw)) => raw.parse::<i64>().ok(),
+            Some(Json::Str(raw)) => raw.trim().parse::<i64>().ok(),
+            _ => None,
+        };
+        if let Some(n) = n {
+            if n >= 0 { return Some(n); }
+        }
+    }
+    None
+}
+
+fn human_size(bytes: i64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < UNITS.len() - 1 { value /= 1000.0; unit += 1; }
+    if unit == 0 { format!("{bytes} B") }
+    else if value.fract() < 0.05 { format!("{value:.0} {}", UNITS[unit]) }
+    else { format!("{value:.1} {}", UNITS[unit]) }
+}
+
+/// "12 MB download, 45 MB installed" — only the halves AirCake recorded;
+/// empty when it recorded neither.
+fn size_label(download: Option<i64>, unpacked: Option<i64>) -> String {
+    let mut parts = Vec::new();
+    if let Some(n) = download { parts.push(format!("{} download", human_size(n))); }
+    if let Some(n) = unpacked { parts.push(format!("{} installed", human_size(n))); }
+    parts.join(", ")
 }
 
 /// Read the offline verdict from a package's recorded permissions.
@@ -231,31 +271,33 @@ fn package_map(json: &Json) -> Option<&Json> {
     if let Some(p) = json.get("packages") { Some(p) } else { match json { Json::Obj(_) => Some(json), _ => None } }
 }
 
-fn map_packages(map: &Json) -> Vec<(String, String, String, Option<bool>)> {
+fn map_packages(map: &Json) -> Vec<(String, String, String, Option<bool>, Option<i64>, Option<i64>)> {
     let mut out = Vec::new();
     if let Json::Obj(items) = map {
         for (key, val) in items {
             let name = val.get("name").and_then(|v| v.as_str()).unwrap_or(key).to_string();
             let version = val.get("version").and_then(|v| v.as_str()).unwrap_or("0").to_string();
             let description = val.get("description").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            out.push((name, version, description, offline_from_permissions(val)));
+            out.push((name, version, description, offline_from_permissions(val),
+                size_field(val, &["download_bytes", "size"]),
+                size_field(val, &["unpacked_bytes", "installed_bytes"])));
         }
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }
 
-fn load_installed() -> Vec<(String, String, Option<bool>)> {
+fn load_installed() -> Vec<(String, String, Option<bool>, Option<i64>, Option<i64>)> {
     let dir = aircake_dir();
     let Some(json) = load_json_file(&dir.join("db.json")) else { return Vec::new(); };
     let mut out = Vec::new();
     if let Some(map) = package_map(&json) {
-        for (name, version, _, offline) in map_packages(map) { out.push((name, version, offline)); }
+        for (name, version, _, offline, dl, un) in map_packages(map) { out.push((name, version, offline, dl, un)); }
     }
     out
 }
 
-fn load_index() -> Option<Vec<(String, String, String, Option<bool>)>> {
+fn load_index() -> Option<Vec<(String, String, String, Option<bool>, Option<i64>, Option<i64>)>> {
     let dir = aircake_dir();
     let json = load_json_file(&dir.join("index-cache.json"))?;
     let map = package_map(&json)?;
@@ -263,14 +305,16 @@ fn load_index() -> Option<Vec<(String, String, String, Option<bool>)>> {
 }
 
 fn packages() -> Vec<Pkg> {
-    let installed: HashSet<String> = load_installed().into_iter().map(|(n, _, _)| n).collect();
+    let installed: HashSet<String> = load_installed().into_iter().map(|(n, _, _, _, _)| n).collect();
     if let Some(index) = load_index() {
-        return index.into_iter().map(|(name, version, description, offline)| Pkg {
+        return index.into_iter().map(|(name, version, description, offline, download_bytes, unpacked_bytes)| Pkg {
             installed: installed.contains(&name), name, version, description, offline,
+            download_bytes, unpacked_bytes,
         }).collect();
     }
-    load_installed().into_iter().map(|(name, version, offline)| Pkg {
+    load_installed().into_iter().map(|(name, version, offline, download_bytes, unpacked_bytes)| Pkg {
         installed: true, name, version, description: "installed package".into(), offline,
+        download_bytes, unpacked_bytes,
     }).collect()
 }
 
@@ -561,10 +605,12 @@ fn packages_json() -> String {
     let mut s = String::from("[");
     for (i, p) in packages().iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str(&format!("{{\"name\":{},\"version\":{},\"description\":{},\"installed\":{},\"offline\":{}}}",
+        s.push_str(&format!("{{\"name\":{},\"version\":{},\"description\":{},\"installed\":{},\"offline\":{},\"downloadSize\":{},\"installedSize\":{}}}",
             json_escape(&p.name), json_escape(&p.version), json_escape(&p.description),
             if p.installed { "true" } else { "false" },
-            match p.offline { Some(true) => "true", Some(false) => "false", None => "null" }));
+            match p.offline { Some(true) => "true", Some(false) => "false", None => "null" },
+            p.download_bytes.map(|n| n.to_string()).unwrap_or_else(|| "null".into()),
+            p.unpacked_bytes.map(|n| n.to_string()).unwrap_or_else(|| "null".into())));
     }
     s.push(']');
     s
@@ -1149,7 +1195,7 @@ fn main() {
                 eprintln!("flarium-store: no cached index at {} (run: flarium-store update)", aircake_dir().join("index-cache.json").display());
                 1
             } else {
-                for p in packages() { println!("{}\t{}\t{}\t{}", p.name, p.version, if p.installed { "installed" } else { "" }, offline_label(p.offline)); }
+                for p in packages() { println!("{}\t{}\t{}\t{}\t{}", p.name, p.version, if p.installed { "installed" } else { "" }, offline_label(p.offline), size_label(p.download_bytes, p.unpacked_bytes)); }
                 0
             }
         }
@@ -1158,13 +1204,13 @@ fn main() {
             let q = q.to_lowercase();
             for p in packages() {
                 if p.name.to_lowercase().contains(&q) || p.description.to_lowercase().contains(&q) {
-                    println!("{}\t{}\t{}\t{}", p.name, p.version, p.description, offline_label(p.offline));
+                    println!("{}\t{}\t{}\t{}\t{}", p.name, p.version, p.description, offline_label(p.offline), size_label(p.download_bytes, p.unpacked_bytes));
                 }
             }
             0
         }
         Some("installed") => {
-            for (name, version, offline) in load_installed() { println!("{}\t{}\t{}", name, version, offline_label(offline)); }
+            for (name, version, offline, dl, un) in load_installed() { println!("{}\t{}\t{}\t{}", name, version, offline_label(offline), size_label(dl, un)); }
             0
         }
         Some("info") | Some("show") => match args.get(1) {
