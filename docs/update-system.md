@@ -27,6 +27,7 @@ flarium-update                 check, then offer to apply (terminal)
 flarium-update check           report available updates, change nothing
 flarium-update apply [--yes] [--dry-run]
 flarium-update status          last update time and result
+flarium-update rollback [<timestamp>] [--yes] [--dry-run] [--json]
 flarium-update rollback-info   list config backups, explain restore
 flarium-update rollback-info --config <timestamp> [--yes]
 ```
@@ -85,13 +86,18 @@ into the normal session log. The daemon can be run by hand with
 2. Snapshots `/etc/flarium/`, the AirCake database
    (`/var/lib/aircake/db.json`), and `/etc/flarium-build` to
    `/var/lib/flarium/backups/<timestamp>/`. The newest 5 backups are kept.
-3. `aircake update` (refresh the signed package index) and
-   `aircake -y upgrade`.
-4. Logs everything to `/var/log/flarium-update.log` and records
+3. `aircake update` (refresh the signed package index), then writes a
+   per-apply manifest at `/var/lib/flarium/updates/<timestamp>.json`
+   before the upgrade: the time, the receipt `seq` at start, the packages
+   from `aircake outdated --json` (`name`, `from`, `to`), the config backup
+   path and the final result (`ok` or the failure reason). The newest 10
+   manifests are kept.
+4. `aircake -y upgrade`.
+5. Logs everything to `/var/log/flarium-update.log` and records
    `LAST_RUN` / `RESULT` in `/var/lib/flarium/update-state`
    (`flarium-update status` reads it). A failed upgrade records
    `aircake-failed`.
-5. **Never reboots.** If the kernel or Plasma changed, it says so and
+6. **Never reboots.** If the kernel or Plasma changed, it says so and
    leaves the reboot to you.
 
 `--dry-run` prints the plan, runs `aircake outdated`, and changes nothing
@@ -107,10 +113,48 @@ AirCake database from a backup (snapshotting the current state first,
 so the restore is itself undoable). That covers "the update broke my
 desktop profile / package records".
 
-Rolling back package files themselves is **not** promised in v1:
-pretending otherwise would be worse than saying so. The backed-up
-`/etc/flarium` and AirCake database are the starting point for recovery;
-AirCake's own install journal handles interrupted transactions.
+`rollback` is the whole-update path: it undoes a whole `apply` from its
+manifest and the AirCake receipts, downgrading the package files too. See
+"Undoing a whole update" below. `rollback-info` stays the config-and-database
+restore for when that is all you need.
+
+## Undoing a whole update
+
+Every real `flarium-update apply` writes a manifest at
+`/var/lib/flarium/updates/<timestamp>.json` before it upgrades anything. It
+holds the time, the receipt `seq` at the start, the packages that
+`aircake outdated --json` listed (`name`, `from`, `to`), the config backup
+path, and the final result. The newest 10 manifests are kept. The manifest
+stays after a rollback so the same update is never applied twice by accident.
+
+`flarium-update rollback [<timestamp>] [--yes] [--dry-run] [--json]` undoes
+the newest apply that has not already been rolled back, or the named one:
+
+1. Reads the manifest and the AirCake receipts after its start `seq`. Each
+   package that really moved gets its earliest `from` and latest `to`, so
+   two upgrades in one apply still go back to what was there before it.
+2. Checks every old version against the current index and the verified index
+   history, and checks the artifact is still available. If any version is
+   gone, it refuses the whole rollback, names each package and the versions
+   the index can offer, and changes nothing.
+3. Snapshots the current `/etc/flarium` and AirCake database to a new backup
+   first, so the rollback is itself undoable.
+4. Runs `aircake install <pkg> --version <from> --no-hold` for each package,
+   deepest dependents first (`aircake rdepends`). AirCake writes one normal
+   `downgrade` receipt per package.
+5. Restores `/etc/flarium` and the AirCake database from the apply's backup,
+   appends the rollback to `/var/log/flarium-update.log`, records
+   `LAST_RUN` / `RESULT=rolled-back` in `/var/lib/flarium/update-state`, and
+   marks the manifest rolled back.
+
+`--dry-run` prints the plan (each package, its `from` and `to`, and whether
+that version comes from the current index or the index history) and changes
+nothing. `--json` prints the same plan or result for a tool to read.
+
+**A reboot is needed when the kernel or Plasma moved.** `rollback` says so
+plainly, and it never reboots for you. It also never installs a version the
+manifest and receipts do not name, and never reports success for a step that
+did not run. Offline tests are in `scripts/test-update-rollback.py`.
 
 ## Channels
 

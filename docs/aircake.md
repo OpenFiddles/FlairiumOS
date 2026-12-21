@@ -23,7 +23,7 @@ aircake verify [pkg] [--json]  # re-hash files, check modes, owners, symlink tar
 aircake repair [pkg ...] [--dry-run] [--json] # put back damaged files; not an upgrade
 aircake remove hello --dry-run [--json] # show what would go; write nothing
 aircake remove hello           # refused while something requires it
-aircake outdated               # installed vs index versions
+aircake outdated [--json]      # installed vs index versions
 aircake autoremove [--dry-run] # orphaned dependencies
 aircake why hello [--json]     # why is this package installed?
 aircake doctor [--json]        # read-only health check

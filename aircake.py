@@ -5058,7 +5058,8 @@ def main(argv=None, client: ForgeClient = None):
     s.add_argument("query", nargs="*")
     sub.add_parser("list")
     sub.add_parser("update")
-    sub.add_parser("outdated")
+    od = sub.add_parser("outdated", help="installed packages with a newer version in the index")
+    od.add_argument("--json", action="store_true", help="print the list as JSON")
     ar = sub.add_parser("autoremove")
     ar.add_argument("--dry-run", action="store_true")
     sub.add_parser("completion").add_argument("shell", choices=["bash", "zsh", "fish"])
@@ -5159,15 +5160,24 @@ def main(argv=None, client: ForgeClient = None):
             index = merged_index(client, refresh=args.refresh)
             packages = load_db()
             stale = 0
+            rows = []
             for name in sorted(packages):
                 entry = index.get(name)
                 if entry and (compare_versions(entry["version"], packages[name]["version"]) > 0
                               or (entry["version"] == packages[name]["version"]
                                   and entry["release"] > packages[name].get("release", 1))):
-                    held = " (held)" if isinstance(packages[name].get("hold"), dict) else ""
-                    print(f"{name:<18} {packages[name]['version']} -> {entry['version']}{held}")
+                    held = isinstance(packages[name].get("hold"), dict)
+                    rows.append({"name": name,
+                                 "from": packages[name]["version"],
+                                 "to": entry["version"],
+                                 "held": held})
+                    if not args.json:
+                        suffix = " (held)" if held else ""
+                        print(f"{name:<18} {packages[name]['version']} -> {entry['version']}{suffix}")
                     stale += 1
-            if not stale:
+            if args.json:
+                print(json.dumps({"packages": rows}, indent=2))
+            elif not stale:
                 print("Everything is up to date.")
         elif args.cmd == "autoremove":
             autoremove(dry_run=args.dry_run)

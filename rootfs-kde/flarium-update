@@ -8,6 +8,10 @@
 #                               (all FlairiumOS packages, from the signed
 #                               AirCake indexes; no apk)
 #   flarium-update status       last update time and result
+#   flarium-update rollback [<timestamp>] [--yes] [--dry-run] [--json]
+#                               undo a whole apply: downgrade every package it
+#                               moved back to its old version, restore config
+#                               and the AirCake database, and record the result
 #   flarium-update rollback-info [--config <timestamp>] [--yes]
 #                               list backups; --config restores the backed-up
 #                               /etc/flarium and AirCake database from one
@@ -20,10 +24,15 @@
 #
 # Safety: apply needs root (doas hint shown), takes a lock, snapshots
 # /etc/flarium + the AirCake database to /var/lib/flarium/backups/<timestamp>/
-# before changing anything (last 5 kept), logs to /var/log/flarium-update.log,
-# records the result in /var/lib/flarium/update-state, and never reboots on
-# its own. Rolling back package files themselves is NOT promised in v1 --
-# only the config and package database restore above.
+# before changing anything (last 5 kept), writes a per-apply manifest at
+# /var/lib/flarium/updates/<timestamp>.json (newest 10 kept) before the
+# upgrade, logs to /var/log/flarium-update.log, records the result in
+# /var/lib/flarium/update-state, and never reboots on its own. `rollback`
+# undoes a whole apply from its manifest and the AirCake receipts: it checks
+# every old version first and refuses whole when one is gone, snapshots the
+# current state, downgrades packages in reverse dependency order, restores
+# /etc/flarium and the AirCake database from the apply's backup, logs, and
+# never reboots. `rollback-info` stays the config-only restore.
 # See docs/update-system.md.
 #
 # FLARIUM_ROOT prefixes every system path (offline tests); FLARIUM_AIRCAKE
@@ -37,14 +46,35 @@ SETUP_CONF=$ROOT/etc/flarium/setup.conf
 STATE_DIR=$ROOT/var/lib/flarium
 STATE_FILE=$STATE_DIR/update-state
 BACKUP_DIR=$STATE_DIR/backups
+UPDATES_DIR=$STATE_DIR/updates
 LOG_FILE=$ROOT/var/log/flarium-update.log
 LOCK_DIR=$STATE_DIR/update.lock
 AIRCAKE_DB=$ROOT/var/lib/aircake/db.json
 AIRCAKE_DIR=$ROOT/var/lib/aircake
 KEEP_BACKUPS=5
+KEEP_MANIFESTS=10
 
 say() { printf '%s\n' "$*"; }
 err() { printf '%s\n' "$*" >&2; }
+log_line() { printf '%s\n' "$*" >> "$LOG_FILE"; }
+say_out() {
+    if [ "${SILENT_STDOUT:-0}" -eq 0 ]; then
+        say "$*"
+    fi
+}
+say_both() { say_out "$*"; log_line "$*"; }
+# Run a command, show its output, keep the same lines in the log, and return
+# the command's own exit status (no pipeline subshell, so variables persist).
+RUN_OUT=""
+run_both() {
+    RUN_OUT=$("$@" 2>&1)
+    RUN_RC=$?
+    if [ -n "$RUN_OUT" ]; then
+        say_out "$RUN_OUT"
+        log_line "$RUN_OUT"
+    fi
+    return "$RUN_RC"
+}
 
 # A permission problem is not a network problem. $1 = a tool's error output.
 # It is 0 when that output says the run failed on permissions.
@@ -61,6 +91,7 @@ usage: flarium-update                 check, then offer to apply
        flarium-update check           report available updates only
        flarium-update apply [--yes] [--dry-run]
        flarium-update status          last update time and result
+       flarium-update rollback [<timestamp>] [--yes] [--dry-run] [--json]
        flarium-update rollback-info [--config <timestamp>] [--yes]
 EOF
 }
@@ -91,6 +122,132 @@ need_root() {
         err "flarium-update: this needs root. Try: doas flarium-update $1"
         exit 1
     fi
+}
+
+write_state() {
+    # $1 = LAST_RUN, $2 = RESULT
+    {
+        printf 'LAST_RUN=%s\n' "$1"
+        printf 'RESULT=%s\n' "$2"
+        printf 'VERSION=%s\n' "$(os_version)"
+    } > "$STATE_FILE"
+}
+
+# --- manifests -------------------------------------------------------------
+
+manifest_field() {
+    # $1 = manifest path, $2 = field name
+    python3 - "$1" "$2" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    data = {}
+value = data.get(sys.argv[2]) if isinstance(data, dict) else None
+if value is None:
+    print("")
+elif isinstance(value, bool):
+    print("true" if value else "false")
+elif isinstance(value, (dict, list)):
+    print(json.dumps(value))
+else:
+    print(value)
+PY
+}
+
+manifest_write() {
+    # $1 path, $2 time, $3 timestamp, $4 start seq, $5 backup, $6 result
+    # Package rows from `aircake outdated --json` arrive in OUTDATED_JSON.
+    python3 - "$1" "$2" "$3" "$4" "$5" "$6" <<'PY'
+import json, os, sys
+path, time_s, ts, seq_raw, backup, result = sys.argv[1:7]
+try:
+    raw = os.environ.get("OUTDATED_JSON", "").strip()
+    data = json.loads(raw) if raw else {}
+except Exception:
+    data = {}
+if isinstance(data, dict):
+    rows = data.get("packages", [])
+elif isinstance(data, list):
+    rows = data
+else:
+    rows = []
+packages = []
+if isinstance(rows, list):
+    for row in rows:
+        if isinstance(row, dict) and row.get("name"):
+            packages.append({
+                "name": row.get("name"),
+                "from": row.get("from"),
+                "to": row.get("to"),
+            })
+try:
+    seq = int(seq_raw)
+except Exception:
+    seq = 0
+manifest = {
+    "timestamp": ts,
+    "time": time_s,
+    "start_seq": seq,
+    "packages": packages,
+    "backup": backup,
+    "result": result,
+    "rolled_back": False,
+}
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as handle:
+    json.dump(manifest, handle, indent=2)
+    handle.write("\n")
+os.replace(tmp, path)
+PY
+}
+
+manifest_update() {
+    # $1 path, then KEY=VALUE pairs
+    _mu_path=$1
+    shift
+    python3 - "$_mu_path" "$@" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+try:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+except Exception:
+    data = {}
+if not isinstance(data, dict):
+    data = {}
+for pair in sys.argv[2:]:
+    key, sep, value = pair.partition("=")
+    if not sep:
+        continue
+    if key in ("rolled_back", "reboot_needed"):
+        data[key] = value == "true"
+    elif key == "start_seq":
+        try:
+            data[key] = int(value)
+        except ValueError:
+            pass
+    else:
+        data[key] = value
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as handle:
+    json.dump(data, handle, indent=2)
+    handle.write("\n")
+os.replace(tmp, path)
+PY
+}
+
+trim_manifests() {
+    [ -d "$UPDATES_DIR" ] || return 0
+    _trim_list=$(ls -1 "$UPDATES_DIR" 2>/dev/null | grep '\.json$' | sort || true)
+    [ -n "$_trim_list" ] || return 0
+    _trim_count=$(printf '%s\n' "$_trim_list" | grep -c .)
+    [ "$_trim_count" -gt "$KEEP_MANIFESTS" ] || return 0
+    _trim_drop=$((_trim_count - KEEP_MANIFESTS))
+    printf '%s\n' "$_trim_list" | head -n "$_trim_drop" |
+        while IFS= read -r _trim_old; do
+            rm -f "$UPDATES_DIR/$_trim_old"
+        done
 }
 
 # --- check -----------------------------------------------------------------
@@ -195,38 +352,101 @@ cmd_apply() {
     trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT INT TERM
 
     started=$(date '+%Y-%m-%d %H:%M:%S')
+    manifest_ts=$(printf '%s' "$started" | tr ' :' '--')
+    backup=""
+    manifest_file=""
     result=ok
-    {
-        say "=== flarium-update apply $started (dry-run=$dry) ==="
-        say "$(os_version), profile: $(current_profile)"
+    say_both "=== flarium-update apply $started (dry-run=$dry) ==="
+    say_both "$(os_version), profile: $(current_profile)"
 
-        if [ "$dry" -eq 1 ]; then
-            say "[dry-run] would back up config to $BACKUP_DIR/<timestamp>/"
-            say "[dry-run] aircake outdated:"
-            "$AIRCAKE" outdated 2>&1 || say "[dry-run] aircake check failed (offline?)"
-            say "[dry-run] nothing was changed."
+    if [ "$dry" -eq 1 ]; then
+        say_both "[dry-run] would back up config to $BACKUP_DIR/<timestamp>/"
+        say_both "[dry-run] aircake outdated:"
+        if ! run_both "$AIRCAKE" outdated; then
+            say_both "[dry-run] aircake check failed (offline?)"
+        fi
+        say_both "[dry-run] nothing was changed."
+    else
+        if backup=$(make_backup); then
+            :
         else
-            backup=$(make_backup) || { say "backup failed -- aborting before any change"; result=backup-failed; }
-            if [ "$result" = ok ]; then
-                say "config backup: $backup"
-                say "--- aircake update + upgrade (FlairiumOS packages) ---"
-                if "$AIRCAKE" update && "$AIRCAKE" -y upgrade; then
-                    say "aircake upgrade: ok"
-                else
-                    say "aircake upgrade: FAILED (offline?)"
-                    result=aircake-failed
-                fi
+            say_both "backup failed -- aborting before any change"
+            result=backup-failed
+            backup=""
+        fi
+        if [ "$result" = ok ]; then
+            say_both "config backup: $backup"
+            say_both "--- aircake update (signed indexes) ---"
+            if run_both "$AIRCAKE" update; then
+                say_both "aircake update: ok"
+            else
+                say_both "aircake update: FAILED (offline?)"
+                result=aircake-failed
             fi
         fi
-        say "=== done: $result ==="
-    } 2>&1 | tee -a "$LOG_FILE"
+
+        # Read the receipts position and the package list before the upgrade
+        # runs, then write the manifest before `aircake -y upgrade`.
+        outdated_json=""
+        start_seq=0
+        if [ "$result" = ok ]; then
+            outdated_json=$("$AIRCAKE" outdated --json 2>/dev/null) || outdated_json=""
+            receipt_json=$("$AIRCAKE" receipt --json -n 0 2>/dev/null) || receipt_json=""
+            start_seq=$(printf '%s' "$receipt_json" | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    data = []
+seq = 0
+if isinstance(data, list) and data and isinstance(data[-1], dict):
+    try:
+        seq = int(data[-1].get("seq") or 0)
+    except Exception:
+        seq = 0
+print(seq)
+')
+        fi
+        if ! mkdir -p "$UPDATES_DIR" 2>/dev/null; then
+            say_both "manifest directory $UPDATES_DIR cannot be written -- aborting before upgrade"
+            result=manifest-failed
+        else
+            mts=$manifest_ts
+            n=2
+            while [ -e "$UPDATES_DIR/$mts.json" ]; do
+                mts="${manifest_ts}_$n"
+                n=$((n + 1))
+            done
+            manifest_file=$UPDATES_DIR/$mts.json
+            initial_result=$result
+            [ "$result" = ok ] && initial_result=in-progress
+            if ! OUTDATED_JSON="$outdated_json" manifest_write \
+                    "$manifest_file" "$started" "$mts" "$start_seq" "$backup" "$initial_result"; then
+                say_both "could not write manifest $manifest_file -- aborting before upgrade"
+                result=manifest-failed
+                manifest_file=""
+            fi
+        fi
+        if [ "$result" = ok ]; then
+            say_both "--- aircake -y upgrade (FlairiumOS packages) ---"
+            if run_both "$AIRCAKE" -y upgrade; then
+                say_both "aircake upgrade: ok"
+            else
+                say_both "aircake upgrade: FAILED (offline?)"
+                result=aircake-failed
+            fi
+        fi
+        if [ -n "$manifest_file" ]; then
+            if ! manifest_update "$manifest_file" "result=$result"; then
+                say_both "warning: could not update manifest result in $manifest_file"
+            fi
+            trim_manifests
+        fi
+    fi
+    say_both "=== done: $result ==="
 
     if [ "$dry" -eq 0 ]; then
-        {
-            printf 'LAST_RUN=%s\n' "$started"
-            printf 'RESULT=%s\n' "$result"
-            printf 'VERSION=%s\n' "$(os_version)"
-        } > "$STATE_FILE"
+        write_state "$started" "$result"
         say ""
         if [ "$result" = ok ]; then
             say "Update finished. If the kernel or Plasma changed, reboot when"
@@ -254,6 +474,548 @@ cmd_status() {
     [ -d "$BACKUP_DIR" ] && n=$(ls -1 "$BACKUP_DIR" 2>/dev/null | grep -c . || true)
     say "  config backups kept: $n (in $BACKUP_DIR)"
     say "  log: $LOG_FILE"
+}
+
+print_rollback_plan() {
+    PLAN_JSON="$1" python3 - <<'PY'
+import json, os
+plan = json.loads(os.environ["PLAN_JSON"])
+label = plan.get("manifest") or "?"
+print(f"Rollback plan for update {label}"
+      + (f" ({plan.get('manifest_file')})" if plan.get("manifest_file") else ""))
+rows = plan.get("packages") or []
+if not rows:
+    print("  no packages moved in this update (config and AirCake database only)")
+for row in rows:
+    source = row.get("source")
+    if source == "history":
+        origin = "index history " + str(row.get("history_file") or "")
+    elif source == "current":
+        origin = "current index"
+    else:
+        origin = str(source or "unknown")
+    print(f"  {row['name']} from={row['from']} to={row['to']}  "
+          f"(install version {row['from']}, version from {origin})")
+if plan.get("reboot_needed"):
+    print("  Kernel or Plasma changed in this update: a reboot is needed after "
+          "the rollback. flarium-update never reboots for you.")
+PY
+}
+
+print_rollback_refusals() {
+    PLAN_JSON="$1" python3 - <<'PY'
+import json, os
+plan = json.loads(os.environ["PLAN_JSON"])
+for row in plan.get("refusals") or []:
+    print(f"  {row.get('package')} (version {row.get('wanted')}): "
+          f"{row.get('error')}")
+PY
+}
+
+rollback_json_refusal() {
+    # $1 = reason, $2 = plan JSON (optional)
+    MANIFEST_ID="${mts:-}" MSG="$1" PLAN_JSON="${2:-}" python3 - <<'PY'
+import json, os
+out = {
+    "refused": True,
+    "manifest": os.environ.get("MANIFEST_ID") or None,
+    "reason": os.environ.get("MSG") or "",
+    "changed": False,
+}
+raw = os.environ.get("PLAN_JSON") or ""
+if raw:
+    try:
+        plan = json.loads(raw)
+        out["refusals"] = plan.get("refusals") or []
+        out["packages"] = plan.get("packages") or []
+        out["reboot_needed"] = bool(plan.get("reboot_needed"))
+    except Exception:
+        pass
+print(json.dumps(out, indent=2))
+PY
+}
+
+rollback_result_json() {
+    # $1 = rollback backup, $2 = apply backup, $3 = LAST_RUN
+    PLAN_JSON="$plan_json" MANIFEST_ID="$mts" ROLLBACK_BACKUP="$1" \
+        APPLY_BACKUP="$2" ROLLBACK_TIME="$3" python3 - <<'PY'
+import json, os
+plan = json.loads(os.environ["PLAN_JSON"])
+out = {
+    "dry_run": False,
+    "rolled_back": True,
+    "manifest": os.environ.get("MANIFEST_ID"),
+    "packages": plan.get("packages") or [],
+    "rollback_backup": os.environ.get("ROLLBACK_BACKUP"),
+    "restored_from": os.environ.get("APPLY_BACKUP"),
+    "time": os.environ.get("ROLLBACK_TIME"),
+    "reboot_needed": bool(plan.get("reboot_needed")),
+}
+print(json.dumps(out, indent=2))
+PY
+}
+
+cmd_rollback() {
+    want_ts=""; yes=0; dry=0; json_out=0
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --yes|-y) yes=1 ;;
+            --dry-run) dry=1 ;;
+            --json) json_out=1 ;;
+            -h|--help) usage; exit 0 ;;
+            -*) err "flarium-update rollback: unknown option $1"; exit 2 ;;
+            *)
+                if [ -n "$want_ts" ]; then
+                    err "flarium-update rollback: unexpected argument $1"
+                    exit 2
+                fi
+                want_ts=$1
+                ;;
+        esac
+        shift
+    done
+
+    [ "$dry" -eq 1 ] || need_root "rollback"
+
+    mts=""
+    manifest=""
+    if [ -z "$want_ts" ]; then
+        if [ ! -d "$UPDATES_DIR" ]; then
+            msg="no update manifests in $UPDATES_DIR; nothing to roll back"
+            if [ "$json_out" -eq 1 ]; then
+                rollback_json_refusal "$msg"
+            else
+                err "flarium-update rollback: $msg"
+            fi
+            exit 1
+        fi
+        _rb_list=$(ls -1 "$UPDATES_DIR" 2>/dev/null | grep '\.json$' | sort -r || true)
+        if [ -z "$_rb_list" ]; then
+            msg="no update manifests in $UPDATES_DIR; nothing to roll back"
+            if [ "$json_out" -eq 1 ]; then
+                rollback_json_refusal "$msg"
+            else
+                err "flarium-update rollback: $msg"
+            fi
+            exit 1
+        fi
+        _rb_newest=""
+        _rb_chosen=""
+        while IFS= read -r _rb_name; do
+            [ -n "$_rb_name" ] || continue
+            [ -n "$_rb_newest" ] || _rb_newest=$_rb_name
+            if [ "$(manifest_field "$UPDATES_DIR/$_rb_name" rolled_back)" != "true" ]; then
+                _rb_chosen=$_rb_name
+                break
+            fi
+        done <<EOF
+$_rb_list
+EOF
+        if [ -z "$_rb_chosen" ]; then
+            mts=${_rb_newest%.json}
+            msg="update $mts was already rolled back; nothing to roll back"
+            if [ "$json_out" -eq 1 ]; then
+                rollback_json_refusal "$msg"
+            else
+                err "flarium-update rollback: $msg"
+            fi
+            exit 1
+        fi
+        mts=${_rb_chosen%.json}
+        manifest=$UPDATES_DIR/$_rb_chosen
+    else
+        mts=$want_ts
+        case $want_ts in
+            *.json) mts=${want_ts%.json} ;;
+        esac
+        if [ -f "$UPDATES_DIR/$mts.json" ]; then
+            manifest=$UPDATES_DIR/$mts.json
+        elif [ -f "$UPDATES_DIR/$want_ts" ]; then
+            manifest=$UPDATES_DIR/$want_ts
+            mts=$(basename "$want_ts" .json)
+        else
+            msg="no update manifest named $want_ts in $UPDATES_DIR"
+            if [ "$json_out" -eq 1 ]; then
+                rollback_json_refusal "$msg"
+            else
+                err "flarium-update rollback: $msg"
+            fi
+            exit 1
+        fi
+    fi
+
+    if [ "$(manifest_field "$manifest" rolled_back)" = "true" ]; then
+        msg="update $mts was already rolled back; nothing to roll back"
+        if [ "$json_out" -eq 1 ]; then
+            rollback_json_refusal "$msg"
+        else
+            err "flarium-update rollback: $msg"
+        fi
+        exit 1
+    fi
+
+    start_seq=$(manifest_field "$manifest" start_seq)
+    [ -n "$start_seq" ] || start_seq=0
+    apply_backup=$(manifest_field "$manifest" backup)
+    if [ -z "$apply_backup" ] || [ ! -d "$apply_backup" ]; then
+        msg="the apply backup ($apply_backup) is missing; cannot restore config and AirCake database"
+        if [ "$json_out" -eq 1 ]; then
+            rollback_json_refusal "$msg"
+        else
+            err "flarium-update rollback: $msg"
+        fi
+        exit 1
+    fi
+
+    if ! receipt_json=$("$AIRCAKE" receipt --json -n 0 2>&1); then
+        msg="cannot read AirCake receipts: $receipt_json"
+        if [ "$json_out" -eq 1 ]; then
+            rollback_json_refusal "$msg"
+        else
+            err "flarium-update rollback: $msg"
+        fi
+        exit 1
+    fi
+
+    # Moved set: receipts after the manifest's start seq. Each package keeps
+    # its earliest `from` and latest `to` so two upgrades in one apply still
+    # go back to what was there before the apply.
+    moved_json=$(printf '%s' "$receipt_json" | START_SEQ="$start_seq" python3 -c '
+import json, os, sys
+try:
+    receipts = json.loads(sys.stdin.read())
+except Exception as exc:
+    print("ERROR: cannot read receipts JSON: %s" % exc)
+    raise SystemExit(0)
+start = int(os.environ["START_SEQ"])
+moved = {}
+if isinstance(receipts, list):
+    for entry in receipts:
+        if not isinstance(entry, dict):
+            continue
+        seq = entry.get("seq")
+        if not isinstance(seq, int) or seq <= start:
+            continue
+        pkg = entry.get("package")
+        frm = entry.get("from")
+        to = entry.get("to")
+        if not pkg or frm is None or to is None or str(frm) == str(to):
+            continue
+        action = entry.get("action")
+        if action not in ("upgrade", "downgrade", "repair"):
+            continue
+        item = moved.get(pkg)
+        if item is None:
+            moved[pkg] = {"name": pkg, "from": frm, "to": to,
+                          "first_seq": seq, "last_seq": seq}
+        else:
+            if seq < item["first_seq"]:
+                item["first_seq"] = seq
+                item["from"] = frm
+            if seq > item["last_seq"]:
+                item["last_seq"] = seq
+                item["to"] = to
+print(json.dumps([moved[k] for k in sorted(moved)]))
+')
+    case $moved_json in
+        ERROR*)
+            msg=$moved_json
+            if [ "$json_out" -eq 1 ]; then
+                rollback_json_refusal "$msg"
+            else
+                err "flarium-update rollback: $msg"
+            fi
+            exit 1
+            ;;
+    esac
+
+    # Reverse dependency order through `aircake rdepends` (deepest dependents
+    # first), then a read-only `install --version --dry-run --json` per
+    # package to prove every old version and artifact is still available.
+    plan_json=$(MOVED_JSON="$moved_json" AIRCAKE_CMD="$AIRCAKE" \
+        MANIFEST_ID="$mts" MANIFEST_FILE="$manifest" \
+        APPLY_BACKUP="$apply_backup" DRY_RUN="$dry" python3 - <<'PY'
+import json, os, subprocess
+moved = json.loads(os.environ["MOVED_JSON"])
+cmd = os.environ["AIRCAKE_CMD"]
+by = {row["name"]: row for row in moved}
+names = [row["name"] for row in moved]
+edges = {name: set() for name in names}
+errors = []
+for name in names:
+    proc = subprocess.run([cmd, "rdepends", name, "--json"],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        errors.append({"package": name, "wanted": by[name]["from"],
+                       "error": (proc.stdout + proc.stderr).strip()
+                                or "aircake rdepends failed"})
+        continue
+    try:
+        report = json.loads(proc.stdout)
+    except Exception as exc:
+        errors.append({"package": name, "wanted": by[name]["from"],
+                       "error": f"cannot read rdepends JSON: {exc}"})
+        continue
+    dependents = set(report.get("direct") or []) | set(report.get("transitive") or [])
+    for dep in dependents:
+        if dep in edges and dep != name:
+            edges[name].add(dep)  # dep must be downgraded before name
+remaining = set(names)
+order = []
+while remaining:
+    ready = [name for name in remaining if not (edges[name] & remaining)]
+    if not ready:
+        ready = [sorted(remaining)[0]]  # cycle: stay deterministic
+    for name in sorted(ready):
+        order.append(name)
+        remaining.discard(name)
+rows = []
+for name in order:
+    row = by[name]
+    wanted = str(row["from"])
+    proc = subprocess.run(
+        [cmd, "install", name, "--version", wanted, "--dry-run", "--json"],
+        capture_output=True, text=True)
+    if proc.returncode != 0:
+        errors.append({"package": name, "wanted": wanted,
+                       "error": (proc.stdout + proc.stderr).strip()
+                                or f"aircake refused version {wanted}"})
+        rows.append({"name": name, "from": wanted, "to": row["to"],
+                     "version": wanted, "source": None,
+                     "history_file": None})
+        continue
+    try:
+        plan = json.loads(proc.stdout)
+    except Exception as exc:
+        errors.append({"package": name, "wanted": wanted,
+                       "error": f"cannot read install dry-run JSON: {exc}"})
+        rows.append({"name": name, "from": wanted, "to": row["to"],
+                     "version": wanted, "source": None,
+                     "history_file": None})
+        continue
+    target = None
+    for item in plan.get("packages") or []:
+        if item.get("name") == name:
+            target = item
+            break
+    if target is None:
+        errors.append({"package": name, "wanted": wanted,
+                       "error": "aircake dry-run plan did not name this package"})
+        rows.append({"name": name, "from": wanted, "to": row["to"],
+                     "version": wanted, "source": None,
+                     "history_file": None})
+        continue
+    fit = plan.get("fit") or {}
+    if fit.get("ok") is False:
+        detail = "; ".join(fit.get("issues") or []) or "dry-run says it cannot install"
+        errors.append({"package": name, "wanted": wanted, "error": detail})
+    planned = target.get("to_version") or target.get("version")
+    if str(planned) != wanted:
+        errors.append({"package": name, "wanted": wanted,
+                       "error": f"aircake planned version {planned} instead of {wanted}"})
+    source = target.get("index_source")
+    history_file = target.get("history_file")
+    if not source:
+        source = "history" if history_file else "current"
+    rows.append({"name": name, "from": wanted, "to": row["to"],
+                 "version": wanted, "source": source,
+                 "history_file": history_file})
+reboot_lower = [name.lower() for name in names]
+reboot = any(("plasma" in name or "kernel" in name or "emberken" in name
+              or name.startswith("linux-")) for name in reboot_lower)
+out = {
+    "dry_run": os.environ.get("DRY_RUN") == "1",
+    "command": "rollback",
+    "manifest": os.environ.get("MANIFEST_ID"),
+    "manifest_file": os.environ.get("MANIFEST_FILE"),
+    "config_backup": os.environ.get("APPLY_BACKUP"),
+    "packages": rows,
+    "refusals": errors,
+    "reboot_needed": reboot,
+}
+print(json.dumps(out, indent=2))
+PY
+)
+
+    _rb_refused=$(PLAN_JSON="$plan_json" python3 -c '
+import json, os
+try:
+    print(len(json.loads(os.environ["PLAN_JSON"]).get("refusals") or []))
+except Exception:
+    print("1")
+')
+    if [ "$_rb_refused" != 0 ]; then
+        if [ "$json_out" -eq 1 ]; then
+            rollback_json_refusal "old version(s) are not available in the current index or verified index history; nothing was changed" "$plan_json"
+        else
+            err "flarium-update rollback: refused; these old versions are not available:"
+            print_rollback_refusals "$plan_json" >&2
+            err "Nothing was changed."
+        fi
+        exit 1
+    fi
+
+    reboot_needed=$(PLAN_JSON="$plan_json" python3 -c '
+import json, os
+plan = json.loads(os.environ["PLAN_JSON"])
+print("true" if plan.get("reboot_needed") else "false")
+')
+
+    if [ "$dry" -eq 1 ]; then
+        if [ "$json_out" -eq 1 ]; then
+            printf '%s\n' "$plan_json"
+        else
+            print_rollback_plan "$plan_json"
+            say "Dry run: nothing was changed."
+        fi
+        return 0
+    fi
+
+    if [ "$json_out" -eq 0 ]; then
+        print_rollback_plan "$plan_json"
+    fi
+    if [ "$yes" -eq 0 ]; then
+        printf '\nRoll back update %s? [y/N] ' "$mts"
+        read -r answer || answer=
+        case $answer in
+            y|Y|yes|YES) ;;
+            *)
+                if [ "$json_out" -eq 1 ]; then
+                    printf '{"changed": false, "reason": "cancelled"}\n'
+                else
+                    say "Nothing changed."
+                fi
+                return 0
+                ;;
+        esac
+    fi
+
+    if ! mkdir_err=$(mkdir -p "$STATE_DIR" 2>&1); then
+        err "flarium-update: this user cannot write $STATE_DIR"
+        printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+        err "flarium-update: run it as root: doas flarium-update rollback"
+        exit 1
+    fi
+    if ! mkdir_err=$(mkdir -p "$(dirname "$LOG_FILE")" 2>&1); then
+        err "flarium-update: this user cannot write $(dirname "$LOG_FILE")"
+        printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+        err "flarium-update: run it as root: doas flarium-update rollback"
+        exit 1
+    fi
+    if ! mkdir_err=$(mkdir "$LOCK_DIR" 2>&1); then
+        if [ -d "$LOCK_DIR" ]; then
+            err "flarium-update: another update is already running (lock: $LOCK_DIR)."
+            err "If no update is running, remove that directory and try again."
+        else
+            err "flarium-update: this user cannot create the lock $LOCK_DIR"
+            printf '%s\n' "$mkdir_err" | sed 's/^/flarium-update:   /' >&2
+            err "flarium-update: run it as root: doas flarium-update rollback"
+        fi
+        exit 1
+    fi
+    trap 'rmdir "$LOCK_DIR" 2>/dev/null' EXIT INT TERM
+
+    started=$(date '+%Y-%m-%d %H:%M:%S')
+    SILENT_STDOUT=$json_out
+    say_both "=== flarium-update rollback $started (manifest $mts) ==="
+    say_both "downgrading packages moved by update $mts"
+
+    if ! rollback_backup=$(make_backup); then
+        say_both "snapshot of current config and AirCake database failed -- aborting before any change"
+        write_state "$started" "rollback-failed"
+        if [ "$json_out" -eq 1 ]; then
+            MANIFEST_ID="$mts" MSG="snapshot of current state failed" python3 - <<'PY'
+import json, os
+print(json.dumps({"refused": False, "rolled_back": False,
+                  "manifest": os.environ.get("MANIFEST_ID"),
+                  "error": os.environ.get("MSG"), "changed": False}, indent=2))
+PY
+        fi
+        exit 1
+    fi
+    say_both "snapshot of current state: $rollback_backup"
+
+    downgrade_list=$(PLAN_JSON="$plan_json" python3 - <<'PY'
+import json, os
+plan = json.loads(os.environ["PLAN_JSON"])
+for row in plan.get("packages") or []:
+    print(f"{row['name']} {row['from']}")
+PY
+)
+
+    rollback_ok=1
+    fail_step=""
+    while IFS= read -r _rb_line; do
+        [ -n "$_rb_line" ] || continue
+        _rb_pkg=${_rb_line%% *}
+        _rb_from=${_rb_line#* }
+        say_both "downgrading $_rb_pkg to $_rb_from ..."
+        if run_both "$AIRCAKE" install "$_rb_pkg" --version "$_rb_from" --no-hold; then
+            say_both "downgrade $_rb_pkg -> $_rb_from: ok"
+        else
+            say_both "downgrade $_rb_pkg -> $_rb_from: FAILED"
+            rollback_ok=0
+            fail_step="$_rb_pkg $_rb_from"
+            break
+        fi
+    done <<EOF
+$downgrade_list
+EOF
+
+    if [ "$rollback_ok" -eq 1 ]; then
+        if [ -d "$apply_backup/etc-flarium" ]; then
+            if mkdir -p "$ROOT/etc/flarium" 2>/dev/null &&
+               cp -a "$apply_backup/etc-flarium/." "$ROOT/etc/flarium/"; then
+                say_both "restored /etc/flarium from $apply_backup"
+            else
+                say_both "restoring /etc/flarium from $apply_backup: FAILED"
+                rollback_ok=0
+                fail_step="restore /etc/flarium"
+            fi
+        fi
+        if [ "$rollback_ok" -eq 1 ] && [ -f "$apply_backup/aircake-db.json" ]; then
+            if mkdir -p "$(dirname "$AIRCAKE_DB")" 2>/dev/null &&
+               cp -a "$apply_backup/aircake-db.json" "$AIRCAKE_DB"; then
+                say_both "restored AirCake database from $apply_backup"
+            else
+                say_both "restoring AirCake database from $apply_backup: FAILED"
+                rollback_ok=0
+                fail_step="restore AirCake database"
+            fi
+        fi
+    fi
+
+    if [ "$rollback_ok" -eq 0 ]; then
+        say_both "=== done: rollback-failed at $fail_step ==="
+        write_state "$started" "rollback-failed"
+        if [ "$json_out" -eq 1 ]; then
+            MANIFEST_ID="$mts" FAILED_STEP="$fail_step" ROLLBACK_BACKUP="$rollback_backup" python3 - <<'PY'
+import json, os
+print(json.dumps({"rolled_back": False,
+                  "manifest": os.environ.get("MANIFEST_ID"),
+                  "failed_step": os.environ.get("FAILED_STEP"),
+                  "rollback_backup": os.environ.get("ROLLBACK_BACKUP")}, indent=2))
+PY
+        else
+            say "Rollback failed at $fail_step. Log: $LOG_FILE"
+        fi
+        exit 1
+    fi
+
+    if ! manifest_update "$manifest" "rolled_back=true" \
+            "rollback_time=$started" "rollback_backup=$rollback_backup"; then
+        say_both "warning: could not mark manifest $manifest as rolled back"
+    fi
+    say_both "=== done: rolled-back ==="
+    write_state "$started" "rolled-back"
+    if [ "$reboot_needed" = true ]; then
+        say_both "Kernel or Plasma changed in this update: a reboot is needed to finish. flarium-update never reboots for you."
+    fi
+    say_both "Rollback finished. flarium-update never reboots."
+    if [ "$json_out" -eq 1 ]; then
+        rollback_result_json "$rollback_backup" "$apply_backup" "$started"
+    fi
+    return 0
 }
 
 cmd_rollback_info() {
@@ -322,6 +1084,7 @@ case ${1:-} in
     check)     cmd_check ;;
     apply)     shift; cmd_apply "$@" ;;
     status)    cmd_status ;;
+    rollback)  shift; cmd_rollback "$@" ;;
     rollback-info) shift; cmd_rollback_info "$@" ;;
     -h|--help|help) usage ;;
     *) err "flarium-update: unknown command $1"; usage >&2; exit 2 ;;
