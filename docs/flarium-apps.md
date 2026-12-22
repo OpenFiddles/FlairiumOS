@@ -259,6 +259,7 @@ transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `night [on|off] [--json]`,
 `battery-saver [on|off] [--json]`, `motion [full|reduced] [--json]`,
 `nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json]`,
+`cursor-size [24|32|48] [--json]`,
 `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
@@ -350,10 +351,21 @@ the support card, and the window bridge accepts a `text-size` action.
 Honest limit: recorded first, like `MOTION` — the window and apps do
 not scale from `TEXT_SIZE` yet.
 
+**Cursor size step.** `flarium-settings cursor-size [24|32|48] [--json]`
+(a trailing `px` is accepted) records `CURSOR_SIZE` in `settings.conf`
+for TV distance and little screens, with the same read-back rules:
+`24px (default)` when unrecorded, `--json` prints `{"cursor_size":32}`,
+in-between or junk values exit 2 and change nothing, and a junk stored
+value reads `unknown` / `null` and is never echoed. The step also
+appears in `show`, `show --json` (`cursorSize`), the support card, and
+the window bridge accepts a `cursor-size` action. Honest limit:
+recorded first — the compositor does not resize the pointer from
+`CURSOR_SIZE` yet.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
-`nudges`, `textSize`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
+`nudges`, `textSize`, `cursorSize`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
 `running`, `mode` and `currentTemperature`. Both outputs come from the
 same read, so they cannot disagree; plain `show` keeps its text lines
 byte for byte. A setting that cannot be read (including a missing

@@ -66,6 +66,8 @@ def parse_show(text):
                 values["batterySaver"], values["motion"], values["nudges"] = m.groups()
         elif line.startswith("text size: "):
             values["textSize"] = line[len("text size: "):].rstrip("%")
+        elif line.startswith("cursor size: "):
+            values["cursorSize"] = line[len("cursor size: "):].removesuffix("px")
         elif line.startswith("desktop profile: "):
             values["profile"] = line[len("desktop profile: "):]
         elif line.startswith("kwin night colour: enabled="):
@@ -84,7 +86,7 @@ def parse_show(text):
 
 
 BASE_KEYS = ("appearance", "colorScheme", "night", "batterySaver", "motion",
-             "nudges", "textSize", "profile")
+             "nudges", "textSize", "cursorSize", "profile")
 
 with tempfile.TemporaryDirectory() as tmp:
     home = os.path.join(tmp, "home")
@@ -119,7 +121,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # Full config: JSON and plain show must agree on the same read.
     with open(os.path.join(home, ".config", "flarium", "settings.conf"), "w") as f:
-        f.write("APPEARANCE=breeze\nBATTERY_SAVER=on\nMOTION=reduced\nUPDATE_NUDGES=quiet\nTEXT_SIZE=125\n")
+        f.write("APPEARANCE=breeze\nBATTERY_SAVER=on\nMOTION=reduced\nUPDATE_NUDGES=quiet\nTEXT_SIZE=125\nCURSOR_SIZE=32\n")
     with open(os.path.join(home, ".config", "kdeglobals"), "w") as f:
         f.write("[General]\nColorScheme=BreezeDark\n")
     with open(os.path.join(home, ".config", "kwinrc"), "w") as f:
@@ -149,6 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
           and data.get("motion") == "reduced"
           and data.get("nudges") == "quiet"
           and data.get("textSize") == "125"
+          and data.get("cursorSize") == "32"
           and data.get("profile") == "light")
     if "kwinNight" in parsed:
         kwin = data.get("kwinNight")

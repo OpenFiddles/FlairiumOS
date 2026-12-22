@@ -236,6 +236,53 @@ fn cmd_text_size(json: bool) -> i32 {
     0
 }
 
+// Cursor size step for TV distance and little screens: 24 / 32 / 48 px.
+// Recorded honestly first, like TEXT_SIZE -- the compositor does not
+// resize the pointer from CURSOR_SIZE yet, and we do not claim it does.
+// Junk stored values read back as unknown and are never echoed.
+fn cursor_size_read() -> Option<u32> {
+    match read_key(&settings_file(), "CURSOR_SIZE").as_deref() {
+        Some("24") => Some(24),
+        Some("32") => Some(32),
+        Some("48") => Some(48),
+        _ => None,
+    }
+}
+
+fn cursor_size_recorded() -> bool {
+    read_key(&settings_file(), "CURSOR_SIZE").is_some()
+}
+
+fn set_cursor_size(value: &str) -> Result<String, String> {
+    let value = match value.trim_end_matches("px") {
+        "24" => "24",
+        "32" => "32",
+        "48" => "48",
+        _ => return Err("cursor-size needs 24, 32 or 48".into()),
+    };
+    write_key(&settings_file(), "CURSOR_SIZE", value)
+        .map_err(|e| format!("cannot save settings: {e}"))?;
+    Ok(format!("cursor size: {value}px"))
+}
+
+fn cmd_cursor_size(json: bool) -> i32 {
+    match cursor_size_read() {
+        Some(n) => {
+            if json { println!("{{\"cursor_size\":{n}}}"); }
+            else { println!("cursor size: {n}px"); }
+        }
+        None if cursor_size_recorded() => {
+            if json { println!("{{\"cursor_size\":null}}"); }
+            else { println!("cursor size: unknown (recorded value is not 24, 32 or 48)"); }
+        }
+        None => {
+            if json { println!("{{\"cursor_size\":24}}"); }
+            else { println!("cursor size: 24px (default)"); }
+        }
+    }
+    0
+}
+
 // Battery-saver profile: one toggle. Turning it on calms motion and quiets
 // update nudges, first remembering the owner's own choices; turning it off
 // puts those exact choices back. Night colour is left alone on purpose --
@@ -673,6 +720,11 @@ fn support_card() -> Vec<(String, String)> {
             None if text_size_recorded() => "unknown".into(),
             None => "100".into(),
         }),
+        ("cursor-size".into(), match cursor_size_read() {
+            Some(n) => format!("{n}"),
+            None if cursor_size_recorded() => "unknown".into(),
+            None => "24".into(),
+        }),
     ];
     for (label, key) in [("build name", "NAME"), ("build id", "ID"),
         ("build commit", "COMMIT"), ("build date", "DATE")] {
@@ -714,6 +766,7 @@ struct ShowRead {
     motion: Option<String>,
     nudges: Option<String>,
     text_size: Option<String>,
+    cursor_size: Option<String>,
     profile: Option<String>,
     kwin: Option<Result<KWinNight, String>>,
 }
@@ -728,6 +781,7 @@ fn show_read() -> ShowRead {
         motion: motion_read(),
         nudges: nudges_read(),
         text_size: text_size_read().map(|n| n.to_string()),
+        cursor_size: cursor_size_read().map(|n| n.to_string()),
         profile: read_key(&setup_conf(), "DESKTOP_PROFILE"),
         kwin,
     }
@@ -748,6 +802,7 @@ fn show() {
     println!("night: {}", night);
     println!("battery-saver: {} (motion {}, update nudges {})", battery, motion, nudges);
     println!("text size: {}%", read.text_size.clone().unwrap_or_else(|| "100".into()));
+    println!("cursor size: {}px", read.cursor_size.clone().unwrap_or_else(|| "24".into()));
     if let Some(kwin) = &read.kwin {
         match kwin {
             Ok(st) => println!(
@@ -790,6 +845,7 @@ fn show_json() -> i32 {
         format!("\"motion\":{}", json_opt(&read.motion)),
         format!("\"nudges\":{}", json_opt(&read.nudges)),
         format!("\"textSize\":{}", json_opt(&read.text_size)),
+        format!("\"cursorSize\":{}", json_opt(&read.cursor_size)),
         format!("\"profile\":{}", json_opt(&read.profile)),
     ];
     if let Some(kwin) = &read.kwin {
@@ -827,6 +883,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings motion [full|reduced] [--json]\n\
        flarium-settings nudges [on|quiet] [--json]\n\
        flarium-settings text-size [100|125|150] [--json]\n\
+       flarium-settings cursor-size [24|32|48] [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -956,6 +1013,10 @@ fn action_response(raw: &str) -> String {
         "text-size" => match set_text_size(&value) {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Text size change to '{value}' failed: {e}")),
+        },
+        "cursor-size" => match set_cursor_size(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Cursor size change to '{value}' failed: {e}")),
         },
         "updates" => run_capture("flarium-update", &["check"]),
         "wallpaper" => match wallpaper_path() {
@@ -1249,6 +1310,15 @@ fn main() {
                 Err(e) => { eprintln!("flarium-settings: text-size {v} FAILED: {e}"); 2 }
             },
             _ => { eprintln!("flarium-settings: text-size takes 100, 125, 150 or --json"); 2 }
+        },
+        Some("cursor-size") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_cursor_size(false),
+            Some("--json") if args.len() == 2 => cmd_cursor_size(true),
+            Some(v) if args.len() == 2 => match set_cursor_size(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => { eprintln!("flarium-settings: cursor-size {v} FAILED: {e}"); 2 }
+            },
+            _ => { eprintln!("flarium-settings: cursor-size takes 24, 32, 48 or --json"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),
