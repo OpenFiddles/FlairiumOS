@@ -439,6 +439,12 @@ untouched, overwrite refused; pad defaults to a twentieth of the
 smaller side (8–64 px) and must be 1–256 px when given. Nothing is
 drawn over the shot itself. The window does not offer frame yet — CLI
 first, same as crop.
+`grid <in.png> [out.png]` burns rule-of-thirds composition lines
+(softened fiery `#f2762e` over a cream halo, thickness scaled to the
+shot) into a new `-grid.png` so balance can be checked before sharing;
+original untouched, overwrite refused, and a shot under 9px on a side
+is refused by name because thirds would mean nothing there. The window
+does not offer grid yet — CLI first, same as frame.
 The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
 visibly on stderr — one line per second, then "capturing now" — so
 the scene can be set up before the shutter fires; stdout stays the
