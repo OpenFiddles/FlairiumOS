@@ -17,6 +17,7 @@ PlasmoidItem {
 
     property var appData: @FLARIUM_DATA@
     property string mode: "full"
+    property int delaySecs: 3
     property int stage: 0
     property int selectedShot: 0
     property var boxes: []
@@ -124,10 +125,16 @@ PlasmoidItem {
                 root.setStatus(false, "Capture failed: could not reach the backend (HTTP " + xhr.status + ")")
             }
         }
+        if ((value || "full") === "delayed") {
+            root.setStatus(true, root.delaySecs === 0
+                ? "Capturing now..."
+                : "Capturing in " + root.delaySecs + "s - set up your scene!")
+        }
         xhr.send(JSON.stringify({
             token: root.appData.bridgeToken,
             action: action,
-            mode: value || "full"
+            mode: value || "full",
+            delay: root.delaySecs
         }))
     }
 
@@ -251,8 +258,25 @@ PlasmoidItem {
                         text: root.mode === "full" ? "FULL SCREEN"
                             : root.mode === "window" ? "ACTIVE WINDOW"
                             : root.mode === "region" ? "REGION"
-                            : "3 SECOND DELAY"
+                            : root.delaySecs === 0 ? "NO DELAY" : (root.delaySecs + " SECOND DELAY")
                         color: "#fff7ed"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 2
+                    }
+
+                    // Delay presets: pick how long the shutter waits.
+                    RowLayout {
+                        visible: root.mode === "delayed"
+                        anchors.top: parent.top; anchors.topMargin: 56; anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 8
+                        Repeater {
+                            model: [0, 3, 5, 10]
+                            Rectangle {
+                                width: 64; height: 32; radius: 16
+                                color: root.delaySecs === modelData ? "#f2762e" : "#14364e"
+                                border.color: "#ffb27a"
+                                Text { anchors.centerIn: parent; text: modelData + "s"; color: root.delaySecs === modelData ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                                MouseArea { anchors.fill: parent; onClicked: root.delaySecs = modelData }
+                            }
+                        }
                     }
 
                     // Mode dial.
@@ -264,7 +288,7 @@ PlasmoidItem {
                                 { id: "full", label: "FULL" },
                                 { id: "window", label: "WINDOW" },
                                 { id: "region", label: "REGION" },
-                                { id: "delayed", label: "3s DELAY" }
+                                { id: "delayed", label: "DELAY" }
                             ]
                             Rectangle {
                                 width: 108; height: 34; radius: 17

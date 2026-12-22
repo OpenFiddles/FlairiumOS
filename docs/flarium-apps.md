@@ -391,8 +391,12 @@ the scene can be set up before the shutter fires; stdout stays the
 output path. Lengths are whole seconds 0–60; longer, fractional or
 negative lengths are refused by name instead of hanging silently.
 `FLARIUM_SHOT_COUNTDOWN=0` silences the lines for scripts without
-changing the wait. The window's 3s DELAY mode counts down the same
-way.
+changing the wait. The window's DELAY mode offers 0/3/5/10s preset
+chips (3s preselected, the old behaviour) and counts down the same
+way; the chosen preset rides to the backend as `delay`, and a
+fractional, negative, non-numeric or over-60 value refuses the
+capture by name instead of silently defaulting. No `delay` at all
+still means the classic 3s.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.

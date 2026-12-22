@@ -112,6 +112,17 @@ fn capture(mode: &str, out: &PathBuf) -> i32 {
                 x11::capture_full(out)
             }
         }
+        // Window delay presets (0/3/5/10s chips) arrive as
+        // "delayed:<secs>", already validated by the action layer.
+        _ if mode.starts_with("delayed:") => {
+            let secs: u64 = mode["delayed:".len()..].parse().unwrap_or(3);
+            countdown(secs);
+            if on_wayland() {
+                portal::capture(out, false)
+            } else {
+                x11::capture_full(out)
+            }
+        }
         _ => {
             eprintln!("flarium-shot: mode must be full, window, region or delayed");
             return 2;
@@ -234,6 +245,31 @@ fn json_boxes(raw: &str, key: &str) -> Result<Vec<(u32, u32, u32, u32)>, String>
     Ok(out)
 }
 
+// Parse `"delay": <secs>` from the window action JSON. Absent means
+// the old 3s default; present-but-wrong (fractional, negative, a
+// string, over 60) is refused by name, never silently defaulted —
+// the window only ever sends the 0/3/5/10 presets.
+fn json_delay(raw: &str) -> Result<Option<u64>, String> {
+    let needle = "\"delay\"";
+    let Some(pos) = raw.find(needle) else { return Ok(None) };
+    let b = raw.as_bytes();
+    let mut i = pos + needle.len();
+    while i < b.len() && (b[i] as char).is_ascii_whitespace() { i += 1; }
+    if i >= b.len() || b[i] != b':' {
+        return Err("delay must be whole seconds 0-60".into());
+    }
+    i += 1;
+    while i < b.len() && (b[i] as char).is_ascii_whitespace() { i += 1; }
+    let start = i;
+    while i < b.len() && (b[i].is_ascii_digit() || b[i] == b'-' || b[i] == b'.') {
+        i += 1;
+    }
+    if start == i {
+        return Err("delay must be whole seconds 0-60".into());
+    }
+    parse_timer(&raw[start..i]).map(Some)
+}
+
 fn qml_path() -> Option<PathBuf> {
     if let Ok(p) = env::var("FLARIUM_SHOT_QML") {
         let p = PathBuf::from(p);
@@ -313,6 +349,23 @@ fn action_response(raw: &str, opened: Option<&Path>) -> (String, i32) {
             let mode = if action == "capture" {
                 json_field(raw, "mode").unwrap_or_else(|| "full".into())
             } else { action.clone() };
+            // The window's delay presets ride along as "delay";
+            // a bad value refuses the capture instead of guessing.
+            let mode = if mode == "delayed" {
+                match json_delay(raw) {
+                    Ok(Some(secs)) => format!("delayed:{secs}"),
+                    Ok(None) => mode,
+                    Err(e) => {
+                        let json = format!(
+                            "{{\"ok\":false,\"message\":{},\"output\":\"\",\"shots\":{},\"dir\":{}}}",
+                            json_escape(&format!("flarium-shot: {e}")),
+                            shots_json(opened),
+                            json_escape(&shot_dir().display().to_string()),
+                        );
+                        return (json, 2);
+                    }
+                }
+            } else { mode };
             let out = default_out();
             let code = capture(&mode, &out);
             if code == 0 {
