@@ -75,7 +75,20 @@ one live note out as a plain Markdown file (`# <title>` then the body)
 named from the title slug in the output directory (default: current
 directory), so it reads anywhere without FlairiumOS; an existing file
 is never overwritten — the export takes a `-2`, `-3`, … suffix instead.
-Trashed notes cannot be exported either — restore first. `import` is
+Trashed notes cannot be exported either — restore first. `export --all
+[output-dir] [--json]` backs up the whole notebook at once: every live
+note becomes its own `.md` file with the same format, slug naming and
+`-2`/`-3` clash rules as the single export, and a note with an empty
+slug still gets a real filename (never `.md`). The output folder is
+created when missing; a path that exists but is not a directory is
+refused by name. Trashed notes stay out and are counted as skipped. The
+human output says how many notes were exported and how many trashed
+notes were skipped; an empty notebook prints `exported 0 notes` and
+exits 0. `--json` prints `exported` (count), `skippedTrash` (count),
+`bytes` (total written) and a `notes` list with each note's `id`,
+`title` and `path`. Each file is written to a temp name in the same
+folder and renamed into place; a note that cannot be written is named,
+the rest still go, and the exit code is non-zero. `import` is
 export's other half: it brings a plain `.md`/`.markdown`/`.txt` file
 back in as a fresh note — a leading `# <title>` heading becomes the
 title, otherwise the filename stem does, and an explicit title
@@ -344,7 +357,7 @@ slurp or xwd.
 
 - **X11** (Plasma on X11, Light/Xfce): Shot speaks the X11 wire protocol
   directly from Rust (std-only Unix socket to the local X server, with
-  `~/.Xauthority` cookie auth when the server needs it). Full screen uses
+  `~/.Xauthory` cookie auth when the server needs it). Full screen uses
   `GetImage` on the root window. Window reads `_NET_ACTIVE_WINDOW` from the
   root window (`GetProperty`), falls back to a pointer click pick, and
   captures that window's rectangle. Region is a pointer drag pick, or the
