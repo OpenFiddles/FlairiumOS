@@ -485,6 +485,13 @@ not hashed, zip/7z duplicate names are named but not hashed separately
 while tar duplicates hash per occurrence, unsafe entries are flagged,
 and a streamed byte count that disagrees with the recorded size fails
 the card instead of printing an untrustworthy hash),
+`verify <archive> <card> [--json]` (the receiver half: checks an
+archive against a saved text checksum card read-only, nothing
+extracted; archive-itself, changed, missing, extra and
+hashed-ness-flipped entries are each named, mismatch exits 1, a
+malformed card exits 2 naming the line, a `--json` card is refused
+with the plain-card fix, and a plain sha256sum-style list verifies
+entries only and says so),
 `extract <archive> [dest]`,
 `extract <archive> --only <entry> [dest]` (extracts just that entry with its
 directory path kept; a dest with no trailing slash that is not an existing

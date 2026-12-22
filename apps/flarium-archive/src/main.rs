@@ -399,19 +399,14 @@ fn hash_entry(archive: &str, entry: &str, occurrence: usize) -> Result<(String, 
     hashed
 }
 
-/// Archive checksum card: SHA-256 of the archive itself plus every file
-/// entry, so whoever receives the archive can verify it without
-/// extracting first. Read-only. Folders, links and other non-files are
-/// named but not hashed (a link's stored bytes are its target path, not
-/// content); zip/7z entries sharing one name are named but not hashed
-/// either, since those engines cannot stream just one of them. A hashed
-/// byte count that disagrees with the recorded size fails the card
-/// instead of printing a hash nobody should trust.
-fn checksums(archive: &str, json: bool) -> Result<(), String> {
+/// One row of a checksum card, owned so verify can reuse it.
+struct ChecksumRow { name: String, kind: &'static str, size: Option<u64>, sha: Option<String>, duplicate: bool }
+
+/// Hash the archive itself plus every hashable file entry. Read-only.
+fn checksum_rows(archive: &str) -> Result<(String, u64, Vec<ChecksumRow>), String> {
     let list = peek_entries(archive)?;
     let file = fs::File::open(archive).map_err(|e| format!("cannot read {archive}: {e}"))?;
     let (archive_sha, packed) = sha256_of_reader(file)?;
-    struct Row<'a> { entry: &'a PeekEntry, sha: Option<String>, duplicate: bool }
     let mut rows = Vec::new();
     for (i, entry) in list.iter().enumerate() {
         let same_name = list.iter().filter(|e| e.name == entry.name).count();
@@ -428,8 +423,21 @@ fn checksums(archive: &str, json: bool) -> Result<(), String> {
             }
             Some(sha)
         };
-        rows.push(Row { entry, sha, duplicate });
+        rows.push(ChecksumRow { name: entry.name.clone(), kind: entry.kind, size: entry.size, sha, duplicate });
     }
+    Ok((archive_sha, packed, rows))
+}
+
+/// Archive checksum card: SHA-256 of the archive itself plus every file
+/// entry, so whoever receives the archive can verify it without
+/// extracting first. Read-only. Folders, links and other non-files are
+/// named but not hashed (a link's stored bytes are its target path, not
+/// content); zip/7z entries sharing one name are named but not hashed
+/// either, since those engines cannot stream just one of them. A hashed
+/// byte count that disagrees with the recorded size fails the card
+/// instead of printing a hash nobody should trust.
+fn checksums(archive: &str, json: bool) -> Result<(), String> {
+    let (archive_sha, packed, rows) = checksum_rows(archive)?;
     let hashed = rows.iter().filter(|r| r.sha.is_some()).count();
     if json {
         let mut s = format!("{{\"archive\":{},\"archive_sha256\":{},\"packed_bytes\":{},\"entries\":{},\"hashed\":{},\"skipped\":{},\"items\":[",
@@ -437,10 +445,10 @@ fn checksums(archive: &str, json: bool) -> Result<(), String> {
         for (i, r) in rows.iter().enumerate() {
             if i > 0 { s.push(','); }
             s.push_str(&format!("{{\"name\":{},\"kind\":{},\"size\":{},\"sha256\":{},\"unsafe\":{},\"duplicate\":{}}}",
-                json_escape(&r.entry.name), json_escape(r.entry.kind),
-                r.entry.size.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                json_escape(&r.name), json_escape(r.kind),
+                r.size.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
                 r.sha.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
-                unsafe_entry(&r.entry.name), r.duplicate));
+                unsafe_entry(&r.name), r.duplicate));
         }
         s.push_str("]}");
         println!("{s}");
@@ -451,16 +459,144 @@ fn checksums(archive: &str, json: bool) -> Result<(), String> {
     for r in &rows {
         match &r.sha {
             Some(sha) => {
-                let flag = if unsafe_entry(&r.entry.name) { "  # UNSAFE (extract would refuse)" } else { "" };
-                println!("{sha}  {}{flag}", r.entry.name);
+                let flag = if unsafe_entry(&r.name) { "  # UNSAFE (extract would refuse)" } else { "" };
+                println!("{sha}  {}{flag}", r.name);
             }
-            None if r.duplicate && r.entry.kind == "file" =>
-                println!("# duplicate name, not hashed separately: {}", r.entry.name),
-            None => println!("# {} not hashed: {}", r.entry.kind, r.entry.name),
+            None if r.duplicate && r.kind == "file" =>
+                println!("# duplicate name, not hashed separately: {}", r.name),
+            None => println!("# {} not hashed: {}", r.kind, r.name),
         }
     }
     println!("# {hashed} of {} entries hashed; nothing was extracted", rows.len());
     Ok(())
+}
+
+struct CardRow { name: String, sha: Option<String>, note: String }
+
+fn is_sha256(s: &str) -> bool {
+    s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Parse a text checksum card as printed by `checksums` (a plain
+/// sha256sum-style list also works; it just has no archive hash line).
+/// Anything that is not a card is refused by line, never guessed at.
+fn parse_card(text: &str, card: &str) -> Result<(Option<String>, Vec<CardRow>), String> {
+    if text.trim_start().starts_with('{') {
+        return Err(format!("{card} looks like a --json card; save the plain text card from `checksums <archive>` and verify against that"));
+    }
+    let mut archive_sha: Option<String> = None;
+    let mut rows: Vec<CardRow> = Vec::new();
+    for (n, raw) in text.lines().enumerate() {
+        let line = raw.trim_end();
+        if line.trim().is_empty() { continue; }
+        if let Some(rest) = line.strip_prefix("# archive sha256: ") {
+            let sha = rest.trim().to_lowercase();
+            if !is_sha256(&sha) { return Err(format!("{card} line {}: archive hash is not a SHA-256", n + 1)); }
+            if archive_sha.is_some() { return Err(format!("{card} line {}: second archive hash line", n + 1)); }
+            archive_sha = Some(sha);
+        } else if let Some(name) = line.strip_prefix("# duplicate name, not hashed separately: ") {
+            if name.is_empty() { return Err(format!("{card} line {}: duplicate row with no name", n + 1)); }
+            rows.push(CardRow { name: name.to_string(), sha: None, note: "duplicate".into() });
+        } else if line.starts_with("# ") && line.contains(" not hashed: ") {
+            let (note, name) = line[2..].split_once(" not hashed: ").unwrap();
+            if name.is_empty() || note.contains(' ') {
+                return Err(format!("{card} line {}: not a checksum card row", n + 1));
+            }
+            rows.push(CardRow { name: name.to_string(), sha: None, note: note.to_string() });
+        } else if line.starts_with('#') {
+            continue; // card header/footer and other comments
+        } else {
+            let Some((sha, name)) = line.split_once("  ") else {
+                return Err(format!("{card} line {}: not a checksum card row (want '<sha256>  <name>')", n + 1));
+            };
+            let sha = sha.trim().to_lowercase();
+            let name = name.strip_suffix("  # UNSAFE (extract would refuse)").unwrap_or(name);
+            if !is_sha256(&sha) || name.is_empty() {
+                return Err(format!("{card} line {}: not a checksum card row (want '<sha256>  <name>')", n + 1));
+            }
+            rows.push(CardRow { name: name.to_string(), sha: Some(sha), note: String::new() });
+        }
+    }
+    if archive_sha.is_none() && rows.is_empty() {
+        return Err(format!("{card} is not a checksum card (no archive hash, no entry rows)"));
+    }
+    Ok((archive_sha, rows))
+}
+
+/// Verify an archive against a saved checksum card: the receiver half
+/// of `checksums`. Read-only, nothing extracted. Every difference is
+/// named -- archive itself changed, entry changed/missing/extra, or an
+/// entry the card could not hash that now hashes (or the reverse).
+/// Returns Ok(true) on a match, Ok(false) on any mismatch; a malformed
+/// card is Err with exit code 2, other failures exit 1.
+fn verify(archive: &str, card: &str, json: bool) -> Result<bool, (i32, String)> {
+    let text = fs::read_to_string(card)
+        .map_err(|e| (1, format!("cannot read card {card}: {e}")))?;
+    let (card_archive_sha, card_rows) = parse_card(&text, card).map_err(|e| (2, e))?;
+    let (archive_sha, _packed, rows) = checksum_rows(archive).map_err(|e| (1, e))?;
+    let mut problems: Vec<String> = Vec::new();
+    if let Some(want) = &card_archive_sha {
+        if *want != archive_sha {
+            problems.push(format!("archive itself differs from the card (card {}..., now {}...)",
+                &want[..12], &archive_sha[..12]));
+        }
+    }
+    let mut used = vec![false; rows.len()];
+    let mut hashed = 0usize;
+    for want in &card_rows {
+        // Prefer an exact name+hash match so reordered tar duplicates
+        // still verify; fall back to the first unused same-name row.
+        let pick = rows.iter().enumerate()
+            .find(|(i, r)| !used[*i] && r.name == want.name && want.sha.is_some() && r.sha == want.sha)
+            .or_else(|| rows.iter().enumerate().find(|(i, r)| !used[*i] && r.name == want.name))
+            .map(|(i, _)| i);
+        let Some(i) = pick else {
+            problems.push(format!("missing from archive: {}", want.name));
+            continue;
+        };
+        used[i] = true;
+        let got = &rows[i];
+        match (&want.sha, &got.sha) {
+            (Some(w), Some(g)) => {
+                hashed += 1;
+                if w != g { problems.push(format!("changed since the card: {}", want.name)); }
+            }
+            (Some(_), None) => problems.push(format!(
+                "card hashed it but it cannot be hashed now ({}): {}", got.kind, want.name)),
+            (None, Some(_)) => problems.push(format!(
+                "card did not hash it ({}) but the archive now hashes it: {}", want.note, want.name)),
+            (None, None) => {
+                let now_note = if got.duplicate && got.kind == "file" { "duplicate" } else { got.kind };
+                if want.note != now_note {
+                    problems.push(format!("entry kind changed (card {}, now {}): {}",
+                        want.note, now_note, want.name));
+                }
+            }
+        }
+    }
+    for (i, r) in rows.iter().enumerate() {
+        if !used[i] { problems.push(format!("not on the card: {}", r.name)); }
+    }
+    let ok = problems.is_empty();
+    if json {
+        let mut s = format!("{{\"archive\":{},\"card\":{},\"ok\":{},\"archive_checked\":{},\"entries\":{},\"hashed\":{},\"problems\":[",
+            json_escape(archive), json_escape(card), ok, card_archive_sha.is_some(),
+            card_rows.len(), hashed);
+        for (i, p) in problems.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&json_escape(p));
+        }
+        s.push_str("]}");
+        println!("{s}");
+    } else if ok {
+        let archive_note = if card_archive_sha.is_some() { "archive and entries" } else { "entries only (card has no archive hash)" };
+        println!("verified: {archive} matches {card} ({archive_note}; {} entries, {hashed} hashed; nothing was extracted)",
+            card_rows.len());
+    } else {
+        for p in &problems { println!("MISMATCH: {p}"); }
+        println!("not verified: {} problem(s) against {card}; nothing was extracted", problems.len());
+    }
+    Ok(ok)
 }
 
 fn extract(archive: &str, dest: &str) -> Result<(), String> {
@@ -1223,6 +1359,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive peek <archive> [--json]\n\
        flarium-archive find <archive> <text...> [--json]\n\
        flarium-archive checksums <archive> [--json]\n\
+       flarium-archive verify <archive> <card> [--json]\n\
        flarium-archive extract <archive> [dest]\n\
        flarium-archive extract <archive> --only <entry> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
@@ -1437,6 +1574,21 @@ fn main() {
                 Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
             },
             None => { eprintln!("flarium-archive: checksums needs an archive"); 2 }
+        },
+        Some("verify") => {
+            let json = args.iter().any(|a| a == "--json");
+            let positional: Vec<&String> = args[1..].iter().filter(|a| *a != "--json").collect();
+            if args[1..].iter().any(|a| a.starts_with("--") && *a != "--json") {
+                eprintln!("flarium-archive: verify takes --json only"); 2
+            } else if positional.len() != 2 {
+                eprintln!("flarium-archive: verify needs an archive and a checksum card"); 2
+            } else {
+                match verify(positional[0], positional[1], json) {
+                    Ok(true) => 0,
+                    Ok(false) => 1,
+                    Err((code, e)) => { eprintln!("flarium-archive: {e}"); code }
+                }
+            }
         },
         Some("extract") => match args.get(1) {
             Some(path) => {
