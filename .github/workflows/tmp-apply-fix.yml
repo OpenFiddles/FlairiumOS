@@ -1,0 +1,21 @@
+name: Temp apply fix
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and commit
+        run: |
+          set -euo pipefail
+          cat .fb_tmp/patch.* > /tmp/fix.patch
+          git apply --whitespace=nowarn /tmp/fix.patch
+          rm -rf .fb_tmp .github/workflows/tmp-apply-fix.yml
+          git add -A
+          git -c user.name='OpenFiddles' -c user.email='openfiddles@users.noreply.github.com' commit -m 'settings: apply text-size to kdeglobals and cursor-size to kcminputrc'
+          git push origin HEAD:main
