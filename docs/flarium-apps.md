@@ -478,6 +478,17 @@ backwards-text shot into a new `-flippedh.png`/`-flippedv.png`,
 original untouched, overwrite refused; aliases `h`/`mirror` and `v`,
 no resampling, size never changes, bad axes refused by name. The
 window does not offer flip yet — CLI first, same as rotate.
+`resize <in.png> <width|WxH> [out.png] [--allow-larger] [--json]`
+makes a smaller copy for a web page or a chat into a new
+`-<width>.png` or `-<width>x<height>.png`, original untouched,
+overwrite refused. `<width>` keeps the shot's shape; `<width>x<height>`
+gives exactly that size. A plain box filter averages the source pixels
+that fall in each new pixel. When the target shape does not fit the
+source, it crops (never stretches) and says which edges were cropped.
+A width or height of 0, an input that does not parse, and making the
+image larger without `--allow-larger` are refused by name; `--json`
+prints the input, output, old size and new size. The window does not
+offer resize yet — CLI first, same as flip.
 The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
 visibly on stderr — one line per second, then "capturing now" — so
 the scene can be set up before the shutter fires; stdout stays the
