@@ -35,7 +35,7 @@ Paper notebook window: ruled cream page, spiral binding, index tabs.
 The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
-`delete <id>`, `trash`, `restore <id|title>`, `pin <id|title>`,
+`delete <id>`, `trash`, `trash --empty [--older-than <days>] [--dry-run] [--json]`, `restore <id|title>`, `pin <id|title>`,
 `unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
 `search <text>`,
 `stats [id|title] [--json]`, `--window [file]`, `open <file>`.
@@ -48,6 +48,20 @@ into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —
 with a fresh suffixed id if a live note already uses its old one, so
 restoring never overwrites. Nothing empties the trash automatically.
+`trash --empty` removes every trashed note and reports how many went;
+`--older-than <days>` removes only trashed notes whose file mtime is at
+least that many whole days old (fractional or non-numeric values are
+refused with a non-zero exit and nothing is changed). `--dry-run` lists
+what would go by id and title without removing anything. `--json`
+prints a machine-readable result with `removed` (count), `kept`
+(count), `bytes` (space freed) and the id and title of each removed
+note. Emptying never touches live notes and never follows a symlink out
+of `.trash`: only regular `*.note` files in `.trash` count. Pins for
+removed notes are dropped from `.pinned`. A line is printed before
+deletion; a file that cannot be removed is named, the rest still go,
+and the exit code is non-zero. The window's trash view has an EMPTY
+TRASH action that asks for confirmation first and uses the same code
+path.
 `pin` keeps a note at the top of the list (pinned group first,
 newest-first inside each group; the window list marks it "pinned");
 pins live in a `.pinned` sidecar in the notes store, pinning twice is a
