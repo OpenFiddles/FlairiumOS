@@ -2,6 +2,7 @@
 //! Captures X11 directly over the X11 wire protocol and Wayland through the
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
 mod annotate;
+mod compare;
 mod crop;
 mod flip;
 mod frame;
@@ -167,6 +168,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot grid <in.png> [out.png]\n\
        flarium-shot rotate <in.png> <90|180|270> [out.png]\n\
        flarium-shot flip <in.png> <horizontal|vertical> [out.png]\n\
+       flarium-shot compare <before.png> <after.png> [out.png]\n\
        flarium-shot resize <in.png> <width|WxH> [out.png] [--allow-larger] [--json]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
@@ -705,6 +707,12 @@ fn main() {
             (Some(input), Some(axis)) => flip::cmd_flip(
                 std::path::Path::new(input), axis, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot flip <in.png> <horizontal|vertical> [out.png]"); 2 }
+        },
+        Some("compare") => match (args.get(1), args.get(2)) {
+            (Some(before), Some(after)) => compare::cmd_compare(
+                std::path::Path::new(before), std::path::Path::new(after),
+                args.get(3).map(PathBuf::from)),
+            _ => { eprintln!("usage: flarium-shot compare <before.png> <after.png> [out.png]"); 2 }
         },
         Some("resize") => resize::cmd_resize(&args[1..]),
         Some("list") => {

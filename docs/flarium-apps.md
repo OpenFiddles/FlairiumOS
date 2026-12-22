@@ -538,6 +538,14 @@ A width or height of 0, an input that does not parse, and making the
 image larger without `--allow-larger` are refused by name; `--json`
 prints the input, output, old size and new size. The window does not
 offer resize yet — CLI first, same as flip.
+`compare <before.png> <after.png> [out.png]` pastes both shots
+pixel-for-pixel either side of a 4px softened fiery (`#f2762e`)
+divider into a new `-compare.png`, top-aligned with baby sky blue
+(`#a9ddf5`) padding under the shorter shot, so an edit's effect is
+provable at a glance; originals untouched, overwrite of either
+refused. At identical sizes it also counts changed pixels and their
+share; different sizes say so plainly instead of inventing a count.
+The window does not offer compare yet — CLI first, same as resize.
 The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
 visibly on stderr — one line per second, then "capturing now" — so
 the scene can be set up before the shutter fires; stdout stays the
