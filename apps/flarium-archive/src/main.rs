@@ -4,7 +4,7 @@
 //! Extraction is traversal-guarded before anything is unpacked. Std-only Rust.
 use std::env;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -1351,6 +1351,188 @@ fn scanned() -> Vec<PathBuf> {
     out
 }
 
+/// Parse a part size: plain bytes, or K/M/G (1024-based, optional B/iB).
+fn parse_part_size(raw: &str) -> Option<u64> {
+    let upper = raw.trim().to_uppercase();
+    let (digits, mult) = if let Some(d) = upper.strip_suffix("KIB").or_else(|| upper.strip_suffix("KB")).or_else(|| upper.strip_suffix('K')) {
+        (d, 1024u64)
+    } else if let Some(d) = upper.strip_suffix("MIB").or_else(|| upper.strip_suffix("MB")).or_else(|| upper.strip_suffix('M')) {
+        (d, 1024 * 1024)
+    } else if let Some(d) = upper.strip_suffix("GIB").or_else(|| upper.strip_suffix("GB")).or_else(|| upper.strip_suffix('G')) {
+        (d, 1024 * 1024 * 1024)
+    } else { (upper.as_str(), 1) };
+    let n: u64 = digits.trim().parse().ok()?;
+    let bytes = n.checked_mul(mult)?;
+    if bytes == 0 { None } else { Some(bytes) }
+}
+
+struct SplitPart { name: String, size: u64, sha: String }
+
+/// Split an archive into stick-sized parts plus a rejoin card. The
+/// original is only read; existing parts/cards are never overwritten,
+/// and a failure removes the parts this run created.
+fn split_archive(archive: &str, part_size: u64, out_dir: Option<&str>) -> Result<(String, Vec<SplitPart>, u64, String), String> {
+    kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
+    let src = Path::new(archive);
+    if !src.is_file() { return Err(format!("archive not found: {archive}")); }
+    let base = src.file_name().and_then(|n| n.to_str()).ok_or("archive has no file name")?.to_string();
+    let dir = match out_dir {
+        Some(d) => { let p = PathBuf::from(d); if !p.is_dir() { return Err(format!("output folder not found: {d}")); } p }
+        None => src.parent().filter(|p| !p.as_os_str().is_empty()).map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from(".")),
+    };
+    let total = fs::metadata(src).map_err(|e| format!("cannot read {archive}: {e}"))?.len();
+    let count = total.div_ceil(part_size).max(1);
+    if count > 9999 { return Err(format!("that size needs {count} parts (max 9999); pick a bigger part size")); }
+    let card_name = format!("{base}.split.json");
+    let part_names: Vec<String> = (1..=count).map(|i| format!("{base}.part{i:03}")).collect();
+    for name in part_names.iter().chain([&card_name]) {
+        if dir.join(name).exists() { return Err(format!("refusing to overwrite {}", dir.join(name).display())); }
+    }
+    let mut input = fs::File::open(src).map_err(|e| format!("cannot read {archive}: {e}"))?;
+    let mut whole = Sha256::new();
+    let mut parts: Vec<SplitPart> = Vec::new();
+    let mut written: Vec<PathBuf> = Vec::new();
+    let mut result: Result<(), String> = Ok(());
+    for name in &part_names {
+        let path = dir.join(name);
+        let mut out = match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(f) => { written.push(path.clone()); f }
+            Err(e) => { result = Err(format!("cannot create {}: {e}", path.display())); break; }
+        };
+        let mut hasher = Sha256::new();
+        let mut left = part_size;
+        let mut size = 0u64;
+        let mut buf = [0u8; 8192];
+        while left > 0 {
+            let want = left.min(buf.len() as u64) as usize;
+            match input.read(&mut buf[..want]) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if let Err(e) = out.write_all(&buf[..n]) { result = Err(format!("cannot write {}: {e}", path.display())); break; }
+                    hasher.update(&buf[..n]); whole.update(&buf[..n]);
+                    left -= n as u64; size += n as u64;
+                }
+                Err(e) => { result = Err(format!("cannot read {archive}: {e}")); break; }
+            }
+        }
+        if result.is_err() { break; }
+        parts.push(SplitPart { name: name.clone(), size, sha: hasher.finish() });
+    }
+    if let Err(e) = result {
+        for p in &written { let _ = fs::remove_file(p); }
+        return Err(e);
+    }
+    let archive_sha = whole.finish();
+    let mut card = format!("{{\n  \"archive\": {},\n  \"archive_sha256\": {},\n  \"size\": {},\n  \"part_size\": {},\n  \"parts\": [\n",
+        json_escape(&base), json_escape(&archive_sha), total, part_size);
+    for (i, p) in parts.iter().enumerate() {
+        card.push_str(&format!("    {{\"name\": {}, \"size\": {}, \"sha256\": {}}}{}\n",
+            json_escape(&p.name), p.size, json_escape(&p.sha), if i + 1 == parts.len() { "" } else { "," }));
+    }
+    card.push_str("  ]\n}\n");
+    let card_path = dir.join(&card_name);
+    match fs::OpenOptions::new().write(true).create_new(true).open(&card_path)
+        .and_then(|mut f| f.write_all(card.as_bytes())) {
+        Ok(()) => Ok((card_path.display().to_string(), parts, total, archive_sha)),
+        Err(e) => {
+            for p in &written { let _ = fs::remove_file(p); }
+            Err(format!("cannot write {}: {e}", card_path.display()))
+        }
+    }
+}
+
+fn json_num(raw: &str, key: &str) -> Option<u64> {
+    let needle = format!("\"{key}\"");
+    let mut rest = raw.find(&needle)? + needle.len();
+    let b = raw.as_bytes();
+    while rest < b.len() && (b[rest] == b' ' || b[rest] == b':' || b[rest] == b'\t') { rest += 1; }
+    let start = rest;
+    while rest < b.len() && b[rest].is_ascii_digit() { rest += 1; }
+    if rest == start { None } else { raw[start..rest].parse().ok() }
+}
+
+/// Rejoin parts named by a split card. Every part is size- and
+/// hash-checked, the joined bytes must match the card's archive hash,
+/// and the output appears by rename only after all of that passes.
+/// Existing outputs are never overwritten. Returns (out, bytes).
+fn join_parts(card: &str, out: Option<&str>) -> Result<(String, u64), (i32, String)> {
+    let raw = fs::read_to_string(card).map_err(|e| (1, format!("cannot read card {card}: {e}")))?;
+    let bad = |m: &str| (2, format!("malformed split card {card}: {m}"));
+    let base = json_field(&raw, "archive").filter(|s| !s.is_empty()).ok_or_else(|| bad("no archive name"))?;
+    if base.contains('/') || base.contains('\\') || base == "." || base == ".." {
+        return Err(bad("archive name is not a plain file name"));
+    }
+    let want_sha = json_field(&raw, "archive_sha256").ok_or_else(|| bad("no archive_sha256"))?;
+    let want_size = json_num(&raw, "size").ok_or_else(|| bad("no size"))?;
+    let parts_at = raw.find("\"parts\"").ok_or_else(|| bad("no parts list"))?;
+    let mut parts: Vec<SplitPart> = Vec::new();
+    for seg in raw[parts_at..].split("{\"name\"").skip(1) {
+        let seg = format!("{{\"name\"{seg}");
+        let name = json_field(&seg, "name").ok_or_else(|| bad("a part has no name"))?;
+        if name.contains('/') || name.contains('\\') || name == "." || name == ".." || name.is_empty() {
+            return Err(bad("a part name is not a plain file name"));
+        }
+        if parts.iter().any(|p: &SplitPart| p.name == name) { return Err(bad("duplicate part name")); }
+        let size = json_num(&seg, "size").ok_or_else(|| bad("a part has no size"))?;
+        let sha = json_field(&seg, "sha256").ok_or_else(|| bad("a part has no sha256"))?;
+        parts.push(SplitPart { name, size, sha });
+    }
+    if parts.is_empty() { return Err(bad("parts list is empty")); }
+    if parts.iter().map(|p| p.size).sum::<u64>() != want_size {
+        return Err(bad("part sizes do not add up to the archive size"));
+    }
+    let dir = Path::new(card).parent().filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let out_path = out.map(PathBuf::from).unwrap_or_else(|| dir.join(&base));
+    if out_path.exists() { return Err((1, format!("refusing to overwrite {}", out_path.display()))); }
+    let tmp_path = out_path.with_extension(format!("joining-{}", std::process::id()));
+    if tmp_path.exists() { return Err((1, format!("refusing to overwrite {}", tmp_path.display()))); }
+    let mut joined = match fs::OpenOptions::new().write(true).create_new(true).open(&tmp_path) {
+        Ok(f) => f,
+        Err(e) => return Err((1, format!("cannot create {}: {e}", tmp_path.display()))),
+    };
+    let mut whole = Sha256::new();
+    let mut total = 0u64;
+    let mut failure: Option<(i32, String)> = None;
+    for part in &parts {
+        let path = dir.join(&part.name);
+        let mut file = match fs::File::open(&path) {
+            Ok(f) => f,
+            Err(_) => { failure = Some((1, format!("missing part: {}", path.display()))); break; }
+        };
+        let mut hasher = Sha256::new();
+        let mut buf = [0u8; 8192];
+        loop {
+            match file.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    hasher.update(&buf[..n]); whole.update(&buf[..n]); total += n as u64;
+                    if let Err(e) = joined.write_all(&buf[..n]) {
+                        failure = Some((1, format!("cannot write {}: {e}", tmp_path.display()))); break;
+                    }
+                }
+                Err(e) => { failure = Some((1, format!("cannot read {}: {e}", path.display()))); break; }
+            }
+        }
+        if failure.is_some() { break; }
+        if hasher.finish() != part.sha {
+            failure = Some((1, format!("part {} does not match its card hash; nothing joined", part.name)));
+            break;
+        }
+    }
+    drop(joined);
+    if failure.is_none() && (total != want_size || whole.finish() != want_sha) {
+        failure = Some((1, "joined bytes do not match the card; nothing joined".into()));
+    }
+    if let Some(e) = failure {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+    fs::rename(&tmp_path, &out_path)
+        .map_err(|e| { let _ = fs::remove_file(&tmp_path); (1, format!("cannot finish {}: {e}", out_path.display())) })?;
+    Ok((out_path.display().to_string(), total))
+}
+
 fn usage() {
     println!("flarium-archive {VERSION} -- Flair Archive\n\
 usage: flarium-archive [--window [archive]]\n\
@@ -1360,6 +1542,8 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive find <archive> <text...> [--json]\n\
        flarium-archive checksums <archive> [--json]\n\
        flarium-archive verify <archive> <card> [--json]\n\
+       flarium-archive split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]\n\
+       flarium-archive join <card.split.json> [--out <path>] [--json]\n\
        flarium-archive extract <archive> [dest]\n\
        flarium-archive extract <archive> --only <entry> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
@@ -1587,6 +1771,90 @@ fn main() {
                     Ok(true) => 0,
                     Ok(false) => 1,
                     Err((code, e)) => { eprintln!("flarium-archive: {e}"); code }
+                }
+            }
+        },
+        Some("split") => {
+            let mut size: Option<u64> = None;
+            let mut out_dir: Option<String> = None;
+            let mut json = false;
+            let mut archive: Option<String> = None;
+            let mut code = 0;
+            let mut i = 1;
+            while i < args.len() {
+                let a = &args[i];
+                if a == "--json" { json = true; i += 1; }
+                else if a == "--size" || a.starts_with("--size=") {
+                    let v = if a == "--size" { i += 1; args.get(i).cloned() } else { Some(a[7..].to_string()) };
+                    match v.as_deref().and_then(parse_part_size) {
+                        Some(n) if size.is_none() => size = Some(n),
+                        _ => { eprintln!("flarium-archive: split needs one valid --size like 700MB"); code = 2; break; }
+                    }
+                    i += 1;
+                } else if a == "--out" || a.starts_with("--out=") {
+                    let v = if a == "--out" { i += 1; args.get(i).cloned() } else { Some(a[6..].to_string()) };
+                    match v { Some(d) if out_dir.is_none() && !d.is_empty() => out_dir = Some(d),
+                        _ => { eprintln!("flarium-archive: split --out needs one folder"); code = 2; break; } }
+                    i += 1;
+                } else if a.starts_with("--") { eprintln!("flarium-archive: unknown option: {a}"); code = 2; break; }
+                else if archive.is_none() { archive = Some(a.clone()); i += 1; }
+                else { eprintln!("flarium-archive: split takes one archive"); code = 2; break; }
+            }
+            if code != 0 { code } else {
+                match (archive, size) {
+                    (Some(archive), Some(size)) => match split_archive(&archive, size, out_dir.as_deref()) {
+                        Ok((card, parts, total, sha)) => {
+                            if json {
+                                let mut s = format!("{{\"archive\":{},\"archive_sha256\":{},\"size\":{},\"part_size\":{},\"card\":{},\"parts\":[",
+                                    json_escape(&archive), json_escape(&sha), total, size, json_escape(&card));
+                                for (i, p) in parts.iter().enumerate() {
+                                    if i > 0 { s.push(','); }
+                                    s.push_str(&format!("{{\"name\":{},\"size\":{},\"sha256\":{}}}",
+                                        json_escape(&p.name), p.size, json_escape(&p.sha)));
+                                }
+                                s.push_str("]}"); println!("{s}");
+                            } else {
+                                for p in &parts { println!("{} ({} bytes)", p.name, p.size); }
+                                println!("split {archive} into {} part{}; rejoin card: {card} (original kept)",
+                                    parts.len(), if parts.len() == 1 { "" } else { "s" });
+                            }
+                            0
+                        }
+                        Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                    },
+                    _ => { eprintln!("flarium-archive: split needs an archive and --size like 700MB"); 2 }
+                }
+            }
+        },
+        Some("join") => {
+            let mut out: Option<String> = None;
+            let mut json = false;
+            let mut card: Option<String> = None;
+            let mut code = 0;
+            let mut i = 1;
+            while i < args.len() {
+                let a = &args[i];
+                if a == "--json" { json = true; i += 1; }
+                else if a == "--out" || a.starts_with("--out=") {
+                    let v = if a == "--out" { i += 1; args.get(i).cloned() } else { Some(a[6..].to_string()) };
+                    match v { Some(d) if out.is_none() && !d.is_empty() => out = Some(d),
+                        _ => { eprintln!("flarium-archive: join --out needs one path"); code = 2; break; } }
+                    i += 1;
+                } else if a.starts_with("--") { eprintln!("flarium-archive: unknown option: {a}"); code = 2; break; }
+                else if card.is_none() { card = Some(a.clone()); i += 1; }
+                else { eprintln!("flarium-archive: join takes one card"); code = 2; break; }
+            }
+            if code != 0 { code } else {
+                match card {
+                    Some(card) => match join_parts(&card, out.as_deref()) {
+                        Ok((path, bytes)) => {
+                            if json { println!("{{\"joined\":{},\"size\":{}}}", json_escape(&path), bytes); }
+                            else { println!("joined {card} -> {path} ({bytes} bytes, hash checked)"); }
+                            0
+                        }
+                        Err((code, e)) => { eprintln!("flarium-archive: {e}"); code }
+                    },
+                    None => { eprintln!("flarium-archive: join needs a split card"); 2 }
                 }
             }
         },

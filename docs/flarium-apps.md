@@ -498,6 +498,16 @@ hashed-ness-flipped entries are each named, mismatch exits 1, a
 malformed card exits 2 naming the line, a `--json` card is refused
 with the plain-card fix, and a plain sha256sum-style list verifies
 entries only and says so),
+`split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]` (split
+for a small USB stick: numbered `.part001` pieces plus a
+`.split.json` rejoin card carrying per-part and whole-archive SHA-256;
+the original is only read and existing parts or cards are never
+overwritten),
+`join <card.split.json> [--out <path>] [--json]` (the other half: every
+part is size- and hash-checked and the joined bytes must match the
+card before the output appears by rename; a corrupt or missing part
+joins nothing, plain file names only, existing outputs never
+overwritten),
 `extract <archive> [dest]`,
 `extract <archive> --only <entry> [dest]` (extracts just that entry with its
 directory path kept; a dest with no trailing slash that is not an existing
