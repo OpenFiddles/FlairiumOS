@@ -257,7 +257,9 @@ Ember), Updates (`flarium-update check`), About, and an honest link
 out to KDE System Settings for the other forty pages during
 transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `night [on|off] [--json]`,
-`battery-saver [on|off] [--json]`, `support-card [--json]`, `update`.
+`battery-saver [on|off] [--json]`, `motion [full|reduced] [--json]`,
+`nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json]`,
+`support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
 `~/.config/flarium/settings.conf` as `APPEARANCE=ember` or
@@ -337,10 +339,21 @@ one. Bad values exit 2 and change nothing. The window bridge accepts
 yet, and the honest limits from battery-saver still apply (QML/KWin do
 not read `MOTION=reduced` yet, nothing reads `UPDATE_NUDGES` yet).
 
+**Text size step.** `flarium-settings text-size [100|125|150] [--json]`
+(a trailing `%` is accepted) records `TEXT_SIZE` in `settings.conf` for
+little screens, with read-back like every other toggle: no argument
+shows the step (`100% (default)` when unrecorded), `--json` prints
+`{"text_size":125}`. In-between or junk values exit 2 and change
+nothing; a junk stored value reads `unknown` / `null` and is never
+echoed. The step also appears in `show`, `show --json` (`textSize`),
+the support card, and the window bridge accepts a `text-size` action.
+Honest limit: recorded first, like `MOTION` — the window and apps do
+not scale from `TEXT_SIZE` yet.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
-`nudges`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
+`nudges`, `textSize`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
 `running`, `mode` and `currentTemperature`. Both outputs come from the
 same read, so they cannot disagree; plain `show` keeps its text lines
 byte for byte. A setting that cannot be read (including a missing
@@ -351,7 +364,7 @@ with exit 2.
 **Support card.** `flarium-settings support-card [--json]` prints a
 paste-safe "about this machine" card for help questions: OS, Settings
 version, arch, kernel release, desktop profile, appearance, night
-colour and the recorded build name/id/commit/date. Only allow-listed,
+colour, text size and the recorded build name/id/commit/date. Only allow-listed,
 sanitised values appear — never a username, hostname, home path,
 address, serial or free-form config value; anything unsafe or missing
 reads `unknown` / `not recorded`, never a guess.

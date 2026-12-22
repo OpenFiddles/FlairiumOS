@@ -189,6 +189,53 @@ fn nudges_setting() -> String {
     nudges_read().unwrap_or_else(|| "on".into())
 }
 
+// Text size step for little screens: 100 / 125 / 150 percent. Recorded
+// honestly first, like MOTION -- the window and apps do not scale from
+// TEXT_SIZE yet, and we do not claim they do. Junk stored values read
+// back as unknown and are never echoed.
+fn text_size_read() -> Option<u32> {
+    match read_key(&settings_file(), "TEXT_SIZE").as_deref() {
+        Some("100") => Some(100),
+        Some("125") => Some(125),
+        Some("150") => Some(150),
+        _ => None,
+    }
+}
+
+fn text_size_recorded() -> bool {
+    read_key(&settings_file(), "TEXT_SIZE").is_some()
+}
+
+fn set_text_size(value: &str) -> Result<String, String> {
+    let value = match value.trim_end_matches('%') {
+        "100" => "100",
+        "125" => "125",
+        "150" => "150",
+        _ => return Err("text-size needs 100, 125 or 150".into()),
+    };
+    write_key(&settings_file(), "TEXT_SIZE", value)
+        .map_err(|e| format!("cannot save settings: {e}"))?;
+    Ok(format!("text size: {value}%"))
+}
+
+fn cmd_text_size(json: bool) -> i32 {
+    match text_size_read() {
+        Some(n) => {
+            if json { println!("{{\"text_size\":{n}}}"); }
+            else { println!("text size: {n}%"); }
+        }
+        None if text_size_recorded() => {
+            if json { println!("{{\"text_size\":null}}"); }
+            else { println!("text size: unknown (recorded value is not 100, 125 or 150)"); }
+        }
+        None => {
+            if json { println!("{{\"text_size\":100}}"); }
+            else { println!("text size: 100% (default)"); }
+        }
+    }
+    0
+}
+
 // Battery-saver profile: one toggle. Turning it on calms motion and quiets
 // update nudges, first remembering the owner's own choices; turning it off
 // puts those exact choices back. Night colour is left alone on purpose --
@@ -621,6 +668,11 @@ fn support_card() -> Vec<(String, String)> {
         ("appearance".into(), one_of(Some(appearance()), &["ember", "breeze"])),
         ("night".into(), one_of(Some(night()), &["on", "off"])),
         ("battery-saver".into(), one_of(Some(battery_saver()), &["on", "off"])),
+        ("text-size".into(), match text_size_read() {
+            Some(n) => format!("{n}"),
+            None if text_size_recorded() => "unknown".into(),
+            None => "100".into(),
+        }),
     ];
     for (label, key) in [("build name", "NAME"), ("build id", "ID"),
         ("build commit", "COMMIT"), ("build date", "DATE")] {
@@ -661,6 +713,7 @@ struct ShowRead {
     battery_saver: Option<String>,
     motion: Option<String>,
     nudges: Option<String>,
+    text_size: Option<String>,
     profile: Option<String>,
     kwin: Option<Result<KWinNight, String>>,
 }
@@ -674,6 +727,7 @@ fn show_read() -> ShowRead {
         battery_saver: battery_saver_read(),
         motion: motion_read(),
         nudges: nudges_read(),
+        text_size: text_size_read().map(|n| n.to_string()),
         profile: read_key(&setup_conf(), "DESKTOP_PROFILE"),
         kwin,
     }
@@ -693,6 +747,7 @@ fn show() {
     println!("colour scheme: {}", scheme);
     println!("night: {}", night);
     println!("battery-saver: {} (motion {}, update nudges {})", battery, motion, nudges);
+    println!("text size: {}%", read.text_size.clone().unwrap_or_else(|| "100".into()));
     if let Some(kwin) = &read.kwin {
         match kwin {
             Ok(st) => println!(
@@ -734,6 +789,7 @@ fn show_json() -> i32 {
         format!("\"batterySaver\":{}", json_opt(&read.battery_saver)),
         format!("\"motion\":{}", json_opt(&read.motion)),
         format!("\"nudges\":{}", json_opt(&read.nudges)),
+        format!("\"textSize\":{}", json_opt(&read.text_size)),
         format!("\"profile\":{}", json_opt(&read.profile)),
     ];
     if let Some(kwin) = &read.kwin {
@@ -770,6 +826,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings battery-saver [on|off] [--json]\n\
        flarium-settings motion [full|reduced] [--json]\n\
        flarium-settings nudges [on|quiet] [--json]\n\
+       flarium-settings text-size [100|125|150] [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -895,6 +952,10 @@ fn action_response(raw: &str) -> String {
         "nudges" => match set_nudges(&value) {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Update nudges change to '{value}' failed: {e}")),
+        },
+        "text-size" => match set_text_size(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Text size change to '{value}' failed: {e}")),
         },
         "updates" => run_capture("flarium-update", &["check"]),
         "wallpaper" => match wallpaper_path() {
@@ -1179,6 +1240,15 @@ fn main() {
                 Err(e) => { eprintln!("flarium-settings: nudges {v} FAILED: {e}"); 2 }
             },
             _ => { eprintln!("flarium-settings: nudges takes on, quiet or --json"); 2 }
+        },
+        Some("text-size") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_text_size(false),
+            Some("--json") if args.len() == 2 => cmd_text_size(true),
+            Some(v) if args.len() == 2 => match set_text_size(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => { eprintln!("flarium-settings: text-size {v} FAILED: {e}"); 2 }
+            },
+            _ => { eprintln!("flarium-settings: text-size takes 100, 125, 150 or --json"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),
