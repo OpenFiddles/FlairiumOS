@@ -10,9 +10,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Apply patch and commit
+      - name: Repair chunks, apply patch and commit
         run: |
           set -euo pipefail
+          python3 - <<'PYEOF'
+          p3 = '.fb_tmp/patch.03'
+          s = open(p3).read()
+          s = s.replace(r'\n+', '\\' + '\n' + '+', 1)
+          s = s.replace(r'\n \"bridgePort', '\\' + '\n' + r' \"bridgePort', 1)
+          s = s.replace(r'\n \"autotestAction2', '\\' + '\n' + r' \"autotestAction2', 1)
+          open(p3, 'w').write(s)
+          p5 = '.fb_tmp/patch.05'
+          s = open(p5).read()
+          if s.endswith('\n+'):
+              s = s[:-1]
+          open(p5, 'w').write(s)
+          PYEOF
           cat .fb_tmp/patch.* > /tmp/fix.patch
           git apply --whitespace=nowarn /tmp/fix.patch
           rm -rf .fb_tmp .github/workflows/tmp-apply-fix.yml
