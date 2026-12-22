@@ -258,8 +258,8 @@ out to KDE System Settings for the other forty pages during
 transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `night [on|off] [--json]`,
 `battery-saver [on|off] [--json]`, `motion [full|reduced] [--json]`,
-`nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json]`,
-`cursor-size [24|32|48] [--json]`,
+`nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json] [--dry-run]`,
+`cursor-size [24|32|48] [--json] [--dry-run]`,
 `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
@@ -340,27 +340,49 @@ one. Bad values exit 2 and change nothing. The window bridge accepts
 yet, and the honest limits from battery-saver still apply (QML/KWin do
 not read `MOTION=reduced` yet, nothing reads `UPDATE_NUDGES` yet).
 
-**Text size step.** `flarium-settings text-size [100|125|150] [--json]`
-(a trailing `%` is accepted) records `TEXT_SIZE` in `settings.conf` for
-little screens, with read-back like every other toggle: no argument
-shows the step (`100% (default)` when unrecorded), `--json` prints
-`{"text_size":125}`. In-between or junk values exit 2 and change
-nothing; a junk stored value reads `unknown` / `null` and is never
-echoed. The step also appears in `show`, `show --json` (`textSize`),
-the support card, and the window bridge accepts a `text-size` action.
-Honest limit: recorded first, like `MOTION` — the window and apps do
-not scale from `TEXT_SIZE` yet.
+**Text size step.** `flarium-settings text-size [100|125|150] [--json]
+[--dry-run]` (a trailing `%` is accepted) records `TEXT_SIZE` in
+`settings.conf` and applies the step for real: it scales the point size
+of `font`, `smallFont`, `toolbarFont`, `menuFont`, `activeFont` and
+`fixed` under `[General]` in `~/.config/kdeglobals`, keeping each family
+and the rest of the KDE field list exactly as it was. The original sizes
+are saved once in `settings.conf` as `TEXT_SIZE_BASE`, so `100` puts the
+original numbers back. When `kwriteconfig6` or `kwriteconfig5` exists it
+is used (the way `night` uses it); otherwise the ini file is written
+directly. Every entry is read back after the write; if any did not land,
+the command names that entry, prints FAILED and exits non-zero, and does
+not record the step as applied. No argument shows the step (`100%
+(default)` when unrecorded), `--json` prints `{"text_size":125}`;
+`text-size 125 --json` prints the applied result (`text_size`, `applied`,
+`dry_run`, `file`, `written`, `restart_needed`, `message`), and
+`--dry-run` says which file and keys it would change without writing
+anything. In-between or junk values exit 2 and change nothing; a junk
+stored value reads `unknown` / `null` and is never written or echoed.
+The step also appears in `show`, `show --json` (`textSize`), the support
+card, and the window bridge accepts a `text-size` action and reports the
+applied result. Honest limit: a running Plasma session may keep the old
+fonts until it restarts — saved and applied to the settings files;
+restart Plasma to see it everywhere.
 
-**Cursor size step.** `flarium-settings cursor-size [24|32|48] [--json]`
-(a trailing `px` is accepted) records `CURSOR_SIZE` in `settings.conf`
-for TV distance and little screens, with the same read-back rules:
-`24px (default)` when unrecorded, `--json` prints `{"cursor_size":32}`,
-in-between or junk values exit 2 and change nothing, and a junk stored
-value reads `unknown` / `null` and is never echoed. The step also
-appears in `show`, `show --json` (`cursorSize`), the support card, and
-the window bridge accepts a `cursor-size` action. Honest limit:
-recorded first — the compositor does not resize the pointer from
-`CURSOR_SIZE` yet.
+**Cursor size step.** `flarium-settings cursor-size [24|32|48] [--json]
+[--dry-run]` (a trailing `px` is accepted) records `CURSOR_SIZE` in
+`settings.conf` and writes `cursorSize` under `[Mouse]` in
+`~/.config/kcminputrc`, using `kwriteconfig6`/`kwriteconfig5` when
+present and writing the ini file directly otherwise, then reads it back
+and fails loudly with the entry named if it did not land. `24px` is the
+default: when no step was ever applied the command says so and writes
+nothing. No argument shows the step (`24px (default)` when unrecorded),
+`--json` prints `{"cursor_size":32}`; `cursor-size 32 --json` prints the
+applied result (`cursor_size`, `applied`, `dry_run`, `file`, `written`,
+`restart_needed`, `message`), and `--dry-run` says which file and key it
+would change without writing anything. In-between or junk values exit 2
+and change nothing, and a junk stored value reads `unknown` / `null` and
+is never written or echoed. The step also appears in `show`, `show
+--json` (`cursorSize`), the support card, and the window bridge accepts a
+`cursor-size` action and reports the applied result. Honest limit: a
+running Plasma session may keep the old pointer until it restarts —
+saved and applied to the settings files; restart Plasma to see it
+everywhere.
 
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
@@ -376,7 +398,9 @@ with exit 2.
 **Support card.** `flarium-settings support-card [--json]` prints a
 paste-safe "about this machine" card for help questions: OS, Settings
 version, arch, kernel release, desktop profile, appearance, night
-colour, text size and the recorded build name/id/commit/date. Only allow-listed,
+colour, text size, cursor size, a fixed note that the size steps apply
+to the settings files and need a Plasma restart to show everywhere, and
+the recorded build name/id/commit/date. Only allow-listed,
 sanitised values appear — never a username, hostname, home path,
 address, serial or free-form config value; anything unsafe or missing
 reads `unknown` / `not recorded`, never a guess.

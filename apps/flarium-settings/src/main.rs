@@ -11,6 +11,7 @@ use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +40,13 @@ fn kdeglobals_file() -> PathBuf {
 fn kwinrc_file() -> PathBuf {
     home_file(".config/kwinrc")
 }
+
+fn kcminputrc_file() -> PathBuf {
+    home_file(".config/kcminputrc")
+}
+
+const FONT_KEYS: [&str; 6] = ["font", "smallFont", "toolbarFont", "menuFont", "activeFont", "fixed"];
+const RESTART_LINE: &str = "restart Plasma to see it everywhere";
 
 fn setup_conf() -> PathBuf {
     PathBuf::from(env::var("FLARIUM_SETUP_CONF").unwrap_or_else(|_| "/etc/flarium/setup.conf".into()))
@@ -99,34 +107,148 @@ fn read_ini(path: &PathBuf, group: &str, key: &str) -> Option<String> {
 fn set_ini(path: &PathBuf, group: &str, key: &str, value: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() { fs::create_dir_all(parent)?; }
     let text = fs::read_to_string(path).unwrap_or_default();
-    let mut lines: Vec<String> = Vec::new();
-    let mut section = String::new();
-    let mut group_found = false;
-    let mut group_written = false;
-    for line in text.lines() {
-        let t = line.trim();
+    let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+    let mut group_start: Option<usize> = None;
+    let mut group_end = lines.len();
+    for i in 0..lines.len() {
+        let t = lines[i].trim();
         if t.starts_with('[') && t.ends_with(']') {
-            if section == group && !group_written {
-                lines.push(format!("{key}={value}"));
-                group_written = true;
+            let section = &t[1..t.len() - 1];
+            if let Some(gs) = group_start {
+                if i > gs { group_end = i; break; }
             }
-            section = t[1..t.len() - 1].to_string();
-            if section == group { group_found = true; }
-            lines.push(line.to_string());
-        } else if section == group && t.starts_with(&format!("{key}=")) {
-            lines.push(format!("{key}={value}"));
-            group_written = true;
-        } else {
-            lines.push(line.to_string());
+            if section == group { group_start = Some(i); }
         }
     }
-    if group_found && !group_written {
-        lines.push(format!("{key}={value}"));
-    } else if !group_found {
+    if let Some(gs) = group_start {
+        for line in lines.iter_mut().take(group_end).skip(gs + 1) {
+            if line.trim().starts_with(&format!("{key}=")) {
+                *line = format!("{key}={value}");
+                return fs::write(path, lines.join("\n") + "\n");
+            }
+        }
+        let mut at = group_end;
+        while at > gs + 1 && lines[at - 1].trim().is_empty() { at -= 1; }
+        lines.insert(at, format!("{key}={value}"));
+    } else {
+        if !lines.is_empty() && !lines.last().map(|l| l.trim().is_empty()).unwrap_or(false) {
+            lines.push(String::new());
+        }
         lines.push(format!("[{group}]"));
         lines.push(format!("{key}={value}"));
     }
     fs::write(path, lines.join("\n") + "\n")
+}
+
+fn kwriteconfig_bin() -> Option<&'static str> {
+    let path = env::var_os("PATH")?;
+    for name in ["kwriteconfig6", "kwriteconfig5"] {
+        for dir in env::split_paths(&path) {
+            let candidate = dir.join(name);
+            if let Ok(meta) = fs::metadata(&candidate) {
+                if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
+                    return Some(name);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn write_ini_entry(path: &PathBuf, group: &str, key: &str, value: &str) -> Result<(), String> {
+    if let Some(bin) = kwriteconfig_bin() {
+        let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("kdeglobals");
+        let out = Command::new(bin)
+            .args(["--file", file, "--group", group, "--key", key, "--notify", value])
+            .output()
+            .map_err(|e| format!("cannot run {bin}: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "{bin} {key}={value} failed (exit {}): {}",
+                out.status.code().unwrap_or(1),
+                tool_output(&out)
+            ));
+        }
+        return Ok(());
+    }
+    set_ini(path, group, key, value)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+struct ApplyOutcome {
+    applied: bool,
+    file: String,
+    written: Vec<(String, String)>,
+    restart_needed: bool,
+    message: String,
+}
+
+fn json_written(entries: &[(String, String)]) -> String {
+    let parts: Vec<String> = entries.iter()
+        .map(|(k, v)| format!("{}:{}", json_escape(k), json_escape(v)))
+        .collect();
+    format!("{{{}}}", parts.join(","))
+}
+
+fn json_apply_result(value_key: &str, value_num: u32, out: &ApplyOutcome, dry_run: bool) -> String {
+    format!(
+        "{{\"{value_key}\":{value_num},\"applied\":{},\"dry_run\":{},\"file\":{},\"written\":{},\"restart_needed\":{},\"message\":{}}}",
+        out.applied,
+        dry_run,
+        json_escape(&out.file),
+        json_written(&out.written),
+        out.restart_needed,
+        json_escape(&out.message)
+    )
+}
+
+fn font_parts(value: &str) -> Option<(String, String, String)> {
+    let mut parts = value.splitn(3, ',');
+    let family = parts.next()?.to_string();
+    let size = parts.next()?.to_string();
+    let rest = parts.next().unwrap_or("").to_string();
+    if family.is_empty() || size.is_empty() { return None; }
+    Some((family, size, rest))
+}
+
+fn build_font_value(family: &str, size: &str, rest: &str) -> String {
+    if rest.is_empty() { format!("{family},{size}") } else { format!("{family},{size},{rest}") }
+}
+
+fn format_size(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    if (rounded - rounded.round()).abs() < 0.0001 {
+        format!("{}", rounded.round() as i64)
+    } else {
+        let mut s = format!("{rounded:.2}");
+        while s.ends_with('0') { s.pop(); }
+        if s.ends_with('.') { s.pop(); }
+        s
+    }
+}
+
+fn parse_text_base(raw: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for part in raw.split(';') {
+        if let Some((key, value)) = part.split_once('=') {
+            if FONT_KEYS.contains(&key)
+                && value.parse::<f64>().map(|n| n.is_finite() && n > 0.0).unwrap_or(false)
+            {
+                out.push((key.to_string(), value.to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn serialize_text_base(entries: &[(String, String)]) -> String {
+    entries.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(";")
+}
+
+fn current_font_entries() -> Vec<(String, String)> {
+    FONT_KEYS.iter().filter_map(|key| {
+        read_ini(&kdeglobals_file(), "General", key).map(|value| (key.to_string(), value))
+    }).collect()
 }
 
 fn appearance_raw() -> Option<String> {
@@ -189,10 +311,12 @@ fn nudges_setting() -> String {
     nudges_read().unwrap_or_else(|| "on".into())
 }
 
-// Text size step for little screens: 100 / 125 / 150 percent. Recorded
-// honestly first, like MOTION -- the window and apps do not scale from
-// TEXT_SIZE yet, and we do not claim they do. Junk stored values read
-// back as unknown and are never echoed.
+// Text size step for little screens: 100 / 125 / 150 percent. The step
+// scales the point sizes in ~/.config/kdeglobals [General] (family and the
+// rest of each KDE field list kept exactly), remembers the original sizes
+// once in TEXT_SIZE_BASE so 100 is a real restore, and reads the file back
+// to prove each entry landed. Junk stored values read back as unknown and
+// are never echoed.
 fn text_size_read() -> Option<u32> {
     match read_key(&settings_file(), "TEXT_SIZE").as_deref() {
         Some("100") => Some(100),
@@ -206,16 +330,100 @@ fn text_size_recorded() -> bool {
     read_key(&settings_file(), "TEXT_SIZE").is_some()
 }
 
-fn set_text_size(value: &str) -> Result<String, String> {
-    let value = match value.trim_end_matches('%') {
-        "100" => "100",
-        "125" => "125",
-        "150" => "150",
+fn set_text_size(value: &str, dry_run: bool) -> Result<ApplyOutcome, String> {
+    let step: u32 = match value.trim_end_matches('%') {
+        "100" => 100,
+        "125" => 125,
+        "150" => 150,
         _ => return Err("text-size needs 100, 125 or 150".into()),
     };
-    write_key(&settings_file(), "TEXT_SIZE", value)
-        .map_err(|e| format!("cannot save settings: {e}"))?;
-    Ok(format!("text size: {value}%"))
+    let step_str = step.to_string();
+    let file = kdeglobals_file();
+    let current = current_font_entries();
+    let stored_raw = read_key(&settings_file(), "TEXT_SIZE_BASE");
+    let mut base = stored_raw.as_deref().map(parse_text_base).unwrap_or_default();
+    for (key, value) in &current {
+        if !base.iter().any(|(k, _)| k == key) {
+            if let Some((_family, size, _rest)) = font_parts(value) {
+                base.push((key.clone(), size));
+            }
+        }
+    }
+    let mut targets: Vec<(String, String)> = Vec::new();
+    for (key, value) in &current {
+        let Some((family, size, rest)) = font_parts(value) else {
+            return Err(format!("kdeglobals General {key} is not a KDE font entry: '{value}'"));
+        };
+        let base_size = base.iter().find(|(k, _)| k == key)
+            .map(|(_, s)| s.clone())
+            .unwrap_or_else(|| size.clone());
+        let new_size = if step == 100 {
+            base_size.clone()
+        } else {
+            let base_num: f64 = base_size.parse()
+                .map_err(|_| format!("stored base size for {key} is not a number: '{base_size}'"))?;
+            format_size(base_num * (step as f64) / 100.0)
+        };
+        targets.push((key.clone(), build_font_value(&family, &new_size, &rest)));
+    }
+    if current.is_empty() {
+        if dry_run {
+            return Ok(ApplyOutcome {
+                applied: false,
+                file: file.display().to_string(),
+                written: Vec::new(),
+                restart_needed: false,
+                message: format!("would set text size: {step}%; no font entries in {} to scale, so nothing would be written", file.display()),
+            });
+        }
+        write_key(&settings_file(), "TEXT_SIZE", &step_str)
+            .map_err(|e| format!("cannot save settings: {e}"))?;
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: file.display().to_string(),
+            written: Vec::new(),
+            restart_needed: false,
+            message: format!("text size: {step}% (saved; no font entries in {} to scale, so nothing was applied)", file.display()),
+        });
+    }
+    if dry_run {
+        let planned: Vec<String> = targets.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: file.display().to_string(),
+            written: targets,
+            restart_needed: false,
+            message: format!("would set text size: {step}% in {}: {}", file.display(), planned.join("; ")),
+        });
+    }
+    let base_str = serialize_text_base(&base);
+    if stored_raw.as_deref() != Some(base_str.as_str()) {
+        write_key(&settings_file(), "TEXT_SIZE_BASE", &base_str)
+            .map_err(|e| format!("cannot save text-size base: {e}"))?;
+    }
+    for (key, target) in &targets {
+        write_ini_entry(&file, "General", key, target)
+            .map_err(|e| format!("kdeglobals General {key} did not change: {e}"))?;
+    }
+    for (key, target) in &targets {
+        let got = read_ini(&file, "General", key).unwrap_or_default();
+        if got != *target {
+            return Err(format!(
+                "kdeglobals General {key} did not change: reads '{}' instead of '{}'",
+                if got.is_empty() { "missing" } else { &got },
+                target
+            ));
+        }
+    }
+    write_key(&settings_file(), "TEXT_SIZE", &step_str)
+        .map_err(|e| format!("font sizes applied to kdeglobals, but settings.conf could not be written: {e}"))?;
+    Ok(ApplyOutcome {
+        applied: true,
+        file: file.display().to_string(),
+        written: targets,
+        restart_needed: true,
+        message: format!("text size: {step}% applied to {}; saved and applied to the settings files; {RESTART_LINE}", file.display()),
+    })
 }
 
 fn cmd_text_size(json: bool) -> i32 {
@@ -237,9 +445,10 @@ fn cmd_text_size(json: bool) -> i32 {
 }
 
 // Cursor size step for TV distance and little screens: 24 / 32 / 48 px.
-// Recorded honestly first, like TEXT_SIZE -- the compositor does not
-// resize the pointer from CURSOR_SIZE yet, and we do not claim it does.
-// Junk stored values read back as unknown and are never echoed.
+// Writes [Mouse] cursorSize in ~/.config/kcminputrc and reads it back to
+// prove it landed. 24 is the default: when no step was ever applied it
+// writes nothing and says so. Junk stored values read back as unknown and
+// are never echoed.
 fn cursor_size_read() -> Option<u32> {
     match read_key(&settings_file(), "CURSOR_SIZE").as_deref() {
         Some("24") => Some(24),
@@ -253,16 +462,57 @@ fn cursor_size_recorded() -> bool {
     read_key(&settings_file(), "CURSOR_SIZE").is_some()
 }
 
-fn set_cursor_size(value: &str) -> Result<String, String> {
-    let value = match value.trim_end_matches("px") {
-        "24" => "24",
-        "32" => "32",
-        "48" => "48",
+fn set_cursor_size(value: &str, dry_run: bool) -> Result<ApplyOutcome, String> {
+    let step: u32 = match value.trim_end_matches("px") {
+        "24" => 24,
+        "32" => 32,
+        "48" => 48,
         _ => return Err("cursor-size needs 24, 32 or 48".into()),
     };
-    write_key(&settings_file(), "CURSOR_SIZE", value)
-        .map_err(|e| format!("cannot save settings: {e}"))?;
-    Ok(format!("cursor size: {value}px"))
+    let step_str = step.to_string();
+    let file = kcminputrc_file();
+    if step == 24 && !cursor_size_recorded() {
+        let message = if dry_run {
+            "would set cursor size: 24px is the default; nothing would be written".to_string()
+        } else {
+            "cursor size: 24px (default; no step was applied, so nothing was written)".to_string()
+        };
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: file.display().to_string(),
+            written: Vec::new(),
+            restart_needed: false,
+            message,
+        });
+    }
+    let targets = vec![("cursorSize".to_string(), step_str.clone())];
+    if dry_run {
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: file.display().to_string(),
+            written: targets,
+            restart_needed: false,
+            message: format!("would write [Mouse] cursorSize={step} in {}", file.display()),
+        });
+    }
+    write_ini_entry(&file, "Mouse", "cursorSize", &step_str)
+        .map_err(|e| format!("kcminputrc Mouse cursorSize did not change: {e}"))?;
+    let got = read_ini(&file, "Mouse", "cursorSize").unwrap_or_default();
+    if got != step_str {
+        return Err(format!(
+            "kcminputrc Mouse cursorSize did not change: reads '{}' instead of '{step}'",
+            if got.is_empty() { "missing" } else { &got }
+        ));
+    }
+    write_key(&settings_file(), "CURSOR_SIZE", &step_str)
+        .map_err(|e| format!("cursor size applied to kcminputrc, but settings.conf could not be written: {e}"))?;
+    Ok(ApplyOutcome {
+        applied: true,
+        file: file.display().to_string(),
+        written: targets,
+        restart_needed: true,
+        message: format!("cursor size: {step}px applied to {}; saved and applied to the settings files; {RESTART_LINE}", file.display()),
+    })
 }
 
 fn cmd_cursor_size(json: bool) -> i32 {
@@ -702,6 +952,22 @@ fn one_of(raw: Option<String>, allowed: &[&str]) -> String {
     }
 }
 
+fn text_size_support() -> String {
+    match text_size_read() {
+        Some(n) => format!("{n}"),
+        None if text_size_recorded() => "unknown".into(),
+        None => "100".into(),
+    }
+}
+
+fn cursor_size_support() -> String {
+    match cursor_size_read() {
+        Some(n) => format!("{n}"),
+        None if cursor_size_recorded() => "unknown".into(),
+        None => "24".into(),
+    }
+}
+
 fn support_card() -> Vec<(String, String)> {
     let build = build_file();
     let mut rows: Vec<(String, String)> = vec![
@@ -715,16 +981,9 @@ fn support_card() -> Vec<(String, String)> {
         ("appearance".into(), one_of(Some(appearance()), &["ember", "breeze"])),
         ("night".into(), one_of(Some(night()), &["on", "off"])),
         ("battery-saver".into(), one_of(Some(battery_saver()), &["on", "off"])),
-        ("text-size".into(), match text_size_read() {
-            Some(n) => format!("{n}"),
-            None if text_size_recorded() => "unknown".into(),
-            None => "100".into(),
-        }),
-        ("cursor-size".into(), match cursor_size_read() {
-            Some(n) => format!("{n}"),
-            None if cursor_size_recorded() => "unknown".into(),
-            None => "24".into(),
-        }),
+        ("text-size".into(), text_size_support()),
+        ("cursor-size".into(), cursor_size_support()),
+        ("size-note".into(), "text and cursor sizes apply to the settings files; restart Plasma to see them everywhere".into()),
     ];
     for (label, key) in [("build name", "NAME"), ("build id", "ID"),
         ("build commit", "COMMIT"), ("build date", "DATE")] {
@@ -882,8 +1141,8 @@ usage: flarium-settings [--window]\n\
        flarium-settings battery-saver [on|off] [--json]\n\
        flarium-settings motion [full|reduced] [--json]\n\
        flarium-settings nudges [on|quiet] [--json]\n\
-       flarium-settings text-size [100|125|150] [--json]\n\
-       flarium-settings cursor-size [24|32|48] [--json]\n\
+       flarium-settings text-size [100|125|150] [--json] [--dry-run]\n\
+       flarium-settings cursor-size [24|32|48] [--json] [--dry-run]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -950,10 +1209,11 @@ fn data_json(port: u16, token: &str) -> String {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
     let auto = autotest_on();
     format!(
-        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
 \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
 \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
         json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
+        json_escape(&text_size_support()), json_escape(&cursor_size_support()),
         json_escape(&profile), json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
         port, json_escape(token),
@@ -1010,12 +1270,12 @@ fn action_response(raw: &str) -> String {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Update nudges change to '{value}' failed: {e}")),
         },
-        "text-size" => match set_text_size(&value) {
-            Ok(m) => (true, m),
+        "text-size" => match set_text_size(&value, false) {
+            Ok(out) => (true, out.message),
             Err(e) => (false, format!("Text size change to '{value}' failed: {e}")),
         },
-        "cursor-size" => match set_cursor_size(&value) {
-            Ok(m) => (true, m),
+        "cursor-size" => match set_cursor_size(&value, false) {
+            Ok(out) => (true, out.message),
             Err(e) => (false, format!("Cursor size change to '{value}' failed: {e}")),
         },
         "updates" => run_capture("flarium-update", &["check"]),
@@ -1033,12 +1293,14 @@ fn action_response(raw: &str) -> String {
     let mut message = message;
     if message.len() > 8000 { message.truncate(8000); }
     format!(
-        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
         if ok { "true" } else { "false" },
         json_escape(&message),
         json_escape(&appearance()),
         json_escape(&night()),
         json_escape(&battery_saver()),
+        json_escape(&text_size_support()),
+        json_escape(&cursor_size_support()),
         json_escape(&profile),
         json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
@@ -1223,6 +1485,24 @@ fn open_window() -> i32 {
     }
 }
 
+fn parse_size_args<'a>(args: &'a [String], cmd: &str) -> Result<(Option<&'a str>, bool, bool), String> {
+    let mut json = false;
+    let mut dry = false;
+    let mut value: Option<&str> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--dry-run" => dry = true,
+            s if s.starts_with('-') => return Err(format!("{cmd} does not take {s}")),
+            s => {
+                if value.is_some() { return Err(format!("{cmd} takes one step")); }
+                value = Some(s);
+            }
+        }
+    }
+    Ok((value, json, dry))
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let code = match args.first().map(|s| s.as_str()) {
@@ -1302,23 +1582,51 @@ fn main() {
             },
             _ => { eprintln!("flarium-settings: nudges takes on, quiet or --json"); 2 }
         },
-        Some("text-size") => match args.get(1).map(|s| s.as_str()) {
-            None => cmd_text_size(false),
-            Some("--json") if args.len() == 2 => cmd_text_size(true),
-            Some(v) if args.len() == 2 => match set_text_size(v) {
-                Ok(msg) => { println!("{msg}"); 0 }
-                Err(e) => { eprintln!("flarium-settings: text-size {v} FAILED: {e}"); 2 }
+        Some("text-size") => match parse_size_args(&args[1..], "text-size") {
+            Err(e) => { eprintln!("flarium-settings: {e}"); 2 }
+            Ok((None, json, false)) => cmd_text_size(json),
+            Ok((None, _, true)) => {
+                eprintln!("flarium-settings: text-size --dry-run needs 100, 125 or 150");
+                2
+            }
+            Ok((Some(v), json, dry)) => match set_text_size(v, dry) {
+                Ok(out) => {
+                    if json {
+                        let num: u32 = v.trim_end_matches('%').parse().unwrap_or(0);
+                        println!("{}", json_apply_result("text_size", num, &out, dry));
+                    } else {
+                        println!("{}", out.message);
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("flarium-settings: text-size {v} FAILED: {e}");
+                    if matches!(v.trim_end_matches('%'), "100" | "125" | "150") { 1 } else { 2 }
+                }
             },
-            _ => { eprintln!("flarium-settings: text-size takes 100, 125, 150 or --json"); 2 }
         },
-        Some("cursor-size") => match args.get(1).map(|s| s.as_str()) {
-            None => cmd_cursor_size(false),
-            Some("--json") if args.len() == 2 => cmd_cursor_size(true),
-            Some(v) if args.len() == 2 => match set_cursor_size(v) {
-                Ok(msg) => { println!("{msg}"); 0 }
-                Err(e) => { eprintln!("flarium-settings: cursor-size {v} FAILED: {e}"); 2 }
+        Some("cursor-size") => match parse_size_args(&args[1..], "cursor-size") {
+            Err(e) => { eprintln!("flarium-settings: {e}"); 2 }
+            Ok((None, json, false)) => cmd_cursor_size(json),
+            Ok((None, _, true)) => {
+                eprintln!("flarium-settings: cursor-size --dry-run needs 24, 32 or 48");
+                2
+            }
+            Ok((Some(v), json, dry)) => match set_cursor_size(v, dry) {
+                Ok(out) => {
+                    if json {
+                        let num: u32 = v.trim_end_matches("px").parse().unwrap_or(0);
+                        println!("{}", json_apply_result("cursor_size", num, &out, dry));
+                    } else {
+                        println!("{}", out.message);
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("flarium-settings: cursor-size {v} FAILED: {e}");
+                    if matches!(v.trim_end_matches("px"), "24" | "32" | "48") { 1 } else { 2 }
+                }
             },
-            _ => { eprintln!("flarium-settings: cursor-size takes 24, 32, 48 or --json"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),

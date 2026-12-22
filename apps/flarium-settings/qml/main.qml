@@ -29,6 +29,8 @@ PlasmoidItem {
     function label(action, value) {
         if (action === "appearance") return "setting colour scheme to " + value
         if (action === "night") return "turning night colour " + value
+        if (action === "text-size") return "changing text size to " + value + "%"
+        if (action === "cursor-size") return "changing cursor size to " + value + "px"
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "refresh") return "refreshing values"
@@ -110,6 +112,8 @@ PlasmoidItem {
                     root.appData = {
                         appearance: r.appearance || old.appearance,
                         night: r.night || old.night,
+                        textSize: r.textSize || old.textSize,
+                        cursorSize: r.cursorSize || old.cursorSize,
                         profile: r.profile || old.profile,
                         about: r.about || old.about,
                         wallpaper: r.wallpaper || old.wallpaper,
