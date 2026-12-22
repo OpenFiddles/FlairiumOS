@@ -129,41 +129,64 @@ fn set_ini(path: &PathBuf, group: &str, key: &str, value: &str) -> std::io::Resu
     fs::write(path, lines.join("\n") + "\n")
 }
 
+fn appearance_raw() -> Option<String> {
+    read_key(&settings_file(), "APPEARANCE")
+}
+
 fn appearance() -> String {
-    read_key(&settings_file(), "APPEARANCE").unwrap_or_else(|| "ember".into())
+    appearance_raw().unwrap_or_else(|| "ember".into())
 }
 
 fn expected_scheme(stored: &str) -> &'static str {
     if stored == "breeze" { "BreezeDark" } else { "Flarium" }
 }
 
-fn night() -> String {
+fn night_read() -> Option<String> {
     match read_ini(&kwinrc_file(), "NightColor", "Active") {
-        Some(v) if v.eq_ignore_ascii_case("true") => "on".into(),
-        Some(v) if v.eq_ignore_ascii_case("false") => "off".into(),
-        _ => "off".into(),
+        Some(v) if v.eq_ignore_ascii_case("true") => Some("on".into()),
+        Some(v) if v.eq_ignore_ascii_case("false") => Some("off".into()),
+        _ => None,
+    }
+}
+
+fn night() -> String {
+    night_read().unwrap_or_else(|| "off".into())
+}
+
+fn battery_saver_read() -> Option<String> {
+    match read_key(&settings_file(), "BATTERY_SAVER").as_deref() {
+        Some("on") => Some("on".into()),
+        Some("off") => Some("off".into()),
+        _ => None,
     }
 }
 
 fn battery_saver() -> String {
-    match read_key(&settings_file(), "BATTERY_SAVER").as_deref() {
-        Some("on") => "on".into(),
-        _ => "off".into(),
+    battery_saver_read().unwrap_or_else(|| "off".into())
+}
+
+fn motion_read() -> Option<String> {
+    match read_key(&settings_file(), "MOTION").as_deref() {
+        Some("full") => Some("full".into()),
+        Some("reduced") => Some("reduced".into()),
+        _ => None,
     }
 }
 
 fn motion_setting() -> String {
-    match read_key(&settings_file(), "MOTION").as_deref() {
-        Some("reduced") => "reduced".into(),
-        _ => "full".into(),
+    motion_read().unwrap_or_else(|| "full".into())
+}
+
+fn nudges_read() -> Option<String> {
+    match read_key(&settings_file(), "UPDATE_NUDGES").as_deref() {
+        Some("on") => Some("on".into()),
+        Some("quiet") => Some("quiet".into()),
+        _ => None,
     }
 }
 
 fn nudges_setting() -> String {
-    match read_key(&settings_file(), "UPDATE_NUDGES").as_deref() {
-        Some("quiet") => "quiet".into(),
-        _ => "on".into(),
-    }
+    nudges_read().unwrap_or_else(|| "on".into())
 }
 
 // Battery-saver profile: one toggle. Turning it on calms motion and quiets
@@ -631,17 +654,47 @@ fn wallpaper_path() -> Option<PathBuf> {
     None
 }
 
+struct ShowRead {
+    appearance: Option<String>,
+    colour_scheme: Option<String>,
+    night: Option<String>,
+    battery_saver: Option<String>,
+    motion: Option<String>,
+    nudges: Option<String>,
+    profile: Option<String>,
+    kwin: Option<Result<KWinNight, String>>,
+}
+
+fn show_read() -> ShowRead {
+    let kwin = if kwin_running() { Some(kwin_night_state()) } else { None };
+    ShowRead {
+        appearance: appearance_raw(),
+        colour_scheme: read_ini(&kdeglobals_file(), "General", "ColorScheme"),
+        night: night_read(),
+        battery_saver: battery_saver_read(),
+        motion: motion_read(),
+        nudges: nudges_read(),
+        profile: read_key(&setup_conf(), "DESKTOP_PROFILE"),
+        kwin,
+    }
+}
+
 fn show() {
-    let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full (default)".into());
-    let scheme = read_ini(&kdeglobals_file(), "General", "ColorScheme").unwrap_or_else(|| "missing".into());
+    let read = show_read();
+    let profile = read.profile.clone().unwrap_or_else(|| "full (default)".into());
+    let scheme = read.colour_scheme.clone().unwrap_or_else(|| "missing".into());
+    let appearance = read.appearance.clone().unwrap_or_else(|| "ember".into());
+    let night = read.night.clone().unwrap_or_else(|| "off".into());
+    let battery = read.battery_saver.clone().unwrap_or_else(|| "off".into());
+    let motion = read.motion.clone().unwrap_or_else(|| "full".into());
+    let nudges = read.nudges.clone().unwrap_or_else(|| "on".into());
     println!("Flair Settings {VERSION}");
-    println!("appearance: {}", appearance());
+    println!("appearance: {}", appearance);
     println!("colour scheme: {}", scheme);
-    println!("night: {}", night());
-    println!("battery-saver: {} (motion {}, update nudges {})",
-        battery_saver(), motion_setting(), nudges_setting());
-    if kwin_running() {
-        match kwin_night_state() {
+    println!("night: {}", night);
+    println!("battery-saver: {} (motion {}, update nudges {})", battery, motion, nudges);
+    if let Some(kwin) = &read.kwin {
+        match kwin {
             Ok(st) => println!(
                 "kwin night colour: enabled={} running={} mode={} currentTemperature={}K",
                 st.enabled.map(|b| b.to_string()).unwrap_or_else(|| "?".into()),
@@ -658,10 +711,60 @@ fn show() {
     print!("{}", about_text());
 }
 
+fn json_opt(value: &Option<String>) -> String {
+    match value {
+        Some(v) => json_escape(v),
+        None => "null".into(),
+    }
+}
+
+fn kwin_opt<T: ToString>(value: &Option<T>) -> String {
+    match value {
+        Some(v) => json_escape(&v.to_string()),
+        None => "null".into(),
+    }
+}
+
+fn show_json() -> i32 {
+    let read = show_read();
+    let mut fields = vec![
+        format!("\"appearance\":{}", json_opt(&read.appearance)),
+        format!("\"colorScheme\":{}", json_opt(&read.colour_scheme)),
+        format!("\"night\":{}", json_opt(&read.night)),
+        format!("\"batterySaver\":{}", json_opt(&read.battery_saver)),
+        format!("\"motion\":{}", json_opt(&read.motion)),
+        format!("\"nudges\":{}", json_opt(&read.nudges)),
+        format!("\"profile\":{}", json_opt(&read.profile)),
+    ];
+    if let Some(kwin) = &read.kwin {
+        let (enabled, running, mode, current) = match kwin {
+            Ok(st) => (
+                kwin_opt(&st.enabled),
+                kwin_opt(&st.running),
+                kwin_opt(&st.mode),
+                match st.current {
+                    Some(n) => json_escape(&format!("{n}K")),
+                    None => "null".into(),
+                },
+            ),
+            Err(_) => ("null".into(), "null".into(), "null".into(), "null".into()),
+        };
+        fields.push(format!(
+            "\"kwinNight\":{{\"enabled\":{},\"running\":{},\"mode\":{},\"currentTemperature\":{}}}",
+            enabled, running, mode, current
+        ));
+    }
+    let line = format!("{{{}}}", fields.join(","));
+    if writeln!(std::io::stdout(), "{line}").is_err() {
+        return 1;
+    }
+    0
+}
+
 fn usage() {
     println!("flarium-settings {VERSION} -- Flair Settings\n\
 usage: flarium-settings [--window]\n\
-       flarium-settings show\n\
+       flarium-settings show [--json]\n\
        flarium-settings appearance [ember|breeze] [--json]\n\
        flarium-settings night [on|off] [--json]\n\
        flarium-settings battery-saver [on|off] [--json]\n\
@@ -1005,7 +1108,14 @@ fn main() {
         Some("--window") | Some("window") => open_window(),
         Some("--version") | Some("-V") => { println!("{APP} {VERSION}"); 0 }
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
-        Some("show") => { show(); 0 }
+        Some("show") => match args.get(1).map(|s| s.as_str()) {
+            None => { show(); 0 },
+            Some("--json") if args.len() == 2 => show_json(),
+            Some(other) => {
+                eprintln!("flarium-settings: show does not take {other} (usage: flarium-settings show [--json])");
+                2
+            }
+        },
         Some("appearance") => match args.get(1) {
             None => cmd_appearance(false),
             Some(v) if v == "--json" && args.len() == 2 => cmd_appearance(true),
