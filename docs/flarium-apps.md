@@ -371,7 +371,7 @@ claim `image/png`. PNG files open in Gwenview.
 ## Flair Archive 0.2.0
 
 File cabinet window: drawers, manila folder, extract stamp.
-zip / tar / tar.gz / tar.xz / 7z: list, extract, create, add. Flair Archive
+zip / tar / tar.gz / tar.xz / 7z: list, extract, create, add, remove. Flair Archive
 drives external engines and its AirCake package declares them in
 `requires`: `unzip`, `zip` and `7zip` come from the public index; `tar`,
 `gzip` and `xz` are local `.airp` packages under `packages/local`. AirCake
@@ -398,6 +398,15 @@ and a folder keeps its contents under that name; the archive is replaced with
 one rename only after the new copy is written and checked, so a failure leaves
 the original unchanged; a missing input exits 1 with its path; a name that
 already exists is refused and named unless `--replace` is given),
+`remove <archive> <entry...> [--allow-empty] [--json]` (removes named entries
+from an existing zip, tar, tar.gz, tar.xz or 7z archive; the archive is copied
+to a temp file in the same folder, entries are removed there, the copy is
+listed to prove they are gone and everything else is still present, and only
+then is it swapped in with one rename; the original is never written in place,
+so any failure leaves it unchanged; every missing entry is named and the run is
+refused before anything is touched; emptying the archive is refused unless
+`--allow-empty` is given; a named folder takes its contents with it; `--json`
+prints the removed entries and the remaining count),
 `--window [archive]`, `open <archive>`.
 `flarium-archive.desktop` runs `--window %f`, so double-clicking an archive
 passes its path. The window shows that archive's entries and its EXTRACT

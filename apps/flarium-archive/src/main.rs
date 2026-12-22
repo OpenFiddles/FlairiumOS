@@ -47,7 +47,20 @@ fn entries(archive: &str) -> Result<Vec<String>, String> {
     let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
     if !Path::new(archive).is_file() { return Err(format!("archive not found: {archive}")); }
     let text = match k {
-        "zip" => output_of("unzip", &["-Z1", archive])?,
+        "zip" => match Command::new("unzip").args(["-Z1", archive]).output() {
+            Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
+            Ok(o) => {
+                let out = String::from_utf8_lossy(&o.stdout);
+                let err = String::from_utf8_lossy(&o.stderr);
+                // unzip exits 1 for a valid empty archive with no entries.
+                if out.trim() == "Empty zipfile." || err.contains("zipfile is empty") {
+                    String::new()
+                } else {
+                    return Err(format!("unzip: {}", err.trim()));
+                }
+            }
+            Err(e) => return Err(format!("cannot run unzip: {e}")),
+        },
         "tar" => output_of("tar", &["-tf", archive])?,
         "7z" => {
             let raw = output_of("7z", &["l", "-slt", archive]).or_else(|_| output_of("7zz", &["l", "-slt", archive]))?;
@@ -449,14 +462,14 @@ fn plan_entries(name: &str, src: &Path, out: &mut Vec<String>) -> Result<(), Str
     Ok(())
 }
 
-fn unique_temp_archive(archive: &Path) -> Result<PathBuf, String> {
+fn unique_temp_archive(archive: &Path, tag: &str) -> Result<PathBuf, String> {
     let parent = archive.parent().filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let fname = archive.file_name().and_then(|s| s.to_str())
         .ok_or_else(|| format!("unsupported archive name: {}", archive.display()))?;
     let pid = std::process::id();
     for n in 0..1000u32 {
-        let p = parent.join(format!(".flarium-add-{pid}-{n}-{fname}"));
+        let p = parent.join(format!(".flarium-{tag}-{pid}-{n}-{fname}"));
         if !p.exists() { return Ok(p); }
     }
     Err("cannot create a temporary archive name".into())
@@ -522,7 +535,7 @@ fn add_to_archive(archive: &str, paths: &[String], replace: bool) -> Result<(), 
     }
 
     let work = unique_temp_dir()?;
-    let temp = unique_temp_archive(&abs)?;
+    let temp = unique_temp_archive(&abs, "add")?;
     let temp_s = temp.display().to_string();
     let result = (|| -> Result<(), String> {
         let stage = work.join("stage");
@@ -612,6 +625,150 @@ fn add_to_archive(archive: &str, paths: &[String], replace: bool) -> Result<(), 
     result
 }
 
+struct RemoveOutcome {
+    removed: Vec<String>,
+    remaining: usize,
+}
+
+/// Remove named entries from an existing archive. Copies the archive to a temp
+/// file in the same folder, removes the entries there, lists the copy to prove
+/// the entries are gone and the rest is still present, then swaps it in with
+/// one rename. Missing entries are all named and refused before any copy is
+/// made. Emptying the archive needs --allow-empty. The original is never
+/// written in place, and any failure leaves it untouched.
+fn remove_from_archive(archive: &str, names: &[String], allow_empty: bool) -> Result<RemoveOutcome, String> {
+    if names.is_empty() { return Err("remove needs at least one entry name".into()); }
+    let k = writable_kind(archive).ok_or_else(|| format!(
+        "remove: unsupported archive type: {archive} (can write zip, tar, tar.gz, tar.xz, 7z)"))?;
+    let given = Path::new(archive);
+    if !given.is_file() { return Err(format!("archive not found: {archive}")); }
+    let abs = if given.is_absolute() { given.to_path_buf() } else {
+        env::current_dir().map_err(|e| format!("cannot read current directory: {e}"))?.join(given)
+    };
+
+    // Match every requested name before touching the archive or a temp file.
+    let existing = entries(archive)?;
+    let mut resolved: Vec<String> = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    for name in names {
+        if unsafe_entry(name) {
+            return Err(format!("refused unsafe entry name '{}'", name));
+        }
+        let want = norm_entry(name);
+        if want.is_empty() { return Err(format!("refused unsafe entry name '{}'", name)); }
+        match existing.iter().find(|e| norm_entry(e) == want) {
+            Some(e) => {
+                if !resolved.contains(e) { resolved.push(e.clone()); }
+            }
+            None => {
+                if !missing.iter().any(|m| norm_entry(m) == want) { missing.push(name.clone()); }
+            }
+        }
+    }
+    if !missing.is_empty() {
+        let mut detail = String::new();
+        for m in &missing {
+            let close = close_names(&existing, m);
+            if !close.is_empty() {
+                detail.push_str(&format!("; close names for '{}': {}", m, close.join(", ")));
+            }
+        }
+        return Err(format!("missing {} in {}: {}{}",
+            if missing.len() == 1 { "entry" } else { "entries" },
+            archive, missing.join(", "), detail));
+    }
+
+    // A named folder takes its contents with it; a named file takes only itself.
+    let wanted_norm: Vec<String> = resolved.iter().map(|e| norm_entry(e)).collect();
+    let affected: Vec<String> = existing.iter().filter(|e| {
+        let n = norm_entry(e);
+        wanted_norm.iter().any(|r| n == *r || n.starts_with(&format!("{r}/")))
+    }).cloned().collect();
+    let remaining = existing.len() - affected.len();
+    if remaining == 0 && !allow_empty {
+        return Err(format!(
+            "refused to empty {archive}: all {} entr{} would be removed (use --allow-empty)",
+            existing.len(), if existing.len() == 1 { "y" } else { "ies" }));
+    }
+
+    let work = unique_temp_dir()?;
+    let temp = unique_temp_archive(&abs, "remove")?;
+    let temp_s = temp.display().to_string();
+    let result = (|| -> Result<(), String> {
+        if k == "tar" || k == "tar.gz" || k == "tar.xz" {
+            guard(archive)?;
+            let tree = work.join("tree");
+            fs::create_dir(&tree).map_err(|e| format!("cannot create {}: {e}", tree.display()))?;
+            run_engine("tar", &["-xf", archive, "-C", &tree.display().to_string()])?;
+            for e in &resolved {
+                let rel = norm_entry(e);
+                if rel.is_empty() || unsafe_entry(&rel) {
+                    return Err(format!("refused unsafe entry name '{}'", e));
+                }
+                let target = tree.join(&rel);
+                if target.starts_with(&tree) { remove_any(&target)?; }
+            }
+            let mut top: Vec<String> = fs::read_dir(&tree)
+                .map_err(|e| format!("cannot read {}: {e}", tree.display()))?
+                .flatten().filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+                .collect();
+            top.sort();
+            let flag = match k { "tar.gz" => "-czf", "tar.xz" => "-cJf", _ => "-cf" };
+            let tree_s = tree.display().to_string();
+            if top.is_empty() {
+                run_engine("tar", &[flag, &temp_s, "--files-from", "/dev/null"])?;
+            } else {
+                let mut args: Vec<&str> = vec![flag, &temp_s, "-C", &tree_s, "--"];
+                for n in &top { args.push(n.as_str()); }
+                run_engine("tar", &args)?;
+            }
+        } else {
+            let affected_raw: Vec<&str> = affected.iter().map(|s| s.as_str()).collect();
+            if k == "zip" && remaining == 0 {
+                // zip -d rejects deleting the last entry; write a valid empty zip.
+                let empty_zip: [u8; 22] = [0x50, 0x4b, 0x05, 0x06,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                fs::write(&temp, empty_zip).map_err(|e| format!("cannot write {temp_s}: {e}"))?;
+            } else {
+                fs::copy(&abs, &temp).map_err(|e| format!("cannot copy {archive}: {e}"))?;
+            }
+            if k == "zip" {
+                if remaining > 0 {
+                    let mut args: Vec<&str> = vec!["-d", &temp_s];
+                    for c in &affected_raw { args.push(c); }
+                    run_in("zip", &args, &work)?;
+                }
+            } else {
+                let mut args: Vec<&str> = vec!["d", "-y", &temp_s];
+                for c in &affected_raw { args.push(c); }
+                run_7z_in(&args, &work)?;
+            }
+        }
+
+        let after = entries(&temp_s)?;
+        let after_norm: Vec<String> = after.iter().map(|e| norm_entry(e)).collect();
+        let affected_norm: Vec<String> = affected.iter().map(|e| norm_entry(e)).collect();
+        for e in &affected_norm {
+            if after_norm.iter().any(|n| n == e) {
+                return Err(format!("removed entry '{e}' is still in the checked copy"));
+            }
+        }
+        for e in &existing {
+            let n = norm_entry(e);
+            if affected_norm.iter().any(|a| *a == n) { continue; }
+            if !after_norm.iter().any(|a| *a == n) {
+                return Err(format!("entry '{n}' is missing from the checked copy"));
+            }
+        }
+        fs::rename(&temp, &abs).map_err(|e| format!("cannot replace {archive}: {e}"))?;
+        Ok(())
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temp); }
+    let _ = fs::remove_dir_all(&work);
+    result?;
+    Ok(RemoveOutcome { removed: resolved, remaining })
+}
+
 fn create(out: &str, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() { return Err("create needs at least one path".into()); }
     let lower = out.to_lowercase();
@@ -678,6 +835,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive extract <archive> --only <entry> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
        flarium-archive add <archive> <paths...> [--replace]\n\
+       flarium-archive remove <archive> <entry...> [--allow-empty] [--json]\n\
        flarium-archive --version\n\
 With an archive, the window shows its entries and extracts the whole archive or a selected entry.");
 }
@@ -951,6 +1109,51 @@ fn main() {
                 }
             }
             None => { eprintln!("flarium-archive: add needs an archive and inputs"); 2 }
+        },
+        Some("remove") => match args.get(1) {
+            Some(archive) => {
+                let mut allow_empty = false;
+                let mut json = false;
+                let mut entries: Vec<String> = Vec::new();
+                let mut literal = false;
+                for a in &args[2..] {
+                    if literal { entries.push(a.clone()); }
+                    else if a == "--" { literal = true; }
+                    else if a == "--json" { json = true; }
+                    else if a == "--allow-empty" { allow_empty = true; }
+                    else if a.starts_with("--") {
+                        eprintln!("flarium-archive: unknown option: {a}");
+                        exit(2);
+                    } else { entries.push(a.clone()); }
+                }
+                if entries.is_empty() {
+                    eprintln!("flarium-archive: remove needs an archive and at least one entry");
+                    2
+                } else {
+                    match remove_from_archive(archive, &entries, allow_empty) {
+                        Ok(outcome) => {
+                            if json {
+                                let mut s = format!("{{\"archive\":{},\"removed\":[", json_escape(archive));
+                                for (i, e) in outcome.removed.iter().enumerate() {
+                                    if i > 0 { s.push(','); }
+                                    s.push_str(&json_escape(e));
+                                }
+                                s.push_str(&format!("],\"remaining\":{}}}", outcome.remaining));
+                                println!("{s}");
+                            } else {
+                                for e in &outcome.removed { println!("removed {e}"); }
+                                println!("removed {} entr{} from {} ({} remaining)",
+                                    outcome.removed.len(),
+                                    if outcome.removed.len() == 1 { "y" } else { "ies" },
+                                    archive, outcome.remaining);
+                            }
+                            0
+                        }
+                        Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                    }
+                }
+            }
+            None => { eprintln!("flarium-archive: remove needs an archive and at least one entry"); 2 }
         },
         Some(other) => { eprintln!("flarium-archive: unknown command: {other}"); usage(); 2 }
     };
