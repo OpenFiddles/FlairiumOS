@@ -7,6 +7,7 @@ mod frame;
 mod grid;
 mod png;
 mod redact;
+mod rotate;
 mod portal;
 mod x11;
 use std::env;
@@ -162,6 +163,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot crop <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot frame <in.png> [pad] [out.png]\n\
        flarium-shot grid <in.png> [out.png]\n\
+       flarium-shot rotate <in.png> <90|180|270> [out.png]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -689,6 +691,11 @@ fn main() {
             Some(input) => grid::cmd_grid(
                 std::path::Path::new(input), args.get(2).map(PathBuf::from)),
             None => { eprintln!("usage: flarium-shot grid <in.png> [out.png]"); 2 }
+        },
+        Some("rotate") => match (args.get(1), args.get(2)) {
+            (Some(input), Some(turn)) => rotate::cmd_rotate(
+                std::path::Path::new(input), turn, args.get(3).map(PathBuf::from)),
+            _ => { eprintln!("usage: flarium-shot rotate <in.png> <90|180|270> [out.png]"); 2 }
         },
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }

@@ -467,6 +467,12 @@ shot) into a new `-grid.png` so balance can be checked before sharing;
 original untouched, overwrite refused, and a shot under 9px on a side
 is refused by name because thirds would mean nothing there. The window
 does not offer grid yet — CLI first, same as frame.
+`rotate <in.png> <90|180|270> [out.png]` turns a sideways shot upright
+into a new `-rotated<degrees>.png`, original untouched, overwrite
+refused; quarter turns clockwise only (aliases `right`, `upside-down`,
+`left`), so nothing is ever resampled or blurred, and a 0/360 turn is
+refused by name instead of writing a pointless copy. The window does
+not offer rotate yet — CLI first, same as grid.
 The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
 visibly on stderr — one line per second, then "capturing now" — so
 the scene can be set up before the shutter fires; stdout stays the
