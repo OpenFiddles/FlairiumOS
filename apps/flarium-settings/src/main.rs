@@ -278,6 +278,65 @@ fn cmd_nudges(json: bool) -> i32 {
     0
 }
 
+
+// Appearance / night read-back. Every other toggle answers with no
+// argument (and --json for scripts); these two used to error instead,
+// so a script had to parse `show` or guess. Read-back is allow-listed:
+// a junk stored value reads "unknown" and is never echoed, and the
+// recorded appearance is shown beside the scheme kdeglobals actually
+// names, with a mismatch said plainly instead of papered over.
+fn appearance_setting() -> &'static str {
+    match read_key(&settings_file(), "APPEARANCE").as_deref() {
+        None => "ember",
+        Some("ember") | Some("Ember") => "ember",
+        Some("breeze") | Some("breeze-dark") | Some("Breeze") => "breeze",
+        Some(_) => "unknown",
+    }
+}
+
+fn colour_scheme_setting() -> &'static str {
+    match read_ini(&kdeglobals_file(), "General", "ColorScheme").as_deref() {
+        None => "missing",
+        Some("Flarium") => "Flarium",
+        Some("BreezeDark") => "BreezeDark",
+        Some(_) => "unknown",
+    }
+}
+
+fn cmd_appearance(json: bool) -> i32 {
+    let appearance = appearance_setting();
+    let scheme = colour_scheme_setting();
+    let matches = appearance != "unknown" && scheme == expected_scheme(appearance);
+    if json {
+        println!("{{\"appearance\":{},\"colour_scheme\":{},\"matches\":{}}}",
+            json_escape(appearance), json_escape(scheme), matches);
+    } else {
+        println!("appearance: {appearance}");
+        println!("colour scheme: {scheme}");
+        if !matches {
+            println!("note: recorded appearance and colour scheme do not match yet");
+        }
+    }
+    0
+}
+
+fn cmd_night(json: bool) -> i32 {
+    let state = night();
+    // Mode is only meaningful recorded; junk/missing stays null/unknown.
+    let mode = match read_ini(&kwinrc_file(), "NightColor", "Mode").as_deref() {
+        Some(v) if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()) => Some(v.to_string()),
+        _ => None,
+    };
+    if json {
+        let mode_json = mode.as_deref().map(json_escape).unwrap_or_else(|| "null".into());
+        println!("{{\"night\":{},\"mode\":{}}}", json_escape(&state), mode_json);
+    } else {
+        println!("night: {state}");
+        println!("mode: {}", mode.as_deref().unwrap_or("not recorded"));
+    }
+    0
+}
+
 fn kwin_running() -> bool {
     if let Ok(entries) = fs::read_dir("/proc") {
         for entry in entries.flatten() {
@@ -603,8 +662,8 @@ fn usage() {
     println!("flarium-settings {VERSION} -- Flair Settings\n\
 usage: flarium-settings [--window]\n\
        flarium-settings show\n\
-       flarium-settings appearance ember|breeze\n\
-       flarium-settings night on|off\n\
+       flarium-settings appearance [ember|breeze] [--json]\n\
+       flarium-settings night [on|off] [--json]\n\
        flarium-settings battery-saver [on|off] [--json]\n\
        flarium-settings motion [full|reduced] [--json]\n\
        flarium-settings nudges [on|quiet] [--json]\n\
@@ -948,7 +1007,9 @@ fn main() {
         Some("--help") | Some("-h") | Some("help") => { usage(); 0 }
         Some("show") => { show(); 0 }
         Some("appearance") => match args.get(1) {
-            Some(v) => match set_appearance(v) {
+            None => cmd_appearance(false),
+            Some(v) if v == "--json" && args.len() == 2 => cmd_appearance(true),
+            Some(v) if args.len() == 2 => match set_appearance(v) {
                 Ok(msg) => {
                     let stored = if expected_scheme(&appearance()) == "Flarium" { "ember" } else { "breeze" };
                     println!("appearance: {stored} ({})", expected_scheme(stored));
@@ -965,17 +1026,19 @@ fn main() {
                     if !matches!(v.as_str(), "ember" | "Ember" | "breeze" | "breeze-dark" | "Breeze") { 2 } else { 1 }
                 }
             },
-            None => { eprintln!("flarium-settings: appearance needs ember or breeze"); 2 }
+            _ => { eprintln!("flarium-settings: appearance takes ember, breeze or --json"); 2 }
         },
         Some("night") => match args.get(1) {
-            Some(v) => match set_night(v) {
+            None => cmd_night(false),
+            Some(v) if v == "--json" && args.len() == 2 => cmd_night(true),
+            Some(v) if args.len() == 2 => match set_night(v) {
                 Ok(msg) => { println!("{msg}"); 0 }
                 Err(e) => {
                     eprintln!("flarium-settings: night {v} FAILED: {e}");
                     if !matches!(v.as_str(), "on" | "true" | "1" | "off" | "false" | "0") { 2 } else { 1 }
                 }
             },
-            None => { eprintln!("flarium-settings: night needs on or off"); 2 }
+            _ => { eprintln!("flarium-settings: night takes on, off or --json"); 2 }
         },
         Some("battery-saver") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_battery_saver(false),

@@ -233,7 +233,8 @@ Sidebar categories window. Everyday pages, ours: Appearance
 picker), Night Light (KWin Night Color toggle), Wallpaper (re-apply
 Ember), Updates (`flarium-update check`), About, and an honest link
 out to KDE System Settings for the other forty pages during
-transition. CLI: `show`, `appearance ember|breeze`, `night on|off`,
+transition. CLI: `show`, `appearance [ember|breeze] [--json]`,
+`night [on|off] [--json]`,
 `battery-saver [on|off] [--json]`, `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
@@ -278,6 +279,15 @@ that KWin is not running and the change takes effect at the next KWin
 start. The environment variable `FLARIUM_SETTINGS_APPLY_TOOL` overrides
 the apply tool name; the boot proof uses it only to exercise the real
 missing-tool error path.
+
+**Appearance and night read-back.** `flarium-settings appearance`
+and `flarium-settings night` with no argument report the recorded
+state (`--json` for scripts), like every other toggle — before this
+they errored, so scripts had to parse `show` or guess. Appearance
+shows the recorded choice beside the scheme `kdeglobals` actually
+names and says plainly when they do not match yet; night shows the
+recorded `Active` state and `Mode`. Junk stored values read
+`unknown` / `not recorded` and are never echoed.
 
 **Battery-saver profile.** `flarium-settings battery-saver on|off`
 (no argument shows the state, `--json` for scripts) is one toggle for
