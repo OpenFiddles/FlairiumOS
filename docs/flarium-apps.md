@@ -38,9 +38,19 @@ The Rust backend owns the notes store under
 `delete <id>`, `trash`, `trash --empty [--older-than <days>] [--dry-run] [--json]`, `restore <id|title>`, `pin <id|title>`,
 `unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
-`search <text>`,
+`search <text>`, `replace <old> <new> [--write] [--json]`,
 `stats [id|title] [--json]`, `outline <id|title> [--json]`,
 `--window [file]`, `open <file>`.
+`replace` finds the exact text `<old>` across every live note and
+previews the change without writing; `--write` rewrites the notes that
+hold it, and `--json` gives each affected note's `id`, `title` and
+number of `places` changed (plus totals `changed`, `places` and
+`skippedTrash`). An empty `<old>` or `<old>` equal to `<new>` is
+refused. Only the matched text changes: line endings, trailing
+newlines and every other byte stay as they were, and a note with no
+match is never rewritten. Trashed notes stay out and are counted as
+skipped. Plain text says how many places and notes would change (or
+did change) and how many trashed notes were skipped.
 `outline` lists a long note's markdown headings (`#` to `######`)
 indented by level with 1-based line numbers, so a section is easy to
 jump to; headings inside fenced code blocks, a `#` with no space
