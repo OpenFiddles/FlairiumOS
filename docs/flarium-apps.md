@@ -364,6 +364,12 @@ new `-cropped.png`, original untouched, overwrite refused; a region
 hanging off the edge is clamped and said so, a region missing the image
 entirely is refused by name. The window does not offer crop yet — CLI
 first, same as annotate.
+`frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
+`#a9ddf5` border for sharing into a new `-framed.png`, original
+untouched, overwrite refused; pad defaults to a twentieth of the
+smaller side (8–64 px) and must be 1–256 px when given. Nothing is
+drawn over the shot itself. The window does not offer frame yet — CLI
+first, same as crop.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.

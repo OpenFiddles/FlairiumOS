@@ -3,6 +3,7 @@
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
 mod annotate;
 mod crop;
+mod frame;
 mod png;
 mod redact;
 mod portal;
@@ -115,6 +116,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]\n\
        flarium-shot crop <in.png> <x,y,w,h> [out.png]\n\
+       flarium-shot frame <in.png> [pad] [out.png]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -568,6 +570,12 @@ fn main() {
             (Some(input), Some(region)) => crop::cmd_crop(
                 std::path::Path::new(input), region, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot crop <in.png> <x,y,w,h> [out.png]"); 2 }
+        },
+        Some("frame") => match args.get(1) {
+            Some(input) => frame::cmd_frame(
+                std::path::Path::new(input), args.get(2).map(|s| s.as_str()),
+                args.get(3).map(PathBuf::from)),
+            None => { eprintln!("usage: flarium-shot frame <in.png> [pad] [out.png]"); 2 }
         },
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
