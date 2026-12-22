@@ -36,7 +36,8 @@ The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `restore <id|title>`, `pin <id|title>`,
-`unpin <id|title>`, `duplicate <id|title> [new title]`, `search <text>`,
+`unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
+`search <text>`,
 `stats [id|title] [--json]`, `--window [file]`, `open <file>`.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
@@ -54,7 +55,12 @@ no-op, and trashing a note drops its pin so a later restore never
 resurrects one silently. `duplicate` copies a live note as a template:
 same body, fresh id, original untouched, pin deliberately not copied;
 without a title the copy is "<title> copy", then "copy 2", so titles
-never collide. Trashed notes cannot be duplicated — restore first.
+never collide. Trashed notes cannot be duplicated — restore first. `export` writes
+one live note out as a plain Markdown file (`# <title>` then the body)
+named from the title slug in the output directory (default: current
+directory), so it reads anywhere without FlairiumOS; an existing file
+is never overwritten — the export takes a `-2`, `-3`, … suffix instead.
+Trashed notes cannot be exported either — restore first.
 `flarium-notes.desktop` runs `--window %f`, so opening a text file from the
 file manager passes its path. The window shows the file contents; SAVE FILE
 writes back to that original file, and SAVE TO NOTES stores a copy in the

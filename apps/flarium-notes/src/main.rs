@@ -295,6 +295,38 @@ fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), St
     Ok((id, title))
 }
 
+
+/// Export one live note as a plain Markdown file: "# <title>" then the
+/// body, so it reads anywhere without FlairiumOS. The filename is the
+/// title slug; an existing file is never overwritten -- the export gets
+/// a "-2", "-3", ... suffix instead (create_new, so even a race cannot
+/// clobber). Trashed notes cannot be exported; restore first, so trash
+/// stays trash. Returns the path written.
+fn export_note(key: &str, out_dir: Option<&str>) -> Result<PathBuf, String> {
+    let note = find_note(&load_notes(), key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    let dir = PathBuf::from(out_dir.unwrap_or("."));
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot open export dir: {e}"))?;
+    let mut text = format!("# {}\n\n{}", note.title, note.body);
+    if !text.ends_with('\n') { text.push('\n'); }
+    let base = slug(&note.title);
+    let mut n = 1;
+    loop {
+        let name = if n == 1 { format!("{base}.md") } else { format!("{base}-{n}.md") };
+        let path = dir.join(&name);
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => {
+                use std::io::Write;
+                f.write_all(text.as_bytes())
+                    .map_err(|e| format!("cannot export {}: {e}", note.id))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => { n += 1; }
+            Err(e) => return Err(format!("cannot export {}: {e}", note.id)),
+        }
+    }
+}
+
 /// Word/char/line counts plus a reading-time estimate for a note body.
 /// Reading time assumes 200 words a minute, rounded up to whole seconds;
 /// an empty note honestly reads in 0 seconds, never "<1 min".
@@ -337,6 +369,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes pin <id|title>    (pinned notes list first)\n\
        flarium-notes unpin <id|title>\n\
        flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
+       flarium-notes export <id|title> [output-dir]  (plain .md, never overwrites)\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes --version\n\
@@ -562,6 +595,15 @@ fn main() {
             let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
             match duplicate_note(key, title.as_deref()) {
                 Ok((id, title)) => { println!("duplicated {id}\t{title}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+        Some("export") => {
+            let Some(key) = args.get(1) else {
+                eprintln!("flarium-notes: export needs an id or title"); exit(2);
+            };
+            match export_note(key, args.get(2).map(|s| s.as_str())) {
+                Ok(path) => { println!("exported {}", path.display()); 0 }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
