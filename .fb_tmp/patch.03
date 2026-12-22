@@ -31,9 +31,7 @@
      let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
      let auto = autotest_on();
      format!(
--        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
-+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
- \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\n \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
+-        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\n+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\n \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\n \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
          json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
 +        json_escape(&text_size_support()), json_escape(&cursor_size_support()),
          json_escape(&profile), json_escape(&about_text()),
@@ -147,4 +145,3 @@
 +            Ok((Some(v), json, dry)) => match set_cursor_size(v, dry) {
 +                Ok(out) => {
 +                    if json {
-+
