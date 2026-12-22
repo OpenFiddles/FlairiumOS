@@ -723,6 +723,63 @@ fn reading_label(words: usize, reading_seconds: usize) -> String {
     }
 }
 
+/// Headings in a note body, for a jump-to outline of a long note.
+/// Markdown ATX headings (`#`..`######` + space) only; a `#` with no
+/// space, seven-plus hashes, or an empty heading is plain text, not a
+/// heading. Lines inside a fenced code block (``` or ~~~) never count,
+/// so a shell comment in a pasted script cannot fake a section.
+/// Closing hashes (`## Title ##`) are stripped. Returns
+/// (level, text, 1-based line number) in document order.
+fn note_outline(body: &str) -> Vec<(usize, String, usize)> {
+    let mut out = Vec::new();
+    let mut fence: Option<char> = None;
+    for (i, raw) in body.lines().enumerate() {
+        let line = raw.trim_start_matches(' ');
+        if raw.len() - line.len() > 3 {
+            continue; // indented code block territory, not a heading
+        }
+        let fence_char = if line.starts_with("```") {
+            Some('`')
+        } else if line.starts_with("~~~") {
+            Some('~')
+        } else {
+            None
+        };
+        if let Some(c) = fence_char {
+            match fence {
+                None => fence = Some(c),
+                Some(open) if open == c => fence = None,
+                Some(_) => {} // other fence kind inside a block is content
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        let level = line.bytes().take_while(|b| *b == b'#').count();
+        if level == 0 || level > 6 {
+            continue;
+        }
+        let rest = &line[level..];
+        if !rest.starts_with([' ', '\t']) {
+            continue;
+        }
+        let mut text = rest.trim();
+        // Strip a closing hash run only when a space sets it apart,
+        // so a heading ending in e.g. "C#" keeps its text.
+        if text.ends_with('#') {
+            let bare = text.trim_end_matches('#');
+            if bare.ends_with([' ', '\t']) {
+                text = bare.trim_end();
+            }
+        }
+        if !text.is_empty() {
+            out.push((level, text.to_string(), i + 1));
+        }
+    }
+    out
+}
+
 fn find_note(notes: &[Note], key: &str) -> Option<Note> {
     notes.iter().find(|n| n.id == key)
         .or_else(|| notes.iter().find(|n| n.title.eq_ignore_ascii_case(key)))
@@ -749,6 +806,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
+       flarium-notes outline <id|title> [--json]  (headings + line numbers)\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
 and SAVE TO NOTES copies it into the notebook.");
@@ -1129,6 +1187,34 @@ fn main() {
                     picked.len(), tw, tc, tl, tr);
             } else if key.is_none() {
                 println!("{} notes, {}", picked.len(), reading_label(tw, tr));
+            }
+            0
+        }
+        Some("outline") => {
+            let json = args.iter().any(|a| a == "--json");
+            let Some(key) = args.get(1).filter(|a| a.as_str() != "--json") else {
+                eprintln!("flarium-notes: outline needs a note id or title"); exit(2);
+            };
+            let notes = load_notes();
+            let Some(n) = find_note(&notes, key) else {
+                eprintln!("flarium-notes: note not found: {key}"); exit(1);
+            };
+            let headings = note_outline(&n.body);
+            if json {
+                print!("{{\"id\":{},\"title\":{},\"headings\":[",
+                    json_escape(&n.id), json_escape(&n.title));
+                for (i, (level, text, line)) in headings.iter().enumerate() {
+                    if i > 0 { print!(","); }
+                    print!("{{\"level\":{},\"text\":{},\"line\":{}}}",
+                        level, json_escape(text), line);
+                }
+                println!("]}}");
+            } else if headings.is_empty() {
+                println!("{} has no headings yet (add a line starting with # )", n.title);
+            } else {
+                for (level, text, line) in &headings {
+                    println!("{}{}  (line {})", "  ".repeat(level - 1), text, line);
+                }
             }
             0
         }

@@ -39,7 +39,13 @@ The Rust backend owns the notes store under
 `unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
 `search <text>`,
-`stats [id|title] [--json]`, `--window [file]`, `open <file>`.
+`stats [id|title] [--json]`, `outline <id|title> [--json]`,
+`--window [file]`, `open <file>`.
+`outline` lists a long note's markdown headings (`#` to `######`)
+indented by level with 1-based line numbers, so a section is easy to
+jump to; headings inside fenced code blocks, a `#` with no space
+after it, and empty headings are plain text, not sections, and a note
+with no headings says so plainly.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
 empty note reads in 0 seconds, never "under a minute". The window's
