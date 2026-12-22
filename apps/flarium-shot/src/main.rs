@@ -3,6 +3,7 @@
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
 mod annotate;
 mod crop;
+mod flip;
 mod frame;
 mod grid;
 mod png;
@@ -164,6 +165,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot frame <in.png> [pad] [out.png]\n\
        flarium-shot grid <in.png> [out.png]\n\
        flarium-shot rotate <in.png> <90|180|270> [out.png]\n\
+       flarium-shot flip <in.png> <horizontal|vertical> [out.png]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -696,6 +698,11 @@ fn main() {
             (Some(input), Some(turn)) => rotate::cmd_rotate(
                 std::path::Path::new(input), turn, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot rotate <in.png> <90|180|270> [out.png]"); 2 }
+        },
+        Some("flip") => match (args.get(1), args.get(2)) {
+            (Some(input), Some(axis)) => flip::cmd_flip(
+                std::path::Path::new(input), axis, args.get(3).map(PathBuf::from)),
+            _ => { eprintln!("usage: flarium-shot flip <in.png> <horizontal|vertical> [out.png]"); 2 }
         },
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }

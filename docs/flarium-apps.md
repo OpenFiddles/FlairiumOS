@@ -473,6 +473,11 @@ refused; quarter turns clockwise only (aliases `right`, `upside-down`,
 `left`), so nothing is ever resampled or blurred, and a 0/360 turn is
 refused by name instead of writing a pointless copy. The window does
 not offer rotate yet — CLI first, same as grid.
+`flip <in.png> <horizontal|vertical> [out.png]` mirrors a selfie or
+backwards-text shot into a new `-flippedh.png`/`-flippedv.png`,
+original untouched, overwrite refused; aliases `h`/`mirror` and `v`,
+no resampling, size never changes, bad axes refused by name. The
+window does not offer flip yet — CLI first, same as rotate.
 The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
 visibly on stderr — one line per second, then "capturing now" — so
 the scene can be set up before the shutter fires; stdout stays the
