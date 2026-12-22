@@ -353,6 +353,11 @@ fiery `#f2762e` over a cream halo, brush scaled to the shot) into a new
 `-annotated.png`, original untouched, overwrite refused; endpoints must
 be inside the image and distinct, refused by name otherwise. The window
 does not offer annotate yet — CLI first, same as redact started.
+`crop <in.png> <x,y,w,h> [out.png]` trims a shot to the good part into a
+new `-cropped.png`, original untouched, overwrite refused; a region
+hanging off the edge is clamped and said so, a region missing the image
+entirely is refused by name. The window does not offer crop yet — CLI
+first, same as annotate.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.
