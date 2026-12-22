@@ -391,6 +391,13 @@ zip-bomb-style expansion warned before anything is extracted),
 `find <archive> <text...> [--json]` (read-only, case-insensitive
 entry-name search without extracting; exit 1 when nothing matches,
 unsafe matches flagged),
+`checksums <archive> [--json]` (read-only checksum card: SHA-256 of the
+archive itself plus every file entry, streamed through the engine so
+nothing is extracted; folders, links and other non-files are named but
+not hashed, zip/7z duplicate names are named but not hashed separately
+while tar duplicates hash per occurrence, unsafe entries are flagged,
+and a streamed byte count that disagrees with the recorded size fails
+the card instead of printing an untrustworthy hash),
 `extract <archive> [dest]`,
 `extract <archive> --only <entry> [dest]` (extracts just that entry with its
 directory path kept; a dest with no trailing slash that is not an existing

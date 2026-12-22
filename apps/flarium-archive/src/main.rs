@@ -4,6 +4,7 @@
 //! Extraction is traversal-guarded before anything is unpacked. Std-only Rust.
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -97,7 +98,7 @@ fn guard(archive: &str) -> Result<Vec<String>, String> {
     Ok(list)
 }
 
-struct PeekEntry { name: String, size: Option<u64> }
+struct PeekEntry { name: String, size: Option<u64>, kind: &'static str }
 
 fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
     let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
@@ -116,7 +117,34 @@ fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
                 let rest = t[at..].trim_start();
                 let mut it = rest.splitn(3, char::is_whitespace).filter(|x| !x.is_empty());
                 let _ = it.next(); let _ = it.next();
-                if let Some(name) = it.next() { out.push(PeekEntry { name: name.trim().to_string(), size: Some(size) }); }
+                if let Some(name) = it.next() {
+                    let name = name.trim().to_string();
+                    let kind = if name.ends_with('/') { "folder" } else { "file" };
+                    out.push(PeekEntry { name, size: Some(size), kind });
+                }
+            }
+            // unzip -l hides unix modes, so a stored symlink would look like
+            // a file whose bytes are its target path. Overlay the mode
+            // column from unzip -Z -l when its row count lines up exactly;
+            // if it does not, kinds stay as guessed above, never invented.
+            if let Ok(zinfo) = output_of("unzip", &["-Z", "-l", archive]) {
+                let modes: Vec<char> = zinfo.lines().filter_map(|line| {
+                    let mode = line.split_whitespace().next()?;
+                    let mut chars = mode.chars();
+                    let first = chars.next()?;
+                    if mode.len() == 10 && "-dlbcps?".contains(first)
+                        && chars.all(|c| "rwxStTs-".contains(c)) { Some(first) } else { None }
+                }).collect();
+                if modes.len() == out.len() {
+                    for (entry, mode) in out.iter_mut().zip(modes) {
+                        // '?' means the zip recorded no unix type; keep
+                        // the name-based guess instead of inventing one.
+                        entry.kind = match mode {
+                            '-' => "file", 'd' => "folder", 'l' => "link",
+                            '?' => entry.kind, _ => "other",
+                        };
+                    }
+                }
             }
         }
         "tar" => {
@@ -131,25 +159,35 @@ fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
                     if c.is_whitespace() && !line[..i].ends_with(char::is_whitespace) { seen += 1; if seen == 5 { idx = i; break; } }
                 }
                 if idx == 0 { continue; }
-                let name = line[idx..].trim().split(" -> ").next().unwrap_or("").to_string();
-                if !name.is_empty() { out.push(PeekEntry { name, size: Some(size) }); }
+                let raw_name = line[idx..].trim();
+                let name = raw_name.split(" -> ").next().unwrap_or("")
+                    .split(" link to ").next().unwrap_or("").to_string();
+                let kind = match fields[0].chars().next() {
+                    Some('-') => "file", Some('d') => "folder",
+                    Some('l') | Some('h') => "link", _ => "other",
+                };
+                if !name.is_empty() { out.push(PeekEntry { name, size: Some(size), kind }); }
             }
         }
         "7z" => {
             let raw = output_of("7z", &["l", "-slt", archive]).or_else(|_| output_of("7zz", &["l", "-slt", archive]))?;
-            let (mut name, mut size) = (None::<String>, None::<u64>);
+            let (mut name, mut size, mut kind) = (None::<String>, None::<u64>, "file");
             for line in raw.lines().chain([""]) {
                 if let Some(v) = line.strip_prefix("Path = ") {
                     if let Some(n) = name.take() {
-                        if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size }); }
+                        if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size, kind }); }
                     }
-                    name = Some(v.trim().to_string()); size = None;
+                    name = Some(v.trim().to_string()); size = None; kind = "file";
                 } else if let Some(v) = line.strip_prefix("Size = ") {
                     size = v.trim().parse::<u64>().ok();
+                } else if line.strip_prefix("Folder = ").is_some_and(|v| v.trim() == "+") {
+                    kind = "folder";
+                } else if line.strip_prefix("Attributes = ").is_some_and(|v| v.trim_start().starts_with('l')) {
+                    kind = "link";
                 }
             }
             if let Some(n) = name {
-                if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size }); }
+                if n != archive && n != archive.trim_start_matches("./") { out.push(PeekEntry { name: n, size, kind }); }
             }
         }
         _ => return Err("unsupported".into()),
@@ -234,6 +272,195 @@ fn find_entries(archive: &str, query: &str, json: bool) -> Result<usize, String>
         println!("{} of {} entries match \"{query}\"", hits.len(), list.len());
     }
     Ok(hits.len())
+}
+
+/// SHA-256, std-only (no new dependency for one card). Streaming, so a
+/// big entry never has to sit in memory whole.
+struct Sha256 { state: [u32; 8], buf: [u8; 64], buf_len: usize, total: u64 }
+
+const SHA256_K: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+impl Sha256 {
+    fn new() -> Self {
+        Sha256 {
+            state: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                    0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19],
+            buf: [0; 64], buf_len: 0, total: 0,
+        }
+    }
+    fn block(&mut self, block: &[u8]) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([block[i * 4], block[i * 4 + 1], block[i * 4 + 2], block[i * 4 + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = self.state;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA256_K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            h = g; g = f; f = e; e = d.wrapping_add(t1);
+            d = c; c = b; b = a; a = t1.wrapping_add(t2);
+        }
+        for (slot, v) in self.state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *slot = slot.wrapping_add(v);
+        }
+    }
+    fn update(&mut self, mut data: &[u8]) {
+        self.total = self.total.wrapping_add(data.len() as u64);
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 { let full = self.buf; self.block(&full); self.buf_len = 0; }
+        }
+        while data.len() >= 64 { self.block(&data[..64]); data = &data[64..]; }
+        if !data.is_empty() {
+            self.buf[..data.len()].copy_from_slice(data);
+            self.buf_len = data.len();
+        }
+    }
+    fn finish(mut self) -> String {
+        let bit_len = self.total.wrapping_mul(8);
+        self.update(&[0x80]);
+        while self.buf_len != 56 { self.update(&[0]); }
+        // Append the length without counting it in total.
+        let len_bytes = bit_len.to_be_bytes();
+        self.buf[56..64].copy_from_slice(&len_bytes);
+        let full = self.buf;
+        self.block(&full);
+        self.state.iter().map(|v| format!("{v:08x}")).collect()
+    }
+}
+
+fn sha256_of_reader<R: Read>(mut reader: R) -> Result<(String, u64), String> {
+    let mut hasher = Sha256::new();
+    let mut chunk = [0u8; 8192];
+    let mut bytes = 0u64;
+    loop {
+        let n = reader.read(&mut chunk).map_err(|e| format!("cannot read entry bytes: {e}"))?;
+        if n == 0 { break; }
+        hasher.update(&chunk[..n]);
+        bytes += n as u64;
+    }
+    Ok((hasher.finish(), bytes))
+}
+
+/// Stream one entry's bytes to stdout through its engine and hash them.
+/// Nothing is written to disk, so an unsafe entry name is flagged on the
+/// card but cannot escape anywhere. `occurrence` is the 1-based index of
+/// this entry among same-named entries (tar can pick one; zip/7z cannot,
+/// so their duplicates are skipped by the caller instead).
+fn hash_entry(archive: &str, entry: &str, occurrence: usize) -> Result<(String, u64), String> {
+    let k = kind(archive).ok_or_else(|| format!("unsupported archive type: {archive}"))?;
+    // unzip treats its file argument as a pattern; escape the wildcards
+    // so a name like "star*file.txt" hashes only itself.
+    let pattern: String = entry.chars().flat_map(|c| {
+        if "\\*?[]".contains(c) { vec!['\\', c] } else { vec![c] }
+    }).collect();
+    let occurrence_arg = format!("--occurrence={occurrence}");
+    let (bin, args): (&str, Vec<&str>) = match k {
+        "zip" => ("unzip", vec!["-p", archive, &pattern]),
+        "tar" => ("tar", vec!["-xOf", archive, &occurrence_arg, "--", entry]),
+        _ => ("7z", vec!["e", "-so", archive, entry]),
+    };
+    let spawn = |bin: &str| Command::new(bin).args(&args)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn();
+    let mut child = match spawn(bin) {
+        Ok(c) => c,
+        Err(_) if bin == "7z" => spawn("7zz").map_err(|e| format!("cannot run 7z: {e}"))?,
+        Err(e) => return Err(format!("cannot run {bin}: {e}")),
+    };
+    let stdout = child.stdout.take().ok_or("cannot read entry bytes")?;
+    let hashed = sha256_of_reader(stdout);
+    let out = child.wait_with_output().map_err(|e| format!("cannot run {bin}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{bin}: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    hashed
+}
+
+/// Archive checksum card: SHA-256 of the archive itself plus every file
+/// entry, so whoever receives the archive can verify it without
+/// extracting first. Read-only. Folders, links and other non-files are
+/// named but not hashed (a link's stored bytes are its target path, not
+/// content); zip/7z entries sharing one name are named but not hashed
+/// either, since those engines cannot stream just one of them. A hashed
+/// byte count that disagrees with the recorded size fails the card
+/// instead of printing a hash nobody should trust.
+fn checksums(archive: &str, json: bool) -> Result<(), String> {
+    let list = peek_entries(archive)?;
+    let file = fs::File::open(archive).map_err(|e| format!("cannot read {archive}: {e}"))?;
+    let (archive_sha, packed) = sha256_of_reader(file)?;
+    struct Row<'a> { entry: &'a PeekEntry, sha: Option<String>, duplicate: bool }
+    let mut rows = Vec::new();
+    for (i, entry) in list.iter().enumerate() {
+        let same_name = list.iter().filter(|e| e.name == entry.name).count();
+        let duplicate = same_name > 1;
+        let occurrence = list[..=i].iter().filter(|e| e.name == entry.name).count();
+        let sha = if entry.kind != "file" || (duplicate && kind(archive) != Some("tar")) {
+            None
+        } else {
+            let (sha, bytes) = hash_entry(archive, &entry.name, occurrence)?;
+            if let Some(size) = entry.size {
+                if bytes != size {
+                    return Err(format!("entry '{}' streamed {bytes} bytes but the archive records {size}; refusing to print a checksum card", entry.name));
+                }
+            }
+            Some(sha)
+        };
+        rows.push(Row { entry, sha, duplicate });
+    }
+    let hashed = rows.iter().filter(|r| r.sha.is_some()).count();
+    if json {
+        let mut s = format!("{{\"archive\":{},\"archive_sha256\":{},\"packed_bytes\":{},\"entries\":{},\"hashed\":{},\"skipped\":{},\"items\":[",
+            json_escape(archive), json_escape(&archive_sha), packed, rows.len(), hashed, rows.len() - hashed);
+        for (i, r) in rows.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"name\":{},\"kind\":{},\"size\":{},\"sha256\":{},\"unsafe\":{},\"duplicate\":{}}}",
+                json_escape(&r.entry.name), json_escape(r.entry.kind),
+                r.entry.size.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                r.sha.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
+                unsafe_entry(&r.entry.name), r.duplicate));
+        }
+        s.push_str("]}");
+        println!("{s}");
+        return Ok(());
+    }
+    println!("# checksum card for {archive} ({} packed)", human(packed));
+    println!("# archive sha256: {archive_sha}");
+    for r in &rows {
+        match &r.sha {
+            Some(sha) => {
+                let flag = if unsafe_entry(&r.entry.name) { "  # UNSAFE (extract would refuse)" } else { "" };
+                println!("{sha}  {}{flag}", r.entry.name);
+            }
+            None if r.duplicate && r.entry.kind == "file" =>
+                println!("# duplicate name, not hashed separately: {}", r.entry.name),
+            None => println!("# {} not hashed: {}", r.entry.kind, r.entry.name),
+        }
+    }
+    println!("# {hashed} of {} entries hashed; nothing was extracted", rows.len());
+    Ok(())
 }
 
 fn extract(archive: &str, dest: &str) -> Result<(), String> {
@@ -831,6 +1058,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive list <archive>\n\
        flarium-archive peek <archive> [--json]\n\
        flarium-archive find <archive> <text...> [--json]\n\
+       flarium-archive checksums <archive> [--json]\n\
        flarium-archive extract <archive> [dest]\n\
        flarium-archive extract <archive> --only <entry> [dest]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
@@ -1037,6 +1265,13 @@ fn main() {
                 } }
             },
             None => { eprintln!("flarium-archive: find needs an archive and text"); 2 }
+        },
+        Some("checksums") => match args.get(1) {
+            Some(path) => match checksums(path, args.iter().any(|a| a == "--json")) {
+                Ok(()) => 0,
+                Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+            },
+            None => { eprintln!("flarium-archive: checksums needs an archive"); 2 }
         },
         Some("extract") => match args.get(1) {
             Some(path) => {
