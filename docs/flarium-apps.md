@@ -233,7 +233,7 @@ Sidebar categories window. Everyday pages, ours: Appearance
 picker), Night Light (KWin Night Color toggle), Wallpaper (re-apply
 Ember), Updates (`flarium-update check`), About, and an honest link
 out to KDE System Settings for the other forty pages during
-transition. CLI: `show`, `appearance [ember|breeze] [--json]`,
+transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `night [on|off] [--json]`,
 `battery-saver [on|off] [--json]`, `support-card [--json]`, `update`.
 
@@ -314,6 +314,17 @@ one. Bad values exit 2 and change nothing. The window bridge accepts
 `motion` / `nudges` actions; the window does not show toggles for them
 yet, and the honest limits from battery-saver still apply (QML/KWin do
 not read `MOTION=reduced` yet, nothing reads `UPDATE_NUDGES` yet).
+
+**Whole-desktop read-back.** `flarium-settings show --json` prints one
+JSON object with every setting plain `show` reports, each on its own
+key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
+`nudges`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
+`running`, `mode` and `currentTemperature`. Both outputs come from the
+same read, so they cannot disagree; plain `show` keeps its text lines
+byte for byte. A setting that cannot be read (including a missing
+config file) is `null`, never an empty string or a made-up default,
+and `show --json` still exits 0. Extra words after `show` are refused
+with exit 2.
 
 **Support card.** `flarium-settings support-card [--json]` prints a
 paste-safe "about this machine" card for help questions: OS, Settings
