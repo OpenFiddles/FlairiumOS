@@ -467,35 +467,168 @@ fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), St
 }
 
 
-/// Export one live note as a plain Markdown file: "# <title>" then the
-/// body, so it reads anywhere without FlairiumOS. The filename is the
-/// title slug; an existing file is never overwritten -- the export gets
-/// a "-2", "-3", ... suffix instead (create_new, so even a race cannot
-/// clobber). Trashed notes cannot be exported; restore first, so trash
-/// stays trash. Returns the path written.
-fn export_note(key: &str, out_dir: Option<&str>) -> Result<PathBuf, String> {
-    let note = find_note(&load_notes(), key)
-        .ok_or_else(|| format!("note not found: {key}"))?;
+/// The export folder is created when missing. A path that exists but is
+/// not a directory is refused by name instead of failing obscurely.
+fn prepare_export_dir(out_dir: Option<&str>) -> Result<PathBuf, String> {
     let dir = PathBuf::from(out_dir.unwrap_or("."));
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot open export dir: {e}"))?;
+    match fs::metadata(&dir) {
+        Ok(m) if m.is_dir() => return Ok(dir),
+        Ok(_) => return Err(format!("export output path is not a directory: {}", dir.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot inspect export dir {}: {e}", dir.display())),
+    }
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("cannot create export dir {}: {e}", dir.display()))?;
+    Ok(dir)
+}
+
+fn export_text(note: &Note) -> String {
     let mut text = format!("# {}\n\n{}", note.title, note.body);
     if !text.ends_with('\n') { text.push('\n'); }
-    let base = slug(&note.title);
+    text
+}
+
+/// Write one export file the way every export does: the filename is the
+/// title slug; an existing file is never overwritten -- a "-2", "-3", ...
+/// suffix is taken instead (create_new reserves the name, so even a race
+/// cannot clobber). The bytes first go to a temp file in the same folder
+/// and are renamed into place, so a failed write leaves no half-written
+/// file behind.
+fn write_export_file(dir: &PathBuf, note: &Note, text: &str) -> Result<PathBuf, String> {
+    use std::io::Write;
+    let mut base = slug(&note.title);
+    if base.trim().is_empty() { base = "untitled".into(); }
     let mut n = 1;
     loop {
         let name = if n == 1 { format!("{base}.md") } else { format!("{base}-{n}.md") };
         let path = dir.join(&name);
         match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut f) => {
-                use std::io::Write;
-                f.write_all(text.as_bytes())
-                    .map_err(|e| format!("cannot export {}: {e}", note.id))?;
-                return Ok(path);
+            Ok(f) => drop(f),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => { n += 1; continue; }
+            Err(e) => return Err(format!("cannot export {} ({}): {e}", note.id, note.title)),
+        }
+        let mut tmp_path = None;
+        let mut tmp_file = None;
+        let mut t = 0u32;
+        loop {
+            let cand = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), t));
+            match fs::OpenOptions::new().write(true).create_new(true).open(&cand) {
+                Ok(f) => { tmp_path = Some(cand); tmp_file = Some(f); break; }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && t < 1000 => { t += 1; }
+                Err(e) => {
+                    let _ = fs::remove_file(&path);
+                    return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
+                }
             }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => { n += 1; }
-            Err(e) => return Err(format!("cannot export {}: {e}", note.id)),
+        }
+        let tmp_path = tmp_path.unwrap();
+        let mut f = tmp_file.unwrap();
+        let written = f.write_all(text.as_bytes()).and_then(|_| f.sync_all());
+        drop(f);
+        if let Err(e) = written {
+            let _ = fs::remove_file(&tmp_path);
+            let _ = fs::remove_file(&path);
+            return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
+        }
+        if let Err(e) = fs::rename(&tmp_path, &path) {
+            let _ = fs::remove_file(&tmp_path);
+            let _ = fs::remove_file(&path);
+            return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
+        }
+        return Ok(path);
+    }
+}
+
+/// Export one live note as a plain Markdown file: "# <title>" then the
+/// body, so it reads anywhere without FlairiumOS. Trashed notes cannot
+/// be exported; restore first, so trash stays trash. Returns the path
+/// written.
+fn export_note(key: &str, out_dir: Option<&str>) -> Result<PathBuf, String> {
+    let note = find_note(&load_notes(), key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    let dir = prepare_export_dir(out_dir)?;
+    let text = export_text(&note);
+    write_export_file(&dir, &note, &text)
+}
+
+struct ExportItem {
+    id: String,
+    title: String,
+    path: String,
+}
+
+struct ExportAllReport {
+    exported: Vec<ExportItem>,
+    skipped_trash: usize,
+    bytes: u64,
+    failed: Vec<String>,
+}
+
+/// Back up every live note at once: one plain Markdown file per note,
+/// written with the same naming, overwrite and format rules as the
+/// single export. Trashed notes stay out and are counted. A note that
+/// cannot be written is named and the rest still go.
+fn export_all(out_dir: Option<&str>) -> Result<ExportAllReport, String> {
+    let dir = prepare_export_dir(out_dir)?;
+    let notes = load_notes();
+    let skipped_trash = load_trash().len();
+    let mut report = ExportAllReport {
+        exported: Vec::new(),
+        skipped_trash,
+        bytes: 0,
+        failed: Vec::new(),
+    };
+    for note in &notes {
+        let text = export_text(note);
+        match write_export_file(&dir, note, &text) {
+            Ok(path) => {
+                report.bytes += text.len() as u64;
+                report.exported.push(ExportItem {
+                    id: note.id.clone(),
+                    title: note.title.clone(),
+                    path: path.display().to_string(),
+                });
+            }
+            Err(e) => report.failed.push(e),
         }
     }
+    Ok(report)
+}
+
+fn print_export_all(report: &ExportAllReport, json: bool) -> i32 {
+    if json {
+        let mut s = String::from("{");
+        s.push_str(&format!("\"exported\":{},", report.exported.len()));
+        s.push_str(&format!("\"skippedTrash\":{},", report.skipped_trash));
+        s.push_str(&format!("\"bytes\":{},", report.bytes));
+        s.push_str("\"notes\":[");
+        for (i, n) in report.exported.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"id\":{},\"title\":{},\"path\":{}}}",
+                json_escape(&n.id), json_escape(&n.title), json_escape(&n.path)));
+        }
+        s.push_str("],\"failed\":[");
+        for (i, msg) in report.failed.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&json_escape(msg));
+        }
+        s.push_str("]}");
+        println!("{s}");
+    } else {
+        for n in &report.exported {
+            println!("exported {}", n.path);
+        }
+        if report.exported.is_empty() && report.skipped_trash == 0 {
+            println!("exported 0 notes");
+        } else {
+            println!("exported {} notes, skipped {} trashed note(s)",
+                report.exported.len(), report.skipped_trash);
+        }
+    }
+    for msg in &report.failed {
+        eprintln!("flarium-notes: {msg}");
+    }
+    if report.failed.is_empty() { 0 } else { 1 }
 }
 
 /// Import one plain Markdown/text file as a fresh note: export's other
@@ -612,6 +745,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes unpin <id|title>\n\
        flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
        flarium-notes export <id|title> [output-dir]  (plain .md, never overwrites)\n\
+       flarium-notes export --all [output-dir] [--json]  (back up every live note)\n\
        flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
@@ -912,12 +1046,37 @@ fn main() {
             }
         }
         Some("export") => {
-            let Some(key) = args.get(1) else {
-                eprintln!("flarium-notes: export needs an id or title"); exit(2);
-            };
-            match export_note(key, args.get(2).map(|s| s.as_str())) {
-                Ok(path) => { println!("exported {}", path.display()); 0 }
-                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            if args.get(1).map(|s| s.as_str()) == Some("--all") {
+                let mut json = false;
+                let mut out: Option<String> = None;
+                let mut bad: Option<String> = None;
+                for a in &args[2..] {
+                    if a == "--json" { json = true; }
+                    else if a.starts_with("--") {
+                        bad = Some(format!("unknown export option: {a}"));
+                        break;
+                    } else if out.is_none() { out = Some(a.clone()); }
+                    else {
+                        bad = Some(format!("unexpected export argument: {a}"));
+                        break;
+                    }
+                }
+                if let Some(msg) = bad {
+                    eprintln!("flarium-notes: {msg}");
+                    exit(2);
+                }
+                match export_all(out.as_deref()) {
+                    Ok(report) => print_export_all(&report, json),
+                    Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+                }
+            } else {
+                let Some(key) = args.get(1) else {
+                    eprintln!("flarium-notes: export needs an id, title or --all"); exit(2);
+                };
+                match export_note(key, args.get(2).map(|s| s.as_str())) {
+                    Ok(path) => { println!("exported {}", path.display()); 0 }
+                    Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+                }
             }
         }
         Some("import") => {
