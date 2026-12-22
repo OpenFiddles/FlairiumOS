@@ -22,9 +22,13 @@ PlasmoidItem {
     property bool fileMode: false
     property string filePath: ""
     property string fileName: ""
+    property bool trashMode: false
+    property bool confirmEmpty: false
 
     function loadNote(n) {
         fileMode = false
+        trashMode = false
+        confirmEmpty = false
         filePath = ""
         fileName = ""
         noteId = n.id || ""
@@ -33,6 +37,8 @@ PlasmoidItem {
     }
     function loadFile(f) {
         fileMode = true
+        trashMode = false
+        confirmEmpty = false
         filePath = f.path || ""
         fileName = f.name || "file"
         noteId = ""
@@ -117,7 +123,7 @@ PlasmoidItem {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 6
-                        model: root.appData.notes || []
+                        model: root.trashMode ? (root.appData.trash || []) : (root.appData.notes || [])
                         delegate: Rectangle {
                             width: ListView.view.width
                             height: 46
@@ -140,7 +146,8 @@ PlasmoidItem {
                                 Text {
                                     width: parent.width
                                     elide: Text.ElideRight
-                                    text: (modelData.pinned ? "pinned \u00b7 " : "")
+                                    text: root.trashMode ? modelData.id
+                                        : (modelData.pinned ? "pinned \u00b7 " : "")
                                         + ((modelData.words || 0) === 0 ? "empty"
                                         : (modelData.reading_seconds || 0) < 60
                                             ? modelData.words + " words, under a minute"
@@ -150,11 +157,21 @@ PlasmoidItem {
                                     font.pixelSize: 10
                                 }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: root.loadNote(modelData) }
+                            MouseArea { anchors.fill: parent; onClicked: if (!root.trashMode) root.loadNote(modelData) }
                         }
                     }
                     Rectangle {
                         visible: !root.fileMode
+                        Layout.fillWidth: true
+                        height: 30
+                        radius: 4
+                        color: root.trashMode ? "#a9ddf5" : "#1d4a66"
+                        border.color: "#2a5a7a"
+                        Text { anchors.centerIn: parent; text: root.trashMode ? "BACK TO NOTES" : "TRASH VIEW"; color: root.trashMode ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 11 }
+                        MouseArea { anchors.fill: parent; onClicked: { root.trashMode = !root.trashMode; root.confirmEmpty = false } }
+                    }
+                    Rectangle {
+                        visible: !root.fileMode && !root.trashMode
                         Layout.fillWidth: true
                         height: 40
                         radius: 4
@@ -198,6 +215,79 @@ PlasmoidItem {
                 }
 
                 ColumnLayout {
+                    visible: root.trashMode
+                    anchors.fill: parent
+                    anchors.leftMargin: 64
+                    anchors.rightMargin: 24
+                    anchors.topMargin: 20
+                    anchors.bottomMargin: 18
+                    spacing: 10
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "TRASH"
+                        color: "#0f2b3d"
+                        font.pixelSize: 24
+                        font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: (root.appData.trash || []).length + " trashed note(s); emptying removes them for good"
+                        color: "#14364e"
+                        font.pixelSize: 12
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 2; color: "#f2762e"; opacity: 0.6 }
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 4
+                        model: root.appData.trash || []
+                        delegate: Text {
+                            width: ListView.view.width
+                            elide: Text.ElideRight
+                            text: modelData.id + "  \u00b7  " + modelData.title
+                            color: "#14364e"
+                            font.pixelSize: 14
+                        }
+                    }
+                    Text {
+                        visible: !root.confirmEmpty
+                        text: "EMPTY TRASH clears every trashed note"
+                        color: "#14364e"
+                        font.pixelSize: 11
+                    }
+                    Rectangle {
+                        visible: !root.confirmEmpty
+                        width: 150; height: 38; radius: 4; color: "#f2762e"
+                        Text { anchors.centerIn: parent; text: "EMPTY TRASH"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
+                        MouseArea { anchors.fill: parent; onClicked: root.confirmEmpty = true }
+                    }
+                    Text {
+                        visible: root.confirmEmpty
+                        Layout.fillWidth: true
+                        text: "Remove every trashed note? This cannot be undone."
+                        color: "#5a1f1f"
+                        font.pixelSize: 13
+                        font.bold: true
+                        wrapMode: Text.Wrap
+                    }
+                    Row { spacing: 10; visible: root.confirmEmpty
+                        Rectangle {
+                            width: 130; height: 38; radius: 4; color: "#5a1f1f"
+                            Text { anchors.centerIn: parent; text: "YES, EMPTY"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: root.send("empty-trash", {}) }
+                        }
+                        Rectangle {
+                            width: 110; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "KEEP THEM"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: { root.confirmEmpty = false } }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: !root.trashMode
                     anchors.fill: parent
                     anchors.leftMargin: 64
                     anchors.rightMargin: 24
