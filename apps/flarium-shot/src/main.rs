@@ -8,6 +8,7 @@ mod frame;
 mod grid;
 mod png;
 mod redact;
+mod resize;
 mod rotate;
 mod portal;
 mod x11;
@@ -166,6 +167,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot grid <in.png> [out.png]\n\
        flarium-shot rotate <in.png> <90|180|270> [out.png]\n\
        flarium-shot flip <in.png> <horizontal|vertical> [out.png]\n\
+       flarium-shot resize <in.png> <width|WxH> [out.png] [--allow-larger] [--json]\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -704,6 +706,7 @@ fn main() {
                 std::path::Path::new(input), axis, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot flip <in.png> <horizontal|vertical> [out.png]"); 2 }
         },
+        Some("resize") => resize::cmd_resize(&args[1..]),
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
             0
