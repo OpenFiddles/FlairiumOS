@@ -15,6 +15,7 @@ flarium-store install <package>
 flarium-store remove <package>
 flarium-store update
 flarium-store history [--json]
+flarium-store new [--json] [--peek]
 flarium-store --privileged <update|install|remove> [package]
 flarium-store --version
 ```
@@ -70,3 +71,18 @@ or junk value counts as not recorded — never rounded into a believable
 number. The same label is the last column of `list`, `search` and
 `installed`, and the window's package data carries `downloadSize` /
 `installedSize` as a byte count or `null`.
+
+## New since last visit
+
+`flarium-store new` answers "what showed up since I was last here?" from a
+local snapshot of the index (package name to version) kept in the user's
+state directory (`$XDG_STATE_HOME/flarium-store/seen-index.json`, never
+uploaded). The first visit records the snapshot and flags nothing, so a
+fresh install is not flooded with "new" badges. Later visits name packages
+that appeared (`new`), changed version (`changed 1.0 -> 1.1` — direction
+is not claimed, versions are not ordered here), or left the index (`gone`),
+then mark the visit seen. `--peek` reports without marking seen, `--json`
+prints the same verdict for the window, an unreadable snapshot starts
+fresh instead of flooding, and with no cached index the command says so
+and touches no snapshot. The window card ribbon is not wired yet; this is
+the honest engine underneath it.

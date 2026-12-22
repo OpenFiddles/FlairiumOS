@@ -4,7 +4,7 @@
 //! in wheel); the Store window asks for the password, keeps the window open
 //! until the action ends, and shows the result or error text inside the window.
 //! Std-only Rust, QML via plasmawindowed.
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -562,6 +562,121 @@ fn history_cli(as_json: bool) -> i32 {
 
 // AirCake package names are lowercase letters, digits, '.', '_', '+' and '-'.
 // The Store refuses anything else before it reaches a privileged helper.
+
+// "New since last visit": a local snapshot of the index (name -> version)
+// the owner last saw, kept in the user's state dir, never uploaded. A first
+// visit records the snapshot and flags nothing (no flood of "new" badges);
+// later visits name packages that appeared, changed version (direction is
+// not claimed -- versions are not ordered here), or left the index.
+fn store_state_dir() -> PathBuf {
+    if let Ok(d) = env::var("FLARIUM_STORE_STATE_DIR") { return PathBuf::from(d); }
+    if let Ok(x) = env::var("XDG_STATE_HOME") {
+        if !x.is_empty() { return PathBuf::from(x).join("flarium-store"); }
+    }
+    let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    PathBuf::from(home).join(".local/state/flarium-store")
+}
+
+fn seen_snapshot_path() -> PathBuf { store_state_dir().join("seen-index.json") }
+
+// Ok(map) = readable snapshot, Err(true) = file present but unreadable,
+// Err(false) = no snapshot yet (first visit).
+fn load_seen_snapshot() -> Result<HashMap<String, String>, bool> {
+    let path = seen_snapshot_path();
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(false),
+        Err(_) => return Err(true),
+    };
+    let Some(json) = Parser::parse(&text) else { return Err(true) };
+    let Some(map) = json.get("packages") else { return Err(true) };
+    let Json::Obj(items) = map else { return Err(true) };
+    let mut out = HashMap::new();
+    for (name, version) in items {
+        let Some(v) = version.as_str() else { return Err(true) };
+        out.insert(name.clone(), v.to_string());
+    }
+    Ok(out)
+}
+
+fn save_seen_snapshot(current: &[(String, String)]) -> Result<(), String> {
+    let dir = store_state_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let entries = current.iter()
+        .map(|(n, v)| format!("{}:{}", json_escape(n), json_escape(v)))
+        .collect::<Vec<_>>().join(",");
+    let body = format!("{{\"packages\":{{{entries}}}}}\n");
+    let tmp = dir.join("seen-index.json.tmp");
+    fs::write(&tmp, body).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, seen_snapshot_path())
+        .map_err(|e| format!("cannot save {}: {e}", seen_snapshot_path().display()))
+}
+
+fn new_cli(as_json: bool, peek: bool) -> i32 {
+    let Some(index) = load_index() else {
+        eprintln!("flarium-store: no cached index at {} (run: flarium-store update)",
+            aircake_dir().join("index-cache.json").display());
+        return 1;
+    };
+    let current: Vec<(String, String)> =
+        index.into_iter().map(|(n, v, ..)| (n, v)).collect();
+    let current_map: HashMap<&str, &str> =
+        current.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+    let (first_visit, snapshot_unreadable, seen) = match load_seen_snapshot() {
+        Ok(map) => (false, false, map),
+        Err(unreadable) => (true, unreadable, HashMap::new()),
+    };
+    let mut fresh: Vec<(&str, &str)> = Vec::new();
+    let mut changed: Vec<(&str, &str, &str)> = Vec::new();
+    let mut gone: Vec<&str> = Vec::new();
+    if !first_visit {
+        for (name, version) in &current {
+            match seen.get(name) {
+                None => fresh.push((name, version)),
+                Some(old) if old != version => changed.push((name, old, version)),
+                _ => {}
+            }
+        }
+        for name in seen.keys() {
+            if !current_map.contains_key(name.as_str()) { gone.push(name); }
+        }
+        gone.sort();
+    }
+    let mut marked = false;
+    if !peek {
+        match save_seen_snapshot(&current) {
+            Ok(()) => marked = true,
+            Err(e) => { eprintln!("flarium-store: {e}"); return 1; }
+        }
+    }
+    if as_json {
+        let fresh_json = fresh.iter()
+            .map(|(n, v)| format!("{{\"name\":{},\"version\":{}}}", json_escape(n), json_escape(v)))
+            .collect::<Vec<_>>().join(",");
+        let changed_json = changed.iter()
+            .map(|(n, from, to)| format!("{{\"name\":{},\"from\":{},\"to\":{}}}",
+                json_escape(n), json_escape(from), json_escape(to)))
+            .collect::<Vec<_>>().join(",");
+        let gone_json = gone.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
+        println!("{{\"firstVisit\":{},\"snapshotUnreadable\":{},\"seenMarked\":{},\"new\":[{}],\"changed\":[{}],\"gone\":[{}]}}",
+            first_visit, snapshot_unreadable, marked, fresh_json, changed_json, gone_json);
+    } else if first_visit {
+        if snapshot_unreadable {
+            println!("The saved Store snapshot could not be read, so this visit starts fresh -- nothing is flagged new.");
+        } else {
+            println!("First Store visit on record -- nothing is flagged new yet.");
+        }
+        if marked { println!("Snapshot saved; next visit will show what changed."); }
+    } else if fresh.is_empty() && changed.is_empty() && gone.is_empty() {
+        println!("Nothing new since your last Store visit.");
+    } else {
+        for (name, version) in &fresh { println!("new\t{name}\t{version}"); }
+        for (name, from, to) in &changed { println!("changed\t{name}\t{from} -> {to}"); }
+        for name in &gone { println!("gone\t{name}"); }
+    }
+    0
+}
+
 fn valid_package(name: &str) -> bool {
     if name.is_empty() || name.len() > 128 { return false; }
     let mut chars = name.chars();
@@ -584,6 +699,7 @@ usage: flarium-store [--window]\n\
        flarium-store remove <package>\n\
        flarium-store update\n\
        flarium-store history [--json]\n\
+       flarium-store new [--json] [--peek]\n\
        flarium-store --privileged <update|install|remove> [package]\n\
        flarium-store --version");
 }
@@ -1234,6 +1350,9 @@ fn main() {
         },
         Some("update") => cli_elevated("update", None),
         Some("history") => history_cli(args.iter().skip(1).any(|a| a == "--json")),
+        Some("new") => new_cli(
+            args.iter().skip(1).any(|a| a == "--json"),
+            args.iter().skip(1).any(|a| a == "--peek")),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };
     if code != 0 { std::process::exit(code); }
