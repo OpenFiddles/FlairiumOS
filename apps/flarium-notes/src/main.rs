@@ -6,6 +6,10 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod export;
+mod replace;
+mod trash;
+
 const VERSION: &str = "0.2.0";
 const APP: &str = "flarium-notes";
 const PLUGIN: &str = "org.flarium.notes";
@@ -265,177 +269,6 @@ fn restore_note(key: &str) -> Result<String, String> {
     Ok(id)
 }
 
-/// One regular `*.note` file in the trash directory, read the same way
-/// `load_trash()` reads it, plus the size and mtime emptying needs.
-#[derive(Clone)]
-struct TrashItem {
-    id: String,
-    title: String,
-    path: PathBuf,
-    bytes: u64,
-    mtime: u64,
-}
-
-struct EmptyReport {
-    dry_run: bool,
-    selected: Vec<TrashItem>,
-    removed: Vec<TrashItem>,
-    kept: usize,
-    bytes: u64,
-    failed: Vec<String>,
-    pin_error: Option<String>,
-}
-
-/// Read the trash without following symlinks: only regular `*.note` files
-/// inside `.trash` count. A symlinked `.trash` itself is refused.
-fn scan_trash_for_empty() -> Result<Vec<TrashItem>, String> {
-    let dir = trash_dir();
-    let meta = match fs::symlink_metadata(&dir) {
-        Ok(m) => m,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("cannot inspect trash: {e}")),
-    };
-    if meta.file_type().is_symlink() {
-        return Err(format!("refusing to empty trash: {} is a symlink", dir.display()));
-    }
-    if !meta.is_dir() {
-        return Err(format!("trash is not a directory: {}", dir.display()));
-    }
-    let rd = fs::read_dir(&dir).map_err(|e| format!("cannot read trash: {e}"))?;
-    let mut items = Vec::new();
-    for entry in rd {
-        let entry = entry.map_err(|e| format!("cannot read trash: {e}"))?;
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("note") { continue; }
-        let ft = entry.file_type().map_err(|e| format!("cannot inspect {}: {e}", path.display()))?;
-        // Symlinks and other non-regular entries are skipped, never followed.
-        if !ft.is_file() { continue; }
-        let meta = entry.metadata().map_err(|e| format!("cannot inspect {}: {e}", path.display()))?;
-        let Ok(text) = fs::read_to_string(&path) else { continue; };
-        let title = text.splitn(2, '\n').next().unwrap_or("Untitled").trim().to_string();
-        let id = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-        let mtime = meta.modified().ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map(|d| d.as_secs()).unwrap_or(0);
-        items.push(TrashItem { id, title, path, bytes: meta.len(), mtime });
-    }
-    items.sort_by(|a, b| a.mtime.cmp(&b.mtime).then(a.id.cmp(&b.id)));
-    Ok(items)
-}
-
-/// Empty the trash, or preview it when `dry_run` is true. `older_than_days`
-/// limits removal to files at least that many whole days old. Nothing is
-/// removed on a bad value (the caller validates first). A file that cannot
-/// be removed is recorded in `failed` and the rest still go. Pins for removed
-/// notes are dropped from `.pinned`. This is the single code path used by
-/// the CLI and the window action.
-fn empty_trash(older_than_days: Option<u64>, dry_run: bool, json: bool) -> Result<EmptyReport, String> {
-    let all = scan_trash_for_empty()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let limit = older_than_days.map(|d| d.saturating_mul(86_400));
-    let selected: Vec<TrashItem> = all.iter().filter(|it| match limit {
-        None => true,
-        Some(secs) => now.saturating_sub(it.mtime) >= secs,
-    }).cloned().collect();
-    let mut report = EmptyReport {
-        dry_run,
-        selected: selected.clone(),
-        removed: Vec::new(),
-        kept: all.len(),
-        bytes: 0,
-        failed: Vec::new(),
-        pin_error: None,
-    };
-    if dry_run {
-        return Ok(report);
-    }
-    // Print a line before deleting. In JSON mode it goes to stderr so stdout
-    // stays machine-readable.
-    if json {
-        eprintln!("flarium-notes: emptying trash: removing {} note(s)", selected.len());
-    } else {
-        println!("emptying trash: removing {} note(s)", selected.len());
-    }
-    for item in &selected {
-        match fs::remove_file(&item.path) {
-            Ok(()) => {
-                report.bytes += item.bytes;
-                report.removed.push(item.clone());
-            }
-            Err(e) => report.failed.push(format!("{}: {e}", item.path.display())),
-        }
-    }
-    report.kept = all.len().saturating_sub(report.removed.len());
-    if !report.removed.is_empty() {
-        let pins = load_pins();
-        let kept_pins: Vec<String> = pins.iter()
-            .filter(|p| !report.removed.iter().any(|r| &r.id == *p))
-            .cloned().collect();
-        if kept_pins.len() != pins.len() {
-            if let Err(e) = write_pins(&kept_pins) {
-                report.pin_error = Some(e);
-            }
-        }
-    }
-    Ok(report)
-}
-
-fn parse_whole_days(raw: &str) -> Option<u64> {
-    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    raw.parse::<u64>().ok()
-}
-
-fn print_empty_report(report: &EmptyReport, json: bool) -> i32 {
-    if json {
-        let mut s = String::from("{");
-        s.push_str(&format!("\"dry_run\":{},", report.dry_run));
-        s.push_str(&format!("\"removed\":{},", report.removed.len()));
-        s.push_str(&format!("\"kept\":{},", report.kept));
-        s.push_str(&format!("\"bytes\":{},", report.bytes));
-        s.push_str("\"removed_notes\":[");
-        for (i, n) in report.removed.iter().enumerate() {
-            if i > 0 { s.push(','); }
-            s.push_str(&format!("{{\"id\":{},\"title\":{}}}", json_escape(&n.id), json_escape(&n.title)));
-        }
-        s.push_str("],\"would_remove\":[");
-        if report.dry_run {
-            for (i, n) in report.selected.iter().enumerate() {
-                if i > 0 { s.push(','); }
-                s.push_str(&format!("{{\"id\":{},\"title\":{},\"bytes\":{}}}", json_escape(&n.id), json_escape(&n.title), n.bytes));
-            }
-        }
-        s.push_str("],\"failed\":[");
-        for (i, msg) in report.failed.iter().enumerate() {
-            if i > 0 { s.push(','); }
-            s.push_str(&json_escape(msg));
-        }
-        s.push_str("]}");
-        println!("{s}");
-    } else if report.dry_run {
-        println!("dry run: would remove {} note(s), nothing was removed", report.selected.len());
-        for n in &report.selected {
-            println!("would remove {}\t{}", n.id, n.title);
-        }
-    } else {
-        for n in &report.removed {
-            println!("removed {}\t{}", n.id, n.title);
-        }
-        println!("removed {} note(s), kept {} note(s), freed {} bytes",
-            report.removed.len(), report.kept, report.bytes);
-    }
-    for msg in &report.failed {
-        eprintln!("flarium-notes: cannot remove {msg}");
-    }
-    let mut code = if report.failed.is_empty() { 0 } else { 1 };
-    if let Some(e) = &report.pin_error {
-        eprintln!("flarium-notes: {e}");
-        code = 1;
-    }
-    code
-}
-
 /// Copy a live note as a fresh starting point (template use): same body,
 /// new id, original untouched. The pin is deliberately not copied -- a
 /// duplicate has not earned the top of the list yet. Without an explicit
@@ -466,240 +299,6 @@ fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), St
     Ok((id, title))
 }
 
-
-/// The export folder is created when missing. A path that exists but is
-/// not a directory is refused by name instead of failing obscurely.
-fn prepare_export_dir(out_dir: Option<&str>) -> Result<PathBuf, String> {
-    let dir = PathBuf::from(out_dir.unwrap_or("."));
-    match fs::metadata(&dir) {
-        Ok(m) if m.is_dir() => return Ok(dir),
-        Ok(_) => return Err(format!("export output path is not a directory: {}", dir.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("cannot inspect export dir {}: {e}", dir.display())),
-    }
-    fs::create_dir_all(&dir)
-        .map_err(|e| format!("cannot create export dir {}: {e}", dir.display()))?;
-    Ok(dir)
-}
-
-fn export_text(note: &Note) -> String {
-    let mut text = format!("# {}\n\n{}", note.title, note.body);
-    if !text.ends_with('\n') { text.push('\n'); }
-    text
-}
-
-/// Write one export file the way every export does: the filename is the
-/// title slug; an existing file is never overwritten -- a "-2", "-3", ...
-/// suffix is taken instead (create_new reserves the name, so even a race
-/// cannot clobber). The bytes first go to a temp file in the same folder
-/// and are renamed into place, so a failed write leaves no half-written
-/// file behind.
-fn write_export_file(dir: &PathBuf, note: &Note, text: &str) -> Result<PathBuf, String> {
-    use std::io::Write;
-    let mut base = slug(&note.title);
-    if base.trim().is_empty() { base = "untitled".into(); }
-    let mut n = 1;
-    loop {
-        let name = if n == 1 { format!("{base}.md") } else { format!("{base}-{n}.md") };
-        let path = dir.join(&name);
-        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(f) => drop(f),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => { n += 1; continue; }
-            Err(e) => return Err(format!("cannot export {} ({}): {e}", note.id, note.title)),
-        }
-        let mut tmp_path = None;
-        let mut tmp_file = None;
-        let mut t = 0u32;
-        loop {
-            let cand = dir.join(format!(".{name}.{}.{}.tmp", std::process::id(), t));
-            match fs::OpenOptions::new().write(true).create_new(true).open(&cand) {
-                Ok(f) => { tmp_path = Some(cand); tmp_file = Some(f); break; }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && t < 1000 => { t += 1; }
-                Err(e) => {
-                    let _ = fs::remove_file(&path);
-                    return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
-                }
-            }
-        }
-        let tmp_path = tmp_path.unwrap();
-        let mut f = tmp_file.unwrap();
-        let written = f.write_all(text.as_bytes()).and_then(|_| f.sync_all());
-        drop(f);
-        if let Err(e) = written {
-            let _ = fs::remove_file(&tmp_path);
-            let _ = fs::remove_file(&path);
-            return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
-        }
-        if let Err(e) = fs::rename(&tmp_path, &path) {
-            let _ = fs::remove_file(&tmp_path);
-            let _ = fs::remove_file(&path);
-            return Err(format!("cannot export {} ({}): {e}", note.id, note.title));
-        }
-        return Ok(path);
-    }
-}
-
-/// Export one live note as a plain Markdown file: "# <title>" then the
-/// body, so it reads anywhere without FlairiumOS. Trashed notes cannot
-/// be exported; restore first, so trash stays trash. Returns the path
-/// written.
-fn export_note(key: &str, out_dir: Option<&str>) -> Result<PathBuf, String> {
-    let note = find_note(&load_notes(), key)
-        .ok_or_else(|| format!("note not found: {key}"))?;
-    let dir = prepare_export_dir(out_dir)?;
-    let text = export_text(&note);
-    write_export_file(&dir, &note, &text)
-}
-
-struct ExportItem {
-    id: String,
-    title: String,
-    path: String,
-}
-
-struct ExportAllReport {
-    exported: Vec<ExportItem>,
-    skipped_trash: usize,
-    bytes: u64,
-    failed: Vec<String>,
-}
-
-/// Back up every live note at once: one plain Markdown file per note,
-/// written with the same naming, overwrite and format rules as the
-/// single export. Trashed notes stay out and are counted. A note that
-/// cannot be written is named and the rest still go.
-fn export_all(out_dir: Option<&str>) -> Result<ExportAllReport, String> {
-    let dir = prepare_export_dir(out_dir)?;
-    let notes = load_notes();
-    let skipped_trash = load_trash().len();
-    let mut report = ExportAllReport {
-        exported: Vec::new(),
-        skipped_trash,
-        bytes: 0,
-        failed: Vec::new(),
-    };
-    for note in &notes {
-        let text = export_text(note);
-        match write_export_file(&dir, note, &text) {
-            Ok(path) => {
-                report.bytes += text.len() as u64;
-                report.exported.push(ExportItem {
-                    id: note.id.clone(),
-                    title: note.title.clone(),
-                    path: path.display().to_string(),
-                });
-            }
-            Err(e) => report.failed.push(e),
-        }
-    }
-    Ok(report)
-}
-
-fn print_export_all(report: &ExportAllReport, json: bool) -> i32 {
-    if json {
-        let mut s = String::from("{");
-        s.push_str(&format!("\"exported\":{},", report.exported.len()));
-        s.push_str(&format!("\"skippedTrash\":{},", report.skipped_trash));
-        s.push_str(&format!("\"bytes\":{},", report.bytes));
-        s.push_str("\"notes\":[");
-        for (i, n) in report.exported.iter().enumerate() {
-            if i > 0 { s.push(','); }
-            s.push_str(&format!("{{\"id\":{},\"title\":{},\"path\":{}}}",
-                json_escape(&n.id), json_escape(&n.title), json_escape(&n.path)));
-        }
-        s.push_str("],\"failed\":[");
-        for (i, msg) in report.failed.iter().enumerate() {
-            if i > 0 { s.push(','); }
-            s.push_str(&json_escape(msg));
-        }
-        s.push_str("]}");
-        println!("{s}");
-    } else {
-        for n in &report.exported {
-            println!("exported {}", n.path);
-        }
-        if report.exported.is_empty() && report.skipped_trash == 0 {
-            println!("exported 0 notes");
-        } else {
-            println!("exported {} notes, skipped {} trashed note(s)",
-                report.exported.len(), report.skipped_trash);
-        }
-    }
-    for msg in &report.failed {
-        eprintln!("flarium-notes: {msg}");
-    }
-    if report.failed.is_empty() { 0 } else { 1 }
-}
-
-/// Import one plain Markdown/text file as a fresh note: export's other
-/// half, so a note that left FlairiumOS can come back. A leading
-/// "# <title>" heading (exactly what `export` writes) becomes the title
-/// and the rest is the body; without one the filename stem is the title
-/// and the whole file is the body. An explicit title overrides both.
-/// The source file is never touched, an existing note is never
-/// overwritten (fresh id; a taken title gets " 2", " 3", ...), and
-/// anything that is not a small plain-text .md/.markdown/.txt file is
-/// refused by name rather than guessed at. Returns (new id, title).
-fn import_note(raw: &str, title: Option<&str>) -> Result<(String, String), String> {
-    const MAX_BYTES: u64 = 2 * 1024 * 1024;
-    let path = PathBuf::from(raw);
-    let meta = fs::symlink_metadata(&path)
-        .map_err(|_| format!("file not found: {raw}"))?;
-    if meta.file_type().is_symlink() {
-        return Err(format!("refusing to import a symlink: {raw}"));
-    }
-    if !meta.is_file() {
-        return Err(format!("not a file: {raw}"));
-    }
-    let ext = path.extension().and_then(|e| e.to_str())
-        .unwrap_or("").to_ascii_lowercase();
-    if !matches!(ext.as_str(), "md" | "markdown" | "txt") {
-        return Err(format!(
-            "refusing to import {raw}: only .md, .markdown or .txt plain-text files"));
-    }
-    if meta.len() > MAX_BYTES {
-        return Err(format!(
-            "refusing to import {raw}: {} bytes is over the 2 MiB note limit", meta.len()));
-    }
-    let text = fs::read_to_string(&path)
-        .map_err(|e| format!("cannot import {raw} as plain text: {e}"))?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).replace("\r\n", "\n");
-    if text.trim().is_empty() {
-        return Err(format!("refusing to import {raw}: the file is empty"));
-    }
-    let (heading, body) = match text.split_once('\n') {
-        Some((first, rest)) if first.starts_with("# ") && !first[2..].trim().is_empty() => {
-            (Some(first[2..].trim().to_string()),
-             rest.strip_prefix('\n').unwrap_or(rest).to_string())
-        }
-        _ if text.starts_with("# ") && !text[2..].trim().is_empty() => {
-            (Some(text[2..].trim().to_string()), String::new())
-        }
-        _ => (None, text.clone()),
-    };
-    let stem_title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("note")
-        .replace(['-', '_'], " ");
-    let wanted = title.map(str::trim).filter(|t| !t.is_empty())
-        .map(str::to_string).or(heading)
-        .unwrap_or_else(|| if stem_title.trim().is_empty() {
-            "Untitled".into()
-        } else {
-            stem_title.trim().to_string()
-        });
-    let notes = load_notes();
-    let taken = |t: &str| notes.iter().any(|n| n.title.eq_ignore_ascii_case(t));
-    let mut title = wanted.clone();
-    let mut n = 2;
-    while taken(&title) {
-        title = format!("{wanted} {n}");
-        n += 1;
-    }
-    let body = body.trim_end_matches('\n').to_string();
-    let id = new_id(&title);
-    write_note(&id, &title, &body)
-        .map_err(|e| format!("cannot import {raw}: {e}"))?;
-    Ok((id, title))
-}
 
 /// Word/char/line counts plus a reading-time estimate for a note body.
 /// Reading time assumes 200 words a minute, rounded up to whole seconds;
@@ -805,6 +404,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes export --all [output-dir] [--json]  (back up every live note)\n\
        flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
        flarium-notes search <text>\n\
+       flarium-notes replace <old> <new> [--write] [--json]  (across live notes)\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes outline <id|title> [--json]  (headings + line numbers)\n\
        flarium-notes --version\n\
@@ -886,8 +486,8 @@ fn handle_action(raw: &str) -> i32 {
             }
         }
         "empty-trash" => {
-            match empty_trash(None, false, false) {
-                Ok(report) => print_empty_report(&report, false),
+            match trash::empty_trash(None, false, false) {
+                Ok(report) => trash::print_empty_report(&report, false),
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
@@ -1025,7 +625,7 @@ fn main() {
                             bad = Some("--older-than needs a whole number of days".into());
                             break;
                         };
-                        match parse_whole_days(v) {
+                        match trash::parse_whole_days(v) {
                             Some(d) => older = Some(d),
                             None => {
                                 bad = Some(format!("invalid --older-than value: {v} (need a whole number of days)"));
@@ -1036,7 +636,7 @@ fn main() {
                     }
                     _ if a.starts_with("--older-than=") => {
                         let v = &a["--older-than=".len()..];
-                        match parse_whole_days(v) {
+                        match trash::parse_whole_days(v) {
                             Some(d) => older = Some(d),
                             None => {
                                 bad = Some(format!("invalid --older-than value: {v} (need a whole number of days)"));
@@ -1065,8 +665,8 @@ fn main() {
                 for n in trashed { println!("{}\t{}", n.id, n.title); }
                 0
             } else {
-                match empty_trash(older, dry_run, json) {
-                    Ok(report) => print_empty_report(&report, json),
+                match trash::empty_trash(older, dry_run, json) {
+                    Ok(report) => trash::print_empty_report(&report, json),
                     Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
                 }
             }
@@ -1123,15 +723,15 @@ fn main() {
                     eprintln!("flarium-notes: {msg}");
                     exit(2);
                 }
-                match export_all(out.as_deref()) {
-                    Ok(report) => print_export_all(&report, json),
+                match export::export_all(out.as_deref()) {
+                    Ok(report) => export::print_export_all(&report, json),
                     Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
                 }
             } else {
                 let Some(key) = args.get(1) else {
                     eprintln!("flarium-notes: export needs an id, title or --all"); exit(2);
                 };
-                match export_note(key, args.get(2).map(|s| s.as_str())) {
+                match export::export_note(key, args.get(2).map(|s| s.as_str())) {
                     Ok(path) => { println!("exported {}", path.display()); 0 }
                     Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
                 }
@@ -1142,7 +742,7 @@ fn main() {
                 eprintln!("flarium-notes: import needs a .md or .txt file"); exit(2);
             };
             let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
-            match import_note(file, title.as_deref()) {
+            match export::import_note(file, title.as_deref()) {
                 Ok((id, title)) => { println!("imported {id}\t{title}"); 0 }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
@@ -1156,6 +756,47 @@ fn main() {
                 }
             }
             0
+        }
+        Some("replace") => {
+            let mut write = false;
+            let mut json = false;
+            let mut end_opts = false;
+            let mut pos: Vec<String> = Vec::new();
+            let mut bad: Option<String> = None;
+            for a in &args[1..] {
+                if !end_opts && a == "--" {
+                    end_opts = true;
+                } else if !end_opts && a == "--write" {
+                    write = true;
+                } else if !end_opts && a == "--json" {
+                    json = true;
+                } else if !end_opts && a.starts_with("--") {
+                    bad = Some(format!("unknown replace option: {a}"));
+                    break;
+                } else {
+                    pos.push(a.clone());
+                }
+            }
+            if let Some(msg) = bad {
+                eprintln!("flarium-notes: {msg}");
+                exit(2);
+            }
+            if pos.len() != 2 {
+                eprintln!("flarium-notes: replace needs <old> <new> [--write] [--json]");
+                exit(2);
+            }
+            if pos[0].is_empty() {
+                eprintln!("flarium-notes: replace refuses an empty <old> text");
+                exit(2);
+            }
+            if pos[0] == pos[1] {
+                eprintln!("flarium-notes: replace refuses <old> equal to <new>");
+                exit(2);
+            }
+            match replace::replace_in_notes(&pos[0], &pos[1], write) {
+                Ok(report) => replace::print_replace_report(&report, json),
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
         }
         Some("stats") => {
             let json = args.iter().any(|a| a == "--json");
