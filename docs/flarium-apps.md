@@ -293,6 +293,18 @@ in `show`, the support card, and the window's data/action bridge
 toggle for it yet, and nothing yet reads `UPDATE_NUDGES` to suppress a
 nudge — this records the owner's profile honestly first.
 
+**Motion and nudges, directly.** `flarium-settings motion
+[full|reduced] [--json]` and `flarium-settings nudges [on|quiet]
+[--json]` (alias `update-nudges`) give the owner direct control of the
+two choices battery-saver bundles — before this they only changed as a
+side effect of that toggle. Setting one while battery-saver is on also
+updates the remembered choice (`BATTERY_SAVER_PREV_*`), so turning
+battery-saver off later restores the owner's latest word, never a stale
+one. Bad values exit 2 and change nothing. The window bridge accepts
+`motion` / `nudges` actions; the window does not show toggles for them
+yet, and the honest limits from battery-saver still apply (QML/KWin do
+not read `MOTION=reduced` yet, nothing reads `UPDATE_NUDGES` yet).
+
 **Support card.** `flarium-settings support-card [--json]` prints a
 paste-safe "about this machine" card for help questions: OS, Settings
 version, arch, kernel release, desktop profile, appearance, night

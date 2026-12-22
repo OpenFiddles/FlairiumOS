@@ -221,6 +221,63 @@ fn cmd_battery_saver(json: bool) -> i32 {
     0
 }
 
+// Direct owner control of the two choices battery-saver bundles. Until
+// now MOTION / UPDATE_NUDGES could only change as a side effect of the
+// battery-saver toggle. Setting one directly while battery-saver is on
+// also updates the remembered choice, so turning battery-saver off later
+// restores the owner's latest word, never a stale one.
+fn set_motion(value: &str) -> Result<String, String> {
+    let value = match value {
+        "full" => "full",
+        "reduced" => "reduced",
+        _ => return Err("motion needs full or reduced".into()),
+    };
+    let file = settings_file();
+    write_key(&file, "MOTION", value).map_err(|e| format!("cannot save settings: {e}"))?;
+    if battery_saver() == "on" {
+        write_key(&file, "BATTERY_SAVER_PREV_MOTION", value)
+            .map_err(|e| format!("cannot save settings: {e}"))?;
+        Ok(format!("motion: {value} (battery-saver is on; this is now the choice it restores)"))
+    } else {
+        Ok(format!("motion: {value}"))
+    }
+}
+
+fn set_nudges(value: &str) -> Result<String, String> {
+    let value = match value {
+        "on" => "on",
+        "quiet" => "quiet",
+        _ => return Err("nudges needs on or quiet".into()),
+    };
+    let file = settings_file();
+    write_key(&file, "UPDATE_NUDGES", value).map_err(|e| format!("cannot save settings: {e}"))?;
+    if battery_saver() == "on" {
+        write_key(&file, "BATTERY_SAVER_PREV_NUDGES", value)
+            .map_err(|e| format!("cannot save settings: {e}"))?;
+        Ok(format!("update nudges: {value} (battery-saver is on; this is now the choice it restores)"))
+    } else {
+        Ok(format!("update nudges: {value}"))
+    }
+}
+
+fn cmd_motion(json: bool) -> i32 {
+    if json {
+        println!("{{\"motion\":{}}}", json_escape(&motion_setting()));
+    } else {
+        println!("motion: {}", motion_setting());
+    }
+    0
+}
+
+fn cmd_nudges(json: bool) -> i32 {
+    if json {
+        println!("{{\"update_nudges\":{}}}", json_escape(&nudges_setting()));
+    } else {
+        println!("update nudges: {}", nudges_setting());
+    }
+    0
+}
+
 fn kwin_running() -> bool {
     if let Ok(entries) = fs::read_dir("/proc") {
         for entry in entries.flatten() {
@@ -549,6 +606,8 @@ usage: flarium-settings [--window]\n\
        flarium-settings appearance ember|breeze\n\
        flarium-settings night on|off\n\
        flarium-settings battery-saver [on|off] [--json]\n\
+       flarium-settings motion [full|reduced] [--json]\n\
+       flarium-settings nudges [on|quiet] [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -666,6 +725,14 @@ fn action_response(raw: &str) -> String {
         "battery-saver" => match set_battery_saver(&value) {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Battery-saver change to '{value}' failed: {e}")),
+        },
+        "motion" => match set_motion(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Motion change to '{value}' failed: {e}")),
+        },
+        "nudges" => match set_nudges(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Update nudges change to '{value}' failed: {e}")),
         },
         "updates" => run_capture("flarium-update", &["check"]),
         "wallpaper" => match wallpaper_path() {
@@ -921,6 +988,24 @@ fn main() {
                 }
             },
             _ => { eprintln!("flarium-settings: battery-saver takes on, off or --json"); 2 }
+        },
+        Some("motion") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_motion(false),
+            Some("--json") if args.len() == 2 => cmd_motion(true),
+            Some(v) if args.len() == 2 => match set_motion(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => { eprintln!("flarium-settings: motion {v} FAILED: {e}"); 2 }
+            },
+            _ => { eprintln!("flarium-settings: motion takes full, reduced or --json"); 2 }
+        },
+        Some("nudges") | Some("update-nudges") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_nudges(false),
+            Some("--json") if args.len() == 2 => cmd_nudges(true),
+            Some(v) if args.len() == 2 => match set_nudges(v) {
+                Ok(msg) => { println!("{msg}"); 0 }
+                Err(e) => { eprintln!("flarium-settings: nudges {v} FAILED: {e}"); 2 }
+            },
+            _ => { eprintln!("flarium-settings: nudges takes on, quiet or --json"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),
