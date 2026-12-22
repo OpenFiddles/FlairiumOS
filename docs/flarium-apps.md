@@ -340,7 +340,8 @@ slurp or xwd.
 
 Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
 recent list.
-CLI: `full|window|region [out.png]`, `delayed [secs]`, `list`,
+CLI: `full|window|region [out.png]`, `delayed [secs] [out.png]`,
+`timer <secs> [out.png]`, `list`,
 `redact <in.png> <x,y,w,h> [out.png]`. Redact pixelates a rectangle
 (12px block averages — averaged blocks cannot be un-blurred back into
 text) into a new `-redacted.png` and never touches the original; it
@@ -370,6 +371,14 @@ untouched, overwrite refused; pad defaults to a twentieth of the
 smaller side (8–64 px) and must be 1–256 px when given. Nothing is
 drawn over the shot itself. The window does not offer frame yet — CLI
 first, same as crop.
+The Shot timer (`delayed [secs]`, alias `timer <secs>`) counts down
+visibly on stderr — one line per second, then "capturing now" — so
+the scene can be set up before the shutter fires; stdout stays the
+output path. Lengths are whole seconds 0–60; longer, fractional or
+negative lengths are refused by name instead of hanging silently.
+`FLARIUM_SHOT_COUNTDOWN=0` silences the lines for scripts without
+changing the wait. The window's 3s DELAY mode counts down the same
+way.
 On X11, `region` accepts `FLARIUM_SHOT_REGION=x,y,w,h` instead of drag
 selection. Flair Shot is a screenshot tool, not an image viewer: it does not
 claim `image/png`. PNG files open in Gwenview.

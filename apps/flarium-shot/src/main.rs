@@ -46,6 +46,37 @@ fn ensure_parent(path: &PathBuf) -> Result<(), std::io::Error> {
     Ok(())
 }
 
+/// Visible Shot timer: count down on stderr (stdout stays the output
+/// path), one line per second, so Alyshia can set up the scene and
+/// know exactly when the shutter fires. FLARIUM_SHOT_COUNTDOWN=0
+/// silences it for scripts; the wait itself never changes.
+fn countdown(secs: u64) {
+    let quiet = env::var("FLARIUM_SHOT_COUNTDOWN").map(|v| v == "0").unwrap_or(false);
+    let mut left = secs;
+    while left > 0 {
+        if !quiet {
+            eprintln!("flarium-shot: capturing in {left}…");
+        }
+        thread::sleep(Duration::from_secs(1));
+        left -= 1;
+    }
+    if secs > 0 && !quiet {
+        eprintln!("flarium-shot: capturing now");
+    }
+}
+
+/// Parse a timer length: whole seconds, 0..=60. A longer or fractional
+/// wait is refused by name instead of silently hanging the shutter.
+fn parse_timer(arg: &str) -> Result<u64, String> {
+    match arg.parse::<u64>() {
+        Ok(secs) if secs <= 60 => Ok(secs),
+        Ok(secs) => Err(format!(
+            "timer is {secs}s; the longest Shot timer is 60s")),
+        Err(_) => Err(format!(
+            "timer must be whole seconds 0-60, not '{arg}'")),
+    }
+}
+
 fn capture(mode: &str, out: &PathBuf) -> i32 {
     ensure_parent(out).ok();
     let result: Result<(), String> = match mode {
@@ -74,7 +105,7 @@ fn capture(mode: &str, out: &PathBuf) -> i32 {
             }
         }
         "delayed" => {
-            thread::sleep(Duration::from_secs(3));
+            countdown(3);
             if on_wayland() {
                 portal::capture(out, false)
             } else {
@@ -111,7 +142,8 @@ usage: flarium-shot [--window]\n\
        flarium-shot full [out.png]\n\
        flarium-shot window [out.png]\n\
        flarium-shot region [out.png]\n\
-       flarium-shot delayed [secs] [out.png]\n\
+       flarium-shot delayed [secs] [out.png]   (visible countdown, 0-60s)\n\
+       flarium-shot timer <secs> [out.png]\n\
        flarium-shot list\n\
        flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]\n\
@@ -541,18 +573,39 @@ fn main() {
             let out = args.get(1).map(PathBuf::from).unwrap_or_else(default_out);
             capture(mode, &out)
         }
-        Some("delayed") => {
-            let mut idx = 1;
-            if let Some(a) = args.get(1) {
-                if let Ok(secs) = a.parse::<u64>() {
-                    thread::sleep(Duration::from_secs(secs));
-                    idx = 2;
-                } else {
-                    thread::sleep(Duration::from_secs(3));
+        Some("delayed") | Some("timer") => {
+            // `delayed [secs] [out.png]` keeps its old shape (a
+            // non-numeric first argument is the output path, 3s
+            // default); `timer <secs> [out.png]` requires the length.
+            // A number-like but invalid length (-1, 2.5, 61) is
+            // refused, never treated as a filename or a long hang.
+            let (secs, idx) = match args.get(1) {
+                Some(a) => {
+                    let number_like = a.chars().next()
+                        .map(|c| c.is_ascii_digit() || c == '-')
+                        .unwrap_or(false);
+                    if number_like {
+                        match parse_timer(a) {
+                            Ok(secs) => (secs, 2),
+                            Err(e) => {
+                                eprintln!("flarium-shot: {e}");
+                                std::process::exit(2);
+                            }
+                        }
+                    } else if args[0] == "timer" {
+                        eprintln!("usage: flarium-shot timer <secs> [out.png]");
+                        std::process::exit(2);
+                    } else {
+                        (3, 1)
+                    }
                 }
-            } else {
-                thread::sleep(Duration::from_secs(3));
-            }
+                None if args[0] == "timer" => {
+                    eprintln!("usage: flarium-shot timer <secs> [out.png]");
+                    std::process::exit(2);
+                }
+                None => (3, 1),
+            };
+            countdown(secs);
             let out = args.get(idx).map(PathBuf::from).unwrap_or_else(default_out);
             capture("full", &out)
         }
