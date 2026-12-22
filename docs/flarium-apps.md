@@ -429,6 +429,16 @@ so any failure leaves it unchanged; every missing entry is named and the run is
 refused before anything is touched; emptying the archive is refused unless
 `--allow-empty` is given; a named folder takes its contents with it; `--json`
 prints the removed entries and the remaining count),
+`rename <archive> <entry> <new-name> [--json]` (renames one entry in an
+existing zip, tar, tar.gz, tar.xz or 7z archive, folder contents carrying
+along; everything is checked before anything is touched -- a missing entry
+gets close-name suggestions, and a collision, same name, rename into itself
+or into a file, unsafe name, duplicate entry, or link/other entry is refused
+and named; the archive is unpacked to a temp tree, renamed there, rebuilt to
+a temp file in the same folder, listed to prove the new name is present, the
+old name is gone and everything else survived, and only then swapped in with
+one rename, so any failure leaves the original unchanged; `--json` prints
+the from/to names),
 `--window [archive]`, `open <archive>`.
 `flarium-archive.desktop` runs `--window %f`, so double-clicking an archive
 passes its path. The window shows that archive's entries and its EXTRACT

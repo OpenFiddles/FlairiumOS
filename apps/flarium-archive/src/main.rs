@@ -996,6 +996,170 @@ fn remove_from_archive(archive: &str, names: &[String], allow_empty: bool) -> Re
     Ok(RemoveOutcome { removed: resolved, remaining })
 }
 
+struct RenameOutcome { from: String, to: String }
+
+/// Rename one entry inside an existing archive. The archive is unpacked to a
+/// temp tree (traversal-guarded, links refused rather than silently
+/// rewritten), the entry is renamed there, a fresh archive is written to a
+/// temp file in the archive's folder and listed to prove the new name is
+/// present, the old name is gone and everything else survived; only then is
+/// it swapped in with one rename. The original is never written in place,
+/// so any failure leaves it untouched. A folder rename carries its contents.
+fn rename_in_archive(archive: &str, old: &str, new: &str) -> Result<RenameOutcome, String> {
+    let k = writable_kind(archive).ok_or_else(|| format!(
+        "rename: unsupported archive type: {archive} (can write zip, tar, tar.gz, tar.xz, 7z)"))?;
+    let given = Path::new(archive);
+    if !given.is_file() { return Err(format!("archive not found: {archive}")); }
+    let abs = if given.is_absolute() { given.to_path_buf() } else {
+        env::current_dir().map_err(|e| format!("cannot read current directory: {e}"))?.join(given)
+    };
+    for name in [old, new] {
+        if unsafe_entry(name) || norm_entry(name).is_empty()
+            || norm_entry(name).split('/').any(|c| c.is_empty() || c == ".") {
+            return Err(format!("refused unsafe entry name '{}'", name));
+        }
+    }
+    let old_norm = norm_entry(old);
+    let new_norm = norm_entry(new);
+    if old_norm == new_norm {
+        return Err(format!("entry '{old_norm}' already has that name"));
+    }
+    if new_norm.starts_with(&format!("{old_norm}/")) {
+        return Err(format!("refused to rename '{old_norm}' into itself ('{new_norm}')"));
+    }
+
+    // Match and check everything before touching the archive or a temp file.
+    let existing = guard(archive)?;
+    let Some(resolved) = existing.iter().find(|e| norm_entry(e) == old_norm).cloned() else {
+        let close = close_names(&existing, old);
+        if close.is_empty() {
+            return Err(format!("no entry '{old}' in {archive} ({} entries)", existing.len()));
+        }
+        return Err(format!("no entry '{old}' in {archive}; close names: {}", close.join(", ")));
+    };
+    let mut seen: Vec<String> = Vec::new();
+    for e in &existing {
+        let n = norm_entry(e);
+        if seen.contains(&n) {
+            return Err(format!("refused: duplicate entry '{n}' in {archive}; rename would collapse it"));
+        }
+        seen.push(n.clone());
+        if n == new_norm || n.starts_with(&format!("{new_norm}/")) {
+            return Err(format!("entry '{new_norm}' already exists in {archive}"));
+        }
+        // The new name's parent must not be an existing file entry.
+        if new_norm.starts_with(&format!("{n}/")) && !e.ends_with('/') && n != old_norm {
+            // A folder entry may lack a trailing slash (7z); only refuse
+            // when nothing lives under it, i.e. it is really a file.
+            let has_children = existing.iter().any(|x| norm_entry(x).starts_with(&format!("{n}/")));
+            if !has_children {
+                return Err(format!("entry '{n}' is a file in {archive}; cannot rename into it"));
+            }
+        }
+    }
+    for e in peek_entries(archive)? {
+        if e.kind != "file" && e.kind != "folder" {
+            return Err(format!(
+                "refused: entry '{}' is a {}; rename would rewrite it", e.name, e.kind));
+        }
+    }
+
+    let work = unique_temp_dir()?;
+    let temp = unique_temp_archive(&abs, "rename")?;
+    let temp_s = temp.display().to_string();
+    let result = (|| -> Result<(), String> {
+        let tree = work.join("tree");
+        fs::create_dir(&tree).map_err(|e| format!("cannot create {}: {e}", tree.display()))?;
+        let tree_s = tree.display().to_string();
+        match k {
+            "zip" => run_in("unzip", &["-n", archive, "-d", &tree_s], &work)?,
+            "7z" => run_7z_in(&["x", "-y", &format!("-o{tree_s}"), archive], &work)?,
+            _ => run_engine("tar", &["-xf", archive, "-C", &tree_s])?,
+        }
+        let src = tree.join(&old_norm);
+        let md = fs::symlink_metadata(&src)
+            .map_err(|e| format!("entry '{old_norm}' was not unpacked: {e}"))?;
+        if md.file_type().is_symlink() {
+            return Err(format!("refused symlink entry '{old_norm}'"));
+        }
+        let dst = tree.join(&new_norm);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
+        fs::rename(&src, &dst)
+            .map_err(|e| format!("cannot rename '{old_norm}' to '{new_norm}': {e}"))?;
+        // Prune folders the rename emptied, so no hollow old path remains.
+        let mut parent = src.parent().map(|p| p.to_path_buf());
+        while let Some(dir) = parent {
+            if dir == tree { break; }
+            if fs::remove_dir(&dir).is_err() { break; }
+            parent = dir.parent().map(|p| p.to_path_buf());
+        }
+
+        let mut top: Vec<String> = fs::read_dir(&tree)
+            .map_err(|e| format!("cannot read {}: {e}", tree.display()))?
+            .flatten().filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+            .collect();
+        top.sort();
+        if top.is_empty() { return Err("rename left the archive empty".into()); }
+        match k {
+            "zip" => {
+                let mut args: Vec<&str> = vec!["-r", &temp_s];
+                for n in &top { args.push(n.as_str()); }
+                run_in("zip", &args, &tree)?;
+            }
+            "7z" => {
+                let mut args: Vec<&str> = vec!["a", "-y", &temp_s];
+                for n in &top { args.push(n.as_str()); }
+                run_7z_in(&args, &tree)?;
+            }
+            _ => {
+                let flag = match k { "tar.gz" => "-czf", "tar.xz" => "-cJf", _ => "-cf" };
+                let mut args: Vec<&str> = vec![flag, &temp_s, "-C", &tree_s, "--"];
+                for n in &top { args.push(n.as_str()); }
+                run_engine("tar", &args)?;
+            }
+        }
+
+        // Prove the checked copy: every expected name present, old name
+        // gone, and nothing beyond expected names + their folder entries.
+        let expected: Vec<String> = existing.iter().map(|e| {
+            let n = norm_entry(e);
+            if n == old_norm { new_norm.clone() }
+            else if let Some(rest) = n.strip_prefix(&format!("{old_norm}/")) {
+                format!("{new_norm}/{rest}")
+            } else { n }
+        }).collect();
+        let after: Vec<String> = entries(&temp_s)?.iter().map(|e| norm_entry(e)).collect();
+        for e in &expected {
+            // A pruned empty folder is the one expected name allowed to
+            // vanish; it is an ancestor of the old name, never the entry.
+            let pruned = old_norm.starts_with(&format!("{e}/"));
+            if !pruned && !after.contains(e) {
+                return Err(format!("entry '{e}' is missing from the checked copy"));
+            }
+        }
+        if after.iter().any(|n| n == &old_norm || n.starts_with(&format!("{old_norm}/"))) {
+            return Err(format!("old entry '{old_norm}' is still in the checked copy"));
+        }
+        for n in &after {
+            let known = expected.contains(n)
+                || expected.iter().any(|e| e.starts_with(&format!("{n}/")));
+            if !known {
+                return Err(format!("unexpected entry '{n}' in the checked copy"));
+            }
+        }
+        fs::rename(&temp, &abs).map_err(|e| format!("cannot replace {archive}: {e}"))?;
+        Ok(())
+    })();
+    if result.is_err() { let _ = fs::remove_file(&temp); }
+    let _ = fs::remove_dir_all(&work);
+    result?;
+    let _ = resolved;
+    Ok(RenameOutcome { from: old_norm, to: new_norm })
+}
+
 fn create(out: &str, paths: &[String]) -> Result<(), String> {
     if paths.is_empty() { return Err("create needs at least one path".into()); }
     let lower = out.to_lowercase();
@@ -1064,6 +1228,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive create <out.zip|out.tar.gz|out.7z> <paths...>\n\
        flarium-archive add <archive> <paths...> [--replace]\n\
        flarium-archive remove <archive> <entry...> [--allow-empty] [--json]\n\
+       flarium-archive rename <archive> <entry> <new-name> [--json]\n\
        flarium-archive --version\n\
 With an archive, the window shows its entries and extracts the whole archive or a selected entry.");
 }
@@ -1389,6 +1554,41 @@ fn main() {
                 }
             }
             None => { eprintln!("flarium-archive: remove needs an archive and at least one entry"); 2 }
+        },
+        Some("rename") => match args.get(1) {
+            Some(archive) => {
+                let mut json = false;
+                let mut names: Vec<String> = Vec::new();
+                let mut literal = false;
+                for a in &args[2..] {
+                    if literal { names.push(a.clone()); }
+                    else if a == "--" { literal = true; }
+                    else if a == "--json" { json = true; }
+                    else if a.starts_with("--") {
+                        eprintln!("flarium-archive: unknown option: {a}");
+                        exit(2);
+                    } else { names.push(a.clone()); }
+                }
+                if names.len() != 2 {
+                    eprintln!("flarium-archive: rename needs an archive, an entry and a new name");
+                    2
+                } else {
+                    match rename_in_archive(archive, &names[0], &names[1]) {
+                        Ok(outcome) => {
+                            if json {
+                                println!("{{\"archive\":{},\"from\":{},\"to\":{}}}",
+                                    json_escape(archive), json_escape(&outcome.from),
+                                    json_escape(&outcome.to));
+                            } else {
+                                println!("renamed {} -> {} in {}", outcome.from, outcome.to, archive);
+                            }
+                            0
+                        }
+                        Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                    }
+                }
+            }
+            None => { eprintln!("flarium-archive: rename needs an archive, an entry and a new name"); 2 }
         },
         Some(other) => { eprintln!("flarium-archive: unknown command: {other}"); usage(); 2 }
     };
