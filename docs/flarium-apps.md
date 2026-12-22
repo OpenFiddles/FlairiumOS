@@ -357,7 +357,7 @@ slurp or xwd.
 
 - **X11** (Plasma on X11, Light/Xfce): Shot speaks the X11 wire protocol
   directly from Rust (std-only Unix socket to the local X server, with
-  `~/.Xauthory` cookie auth when the server needs it). Full screen uses
+  `~/.Xauthority` cookie auth when the server needs it). Full screen uses
   `GetImage` on the root window. Window reads `_NET_ACTIVE_WINDOW` from the
   root window (`GetProperty`), falls back to a pointer click pick, and
   captures that window's rectangle. Region is a pointer drag pick, or the
