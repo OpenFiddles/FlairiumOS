@@ -37,6 +37,7 @@ The Rust backend owns the notes store under
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `trash --empty [--older-than <days>] [--dry-run] [--json]`, `restore <id|title>`, `pin <id|title>`,
 `unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
+`import <file.md|.txt> [title]`,
 `search <text>`,
 `stats [id|title] [--json]`, `--window [file]`, `open <file>`.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
@@ -74,7 +75,14 @@ one live note out as a plain Markdown file (`# <title>` then the body)
 named from the title slug in the output directory (default: current
 directory), so it reads anywhere without FlairiumOS; an existing file
 is never overwritten — the export takes a `-2`, `-3`, … suffix instead.
-Trashed notes cannot be exported either — restore first.
+Trashed notes cannot be exported either — restore first. `import` is
+export's other half: it brings a plain `.md`/`.markdown`/`.txt` file
+back in as a fresh note — a leading `# <title>` heading becomes the
+title, otherwise the filename stem does, and an explicit title
+overrides both. The source file is never touched and an existing note
+is never overwritten (a taken title gets ` 2`, ` 3`, …); symlinks,
+directories, non-text extensions, empty or binary files, and files
+over 2 MiB are refused by name with nothing created.
 `flarium-notes.desktop` runs `--window %f`, so opening a text file from the
 file manager passes its path. The window shows the file contents; SAVE FILE
 writes back to that original file, and SAVE TO NOTES stores a copy in the

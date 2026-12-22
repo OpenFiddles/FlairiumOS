@@ -498,6 +498,76 @@ fn export_note(key: &str, out_dir: Option<&str>) -> Result<PathBuf, String> {
     }
 }
 
+/// Import one plain Markdown/text file as a fresh note: export's other
+/// half, so a note that left FlairiumOS can come back. A leading
+/// "# <title>" heading (exactly what `export` writes) becomes the title
+/// and the rest is the body; without one the filename stem is the title
+/// and the whole file is the body. An explicit title overrides both.
+/// The source file is never touched, an existing note is never
+/// overwritten (fresh id; a taken title gets " 2", " 3", ...), and
+/// anything that is not a small plain-text .md/.markdown/.txt file is
+/// refused by name rather than guessed at. Returns (new id, title).
+fn import_note(raw: &str, title: Option<&str>) -> Result<(String, String), String> {
+    const MAX_BYTES: u64 = 2 * 1024 * 1024;
+    let path = PathBuf::from(raw);
+    let meta = fs::symlink_metadata(&path)
+        .map_err(|_| format!("file not found: {raw}"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("refusing to import a symlink: {raw}"));
+    }
+    if !meta.is_file() {
+        return Err(format!("not a file: {raw}"));
+    }
+    let ext = path.extension().and_then(|e| e.to_str())
+        .unwrap_or("").to_ascii_lowercase();
+    if !matches!(ext.as_str(), "md" | "markdown" | "txt") {
+        return Err(format!(
+            "refusing to import {raw}: only .md, .markdown or .txt plain-text files"));
+    }
+    if meta.len() > MAX_BYTES {
+        return Err(format!(
+            "refusing to import {raw}: {} bytes is over the 2 MiB note limit", meta.len()));
+    }
+    let text = fs::read_to_string(&path)
+        .map_err(|e| format!("cannot import {raw} as plain text: {e}"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text).replace("\r\n", "\n");
+    if text.trim().is_empty() {
+        return Err(format!("refusing to import {raw}: the file is empty"));
+    }
+    let (heading, body) = match text.split_once('\n') {
+        Some((first, rest)) if first.starts_with("# ") && !first[2..].trim().is_empty() => {
+            (Some(first[2..].trim().to_string()),
+             rest.strip_prefix('\n').unwrap_or(rest).to_string())
+        }
+        _ if text.starts_with("# ") && !text[2..].trim().is_empty() => {
+            (Some(text[2..].trim().to_string()), String::new())
+        }
+        _ => (None, text.clone()),
+    };
+    let stem_title = path.file_stem().and_then(|s| s.to_str()).unwrap_or("note")
+        .replace(['-', '_'], " ");
+    let wanted = title.map(str::trim).filter(|t| !t.is_empty())
+        .map(str::to_string).or(heading)
+        .unwrap_or_else(|| if stem_title.trim().is_empty() {
+            "Untitled".into()
+        } else {
+            stem_title.trim().to_string()
+        });
+    let notes = load_notes();
+    let taken = |t: &str| notes.iter().any(|n| n.title.eq_ignore_ascii_case(t));
+    let mut title = wanted.clone();
+    let mut n = 2;
+    while taken(&title) {
+        title = format!("{wanted} {n}");
+        n += 1;
+    }
+    let body = body.trim_end_matches('\n').to_string();
+    let id = new_id(&title);
+    write_note(&id, &title, &body)
+        .map_err(|e| format!("cannot import {raw}: {e}"))?;
+    Ok((id, title))
+}
+
 /// Word/char/line counts plus a reading-time estimate for a note body.
 /// Reading time assumes 200 words a minute, rounded up to whole seconds;
 /// an empty note honestly reads in 0 seconds, never "<1 min".
@@ -542,6 +612,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes unpin <id|title>\n\
        flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
        flarium-notes export <id|title> [output-dir]  (plain .md, never overwrites)\n\
+       flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
        flarium-notes search <text>\n\
        flarium-notes stats [id|title] [--json]  (words + reading time)\n\
        flarium-notes --version\n\
@@ -846,6 +917,16 @@ fn main() {
             };
             match export_note(key, args.get(2).map(|s| s.as_str())) {
                 Ok(path) => { println!("exported {}", path.display()); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+        Some("import") => {
+            let Some(file) = args.get(1) else {
+                eprintln!("flarium-notes: import needs a .md or .txt file"); exit(2);
+            };
+            let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
+            match import_note(file, title.as_deref()) {
+                Ok((id, title)) => { println!("imported {id}\t{title}"); 0 }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
