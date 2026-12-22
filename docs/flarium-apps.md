@@ -36,7 +36,8 @@ The Rust backend owns the notes store under
 `~/.local/share/flarium/notes` (`<id>.note` files). CLI: `list`,
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `trash --empty [--older-than <days>] [--dry-run] [--json]`, `restore <id|title>`, `pin <id|title>`,
-`unpin <id|title>`, `duplicate <id|title> [new title]`, `export <id|title> [output-dir]`,
+`unpin <id|title>`, `duplicate <id|title> [new title]`,
+`rename <id|title> <new title>`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
 `search <text>`, `replace <old> <new> [--write] [--json]`,
 `stats [id|title] [--json]`, `outline <id|title> [--json]`,
@@ -86,7 +87,12 @@ no-op, and trashing a note drops its pin so a later restore never
 resurrects one silently. `duplicate` copies a live note as a template:
 same body, fresh id, original untouched, pin deliberately not copied;
 without a title the copy is "<title> copy", then "copy 2", so titles
-never collide. Trashed notes cannot be duplicated — restore first. `export` writes
+never collide. Trashed notes cannot be duplicated — restore first.
+`rename` retitles a live note in place: only the title line changes,
+the id (and therefore its pin) stays the same and the body is kept
+byte for byte. Taking another live note's title is refused so title
+lookup never turns ambiguous; renaming to its own title is a no-op.
+Trashed notes cannot be renamed either — restore first. `export` writes
 one live note out as a plain Markdown file (`# <title>` then the body)
 named from the title slug in the output directory (default: current
 directory), so it reads anywhere without FlairiumOS; an existing file

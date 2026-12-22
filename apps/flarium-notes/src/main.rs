@@ -299,6 +299,52 @@ fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), St
     Ok((id, title))
 }
 
+/// Rename a live note in place: only the title line changes. The id
+/// deliberately stays the same, so its pin and anything referring to
+/// the id keep working, and the body is preserved byte for byte after
+/// the first line. Renaming to another live note's title is refused
+/// (title lookup would turn ambiguous); renaming to its own title is
+/// an honest no-op that touches nothing. Trashed notes cannot be
+/// renamed; restore first, so trash stays trash.
+/// Returns (id, old title, new title, changed).
+fn rename_note(key: &str, title: &str) -> Result<(String, String, String, bool), String> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err("rename needs a new title".to_string());
+    }
+    if title.contains('\n') || title.contains('\r') {
+        return Err("a note title is one line".to_string());
+    }
+    let notes = load_notes();
+    let note = find_note(&notes, key)
+        .ok_or_else(|| format!("note not found: {key}"))?;
+    if note.title == title {
+        return Ok((note.id, note.title.clone(), title.to_string(), false));
+    }
+    if let Some(other) = notes.iter()
+        .find(|n| n.id != note.id && n.title.eq_ignore_ascii_case(title)) {
+        return Err(format!(
+            "another note is already called \"{}\" ({})", other.title, other.id));
+    }
+    let path = notes_dir().join(format!("{}.note", note.id));
+    let raw = fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", note.id))?;
+    let rest = match raw.split_once('\n') {
+        Some((_, rest)) => format!("\n{rest}"),
+        None => String::new(),
+    };
+    // Write beside then rename over, so a crash mid-write cannot
+    // leave a half-written note behind.
+    let tmp = notes_dir().join(format!(".rename-{}.tmp", note.id));
+    fs::write(&tmp, format!("{title}{rest}"))
+        .map_err(|e| format!("cannot rename {}: {e}", note.id))?;
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("cannot rename {}: {e}", note.id)
+    })?;
+    Ok((note.id, note.title, title.to_string(), true))
+}
+
 
 /// Word/char/line counts plus a reading-time estimate for a note body.
 /// Reading time assumes 200 words a minute, rounded up to whole seconds;
@@ -400,6 +446,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes pin <id|title>    (pinned notes list first)\n\
        flarium-notes unpin <id|title>\n\
        flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
+       flarium-notes rename <id|title> <new title>  (same note, same id)\n\
        flarium-notes export <id|title> [output-dir]  (plain .md, never overwrites)\n\
        flarium-notes export --all [output-dir] [--json]  (back up every live note)\n\
        flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
@@ -700,6 +747,24 @@ fn main() {
             let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
             match duplicate_note(key, title.as_deref()) {
                 Ok((id, title)) => { println!("duplicated {id}\t{title}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+        Some("rename") => {
+            let Some(key) = args.get(1) else {
+                eprintln!("flarium-notes: rename needs an id or title and a new title"); exit(2);
+            };
+            if args.len() < 3 {
+                eprintln!("flarium-notes: rename needs a new title"); exit(2);
+            }
+            let title = args[2..].join(" ");
+            match rename_note(key, &title) {
+                Ok((id, old, new, true)) => {
+                    println!("renamed {id}\t{old} -> {new}"); 0
+                }
+                Ok((id, old, _, false)) => {
+                    println!("{id} is already called \"{old}\""); 0
+                }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }
