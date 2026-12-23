@@ -677,6 +677,136 @@ fn new_cli(as_json: bool, peek: bool) -> i32 {
     0
 }
 
+// Wishlist: save-for-later package names, local-only in the user state dir,
+// never uploaded and never installed by itself. Listing joins the saved
+// names against the cached index / installed db so a wish that has since
+// been installed, or is not in the cached index yet, says so plainly.
+// An unreadable wishlist file is an error and is never overwritten.
+fn wishlist_path() -> PathBuf { store_state_dir().join("wishlist.json") }
+
+fn load_wishlist() -> Result<Vec<String>, String> {
+    let path = wishlist_path();
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    let bad = || format!("saved wishlist at {} could not be read; leaving it untouched", path.display());
+    let Some(json) = Parser::parse(&text) else { return Err(bad()) };
+    let Some(Json::Arr(items)) = json.get("packages") else { return Err(bad()) };
+    let mut out: Vec<String> = Vec::new();
+    for item in items {
+        let Some(name) = item.as_str() else { return Err(bad()) };
+        if !valid_package(name) { return Err(bad()) }
+        if !out.iter().any(|n| n == name) { out.push(name.to_string()); }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn save_wishlist(names: &[String]) -> Result<(), String> {
+    let dir = store_state_dir();
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let entries = names.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
+    let tmp = dir.join("wishlist.json.tmp");
+    fs::write(&tmp, format!("{{\"packages\":[{entries}]}}\n"))
+        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, wishlist_path())
+        .map_err(|e| format!("cannot save {}: {e}", wishlist_path().display()))
+}
+
+fn wishlist_cli(args: &[String]) -> i32 {
+    let as_json = args.iter().any(|a| a == "--json");
+    let positional: Vec<&str> = args.iter().map(|s| s.as_str())
+        .filter(|a| *a != "--json").collect();
+    let action = positional.first().copied().unwrap_or("list");
+    let mut names = match load_wishlist() {
+        Ok(n) => n,
+        Err(e) => { eprintln!("flarium-store: {e}"); return 1; }
+    };
+    match action {
+        "add" | "remove" => {
+            let Some(pkg) = positional.get(1).copied() else {
+                eprintln!("flarium-store: wishlist {action} needs a package"); return 2;
+            };
+            if positional.len() > 2 {
+                eprintln!("flarium-store: wishlist {action} takes one package"); return 2;
+            }
+            if !valid_package(pkg) {
+                eprintln!("flarium-store: invalid package name: {pkg}"); return 2;
+            }
+            if action == "add" {
+                if names.iter().any(|n| n == pkg) {
+                    println!("{pkg} is already on your wishlist.");
+                    return 0;
+                }
+                names.push(pkg.to_string());
+                names.sort();
+            } else {
+                if !names.iter().any(|n| n == pkg) {
+                    eprintln!("flarium-store: {pkg} is not on your wishlist");
+                    return 1;
+                }
+                names.retain(|n| n != pkg);
+            }
+            match save_wishlist(&names) {
+                Ok(()) => {
+                    if action == "add" {
+                        let known = load_index().map(|ix| ix.iter().any(|(n, ..)| n == pkg))
+                            .unwrap_or(false);
+                        if known {
+                            println!("Added {pkg} to your wishlist.");
+                        } else {
+                            println!("Added {pkg} to your wishlist (not in the cached index yet).");
+                        }
+                    } else {
+                        println!("Removed {pkg} from your wishlist.");
+                    }
+                    0
+                }
+                Err(e) => { eprintln!("flarium-store: {e}"); 1 }
+            }
+        }
+        "list" => {
+            if positional.len() > 1 {
+                eprintln!("flarium-store: wishlist list takes no package"); return 2;
+            }
+            let index = load_index().unwrap_or_default();
+            let installed: HashSet<String> = load_installed().into_iter()
+                .map(|(n, ..)| n).collect();
+            if as_json {
+                let rows = names.iter().map(|name| {
+                    let version = index.iter().find(|(n, ..)| n == name)
+                        .map(|(_, v, ..)| json_escape(v))
+                        .unwrap_or_else(|| "null".into());
+                    format!("{{\"name\":{},\"version\":{},\"installed\":{},\"inIndex\":{}}}",
+                        json_escape(name), version,
+                        installed.contains(name),
+                        index.iter().any(|(n, ..)| n == name))
+                }).collect::<Vec<_>>().join(",");
+                println!("{{\"wishlist\":[{rows}]}}");
+            } else if names.is_empty() {
+                println!("Your wishlist is empty. Add one with: flarium-store wishlist add <package>");
+            } else {
+                for name in &names {
+                    let version = index.iter().find(|(n, ..)| n == name)
+                        .map(|(_, v, ..)| v.clone())
+                        .unwrap_or_else(|| "-".into());
+                    let state = if installed.contains(name) { "installed" }
+                        else if version == "-" { "not in cached index" }
+                        else { "not installed" };
+                    println!("{name}\t{version}\t{state}");
+                }
+            }
+            0
+        }
+        other => {
+            eprintln!("flarium-store: unknown wishlist action: {other} (add, remove, list)");
+            2
+        }
+    }
+}
+
 fn valid_package(name: &str) -> bool {
     if name.is_empty() || name.len() > 128 { return false; }
     let mut chars = name.chars();
@@ -700,6 +830,8 @@ usage: flarium-store [--window]\n\
        flarium-store update\n\
        flarium-store history [--json]\n\
        flarium-store new [--json] [--peek]\n\
+       flarium-store wishlist [list] [--json]\n\
+       flarium-store wishlist <add|remove> <package>\n\
        flarium-store --privileged <update|install|remove> [package]\n\
        flarium-store --version");
 }
@@ -1353,6 +1485,7 @@ fn main() {
         Some("new") => new_cli(
             args.iter().skip(1).any(|a| a == "--json"),
             args.iter().skip(1).any(|a| a == "--peek")),
+        Some("wishlist") => wishlist_cli(&args[1..]),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };
     if code != 0 { std::process::exit(code); }

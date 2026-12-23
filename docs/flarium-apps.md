@@ -177,6 +177,17 @@ Nothing calls `Qt.quit()` for an action. The old `FLARIUM_ACTION` stdout
 line protocol is gone; the loopback bridge also ignores the action
 requests unless they carry the process's random token.
 
+**Wishlist.** `flarium-store wishlist [list] [--json]` and
+`flarium-store wishlist <add|remove> <package>` keep a save-for-later list
+locally in the user state dir (`wishlist.json`, never uploaded, installs
+nothing by itself). Listing joins each saved name against the cached index
+and installed db, so a wish says plainly whether it is installed, not
+installed, or not in the cached index yet; adding a name the index does
+not know yet is allowed and says so. Duplicate adds are a quiet no-op,
+invalid package names are refused, and an unreadable wishlist file errors
+without being overwritten. The window does not show the wishlist yet
+(CLI first).
+
 **History.** The **History** tab beside **Packages** lists Ember Receipts,
 newest first: sequence number, time, action, package, from/to version and
 reason. It runs `aircake receipt --json -n 0` and `aircake receipt --verify`
