@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod export;
 mod replace;
+mod tags;
 mod trash;
 
 const VERSION: &str = "0.2.0";
@@ -572,6 +573,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes stats [id|title] [--json]  (words, reading time, checklist)\n\
        flarium-notes goal <id|title> <target-words> [--json]  (word-goal progress, read-only)\n\
        flarium-notes outline <id|title> [--json]  (headings + line numbers)\n\
+       flarium-notes tags [tag] [--json]  (#tag index over live notes, read-only)\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
 and SAVE TO NOTES copies it into the notebook.");
@@ -1128,6 +1130,15 @@ fn main() {
                 println!("{}: {words}/{target} words ({percent}%) — {remaining} to go", n.title);
             }
             0
+        }
+        Some("tags") => {
+            let json = args.iter().any(|a| a == "--json");
+            let pos: Vec<&String> = args[1..].iter().filter(|a| a.as_str() != "--json").collect();
+            if pos.len() > 1 || args[1..].iter().any(|a| a.starts_with("--") && a.as_str() != "--json") {
+                eprintln!("flarium-notes: tags takes at most one tag name");
+                exit(2);
+            }
+            tags::run_tags(pos.first().map(|s| s.as_str()), json)
         }
         Some(other) => { eprintln!("flarium-notes: unknown command: {other}"); usage(); 2 }
     };

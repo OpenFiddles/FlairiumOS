@@ -41,7 +41,7 @@ The Rust backend owns the notes store under
 `rename <id|title> <new title>`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
 `search <text>`, `replace <old> <new> [--write] [--json]`,
-`stats [id|title] [--json]`, `outline <id|title> [--json]`,
+`stats [id|title] [--json]`, `outline <id|title> [--json]`, `tags [tag] [--json]`,
 `--window [file]`, `open <file>`.
 `replace` finds the exact text `<old>` across every live note and
 previews the change without writing; `--write` rewrites the notes that
@@ -68,6 +68,16 @@ blocks, inline in a sentence, or malformed (`- []`, `- [ ]nospace`)
 never count, and plain output only mentions a checklist when a note
 has one. The window's note list shows the same word count, reading
 time and checklist progress under each title.
+`tags [tag] [--json]` is a read-only #tag index over live notes:
+a tag is `#word` starting a word and holding a letter, so headings
+(`# Title`), issue numbers (`#123`), mid-word hashes (`C#`) and
+tags inside fenced code blocks never count; names fold to lowercase
+and a note counts once per tag. With no argument it lists every tag
+most-used first with its notes; with a tag (the `#` is optional) it
+lists just that tag's notes, and an unused tag says so plainly.
+Nothing is stored — the index is read from the bodies each time, so
+it cannot drift. Trashed notes stay out and `--json` counts them as
+`skippedTrash`.
 `goal <id|title> <target-words> [--json]` reports word-goal progress
 for one live note — words so far, target, remaining, floored percent
 (never capped, so 150/100 reads 150%) and whether it is reached. It is
