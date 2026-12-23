@@ -415,6 +415,64 @@ fn note_stats(body: &str) -> (usize, usize, usize, usize) {
     (words, chars, lines, reading_seconds)
 }
 
+/// Checklist progress in a note body: (done, total) for markdown task
+/// lines (`- [ ]`, `- [x]`, also `*`/`+` bullets, any indent so nested
+/// lists count). `[X]` counts as done. A task marker needs a space or
+/// end-of-line after `]`, so `- [ ]foo` and inline `see - [ ]` are
+/// plain text. Lines inside a fenced code block (``` or ~~~) never
+/// count, so a pasted example cannot fake progress.
+fn checklist_progress(body: &str) -> (usize, usize) {
+    let (mut done, mut total) = (0usize, 0usize);
+    let mut fence: Option<char> = None;
+    for raw in body.lines() {
+        let line = raw.trim_start_matches([' ', '\t']);
+        let fence_char = if line.starts_with("```") {
+            Some('`')
+        } else if line.starts_with("~~~") {
+            Some('~')
+        } else {
+            None
+        };
+        if let Some(c) = fence_char {
+            match fence {
+                None => fence = Some(c),
+                Some(open) if open == c => fence = None,
+                Some(_) => {}
+            }
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        let Some(rest) = line.strip_prefix(['-', '*', '+']) else { continue };
+        let Some(rest) = rest.strip_prefix([' ', '\t']) else { continue };
+        let rest = rest.trim_start_matches([' ', '\t']);
+        let mark = if rest.starts_with("[ ]") {
+            Some(false)
+        } else if rest.starts_with("[x]") || rest.starts_with("[X]") {
+            Some(true)
+        } else {
+            None
+        };
+        let Some(is_done) = mark else { continue };
+        let after = &rest[3..];
+        if !after.is_empty() && !after.starts_with([' ', '\t']) {
+            continue;
+        }
+        total += 1;
+        if is_done { done += 1; }
+    }
+    (done, total)
+}
+
+fn checklist_label(done: usize, total: usize) -> String {
+    if total == 0 {
+        String::new()
+    } else {
+        format!(", checklist {done}/{total} done")
+    }
+}
+
 fn reading_label(words: usize, reading_seconds: usize) -> String {
     if words == 0 {
         "empty".to_string()
@@ -511,7 +569,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes import <file.md|.txt> [title]  (bring a plain file back in)\n\
        flarium-notes search <text>\n\
        flarium-notes replace <old> <new> [--write] [--json]  (across live notes)\n\
-       flarium-notes stats [id|title] [--json]  (words + reading time)\n\
+       flarium-notes stats [id|title] [--json]  (words, reading time, checklist)\n\
        flarium-notes outline <id|title> [--json]  (headings + line numbers)\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
@@ -536,8 +594,9 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
     for (i, n) in notes.iter().enumerate() {
         if i > 0 { s.push(','); }
         let (words, _, _, reading_seconds) = note_stats(&n.body);
-        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"pinned\":{}}}",
-            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, n.pinned));
+        let (checklist_done, checklist_total) = checklist_progress(&n.body);
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{}}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, checklist_done, checklist_total, n.pinned));
     }
     s.push_str("],\"trash\":[");
     for (i, n) in load_trash().iter().enumerate() {
@@ -983,23 +1042,28 @@ fn main() {
                 None => notes.iter().collect(),
             };
             let (mut tw, mut tc, mut tl, mut tr) = (0usize, 0usize, 0usize, 0usize);
+            let (mut tdone, mut ttotal) = (0usize, 0usize);
             if json { print!("{{\"notes\":["); }
             for (i, n) in picked.iter().enumerate() {
                 let (words, chars, lines, reading) = note_stats(&n.body);
+                let (done, total) = checklist_progress(&n.body);
                 tw += words; tc += chars; tl += lines; tr += reading;
+                tdone += done; ttotal += total;
                 if json {
                     if i > 0 { print!(","); }
-                    print!("{{\"id\":{},\"title\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{},\"pinned\":{}}}",
-                        json_escape(&n.id), json_escape(&n.title), words, chars, lines, reading, n.pinned);
+                    print!("{{\"id\":{},\"title\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{}}}",
+                        json_escape(&n.id), json_escape(&n.title), words, chars, lines, reading, done, total, n.pinned);
                 } else {
-                    println!("{}\t{}\t{}", n.id, n.title, reading_label(words, reading));
+                    println!("{}\t{}\t{}{}", n.id, n.title,
+                        reading_label(words, reading), checklist_label(done, total));
                 }
             }
             if json {
-                println!("],\"totals\":{{\"notes\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{}}}}}",
-                    picked.len(), tw, tc, tl, tr);
+                println!("],\"totals\":{{\"notes\":{},\"words\":{},\"chars\":{},\"lines\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{}}}}}",
+                    picked.len(), tw, tc, tl, tr, tdone, ttotal);
             } else if key.is_none() {
-                println!("{} notes, {}", picked.len(), reading_label(tw, tr));
+                println!("{} notes, {}{}", picked.len(),
+                    reading_label(tw, tr), checklist_label(tdone, ttotal));
             }
             0
         }

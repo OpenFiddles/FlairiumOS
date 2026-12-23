@@ -60,8 +60,14 @@ after it, and empty headings are plain text, not sections, and a note
 with no headings says so plainly.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
-empty note reads in 0 seconds, never "under a minute". The window's
-note list shows the same word count and reading time under each title.
+empty note reads in 0 seconds, never "under a minute". It also reports
+checklist progress for markdown task lines (`- [ ]` / `- [x]`, `*`/`+`
+bullets and nested indents count, `[X]` is done) as `checklist_done` /
+`checklist_total` per note and in totals; markers inside fenced code
+blocks, inline in a sentence, or malformed (`- []`, `- [ ]nospace`)
+never count, and plain output only mentions a checklist when a note
+has one. The window's note list shows the same word count, reading
+time and checklist progress under each title.
 Counts are local only — nothing leaves the machine. Delete is undoable: it moves the note
 into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —

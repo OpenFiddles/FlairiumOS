@@ -153,6 +153,10 @@ PlasmoidItem {
                                             ? modelData.words + " words, under a minute"
                                             : modelData.words + " words, about "
                                                 + Math.ceil(modelData.reading_seconds / 60) + " min")
+                                        + ((modelData.checklist_total || 0) > 0
+                                            ? " \u00b7 checklist " + modelData.checklist_done
+                                                + "/" + modelData.checklist_total + " done"
+                                            : "")
                                     color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#a9ddf5"
                                     font.pixelSize: 10
                                 }
