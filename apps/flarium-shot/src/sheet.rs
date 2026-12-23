@@ -65,6 +65,69 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// What one built sheet produced: the output file, its size, the summary
+/// line and the numbered filename map. Shared by the CLI command and the
+/// window action so both use the same sheet code and the same refusals.
+pub struct SheetDone {
+    pub out: PathBuf,
+    pub width: u32,
+    pub height: u32,
+    pub message: String,
+    pub map: Vec<String>,
+}
+
+/// Validate the inputs/options and build one contact sheet. On refusal
+/// returns `(exit_code, message)` with the same words the command prints.
+pub fn build_sheet(
+    inputs: &[PathBuf],
+    cols: Option<u32>,
+    cell: u32,
+    out: Option<PathBuf>,
+) -> Result<SheetDone, (i32, String)> {
+    if inputs.len() < 2 {
+        return Err((2, "usage: flarium-shot sheet <in.png> <in.png>... [--cols <n>] [--cell <px>] [--out <out.png>]".into()));
+    }
+    if inputs.len() > 64 {
+        return Err((2, format!("flarium-shot: sheet takes at most 64 shots, not {}", inputs.len())));
+    }
+    if !(16..=1024).contains(&cell) {
+        return Err((2, format!("flarium-shot: --cell must be 16-1024 px, not {cell}")));
+    }
+    let cols = cols.unwrap_or_else(|| (inputs.len() as f64).sqrt().ceil() as u32);
+    if cols == 0 || cols as usize > inputs.len() {
+        return Err((2, format!("flarium-shot: --cols must be 1-{}, not {cols}", inputs.len())));
+    }
+    let out = out.unwrap_or_else(|| {
+        let stem = inputs[0].file_stem().and_then(|s| s.to_str()).unwrap_or("shot");
+        inputs[0].with_file_name(format!("{stem}-sheet.png"))
+    });
+    if inputs.iter().any(|p| same_file(p, &out)) {
+        return Err((2, "flarium-shot: refusing to overwrite an original; pick a different --out".into()));
+    }
+    let mut thumbs = Vec::new();
+    let mut map = Vec::new();
+    for (n, p) in inputs.iter().enumerate() {
+        match read_png(p) {
+            Ok(img) => {
+                map.push(format!("{}. {} ({}x{})", n + 1, p.display(), img.width, img.height));
+                thumbs.push(thumbnail(&img, cell));
+            }
+            Err(e) => return Err((1, format!("flarium-shot: {e}"))),
+        }
+    }
+    let img = sheet(&thumbs, cols, cell);
+    if let Some(parent) = out.parent() { let _ = fs::create_dir_all(parent); }
+    match png::write_png(&out, img.width, img.height, &img.rgb) {
+        Ok(()) => {
+            let message = format!(
+                "sheet {} shots, {cols} across, {cell}px cells -> {} ({}x{}), originals untouched",
+                inputs.len(), out.display(), img.width, img.height);
+            Ok(SheetDone { out, width: img.width, height: img.height, message, map })
+        }
+        Err(e) => Err((1, format!("flarium-shot: cannot write {}: {e}", out.display()))),
+    }
+}
+
 /// `flarium-shot sheet <in.png> <in.png>... [--cols <n>] [--cell <px>] [--out <out.png>]`
 pub fn cmd_sheet(args: &[String]) -> i32 {
     let mut inputs: Vec<PathBuf> = Vec::new();
@@ -98,51 +161,15 @@ pub fn cmd_sheet(args: &[String]) -> i32 {
             a => { inputs.push(PathBuf::from(a)); i += 1; }
         }
     }
-    if inputs.len() < 2 {
-        eprintln!("usage: flarium-shot sheet <in.png> <in.png>... [--cols <n>] [--cell <px>] [--out <out.png>]");
-        return 2;
-    }
-    if inputs.len() > 64 {
-        eprintln!("flarium-shot: sheet takes at most 64 shots, not {}", inputs.len());
-        return 2;
-    }
-    if !(16..=1024).contains(&cell) {
-        eprintln!("flarium-shot: --cell must be 16-1024 px, not {cell}");
-        return 2;
-    }
-    let cols = cols.unwrap_or_else(|| (inputs.len() as f64).sqrt().ceil() as u32);
-    if cols == 0 || cols as usize > inputs.len() {
-        eprintln!("flarium-shot: --cols must be 1-{}, not {cols}", inputs.len());
-        return 2;
-    }
-    let out = out.unwrap_or_else(|| {
-        let stem = inputs[0].file_stem().and_then(|s| s.to_str()).unwrap_or("shot");
-        inputs[0].with_file_name(format!("{stem}-sheet.png"))
-    });
-    if inputs.iter().any(|p| same_file(p, &out)) {
-        eprintln!("flarium-shot: refusing to overwrite an original; pick a different --out");
-        return 2;
-    }
-    let mut thumbs = Vec::new();
-    let mut map = Vec::new();
-    for (n, p) in inputs.iter().enumerate() {
-        match read_png(p) {
-            Ok(img) => {
-                map.push(format!("{}. {} ({}x{})", n + 1, p.display(), img.width, img.height));
-                thumbs.push(thumbnail(&img, cell));
-            }
-            Err(e) => { eprintln!("flarium-shot: {e}"); return 1; }
-        }
-    }
-    let img = sheet(&thumbs, cols, cell);
-    if let Some(parent) = out.parent() { let _ = fs::create_dir_all(parent); }
-    match png::write_png(&out, img.width, img.height, &img.rgb) {
-        Ok(()) => {
-            println!("sheet {} shots, {cols} across, {cell}px cells -> {} ({}x{}), originals untouched",
-                inputs.len(), out.display(), img.width, img.height);
-            for line in map { println!("{line}"); }
+    match build_sheet(&inputs, cols, cell, out) {
+        Ok(done) => {
+            println!("{}", done.message);
+            for line in &done.map { println!("{line}"); }
             0
         }
-        Err(e) => { eprintln!("flarium-shot: cannot write {}: {e}", out.display()); 1 }
+        Err((code, msg)) => {
+            eprintln!("{msg}");
+            code
+        }
     }
 }
