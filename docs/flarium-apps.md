@@ -667,6 +667,12 @@ hashed-ness-flipped entries are each named, mismatch exits 1, a
 malformed card exits 2 naming the line, a `--json` card is refused
 with the plain-card fix, and a plain sha256sum-style list verifies
 entries only and says so),
+`diff <old-archive> <new-archive> [--json]` (read-only old-vs-new
+compare: added `+`, removed `-` and changed `~` entries by real
+SHA-256, nothing extracted; same-size edits are caught by hash,
+folders/links and zip/7z duplicate names compare by kind/size and
+the summary says how many compared that way, tar duplicates compare
+per occurrence, identical exits 0 and any difference exits 1),
 `split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]` (split
 for a small USB stick: numbered `.part001` pieces plus a
 `.split.json` rejoin card carrying per-part and whole-archive SHA-256;

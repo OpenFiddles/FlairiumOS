@@ -471,6 +471,117 @@ fn checksums(archive: &str, json: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Compare two archives entry by entry: what was added, removed, or
+/// changed between an old archive and a new one, by real SHA-256 where
+/// entries can be hashed (same rules as `checksums`). Read-only,
+/// nothing extracted. Entries that cannot be hashed (folders, links,
+/// zip/7z duplicate names) compare by kind and recorded size, and the
+/// summary says how many compared that way instead of pretending a
+/// hash check happened. Duplicate names compare occurrence by
+/// occurrence. Returns Ok(true) when identical, Ok(false) on any
+/// difference, matching `verify`'s exit codes.
+fn diff_archives(old: &str, new: &str, json: bool) -> Result<bool, String> {
+    let (_, _, old_rows) = checksum_rows(old)?;
+    let (_, _, new_rows) = checksum_rows(new)?;
+    // Group by name, keeping occurrence order within each name.
+    fn grouped<'a>(rows: &'a [ChecksumRow]) -> Vec<(&'a str, Vec<&'a ChecksumRow>)> {
+        let mut groups: Vec<(&str, Vec<&ChecksumRow>)> = Vec::new();
+        for r in rows {
+            match groups.iter_mut().find(|(n, _)| *n == r.name) {
+                Some((_, v)) => v.push(r),
+                None => groups.push((&r.name, vec![r])),
+            }
+        }
+        groups
+    }
+    let old_groups = grouped(&old_rows);
+    let new_groups = grouped(&new_rows);
+    let mut added: Vec<String> = Vec::new();
+    let mut removed: Vec<String> = Vec::new();
+    let mut changed: Vec<(String, Option<u64>, Option<u64>, Option<String>, Option<String>, String)> = Vec::new();
+    let mut unchanged = 0usize;
+    let mut unhashed = 0usize;
+    let label = |name: &str, occ: usize, total: usize| {
+        if total > 1 { format!("{name} (occurrence {})", occ + 1) } else { name.to_string() }
+    };
+    for (name, olds) in &old_groups {
+        let news: &[&ChecksumRow] = new_groups.iter()
+            .find(|(n, _)| n == name).map(|(_, v)| v.as_slice()).unwrap_or(&[]);
+        for (i, o) in olds.iter().enumerate() {
+            match news.get(i) {
+                None => removed.push(label(name, i, olds.len())),
+                Some(n) => {
+                    let hashed = o.sha.is_some() && n.sha.is_some();
+                    if !hashed { unhashed += 1; }
+                    let differs = o.kind != n.kind
+                        || (hashed && o.sha != n.sha)
+                        || (!hashed && o.size != n.size);
+                    if differs {
+                        let why = if o.kind != n.kind {
+                            format!("kind {} -> {}", o.kind, n.kind)
+                        } else if hashed {
+                            "content changed".to_string()
+                        } else {
+                            "size changed (not hashed)".to_string()
+                        };
+                        changed.push((label(name, i, olds.len().max(news.len())),
+                            o.size, n.size, o.sha.clone(), n.sha.clone(), why));
+                    } else {
+                        unchanged += 1;
+                    }
+                }
+            }
+        }
+    }
+    for (name, news) in &new_groups {
+        let old_len = old_groups.iter()
+            .find(|(n, _)| n == name).map(|(_, v)| v.len()).unwrap_or(0);
+        for i in old_len..news.len() {
+            added.push(label(name, i, news.len()));
+        }
+    }
+    added.sort(); removed.sort();
+    changed.sort_by(|a, b| a.0.cmp(&b.0));
+    let identical = added.is_empty() && removed.is_empty() && changed.is_empty();
+    if json {
+        let names = |v: &[String]| v.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
+        let mut s = format!("{{\"old\":{},\"new\":{},\"identical\":{},\"added\":[{}],\"removed\":[{}],\"changed\":[",
+            json_escape(old), json_escape(new), identical, names(&added), names(&removed));
+        for (i, (name, os, ns, osha, nsha, why)) in changed.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"name\":{},\"old_size\":{},\"new_size\":{},\"old_sha256\":{},\"new_sha256\":{},\"why\":{}}}",
+                json_escape(name),
+                os.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                ns.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                osha.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
+                nsha.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
+                json_escape(why)));
+        }
+        s.push_str(&format!("],\"unchanged\":{},\"compared_without_hash\":{}}}", unchanged, unhashed));
+        println!("{s}");
+        return Ok(identical);
+    }
+    println!("# diff {old} -> {new}");
+    for n in &added { println!("+ {n}"); }
+    for n in &removed { println!("- {n}"); }
+    for (name, os, ns, _, _, why) in &changed {
+        match (os, ns) {
+            (Some(a), Some(b)) if a != b => println!("~ {name} ({why}, {} -> {})", human(*a), human(*b)),
+            _ => println!("~ {name} ({why})"),
+        }
+    }
+    if identical {
+        println!("# no differences: {unchanged} entries identical; nothing was extracted");
+    } else {
+        println!("# {} added, {} removed, {} changed, {unchanged} unchanged; nothing was extracted",
+            added.len(), removed.len(), changed.len());
+    }
+    if unhashed > 0 {
+        println!("# {unhashed} entries compared by kind/size only (folders, links, or duplicate names are not hashed)");
+    }
+    Ok(identical)
+}
+
 struct CardRow { name: String, sha: Option<String>, note: String }
 
 fn is_sha256(s: &str) -> bool {
@@ -1542,6 +1653,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive find <archive> <text...> [--json]\n\
        flarium-archive checksums <archive> [--json]\n\
        flarium-archive verify <archive> <card> [--json]\n\
+       flarium-archive diff <old-archive> <new-archive> [--json]\n\
        flarium-archive split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]\n\
        flarium-archive join <card.split.json> [--out <path>] [--json]\n\
        flarium-archive extract <archive> [dest]\n\
@@ -1771,6 +1883,21 @@ fn main() {
                     Ok(true) => 0,
                     Ok(false) => 1,
                     Err((code, e)) => { eprintln!("flarium-archive: {e}"); code }
+                }
+            }
+        },
+        Some("diff") => {
+            let json = args.iter().any(|a| a == "--json");
+            let positional: Vec<&String> = args[1..].iter().filter(|a| *a != "--json").collect();
+            if args[1..].iter().any(|a| a.starts_with("--") && *a != "--json") {
+                eprintln!("flarium-archive: diff takes --json only"); 2
+            } else if positional.len() != 2 {
+                eprintln!("flarium-archive: diff needs an old archive and a new archive"); 2
+            } else {
+                match diff_archives(positional[0], positional[1], json) {
+                    Ok(true) => 0,
+                    Ok(false) => 1,
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
                 }
             }
         },
