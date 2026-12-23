@@ -616,6 +616,16 @@ of that shape that fits the shot (thumbnail 16:9, square 1:1, portrait
 keeps one edge; never stretched, original untouched, overwrite and
 bad ratios/anchors refused by name. The window does not offer
 crop-ratio yet — CLI first, same as crop.
+`sheet <in.png> <in.png>... [--cols <n>] [--cell <px>] [--out <out.png>]`
+lays 2-64 shots into one contact sheet for picking a thumbnail: each
+shot fitted (never stretched, never upscaled) into a square cell
+(default 320px, `--cols` defaults to a near-square grid) on baby sky
+`#a9ddf5`, cells split by a softened fiery `#f2762e` gap, into a new
+`-sheet.png` beside the first shot. No text is burned in; the command
+prints the numbered filename map with each shot's real size instead.
+Originals untouched, overwrite and bad `--cols`/`--cell` refused by
+name. The window does not offer sheet yet — CLI first, same as
+crop-ratio.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the
