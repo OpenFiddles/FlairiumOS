@@ -570,6 +570,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes search <text>\n\
        flarium-notes replace <old> <new> [--write] [--json]  (across live notes)\n\
        flarium-notes stats [id|title] [--json]  (words, reading time, checklist)\n\
+       flarium-notes goal <id|title> <target-words> [--json]  (word-goal progress, read-only)\n\
        flarium-notes outline <id|title> [--json]  (headings + line numbers)\n\
        flarium-notes --version\n\
 With a file, the window opens that text file; SAVE FILE writes back to it \
@@ -1092,6 +1093,39 @@ fn main() {
                 for (level, text, line) in &headings {
                     println!("{}{}  (line {})", "  ".repeat(level - 1), text, line);
                 }
+            }
+            0
+        }
+        Some("goal") => {
+            // Read-only word-goal progress: nothing is stored, the
+            // target is given each time. Percent is floored and never
+            // capped, so 150/100 honestly reads 150%, not 100%.
+            let json = args.iter().any(|a| a == "--json");
+            let pos: Vec<&String> = args[1..].iter().filter(|a| a.as_str() != "--json").collect();
+            if pos.len() != 2 || args[1..].iter().any(|a| a.starts_with("--") && a.as_str() != "--json") {
+                eprintln!("flarium-notes: goal needs a note id or title and a target word count");
+                exit(2);
+            }
+            let target: usize = match pos[1].parse() {
+                Ok(n) if n > 0 => n,
+                _ => { eprintln!("flarium-notes: goal target must be a positive whole number of words"); exit(2); }
+            };
+            let notes = load_notes();
+            let Some(n) = find_note(&notes, pos[0]) else {
+                eprintln!("flarium-notes: note not found: {}", pos[0]); exit(1);
+            };
+            let (words, _, _, _) = note_stats(&n.body);
+            let remaining = target.saturating_sub(words);
+            let percent = words.saturating_mul(100) / target;
+            let reached = words >= target;
+            if json {
+                println!("{{\"id\":{},\"title\":{},\"words\":{},\"target\":{},\"remaining\":{},\"percent\":{},\"reached\":{}}}",
+                    json_escape(&n.id), json_escape(&n.title), words, target, remaining, percent, reached);
+            } else if reached {
+                println!("{}: {words}/{target} words ({percent}%) — goal reached{}", n.title,
+                    if words > target { format!(", {} over", words - target) } else { String::new() });
+            } else {
+                println!("{}: {words}/{target} words ({percent}%) — {remaining} to go", n.title);
             }
             0
         }

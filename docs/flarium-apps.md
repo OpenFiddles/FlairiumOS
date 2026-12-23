@@ -68,6 +68,12 @@ blocks, inline in a sentence, or malformed (`- []`, `- [ ]nospace`)
 never count, and plain output only mentions a checklist when a note
 has one. The window's note list shows the same word count, reading
 time and checklist progress under each title.
+`goal <id|title> <target-words> [--json]` reports word-goal progress
+for one live note — words so far, target, remaining, floored percent
+(never capped, so 150/100 reads 150%) and whether it is reached. It is
+read-only: the target is given each time and nothing is stored. A
+zero, negative or non-numeric target and extra words are refused
+(exit 2); an unknown or trashed note exits 1.
 Counts are local only — nothing leaves the machine. Delete is undoable: it moves the note
 into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —
