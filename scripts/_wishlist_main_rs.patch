@@ -1,0 +1,126 @@
+diff --git a/apps/flarium-store/src/main.rs b/apps/flarium-store/src/main.rs
+index f6bf781..d70adc9 100644
+--- a/apps/flarium-store/src/main.rs
++++ b/apps/flarium-store/src/main.rs
+@@ -715,6 +715,91 @@ fn save_wishlist(names: &[String]) -> Result<(), String> {
+         .map_err(|e| format!("cannot save {}: {e}", wishlist_path().display()))
+ }
+ 
++// Wishlist rows for the window: same wishlist.json the CLI reads, joined
++// against the cached index and installed db so the state words match.
++fn wishlist_rows_json(names: &[String]) -> String {
++    let index = load_index().unwrap_or_default();
++    let installed: HashSet<String> = load_installed().into_iter()
++        .map(|(n, ..)| n).collect();
++    let rows = names.iter().map(|name| {
++        let version = index.iter().find(|(n, ..)| n == name)
++            .map(|(_, v, ..)| json_escape(v))
++            .unwrap_or_else(|| "null".into());
++        format!("{{\"name\":{},\"version\":{},\"installed\":{},\"inIndex\":{}}}",
++            json_escape(name), version,
++            installed.contains(name),
++            index.iter().any(|(n, ..)| n == name))
++    }).collect::<Vec<_>>().join(",");
++    format!("[{rows}]")
++}
++
++// Window bridge view of the wishlist. An unreadable file is reported as an
++// error and is never overwritten by an add or remove.
++fn wishlist_view_json() -> String {
++    match load_wishlist() {
++        Ok(names) => format!("{{\"ok\":true,\"packages\":{},\"error\":null}}",
++            wishlist_rows_json(&names)),
++        Err(e) => format!("{{\"ok\":false,\"packages\":[],\"error\":{}}}",
++            json_escape(&e)),
++    }
++}
++
++// One wishlist change from the window. Only reads/writes wishlist.json;
++// it never calls AirCake, never touches the network and never installs.
++fn handle_wishlist(raw: &str) -> String {
++    let action = json_field(raw, "action").unwrap_or_default();
++    let package = json_field(raw, "package").unwrap_or_default();
++    let mut names = match load_wishlist() {
++        Ok(n) => n,
++        Err(e) => {
++            return format!("{{\"ok\":false,\"packages\":[],\"error\":{}}}", json_escape(&e));
++        }
++    };
++    if !valid_package(&package) {
++        let msg = format!("invalid package name: {package}");
++        return format!("{{\"ok\":false,\"packages\":{},\"error\":{}}}",
++            wishlist_rows_json(&names), json_escape(&msg));
++    }
++    let message = match action.as_str() {
++        "add" => {
++            if names.iter().any(|n| n == &package) {
++                format!("{package} is already on your wishlist.")
++            } else {
++                names.push(package.clone());
++                names.sort();
++                match save_wishlist(&names) {
++                    Ok(()) => format!("Saved {package} for later."),
++                    Err(e) => {
++                        return format!("{{\"ok\":false,\"packages\":{},\"error\":{}}}",
++                            wishlist_rows_json(&names), json_escape(&e));
++                    }
++                }
++            }
++        }
++        "remove" => {
++            if !names.iter().any(|n| n == &package) {
++                format!("{package} is not on your wishlist.")
++            } else {
++                names.retain(|n| n != &package);
++                match save_wishlist(&names) {
++                    Ok(()) => format!("Removed {package} from your wishlist."),
++                    Err(e) => {
++                        return format!("{{\"ok\":false,\"packages\":{},\"error\":{}}}",
++                            wishlist_rows_json(&names), json_escape(&e));
++                    }
++                }
++            }
++        }
++        other => {
++            let msg = format!("unknown wishlist action: {other}");
++            return format!("{{\"ok\":false,\"packages\":{},\"error\":{}}}",
++                wishlist_rows_json(&names), json_escape(&msg));
++        }
++    };
++    format!("{{\"ok\":true,\"packages\":{},\"error\":null,\"message\":{}}}",
++        wishlist_rows_json(&names), json_escape(&message))
++}
++
+ fn wishlist_cli(args: &[String]) -> i32 {
+     let as_json = args.iter().any(|a| a == "--json");
+     let positional: Vec<&str> = args.iter().map(|s| s.as_str())
+@@ -898,6 +983,7 @@ fn state_json(port: u16, token: &str) -> String {
+         .unwrap_or(1200);
+     let start_page = match env::var("FLARIUM_STORE_PAGE").unwrap_or_default().as_str() {
+         "history" => "history",
++        "wishlist" => "wishlist",
+         _ => "packages",
+     };
+     format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"startPage\":{},\"history\":{},\"packages\":{}}}",
+@@ -1219,6 +1305,21 @@ fn serve_client(mut stream: TcpStream, token: &str) {
+         write_http(&mut stream, "200 OK", &history_json());
+         return;
+     }
++    if method == "GET" && path == "/wishlist" {
++        write_http(&mut stream, "200 OK", &wishlist_view_json());
++        return;
++    }
++    if method == "POST" && path == "/wishlist" {
++        let body = String::from_utf8_lossy(&buf[end..]).into_owned();
++        let got = json_field(&body, "token").unwrap_or_default();
++        if !token_matches(&got, token) {
++            write_http(&mut stream, "403 Forbidden", "{\"ok\":false,\"packages\":[],\"error\":\"bad token\"}");
++            return;
++        }
++        let response = handle_wishlist(&body);
++        write_http(&mut stream, "200 OK", &response);
++        return;
++    }
+     if method == "GET" && (path == "/info" || path.starts_with("/info?")) {
+         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+         let pkg = query_param(query, "package").unwrap_or_default();
