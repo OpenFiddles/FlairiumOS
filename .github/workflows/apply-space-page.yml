@@ -1,0 +1,23 @@
+name: apply-space-page
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apply-space-page.yml']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply Space page files
+        run: |
+          base64 -d scripts/.space-page.patch.b64 | gunzip > /tmp/space.patch
+          git apply /tmp/space.patch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/flarium-store/src/main.rs apps/flarium-store/qml/main.qml
+          git commit -m "store: Space page in the window — same space diet rows as the CLI"
+          git push
