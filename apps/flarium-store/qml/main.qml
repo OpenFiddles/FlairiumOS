@@ -39,6 +39,9 @@ PlasmoidItem {
     property var planData: null
     property string planPackage: ""
     property string planError: ""
+    property var wishlistData: ({ok: true, packages: [], error: null})
+    property bool wishlistBusy: false
+    property string wishlistMessage: ""
 
     Shortcut {
         sequence: "Esc"
@@ -58,7 +61,9 @@ PlasmoidItem {
 
     Component.onCompleted: {
         if (root.appData && root.appData.history) root.historyData = root.appData.history
+        root.loadWishlist()
         if (root.appData && root.appData.startPage === "history") root.showPage("history")
+        if (root.appData && root.appData.startPage === "wishlist") root.showPage("wishlist")
     }
 
     // Test automation (boot proof only): when the Store was started with
@@ -147,6 +152,100 @@ PlasmoidItem {
         root.page = p
         root.planOpen = false
         if (p === "history") root.loadHistory()
+        if (p === "wishlist") root.loadWishlist()
+    }
+    // Wishlist reads and writes the same wishlist.json in the user state dir
+    // that `flarium-store wishlist` uses, over the local Store bridge only.
+    // Nothing here calls the network or installs a package.
+    function loadWishlist() {
+        if (!root.appData || !root.appData.bridgePort) return
+        var port = root.appData.bridgePort
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + port + "/wishlist")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 200) {
+                try {
+                    root.wishlistData = JSON.parse(xhr.responseText)
+                    root.logState("wishlist loaded")
+                } catch (e) {
+                    root.wishlistData = {ok: false, packages: [], error: "Wishlist failed: bad reply from the Store backend"}
+                }
+            } else {
+                root.wishlistData = {ok: false, packages: [], error: "Wishlist failed: could not reach the Store backend (HTTP " + xhr.status + ")"}
+            }
+            if (root.wishlistData && root.wishlistData.error) root.logState(root.wishlistData.error)
+        }
+        xhr.send()
+    }
+    function wishlistPackages() {
+        return (root.wishlistData && root.wishlistData.packages) ? root.wishlistData.packages : []
+    }
+    function wishlistError() {
+        return (root.wishlistData && root.wishlistData.error) ? root.wishlistData.error : ""
+    }
+    function wishlistCount() {
+        return root.wishlistPackages().length
+    }
+    function wishlistState(row) {
+        if (!row) return ""
+        if (row.installed) return "Installed"
+        if (row.inIndex === false) return "Not in the cached index"
+        return "Not installed"
+    }
+    function isWishlisted(pkg) {
+        if (!pkg) return false
+        var list = root.wishlistPackages()
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].name === pkg) return true
+        }
+        return false
+    }
+    function changeWishlist(action, pkg) {
+        if (!pkg || root.wishlistBusy) return
+        if (!root.appData || !root.appData.bridgePort) {
+            root.statusOk = false
+            root.statusText = "Wishlist needs the Store backend."
+            return
+        }
+        root.wishlistBusy = true
+        var port = root.appData.bridgePort
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/wishlist")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.wishlistBusy = false
+            if (xhr.status !== 200) {
+                root.statusOk = false
+                root.statusText = "Wishlist failed: could not reach the Store backend (HTTP " + xhr.status + ")"
+                root.logState(root.statusText)
+                return
+            }
+            try {
+                var r = JSON.parse(xhr.responseText)
+                root.wishlistData = {ok: !!r.ok, packages: r.packages || [], error: r.ok ? null : (r.error || "Wishlist failed.")}
+                if (r.ok) {
+                    root.statusOk = true
+                    root.statusText = r.message || (action === "add" ? ("Saved " + pkg + " for later.") : ("Removed " + pkg + " from your wishlist."))
+                } else {
+                    root.statusOk = false
+                    root.statusText = r.error || "Wishlist failed."
+                }
+            } catch (e) {
+                root.statusOk = false
+                root.statusText = "Wishlist failed: bad reply from the Store backend"
+            }
+            root.lastResult = root.statusText
+            root.logState(root.statusText)
+        }
+        xhr.send(JSON.stringify({token: root.appData.bridgeToken, action: action, package: pkg}))
+    }
+    function toggleDetailsWishlist() {
+        var pkg = root.details && root.details.name ? root.details.name : root.detailsPackage
+        if (!pkg) return
+        if (root.isWishlisted(pkg)) root.changeWishlist("remove", pkg)
+        else root.changeWishlist("add", pkg)
     }
     function sizeText(n) {
         if (typeof n !== "number" || n < 0) return "Not recorded by AirCake."
@@ -457,6 +556,13 @@ PlasmoidItem {
                     Text { anchors.centerIn: parent; text: "HISTORY"; color: root.page === "history" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                     MouseArea { anchors.fill: parent; onClicked: root.showPage("history") }
                 }
+                Rectangle {
+                    width: 150; height: 34; radius: 6
+                    color: root.page === "wishlist" ? "#f2762e" : "#14364e"
+                    border.color: "#a9ddf5"; border.width: 1
+                    Text { anchors.centerIn: parent; text: "WISHLIST (" + root.wishlistCount() + ")"; color: root.page === "wishlist" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; onClicked: root.showPage("wishlist") }
+                }
                 Item { Layout.fillWidth: true }
                 Rectangle {
                     visible: root.page === "packages"
@@ -547,6 +653,23 @@ PlasmoidItem {
                         }
                         Item { Layout.fillWidth: true }
                         Rectangle {
+                            width: 168; height: 34; radius: 4
+                            color: "#1d4a66"
+                            border.color: "#8FD4F5"; border.width: 1
+                            opacity: (root.wishlistBusy || root.busy) ? 0.5 : 1.0
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.isWishlisted(root.details && root.details.name ? root.details.name : root.detailsPackage)
+                                    ? "REMOVE FROM WISHLIST" : "SAVE FOR LATER"
+                                color: "#fff7ed"; font.bold: true; font.pixelSize: 12
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !root.wishlistBusy && !root.busy && !root.detailsLoading && !!(root.details && root.details.name)
+                                onClicked: root.toggleDetailsWishlist()
+                            }
+                        }
+                        Rectangle {
                             width: 104; height: 34; radius: 4
                             color: (root.details && root.details.installed) ? "#1d4a66" : "#F26B3A"
                             border.color: (root.details && root.details.installed) ? "#8FD4F5" : "#F26B3A"
@@ -602,6 +725,116 @@ PlasmoidItem {
                         color: "#b9d2e0"; font.pixelSize: 11
                     }
                 }
+            }
+
+            // Wishlist page: saved package names from wishlist.json with the
+            // index state and a Remove button on each row. Read-only except
+            // for wishlist add/remove; no install, no network call.
+            Rectangle {
+                visible: root.page === "wishlist" && root.wishlistError() !== ""
+                Layout.fillWidth: true
+                height: wishErrorCol.height + 20
+                radius: 8
+                color: "#5a1f1f"
+                border.color: "#ff8a7a"
+                border.width: 1
+                ColumnLayout {
+                    id: wishErrorCol
+                    x: 12; y: 10
+                    width: parent.width - 24
+                    spacing: 4
+                    Text {
+                        text: "Cannot read saved wishlist"
+                        color: "#ffd6cf"; font.pixelSize: 14; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: "#ffd6cf"; font.pixelSize: 12
+                        text: root.wishlistError()
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.page === "wishlist" && root.wishlistError() === "" && root.wishlistCount() === 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 8
+                color: "#14364e"
+                border.color: "#2a5a7a"
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    width: parent.width * 0.7
+                    spacing: 10
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        text: "No saved packages yet. Use Save for later on a package details page."
+                        color: "#fff7ed"; font.pixelSize: 15
+                    }
+                    Rectangle {
+                        Layout.alignment: Qt.AlignHCenter
+                        width: 140; height: 34; radius: 4
+                        color: "#f2762e"; border.color: "#f2762e"
+                        Text { anchors.centerIn: parent; text: "BROWSE"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
+                        MouseArea { anchors.fill: parent; onClicked: root.showPage("packages") }
+                    }
+                }
+            }
+            ListView {
+                id: wishList
+                visible: root.page === "wishlist" && root.wishlistError() === "" && root.wishlistCount() > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: root.wishlistPackages()
+                delegate: Rectangle {
+                    width: wishList.width
+                    height: 62
+                    radius: 8
+                    color: "#14364e"
+                    border.color: "#2a5a7a"
+                    border.width: 1
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: 12; spacing: 14
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.name + (modelData.version ? "  " + modelData.version : "")
+                            color: "#fff7ed"; font.pixelSize: 15; font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: "Saved in wishlist.json"
+                            color: "#7f9fb3"; font.pixelSize: 11
+                        }
+                        Text {
+                            text: root.wishlistState(modelData)
+                            color: modelData.installed ? "#8fd4f5" : (modelData.inIndex === false ? "#ffb27a" : "#b9d2e0")
+                            font.pixelSize: 12; font.bold: true
+                        }
+                        Rectangle {
+                            width: 94; height: 32; radius: 4
+                            color: "#1d4a66"; border.color: "#a9ddf5"; border.width: 1
+                            opacity: root.wishlistBusy ? 0.5 : 1.0
+                            Text { anchors.centerIn: parent; text: "REMOVE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 11 }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !root.wishlistBusy
+                                onClicked: root.changeWishlist("remove", modelData.name)
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: root.page === "wishlist" && root.wishlistError() === ""
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                color: "#b9d2e0"; font.pixelSize: 12
+                text: root.wishlistCount() + (root.wishlistCount() === 1 ? " saved package" : " saved packages")
+                    + " in wishlist.json — saved locally, never uploaded, nothing installed"
             }
 
             // History page: chain state, read errors, then receipts newest first.
@@ -965,10 +1198,7 @@ PlasmoidItem {
                         Rectangle {
                             width: 100; height: 34; radius: 4; color: "#f2762e"
                             Text { anchors.centerIn: parent; text: "OK"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 12 }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.runPending()
-                            }
+                            MouseArea { anchors.fill: parent; onClicked: root.runPending() }
                         }
                     }
                 }
