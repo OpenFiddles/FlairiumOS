@@ -291,27 +291,67 @@ fn find_entries(archive: &str, query: &str, json: bool) -> Result<usize, String>
 /// Archive largest: the biggest entries first, read-only from the index.
 /// Entries with no recorded size are listed separately and never ranked;
 /// a stored zero is a real zero. Never extracts or writes the archive.
-fn largest(archive: &str, count: usize, json: bool) -> Result<(), String> {
+struct LargestReport {
+    entries: usize,
+    recorded: Vec<(String, u64)>,
+    unrecorded: Vec<String>,
+    total: u64,
+}
+
+fn largest_report(archive: &str) -> Result<LargestReport, String> {
     let list = peek_entries(archive)?;
-    let entries_total = list.len();
-    let mut recorded: Vec<&PeekEntry> = list.iter().filter(|e| e.size.is_some()).collect();
-    let mut unrecorded: Vec<&str> = list.iter()
-        .filter(|e| e.size.is_none()).map(|e| e.name.as_str()).collect();
-    recorded.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+    let entries = list.len();
+    let mut recorded: Vec<(String, u64)> = list.iter()
+        .filter_map(|e| e.size.map(|size| (e.name.clone(), size))).collect();
+    let mut unrecorded: Vec<String> = list.iter()
+        .filter(|e| e.size.is_none()).map(|e| e.name.clone()).collect();
+    recorded.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     unrecorded.sort();
-    let total: u64 = recorded.iter().map(|e| e.size.unwrap_or(0)).sum();
-    let shown = count.min(recorded.len());
+    let total: u64 = recorded.iter().map(|(_, size)| *size).sum();
+    Ok(LargestReport { entries, recorded, unrecorded, total })
+}
+
+/// The window's largest rows: same ranking as the CLI, top five, plain
+/// words. An unreadable index says so plainly instead of guessing rows.
+fn largest_window_text(archive: &str) -> String {
+    match largest_report(archive) {
+        Ok(r) => {
+            let mut lines = vec![format!(
+                "LARGEST (read-only, from the archive index): {} recorded of {} entries",
+                human_plain(r.total), r.entries)];
+            if r.recorded.is_empty() {
+                lines.push("no recorded sizes to rank".to_string());
+            }
+            for (i, (name, size)) in r.recorded.iter().take(5).enumerate() {
+                lines.push(format!("{}. {}  {}", i + 1, human_plain(*size), name));
+            }
+            if r.recorded.len() > 5 {
+                lines.push(format!("+ {} more ranked below the top 5", r.recorded.len() - 5));
+            }
+            if !r.unrecorded.is_empty() {
+                lines.push(format!("no recorded size (not ranked): {} entr{}",
+                    r.unrecorded.len(), if r.unrecorded.len() == 1 { "y" } else { "ies" }));
+            }
+            lines.join("\n")
+        }
+        Err(e) => format!("LARGEST unavailable: {e} (nothing extracted, nothing changed)"),
+    }
+}
+
+fn largest(archive: &str, count: usize, json: bool) -> Result<(), String> {
+    let r = largest_report(archive)?;
+    let shown = count.min(r.recorded.len());
     if json {
         let mut s = format!("{{\"archive\":{},\"entries\":{},\"recorded\":{},\"shown\":{},\"unknown_sizes\":{},\"total_bytes\":{},\"rows\":[",
-            json_escape(archive), entries_total, recorded.len(), shown,
-            unrecorded.len(), total);
-        for (i, e) in recorded.iter().take(count).enumerate() {
+            json_escape(archive), r.entries, r.recorded.len(), shown,
+            r.unrecorded.len(), r.total);
+        for (i, (name, size)) in r.recorded.iter().take(count).enumerate() {
             if i > 0 { s.push(','); }
             s.push_str(&format!("{{\"rank\":{},\"name\":{},\"size\":{}}}",
-                i + 1, json_escape(&e.name), e.size.unwrap_or(0)));
+                i + 1, json_escape(name), size));
         }
         s.push_str("],\"unrecorded\":[");
-        for (i, n) in unrecorded.iter().enumerate() {
+        for (i, n) in r.unrecorded.iter().enumerate() {
             if i > 0 { s.push(','); }
             s.push_str(&json_escape(n));
         }
@@ -319,15 +359,15 @@ fn largest(archive: &str, count: usize, json: bool) -> Result<(), String> {
         println!("{s}");
         return Ok(());
     }
-    let limited = if shown < recorded.len() { format!(" (showing {shown} of {})", recorded.len()) } else { String::new() };
-    println!("largest entries in {archive}: {entries_total} entries, {} recorded{limited}", human_plain(total));
-    for (i, e) in recorded.iter().take(count).enumerate() {
-        println!("  {:>2}. {:>9}  {}", i + 1, human_plain(e.size.unwrap_or(0)), e.name);
+    let limited = if shown < r.recorded.len() { format!(" (showing {shown} of {})", r.recorded.len()) } else { String::new() };
+    println!("largest entries in {archive}: {} entries, {} recorded{limited}", r.entries, human_plain(r.total));
+    for (i, (name, size)) in r.recorded.iter().take(count).enumerate() {
+        println!("  {:>2}. {:>9}  {}", i + 1, human_plain(*size), name);
     }
-    if !unrecorded.is_empty() {
-        println!("no recorded size (not ranked): {} entr{}", unrecorded.len(),
-            if unrecorded.len() == 1 { "y" } else { "ies" });
-        for n in &unrecorded { println!("  {n}"); }
+    if !r.unrecorded.is_empty() {
+        println!("no recorded size (not ranked): {} entr{}",
+            r.unrecorded.len(), if r.unrecorded.len() == 1 { "y" } else { "ies" });
+        for n in &r.unrecorded { println!("  {n}"); }
     }
     Ok(())
 }
@@ -1800,7 +1840,8 @@ fn data_json(opened: Option<(&str, &[String])>) -> String {
                 if i > 0 { s.push(','); }
                 s.push_str(&json_escape(e));
             }
-            s.push_str("]}");
+            s.push_str(&format!("],\"largest\":{}}}",
+                json_escape(&largest_window_text(path))));
         }
         None => s.push_str("null"),
     }
@@ -1836,6 +1877,13 @@ fn handle_action(raw: &str) -> i32 {
                     Ok(()) => { println!("extracted {path} -> {dest}"); 0 }
                     Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
                 },
+            }
+        }
+        "largest" => {
+            let Some(path) = json_field(raw, "path") else { eprintln!("flarium-archive: largest needs a path"); return 2; };
+            match largest(&path, 10, false) {
+                Ok(()) => 0,
+                Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
             }
         }
         "refresh" => 0,

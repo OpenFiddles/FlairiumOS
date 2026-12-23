@@ -22,12 +22,14 @@ PlasmoidItem {
     property string openedPath: ""
     property string openedName: ""
     property var openedEntries: []
+    property string openedLargest: ""
 
     Component.onCompleted: {
         if (appData.opened && appData.opened.path) {
             openedPath = appData.opened.path
             openedName = appData.opened.name || "archive"
             openedEntries = appData.opened.entries || []
+            openedLargest = appData.opened.largest || ""
             selected = openedPath
             selectedName = openedName
         }
@@ -92,7 +94,7 @@ PlasmoidItem {
                     Rectangle {
                         visible: root.openedPath !== ""
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 150
+                        Layout.preferredHeight: 250
                         radius: 6
                         color: "#0f2b3d"
                         border.color: "#ffb27a"
@@ -112,6 +114,13 @@ PlasmoidItem {
                                 text: root.openedPath
                                 color: "#b9d2e0"; font.pixelSize: 10
                                 elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.openedLargest !== ""
+                                text: root.openedLargest
+                                color: "#ffb27a"; font.pixelSize: 11
+                                wrapMode: Text.Wrap
                             }
                             ListView {
                                 Layout.fillWidth: true
@@ -213,6 +222,12 @@ PlasmoidItem {
                         opacity: root.selected === "" ? 0.45 : 1
                         Text { anchors.centerIn: parent; text: "LIST"; color: "#fff7ed"; font.bold: true }
                         MouseArea { anchors.fill: parent; onClicked: if (root.selected !== "") root.send("list", root.selected) }
+                    }
+                    Rectangle {
+                        width: 112; height: 44; radius: 4; color: "#1d4a66"; border.color: "#ffb27a"
+                        opacity: root.selected === "" ? 0.45 : 1
+                        Text { anchors.centerIn: parent; text: "LARGEST"; color: "#fff7ed"; font.bold: true }
+                        MouseArea { anchors.fill: parent; onClicked: if (root.selected !== "") root.send("largest", root.selected) }
                     }
                     Rectangle {
                         width: 132; height: 44; radius: 4; color: "#f2762e"

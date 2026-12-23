@@ -717,7 +717,10 @@ and `unrecorded`, with no rounded size string; an unreadable or
 unsupported archive exits 1 and says why; it never writes, extracts or
 changes the archive; honest limit: it reports the index as recorded and
 never checks the recorded size against the bytes, so a wrong index reads
-wrong here too -- `peek` and `checksums` are the byte-level checks),
+wrong here too -- `peek` and `checksums` are the byte-level checks;
+the window shows the same ranking in the opened-archive panel -- top 5
+read-only rows from the index, honest remainder and unrecorded count,
+never ranked -- and its LARGEST button runs this same report),
 `checksums <archive> [--json]` (read-only checksum card: SHA-256 of the
 archive itself plus every file entry, streamed through the engine so
 nothing is extracted; folders, links and other non-files are named but
