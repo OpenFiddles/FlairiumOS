@@ -16,6 +16,7 @@ flarium-store remove <package>
 flarium-store update
 flarium-store history [--json]
 flarium-store new [--json] [--peek]
+flarium-store space [--json] [--top <n>]
 flarium-store --privileged <update|install|remove> [package]
 flarium-store --version
 ```
@@ -86,3 +87,17 @@ prints the same verdict for the window, an unreadable snapshot starts
 fresh instead of flooding, and with no cached index the command says so
 and touches no snapshot. The window card ribbon is not wired yet; this is
 the honest engine underneath it.
+
+## Space diet
+
+`flarium-store space` answers "what is eating my disk?" with the biggest
+installed packages first, ranked only by the installed (unpacked) size
+AirCake recorded in `db.json`, with each package's share of the total
+recorded size. `--top <n>` limits the list (default 10) and counts the
+rest. Download size is never substituted for installed size: a package
+with no recorded installed size is named as unrecorded and not ranked,
+so the list never guesses. `--json` prints the same verdict for the
+window (`totalRecordedBytes`, `ranked`, `unrecorded`). Read-only — it
+removes nothing; removing stays the owner's explicit `remove`. With no
+installed-package record it says so and exits 1. The window view is not
+wired yet; this is the honest engine underneath it.

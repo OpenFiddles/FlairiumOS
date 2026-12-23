@@ -677,6 +677,78 @@ fn new_cli(as_json: bool, peek: bool) -> i32 {
     0
 }
 
+// "Space diet": biggest installed packages first, ranked only by the
+// installed (unpacked) size AirCake recorded in db.json. Download size is
+// never substituted -- a package with no recorded installed size is named
+// as unrecorded, not ranked on a guess. Read-only; removes nothing.
+fn space_cli(args: &[String]) -> i32 {
+    let mut as_json = false;
+    let mut top: usize = 10;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--json" => as_json = true,
+            "--top" => {
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("flarium-store: space --top needs a number"); return 2;
+                };
+                match raw.parse::<usize>() {
+                    Ok(n) if n >= 1 => top = n,
+                    _ => { eprintln!("flarium-store: space --top needs a whole number of 1 or more"); return 2; }
+                }
+                i += 1;
+            }
+            other => { eprintln!("flarium-store: unknown space option: {other}"); return 2; }
+        }
+        i += 1;
+    }
+    let db = aircake_dir().join("db.json");
+    if !db.is_file() {
+        eprintln!("flarium-store: no installed-package record at {}", db.display());
+        return 1;
+    }
+    let installed = load_installed();
+    let mut ranked: Vec<(&String, &String, i64)> = Vec::new();
+    let mut unrecorded: Vec<&String> = Vec::new();
+    for (name, version, _offline, _dl, un) in &installed {
+        match un {
+            Some(bytes) => ranked.push((name, version, *bytes)),
+            None => unrecorded.push(name),
+        }
+    }
+    ranked.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(b.0)));
+    unrecorded.sort();
+    let total: i64 = ranked.iter().map(|(_, _, b)| *b).sum();
+    let shown = &ranked[..ranked.len().min(top)];
+    if as_json {
+        let rows = shown.iter().map(|(n, v, b)| format!(
+            "{{\"name\":{},\"version\":{},\"installedBytes\":{},\"sharePercent\":{}}}",
+            json_escape(n), json_escape(v), b,
+            if total > 0 { format!("{:.1}", *b as f64 * 100.0 / total as f64) } else { "null".into() }
+        )).collect::<Vec<_>>().join(",");
+        let unrec = unrecorded.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
+        println!("{{\"totalRecordedBytes\":{total},\"ranked\":[{rows}],\"unrecorded\":[{unrec}]}}");
+        return 0;
+    }
+    if installed.is_empty() {
+        println!("No installed packages recorded yet.");
+        return 0;
+    }
+    println!("Biggest installed packages (recorded installed size, {} total recorded):", human_size(total));
+    for (name, version, bytes) in shown {
+        let share = if total > 0 { format!("{:.1}%", *bytes as f64 * 100.0 / total as f64) } else { "-".into() };
+        println!("{}\t{}\t{}\t{}", name, version, human_size(*bytes), share);
+    }
+    if ranked.len() > shown.len() {
+        println!("... and {} more with a recorded size (use --top to see more)", ranked.len() - shown.len());
+    }
+    if !unrecorded.is_empty() {
+        println!("No recorded installed size (not ranked): {}",
+            unrecorded.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "));
+    }
+    0
+}
+
 // Wishlist: save-for-later package names, local-only in the user state dir,
 // never uploaded and never installed by itself. Listing joins the saved
 // names against the cached index / installed db so a wish that has since
@@ -915,6 +987,7 @@ usage: flarium-store [--window]\n\
        flarium-store update\n\
        flarium-store history [--json]\n\
        flarium-store new [--json] [--peek]\n\
+       flarium-store space [--json] [--top <n>]\n\
        flarium-store wishlist [list] [--json]\n\
        flarium-store wishlist <add|remove> <package>\n\
        flarium-store --privileged <update|install|remove> [package]\n\
@@ -1586,6 +1659,7 @@ fn main() {
         Some("new") => new_cli(
             args.iter().skip(1).any(|a| a == "--json"),
             args.iter().skip(1).any(|a| a == "--peek")),
+        Some("space") => space_cli(&args[1..]),
         Some("wishlist") => wishlist_cli(&args[1..]),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };
