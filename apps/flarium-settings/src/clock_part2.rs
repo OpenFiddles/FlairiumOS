@@ -77,10 +77,11 @@ fn data_json(port: u16, token: &str) -> String {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
     let auto = autotest_on();
     format!(
-        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
 \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
 \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
         json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
+        json_escape(&motion_setting()), json_escape(&nudges_setting()),
         json_escape(&text_size_support()), json_escape(&cursor_size_support()),
         json_escape(&clock_support()), json_escape(&charge_limit_support()),
         json_escape(&profile), json_escape(&about_text()),
@@ -170,12 +171,14 @@ fn action_response(raw: &str) -> String {
     let mut message = message;
     if message.len() > 8000 { message.truncate(8000); }
     format!(
-        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
         if ok { "true" } else { "false" },
         json_escape(&message),
         json_escape(&appearance()),
         json_escape(&night()),
         json_escape(&battery_saver()),
+        json_escape(&motion_setting()),
+        json_escape(&nudges_setting()),
         json_escape(&text_size_support()),
         json_escape(&cursor_size_support()),
         json_escape(&clock_support()), json_escape(&charge_limit_support()),
