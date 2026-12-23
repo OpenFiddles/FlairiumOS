@@ -4,6 +4,7 @@
 mod annotate;
 mod compare;
 mod crop;
+mod discard;
 mod flip;
 mod frame;
 mod grid;
@@ -162,6 +163,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot delayed [secs] [out.png]   (visible countdown, 0-60s)\n\
        flarium-shot timer <secs> [out.png]\n\
        flarium-shot list\n\
+       flarium-shot discard <file> [--json]\n\
        flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]\n\
        flarium-shot crop <in.png> <x,y,w,h> [out.png]\n\
@@ -536,6 +538,45 @@ fn action_response(raw: &str, opened: Option<&Path>) -> (String, i32) {
                 }
             };
         }
+        "discard" => {
+            let input = json_field(raw, "input").unwrap_or_default();
+            if input.is_empty() {
+                let json = format!(
+                    "{{\"ok\":false,\"message\":{},\"output\":\"\",\"shots\":{},\"dir\":{},\"trashed\":\"\",\"trashinfo\":\"\"}}",
+                    json_escape("flarium-shot: discard needs an input path"),
+                    shots_json(opened),
+                    json_escape(&shot_dir().display().to_string()),
+                );
+                return (json, 2);
+            }
+            return match discard::discard_shot(Path::new(&input)) {
+                Ok(done) => {
+                    let msg = format!(
+                        "discarded {} -> trash {} (info {})",
+                        done.source.display(), done.trashed.display(), done.trashinfo.display()
+                    );
+                    let json = format!(
+                        "{{\"ok\":true,\"message\":{},\"output\":{},\"trashed\":{},\"trashinfo\":{},\"shots\":{},\"dir\":{}}}",
+                        json_escape(&msg),
+                        json_escape(&done.trashed.display().to_string()),
+                        json_escape(&done.trashed.display().to_string()),
+                        json_escape(&done.trashinfo.display().to_string()),
+                        shots_json(opened),
+                        json_escape(&shot_dir().display().to_string()),
+                    );
+                    (json, 0)
+                }
+                Err((code, msg)) => {
+                    let json = format!(
+                        "{{\"ok\":false,\"message\":{},\"output\":\"\",\"trashed\":\"\",\"trashinfo\":\"\",\"shots\":{},\"dir\":{}}}",
+                        json_escape(&msg),
+                        shots_json(opened),
+                        json_escape(&shot_dir().display().to_string()),
+                    );
+                    (json, code)
+                }
+            };
+        }
         "refresh" => (true, "Shots refreshed.".into(), String::new()),
         other => (false, format!("flarium-shot: unknown action: {other}"), String::new()),
     };
@@ -839,7 +880,23 @@ fn main() {
         Some("resize") => resize::cmd_resize(&args[1..]),
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
+            println!("Note: list shows only shots still in the folder.");
             0
+        }
+        Some("discard") => {
+            let mut json = false;
+            let mut file: Option<&str> = None;
+            let mut bad: Option<&str> = None;
+            for a in &args[1..] {
+                if a == "--json" { json = true; }
+                else if a.starts_with("--") { bad = Some(a); }
+                else if file.is_none() { file = Some(a); }
+                else { bad = Some(a); }
+            }
+            match (bad, file) {
+                (None, Some(f)) => discard::cmd_discard(Path::new(f), json),
+                _ => { eprintln!("usage: flarium-shot discard <file> [--json]"); 2 }
+            }
         }
         Some(other) => { eprintln!("flarium-shot: unknown command: {other}"); usage(); 2 }
     };
