@@ -33,6 +33,9 @@ PlasmoidItem {
         if (action === "cursor-size") return "changing cursor size to " + value + "px"
         if (action === "clock") return "changing clock to " + value + "-hour"
         if (action === "charge-limit") return "setting charge limit to " + value + "%"
+        if (action === "battery-saver") return "turning battery saver " + value
+        if (action === "motion") return "setting motion to " + value
+        if (action === "nudges") return "setting update nudges " + value
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "refresh") return "refreshing values"
@@ -120,6 +123,8 @@ PlasmoidItem {
                         cursorSize: r.cursorSize || old.cursorSize,
                         clock: r.clock || old.clock,
                         batterySaver: r.batterySaver || old.batterySaver,
+                        motion: r.motion || old.motion,
+                        nudges: r.nudges || old.nudges,
                         chargeLimit: r.chargeLimit || old.chargeLimit,
                         profile: r.profile || old.profile,
                         about: r.about || old.about,
@@ -292,10 +297,10 @@ PlasmoidItem {
                         Text { text: "Writes KWin's NightColor setting in ~/.config/kwinrc and checks KWin really has it running."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
-                    // Battery page: charge limit for battery longevity.
+                    // Battery page: charge limit, battery saver, motion and nudges.
                     ColumnLayout {
                         visible: root.page === "battery"
-                        spacing: 12
+                        spacing: 8
                         Text {
                             text: root.appData.chargeLimit === "unknown"
                                 ? "Charge limit: unknown (saved value is not 80 or 100)"
@@ -305,14 +310,14 @@ PlasmoidItem {
                         RowLayout {
                             spacing: 12
                             Rectangle {
-                                width: 170; height: 46; radius: 6
+                                width: 170; height: 42; radius: 6
                                 color: root.appData.chargeLimit === "80" ? "#f2762e" : "#1d4a66"
                                 border.color: "#a9ddf5"
                                 Text { anchors.centerIn: parent; text: "80% LONGEVITY"; color: root.appData.chargeLimit === "80" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
                                 MouseArea { anchors.fill: parent; onClicked: root.runAction("charge-limit", "80") }
                             }
                             Rectangle {
-                                width: 170; height: 46; radius: 6
+                                width: 170; height: 42; radius: 6
                                 color: root.appData.chargeLimit === "100" ? "#f2762e" : "#1d4a66"
                                 border.color: "#a9ddf5"
                                 Text { anchors.centerIn: parent; text: "100% FULL"; color: root.appData.chargeLimit === "100" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
@@ -320,6 +325,73 @@ PlasmoidItem {
                             }
                         }
                         Text { text: "80% is kinder to the battery for mostly-plugged-in days. It only counts as applied when the battery exposes a charge threshold; on hardware without one the choice is saved and the result says so plainly, never a fake success. Some firmware resets the threshold on reboot."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+
+                        Text {
+                            text: "Battery saver: " + root.appData.batterySaver
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.batterySaver === "on" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "SAVER ON"; color: root.appData.batterySaver === "on" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("battery-saver", "on") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.batterySaver === "off" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "SAVER OFF"; color: root.appData.batterySaver === "off" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("battery-saver", "off") }
+                            }
+                        }
+                        Text { text: "Battery saver records reduced motion and quiet update nudges, and remembers your own choices to put back when turned off. It does not touch night colour."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+
+                        Text {
+                            text: "Motion: " + root.appData.motion
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.motion === "full" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "FULL"; color: root.appData.motion === "full" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("motion", "full") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.motion === "reduced" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "REDUCED"; color: root.appData.motion === "reduced" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("motion", "reduced") }
+                            }
+                        }
+                        Text {
+                            text: "Update nudges: " + root.appData.nudges
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.nudges === "on" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "ON"; color: root.appData.nudges === "on" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("nudges", "on") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.nudges === "quiet" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "QUIET"; color: root.appData.nudges === "quiet" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("nudges", "quiet") }
+                            }
+                        }
+                        Text { text: "Honest limit: motion and update nudges are recorded only. The shell does not read these values yet, and nothing that shows a nudge reads them yet."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // About page.
