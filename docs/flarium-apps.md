@@ -691,6 +691,20 @@ zip-bomb-style expansion warned before anything is extracted),
 `find <archive> <text...> [--json]` (read-only, case-insensitive
 entry-name search without extracting; exit 1 when nothing matches,
 unsafe matches flagged),
+`largest <archive> [n] [--json]` (read-only: the biggest entries first,
+largest on top, sizes from the archive's own index in plain KB/MB, with
+the total recorded size and the entry count; `n` defaults to 10 and a
+bad count or extra word exits 2; equal sizes sort by name; a stored zero
+is shown as zero and ranked, while an entry with no recorded size (for
+example a tar device node, whose listing shows `major,minor` instead of
+a byte size) goes in its own list below and is left out of the ranking
+and recorded total; `--json` prints the same rows with exact byte sizes,
+totals `entries`, `recorded`, `shown`, `unknown_sizes`, `total_bytes`
+and `unrecorded`, with no rounded size string; an unreadable or
+unsupported archive exits 1 and says why; it never writes, extracts or
+changes the archive; honest limit: it reports the index as recorded and
+never checks the recorded size against the bytes, so a wrong index reads
+wrong here too -- `peek` and `checksums` are the byte-level checks),
 `checksums <archive> [--json]` (read-only checksum card: SHA-256 of the
 archive itself plus every file entry, streamed through the engine so
 nothing is extracted; folders, links and other non-files are named but

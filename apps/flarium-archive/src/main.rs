@@ -152,7 +152,9 @@ fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
             for line in output_of("tar", &["-tvf", archive])?.lines() {
                 let fields: Vec<&str> = line.split_whitespace().collect();
                 if fields.len() < 6 { continue; }
-                let Ok(size) = fields[2].parse::<u64>() else { continue };
+                // Devices print "major,minor" in the size column: that is not
+                // a byte size, so keep the entry with no recorded size.
+                let size = fields[2].parse::<u64>().ok();
                 // Name starts after the 5th field; keep any spaces in it.
                 let mut idx = 0; let mut seen = 0;
                 for (i, c) in line.char_indices() {
@@ -166,7 +168,7 @@ fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
                     Some('-') => "file", Some('d') => "folder",
                     Some('l') | Some('h') => "link", _ => "other",
                 };
-                if !name.is_empty() { out.push(PeekEntry { name, size: Some(size), kind }); }
+                if !name.is_empty() { out.push(PeekEntry { name, size, kind }); }
             }
         }
         "7z" => {
@@ -193,6 +195,18 @@ fn peek_entries(archive: &str) -> Result<Vec<PeekEntry>, String> {
         _ => return Err("unsupported".into()),
     }
     Ok(out)
+}
+
+/// Plain words for `largest`: B, KB, MB, GB, TB (one decimal above B).
+fn human_plain(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = bytes as f64;
+    let mut u = 0;
+    while v >= 1024.0 && u < UNITS.len() - 1 { v /= 1024.0; u += 1; }
+    if u == 0 { return format!("{bytes} B"); }
+    // Do not print "1024.0 KB": step up when rounding would reach 1024.
+    if v >= 1023.95 && u < UNITS.len() - 1 { v /= 1024.0; u += 1; }
+    format!("{v:.1} {}", UNITS[u])
 }
 
 fn human(bytes: u64) -> String {
@@ -272,6 +286,56 @@ fn find_entries(archive: &str, query: &str, json: bool) -> Result<usize, String>
         println!("{} of {} entries match \"{query}\"", hits.len(), list.len());
     }
     Ok(hits.len())
+}
+
+/// Archive largest: the biggest entries first, read-only from the index.
+/// Entries with no recorded size are listed separately and never ranked;
+/// a stored zero is a real zero. Never extracts or writes the archive.
+fn largest(archive: &str, count: usize, json: bool) -> Result<(), String> {
+    let list = peek_entries(archive)?;
+    let entries_total = list.len();
+    let mut recorded: Vec<&PeekEntry> = list.iter().filter(|e| e.size.is_some()).collect();
+    let mut unrecorded: Vec<&str> = list.iter()
+        .filter(|e| e.size.is_none()).map(|e| e.name.as_str()).collect();
+    recorded.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+    unrecorded.sort();
+    let total: u64 = recorded.iter().map(|e| e.size.unwrap_or(0)).sum();
+    let shown = count.min(recorded.len());
+    if json {
+        let mut s = format!("{{\"archive\":{},\"entries\":{},\"recorded\":{},\"shown\":{},\"unknown_sizes\":{},\"total_bytes\":{},\"rows\":[",
+            json_escape(archive), entries_total, recorded.len(), shown,
+            unrecorded.len(), total);
+        for (i, e) in recorded.iter().take(count).enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&format!("{{\"rank\":{},\"name\":{},\"size\":{}}}",
+                i + 1, json_escape(&e.name), e.size.unwrap_or(0)));
+        }
+        s.push_str("],\"unrecorded\":[");
+        for (i, n) in unrecorded.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push_str(&json_escape(n));
+        }
+        s.push_str("]}");
+        println!("{s}");
+        return Ok(());
+    }
+    let limited = if shown < recorded.len() { format!(" (showing {shown} of {})", recorded.len()) } else { String::new() };
+    println!("largest entries in {archive}: {entries_total} entries, {} recorded{limited}", human_plain(total));
+    for (i, e) in recorded.iter().take(count).enumerate() {
+        println!("  {:>2}. {:>9}  {}", i + 1, human_plain(e.size.unwrap_or(0)), e.name);
+    }
+    if !unrecorded.is_empty() {
+        println!("no recorded size (not ranked): {} entr{}", unrecorded.len(),
+            if unrecorded.len() == 1 { "y" } else { "ies" });
+        for n in &unrecorded { println!("  {n}"); }
+    }
+    Ok(())
+}
+
+fn parse_count(s: &str) -> Option<usize> {
+    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit()) { return None; }
+    let n = s.parse::<usize>().ok()?;
+    if n == 0 { None } else { Some(n) }
 }
 
 /// SHA-256, std-only (no new dependency for one card). Streaming, so a
@@ -1651,6 +1715,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive list <archive>\n\
        flarium-archive peek <archive> [--json]\n\
        flarium-archive find <archive> <text...> [--json]\n\
+       flarium-archive largest <archive> [n] [--json]\n\
        flarium-archive checksums <archive> [--json]\n\
        flarium-archive verify <archive> <card> [--json]\n\
        flarium-archive diff <old-archive> <new-archive> [--json]\n\
@@ -1863,6 +1928,32 @@ fn main() {
                 } }
             },
             None => { eprintln!("flarium-archive: find needs an archive and text"); 2 }
+        },
+        Some("largest") => {
+            let Some(path) = args.get(1) else { eprintln!("flarium-archive: largest needs an archive"); exit(2); };
+            if path.starts_with("--") { eprintln!("flarium-archive: largest: unknown option: {path}"); exit(2); }
+            let mut count: Option<usize> = None;
+            let mut json = false;
+            let mut code = 0;
+            for a in &args[2..] {
+                if a == "--json" { json = true; }
+                else if a.starts_with("--") {
+                    eprintln!("flarium-archive: largest: unknown option: {a}"); code = 2; break;
+                } else if count.is_some() {
+                    eprintln!("flarium-archive: largest takes one archive and an optional count, got extra word '{a}'"); code = 2; break;
+                } else {
+                    match parse_count(a) {
+                        Some(n) => count = Some(n),
+                        None => { eprintln!("flarium-archive: largest: bad count '{a}' (want a whole number from 1 up)"); code = 2; break; }
+                    }
+                }
+            }
+            if code != 0 { code } else {
+                match largest(path, count.unwrap_or(10), json) {
+                    Ok(()) => 0,
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                }
+            }
         },
         Some("checksums") => match args.get(1) {
             Some(path) => match checksums(path, args.iter().any(|a| a == "--json")) {
