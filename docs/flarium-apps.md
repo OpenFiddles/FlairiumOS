@@ -191,8 +191,17 @@ and installed db, so a wish says plainly whether it is installed, not
 installed, or not in the cached index yet; adding a name the index does
 not know yet is allowed and says so. Duplicate adds are a quiet no-op,
 invalid package names are refused, and an unreadable wishlist file errors
-without being overwritten. The window does not show the wishlist yet
-(CLI first).
+without being overwritten. The window shows the **Wishlist** tab beside
+**Packages** and **History**, with the saved count in the side navigation.
+The page lists every saved package by name with its index state and a
+Remove button on each row, and shows one plain line plus a Browse button
+when it is empty. The package details page has a **Save for later** button
+that adds the package and says it is saved; it becomes **Remove from
+wishlist** when the package is already saved. The window reads and writes
+the same `wishlist.json` path as the CLI over the local bridge, with no
+network call and no install from the page. An unreadable wishlist file is
+never overwritten; the window shows the error line instead.
+`FLARIUM_STORE_PAGE=wishlist` opens the window on this tab.
 
 **History.** The **History** tab beside **Packages** lists Ember Receipts,
 newest first: sequence number, time, action, package, from/to version and
