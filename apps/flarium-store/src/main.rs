@@ -707,17 +707,18 @@ fn age_label(age: u64) -> String {
     }
 }
 
-fn freshness_cli(args: &[String]) -> i32 {
-    let mut as_json = false;
-    for arg in args {
-        match arg.as_str() {
-            "--json" => as_json = true,
-            other => {
-                eprintln!("flarium-store: unknown freshness option: {other}");
-                return 2;
-            }
-        }
-    }
+struct FreshnessReport {
+    state: &'static str,
+    freshness: &'static str,
+    checked_at: Option<u64>,
+    age: Option<u64>,
+    count: Option<usize>,
+    exit: i32,
+}
+
+// One report behind both `flarium-store freshness` and the window card,
+// so the card and the CLI can never disagree about the cache age.
+fn freshness_report() -> FreshnessReport {
     let path = aircake_dir().join("index-cache.json");
     let now = freshness_now();
     // state: never-checked | unreadable | cached
@@ -752,6 +753,69 @@ fn freshness_cli(args: &[String]) -> i32 {
             }
         }
     };
+    FreshnessReport { state, freshness, checked_at, age, count, exit }
+}
+
+fn freshness_headline(report: &FreshnessReport) -> String {
+    match report.state {
+        "never-checked" => "Never checked for updates".into(),
+        "unreadable" => "Update check unknown".into(),
+        _ => match report.age {
+            Some(a) => format!("Package index checked {}", age_label(a)),
+            None => "Package index age unknown".into(),
+        },
+    }
+}
+
+fn freshness_detail(report: &FreshnessReport) -> String {
+    let honesty = "This card only reads the local cache; it does not contact the network and cannot say whether packages are up to date.";
+    match report.state {
+        "never-checked" => format!("No cached package index yet. Press Fetch Index to check. {honesty}"),
+        "unreadable" => format!("A cached package index is present but could not be read. Press Fetch Index to check again. {honesty}"),
+        _ => {
+            let mut detail = match report.count {
+                Some(n) => format!("{n} package{} in the cached index \u{b7} {}.",
+                    if n == 1 { "" } else { "s" }, report.freshness),
+                None => "Cached package index present.".into(),
+            };
+            if report.freshness == "stale" {
+                detail.push_str(" Over a week old \u{2014} press Fetch Index.");
+            }
+            if report.age.is_none() {
+                detail.push_str(" Its timestamp is in the future.");
+            }
+            format!("{detail} {honesty}")
+        }
+    }
+}
+
+// Window bridge view: the CLI fields plus the plain headline/detail the
+// card shows verbatim. upToDate stays null here too.
+fn freshness_view_json() -> String {
+    let report = freshness_report();
+    let num = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
+    format!("{{\"state\":{},\"freshness\":{},\"checkedAtEpoch\":{},\"ageSeconds\":{},\"packageCount\":{},\"upToDate\":null,\"headline\":{},\"detail\":{}}}",
+        json_escape(report.state), json_escape(report.freshness),
+        num(report.checked_at), num(report.age),
+        report.count.map(|n| n.to_string()).unwrap_or_else(|| "null".into()),
+        json_escape(&freshness_headline(&report)),
+        json_escape(&freshness_detail(&report)))
+}
+
+fn freshness_cli(args: &[String]) -> i32 {
+    let mut as_json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => as_json = true,
+            other => {
+                eprintln!("flarium-store: unknown freshness option: {other}");
+                return 2;
+            }
+        }
+    }
+    let report = freshness_report();
+    let (state, freshness, checked_at, age, count, exit) =
+        (report.state, report.freshness, report.checked_at, report.age, report.count, report.exit);
     if as_json {
         let num = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
         println!("{{\"state\":{},\"freshness\":{},\"checkedAtEpoch\":{},\"ageSeconds\":{},\"packageCount\":{},\"upToDate\":null}}",
@@ -1235,10 +1299,10 @@ fn state_json(port: u16, token: &str) -> String {
         "space" => "space",
         _ => "packages",
     };
-    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"startPage\":{},\"history\":{},\"packages\":{}}}",
+    format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"startPage\":{},\"freshness\":{},\"history\":{},\"packages\":{}}}",
         if has_index { "true" } else { "false" }, port, json_escape(token),
         if autotest { "true" } else { "false" }, autotest_delay, json_escape(start_page),
-        history_json(), packages_json())
+        freshness_view_json(), history_json(), packages_json())
 }
 
 // Run the privileged part of an action. This branch is reached only through
@@ -1476,10 +1540,11 @@ fn handle_action(raw: &str) -> String {
     let has_index = aircake_dir().join("index-cache.json").is_file();
     let mut message = result.1;
     if message.len() > 8000 { message.truncate(8000); }
-    format!("{{\"ok\":{},\"message\":{},\"indexAvailable\":{},\"history\":{},\"packages\":{}}}",
+    format!("{{\"ok\":{},\"message\":{},\"indexAvailable\":{},\"freshness\":{},\"history\":{},\"packages\":{}}}",
         if result.0 { "true" } else { "false" },
         json_escape(&message),
         if has_index { "true" } else { "false" },
+        freshness_view_json(),
         history_json(),
         packages_json())
 }
@@ -1545,8 +1610,9 @@ fn serve_client(mut stream: TcpStream, token: &str) {
     }
     if method == "GET" && path == "/data" {
         let has_index = aircake_dir().join("index-cache.json").is_file();
-        let body = format!("{{\"indexAvailable\":{},\"history\":{},\"packages\":{}}}",
-            if has_index { "true" } else { "false" }, history_json(), packages_json());
+        let body = format!("{{\"indexAvailable\":{},\"freshness\":{},\"history\":{},\"packages\":{}}}",
+            if has_index { "true" } else { "false" }, freshness_view_json(),
+            history_json(), packages_json());
         write_http(&mut stream, "200 OK", &body);
         return;
     }
@@ -1567,6 +1633,10 @@ fn serve_client(mut stream: TcpStream, token: &str) {
             },
         };
         write_http(&mut stream, "200 OK", &space_view_json(top));
+        return;
+    }
+    if method == "GET" && path == "/freshness" {
+        write_http(&mut stream, "200 OK", &freshness_view_json());
         return;
     }
     if method == "GET" && path == "/wishlist" {

@@ -119,4 +119,4 @@ never a negative age). `--json` prints the same verdict for the window
 `upToDate`). It never contacts the network, so `upToDate` is always
 `null`: a fresh cache does not prove packages are up to date, only a
 real `flarium-store update` can tell. Read-only — it writes nothing.
-The window card is not wired yet; this is the honest engine underneath.
+The Store window shows the same report as a card on the Packages page (headline + detail straight from the local bridge `/freshness` view, refreshed after Fetch Index), with a dot for the age band and a LOCAL CACHE ONLY label; it never upgrades a fresh cache into an up-to-date claim.

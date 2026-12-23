@@ -46,6 +46,7 @@ PlasmoidItem {
     property int spaceTop: 10
     property bool spaceLoading: false
     property string spaceError: ""
+    property var freshnessData: ({state: "unknown", freshness: "unknown", checkedAtEpoch: null, ageSeconds: null, packageCount: null, upToDate: null, headline: "Update check unknown", detail: "The Store backend has not reported the cached index yet."})
 
     Shortcut {
         sequence: "Esc"
@@ -65,6 +66,8 @@ PlasmoidItem {
 
     Component.onCompleted: {
         if (root.appData && root.appData.history) root.historyData = root.appData.history
+        if (root.appData && root.appData.freshness) root.freshnessData = root.appData.freshness
+        root.loadFreshness()
         root.loadWishlist()
         if (root.appData && root.appData.startPage === "history") root.showPage("history")
         if (root.appData && root.appData.startPage === "wishlist") root.showPage("wishlist")
@@ -159,6 +162,43 @@ PlasmoidItem {
         if (p === "history") root.loadHistory()
         if (p === "wishlist") root.loadWishlist()
         if (p === "space") root.loadSpace()
+    }
+    // Update-check honesty card: same report as `flarium-store freshness`,
+    // read from the local bridge. It only reads the local cache, so the
+    // card can say when the index was checked but never that packages are
+    // up to date -- upToDate stays null and the detail says so plainly.
+    function loadFreshness() {
+        if (!root.appData || !root.appData.bridgePort) return
+        var port = root.appData.bridgePort
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + port + "/freshness")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (xhr.status === 200) {
+                try {
+                    root.freshnessData = JSON.parse(xhr.responseText)
+                    root.logState("freshness loaded")
+                } catch (e) {
+                    root.freshnessData = {state: "unknown", freshness: "unknown", upToDate: null, headline: "Update check unknown", detail: "Bad reply from the Store backend, so the cached index age is unknown."}
+                }
+            } else {
+                root.freshnessData = {state: "unknown", freshness: "unknown", upToDate: null, headline: "Update check unknown", detail: "Could not reach the Store backend (HTTP " + xhr.status + "), so the cached index age is unknown."}
+            }
+        }
+        xhr.send()
+    }
+    function freshnessHeadline() {
+        return (root.freshnessData && root.freshnessData.headline) ? root.freshnessData.headline : "Update check unknown"
+    }
+    function freshnessDetail() {
+        return (root.freshnessData && root.freshnessData.detail) ? root.freshnessData.detail : ""
+    }
+    function freshnessDotColor() {
+        var f = root.freshnessData ? root.freshnessData.freshness : "unknown"
+        if (f === "fresh") return "#7fd6a0"
+        if (f === "aging") return "#ffb27a"
+        if (f === "stale" || f === "never") return "#f2762e"
+        return "#a9ddf5"
     }
     // Wishlist reads and writes the same wishlist.json in the user state dir
     // that `flarium-store wishlist` uses, over the local Store bridge only.
@@ -546,8 +586,10 @@ PlasmoidItem {
                     var r = JSON.parse(xhr.responseText)
                     root.statusOk = !!r.ok
                     root.statusText = r.message || (r.ok ? "Done." : "Action failed.")
+                    if (r.freshness) root.freshnessData = r.freshness
                     root.appData = {
                         indexAvailable: !!r.indexAvailable,
+                        freshness: r.freshness || root.freshnessData,
                         packages: r.packages || [],
                         bridgePort: port,
                         bridgeToken: root.appData.bridgeToken,
@@ -676,6 +718,24 @@ PlasmoidItem {
                         Text { text: "Hero shelf"; color: "#fff7ed"; font.pixelSize: 16; font.bold: true }
                         Text { text: root.appData.indexAvailable ? "Packages from AirCake's signed indexes. Install and remove straight through AirCake." : "No cached index yet. Press Fetch Index to run aircake update."; color: "#b9d2e0"; font.pixelSize: 12 }
                     }
+                }
+            }
+
+            // Update-check honesty card: last-checked / never-checked,
+            // straight from the bridge report, beside Fetch Index.
+            Rectangle {
+                visible: root.page === "packages"
+                Layout.fillWidth: true; height: 58; radius: 8; color: "#102f45"; border.color: "#2a5a7a"
+                RowLayout {
+                    anchors.fill: parent; anchors.margins: 12; spacing: 12
+                    Rectangle { width: 14; height: 14; radius: 7; color: root.freshnessDotColor() }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Text { text: root.freshnessHeadline(); color: "#fff7ed"; font.pixelSize: 14; font.bold: true }
+                        Text { text: root.freshnessDetail(); color: "#b9d2e0"; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    }
+                    Text { text: "LOCAL CACHE ONLY"; color: "#a9ddf5"; font.pixelSize: 10; font.bold: true }
                 }
             }
 
