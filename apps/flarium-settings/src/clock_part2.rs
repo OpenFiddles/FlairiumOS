@@ -10,6 +10,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings text-size [100|125|150] [--json] [--dry-run]\n\
        flarium-settings cursor-size [24|32|48] [--json] [--dry-run]\n\
        flarium-settings clock [12|24] [--json] [--dry-run]\n\
+       flarium-settings charge-limit [80|100] [--json] [--dry-run]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -76,12 +77,12 @@ fn data_json(port: u16, token: &str) -> String {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
     let auto = autotest_on();
     format!(
-        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
 \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
 \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
         json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
         json_escape(&text_size_support()), json_escape(&cursor_size_support()),
-        json_escape(&clock_support()),
+        json_escape(&clock_support()), json_escape(&charge_limit_support()),
         json_escape(&profile), json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
         port, json_escape(token),
@@ -150,6 +151,10 @@ fn action_response(raw: &str) -> String {
             Ok(out) => (true, out.message),
             Err(e) => (false, format!("Clock change to '{value}' failed: {e}")),
         },
+        "charge-limit" => match set_charge_limit(&value, false) {
+            Ok(out) => (true, out.message),
+            Err(e) => (false, format!("Charge limit change to '{value}' failed: {e}")),
+        },
         "updates" => run_capture("flarium-update", &["check"]),
         "wallpaper" => match wallpaper_path() {
             Some(path) => run_capture("plasma-apply-wallpaperimage", &[&path.display().to_string()]),
@@ -165,7 +170,7 @@ fn action_response(raw: &str) -> String {
     let mut message = message;
     if message.len() > 8000 { message.truncate(8000); }
     format!(
-        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
         if ok { "true" } else { "false" },
         json_escape(&message),
         json_escape(&appearance()),
@@ -173,7 +178,7 @@ fn action_response(raw: &str) -> String {
         json_escape(&battery_saver()),
         json_escape(&text_size_support()),
         json_escape(&cursor_size_support()),
-        json_escape(&clock_support()),
+        json_escape(&clock_support()), json_escape(&charge_limit_support()),
         json_escape(&profile),
         json_escape(&about_text()),
         json_escape(&wallpaper_path().map(|p| p.display().to_string()).unwrap_or_default()),
@@ -521,6 +526,29 @@ fn main() {
                 Err(e) => {
                     eprintln!("flarium-settings: clock {v} FAILED: {e}");
                     if matches!(v, "12" | "24") { 1 } else { 2 }
+                }
+            },
+        },
+        Some("charge-limit") => match parse_size_args(&args[1..], "charge-limit") {
+            Err(e) => { eprintln!("flarium-settings: {e}"); 2 }
+            Ok((None, json, false)) => cmd_charge_limit(json),
+            Ok((None, _, true)) => {
+                eprintln!("flarium-settings: charge-limit --dry-run needs 80 or 100");
+                2
+            }
+            Ok((Some(v), json, dry)) => match set_charge_limit(v, dry) {
+                Ok(out) => {
+                    if json {
+                        let num: u32 = v.strip_suffix('%').unwrap_or(v).parse().unwrap_or(0);
+                        println!("{}", json_apply_result("charge_limit", num, &out, dry));
+                    } else {
+                        println!("{}", out.message);
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("flarium-settings: charge-limit {v} FAILED: {e}");
+                    if matches!(v.strip_suffix('%').unwrap_or(v), "80" | "100") { 1 } else { 2 }
                 }
             },
         },

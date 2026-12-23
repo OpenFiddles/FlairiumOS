@@ -287,6 +287,7 @@ transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json] [--dry-run]`,
 `cursor-size [24|32|48] [--json] [--dry-run]`,
 `clock [12|24] [--json] [--dry-run]`,
+`charge-limit [80|100] [--json] [--dry-run]`,
 `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
@@ -428,10 +429,28 @@ bridge accepts a `clock` action. Honest limit: a running Plasma session
 may keep the old clock format until it restarts — restart Plasma to see
 it everywhere.
 
+**Charge limit.** `flarium-settings charge-limit [80|100] [--json]
+[--dry-run]` (a trailing `%` is accepted) records `CHARGE_LIMIT` in
+`settings.conf` for battery longevity. It counts as applied only when a
+battery exposes `charge_control_end_threshold` under
+`/sys/class/power_supply` and the written value reads back; hardware
+without that knob (desktops, many laptops) gets saved-only honesty —
+`applied: false` and a message saying nothing was applied, never a fake
+success. No argument shows the recorded limit (`100% (default)` when
+unrecorded, `unknown` for a junk stored value, never echoed) beside the
+hardware threshold or `not exposed`; `--json` prints
+`{"charge_limit":80,"hardware":[80],"supported":true}`, and setting with
+`--json` prints the applied result. Junk values exit 2 and change
+nothing; `--dry-run` writes nothing. The value also appears in `show`,
+`show --json` (`chargeLimit`), the support card, and the window bridge
+accepts a `charge-limit` action. Honest limit: some firmware resets the
+sysfs threshold on reboot, so the saved preference is the owner's
+standing word until it is re-applied.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
-`nudges`, `textSize`, `cursorSize`, `clock`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
+`nudges`, `textSize`, `cursorSize`, `clock`, `chargeLimit`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
 `running`, `mode` and `currentTemperature`. Both outputs come from the
 same read, so they cannot disagree; plain `show` keeps its existing text
 lines and adds the `clock` line. A setting that cannot be read (including a missing

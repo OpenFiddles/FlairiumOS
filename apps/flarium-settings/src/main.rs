@@ -606,5 +606,144 @@ fn cmd_clock(json: bool) -> i32 {
     0
 }
 
+// Charge limit for battery longevity: 80 / 100 percent. The preference is
+// recorded as CHARGE_LIMIT in settings.conf. It is only "applied" when a
+// battery actually exposes charge_control_end_threshold in sysfs and the
+// value reads back after writing; hardware without that knob (most
+// desktops, many laptops) gets saved-only honesty, never a fake applied.
+// Sysfs thresholds can reset on reboot, so the saved preference is the
+// owner's standing word and the message says so.
+fn power_supply_dir() -> PathBuf {
+    if let Ok(p) = env::var("FLARIUM_POWER_SUPPLY_DIR") { return PathBuf::from(p); }
+    PathBuf::from("/sys/class/power_supply")
+}
+
+fn charge_threshold_files() -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(entries) = fs::read_dir(power_supply_dir()) {
+        let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        dirs.sort();
+        for dir in dirs {
+            let is_battery = fs::read_to_string(dir.join("type"))
+                .map(|t| t.trim() == "Battery").unwrap_or(false);
+            let file = dir.join("charge_control_end_threshold");
+            if is_battery && file.is_file() { out.push(file); }
+        }
+    }
+    out
+}
+
+fn charge_hardware_values() -> Vec<u32> {
+    charge_threshold_files().iter()
+        .filter_map(|f| fs::read_to_string(f).ok())
+        .filter_map(|v| v.trim().parse::<u32>().ok())
+        .filter(|n| (1..=100).contains(n))
+        .collect()
+}
+
+fn charge_limit_read() -> Option<u32> {
+    match read_key(&settings_file(), "CHARGE_LIMIT").as_deref() {
+        Some("80") => Some(80),
+        Some("100") => Some(100),
+        _ => None,
+    }
+}
+
+fn charge_limit_recorded() -> bool {
+    read_key(&settings_file(), "CHARGE_LIMIT").is_some()
+}
+
+fn set_charge_limit(value: &str, dry_run: bool) -> Result<ApplyOutcome, String> {
+    let step: u32 = match value.strip_suffix('%').unwrap_or(value) {
+        "80" => 80,
+        "100" => 100,
+        _ => return Err("charge-limit needs 80 or 100".into()),
+    };
+    let step_str = step.to_string();
+    let files = charge_threshold_files();
+    if files.is_empty() {
+        if dry_run {
+            return Ok(ApplyOutcome {
+                applied: false,
+                file: settings_file().display().to_string(),
+                written: vec![("CHARGE_LIMIT".into(), step_str)],
+                restart_needed: false,
+                message: format!("would save charge limit: {step}%; this hardware exposes no charge threshold, so nothing would be applied"),
+            });
+        }
+        write_key(&settings_file(), "CHARGE_LIMIT", &step_str)
+            .map_err(|e| format!("cannot save settings: {e}"))?;
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: settings_file().display().to_string(),
+            written: vec![("CHARGE_LIMIT".into(), step_str)],
+            restart_needed: false,
+            message: format!("charge limit: {step}% (saved; this hardware exposes no charge threshold, so nothing was applied)"),
+        });
+    }
+    let written: Vec<(String, String)> = files.iter().map(|f| {
+        let name = f.parent().and_then(|p| p.file_name())
+            .and_then(|n| n.to_str()).unwrap_or("battery").to_string();
+        (name, step_str.clone())
+    }).collect();
+    if dry_run {
+        let names: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
+        return Ok(ApplyOutcome {
+            applied: false,
+            file: names.join(", "),
+            written,
+            restart_needed: false,
+            message: format!("would set charge limit: {step}% in {}", names.join(", ")),
+        });
+    }
+    for file in &files {
+        fs::write(file, format!("{step}\n"))
+            .map_err(|e| format!("{} did not change: {e} (preference not recorded)", file.display()))?;
+        let got = fs::read_to_string(file).unwrap_or_default();
+        if got.trim() != step_str {
+            return Err(format!(
+                "{} did not change: reads '{}' instead of '{step}' (preference not recorded)",
+                file.display(), if got.trim().is_empty() { "missing" } else { got.trim() }
+            ));
+        }
+    }
+    write_key(&settings_file(), "CHARGE_LIMIT", &step_str)
+        .map_err(|e| format!("charge limit applied to hardware, but settings.conf could not be written: {e}"))?;
+    Ok(ApplyOutcome {
+        applied: true,
+        file: files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().join(", "),
+        written,
+        restart_needed: false,
+        message: format!("charge limit: {step}% applied to the battery threshold and saved; some firmware resets it on reboot, so the saved preference is your standing word"),
+    })
+}
+
+fn cmd_charge_limit(json: bool) -> i32 {
+    let hardware = charge_hardware_values();
+    let supported = !charge_threshold_files().is_empty();
+    if json {
+        let limit = match charge_limit_read() {
+            Some(n) => n.to_string(),
+            None if charge_limit_recorded() => "null".into(),
+            None => "100".into(),
+        };
+        let hw: Vec<String> = hardware.iter().map(|n| n.to_string()).collect();
+        println!("{{\"charge_limit\":{limit},\"hardware\":[{}],\"supported\":{supported}}}", hw.join(","));
+    } else {
+        match charge_limit_read() {
+            Some(n) => println!("charge limit: {n}%"),
+            None if charge_limit_recorded() => println!("charge limit: unknown (recorded value is not 80 or 100)"),
+            None => println!("charge limit: 100% (default)"),
+        }
+        if supported {
+            let hw: Vec<String> = hardware.iter().map(|n| format!("{n}%")).collect();
+            println!("hardware threshold: {}", if hw.is_empty() { "unreadable".into() } else { hw.join(", ") });
+        } else {
+            println!("hardware threshold: not exposed by this hardware");
+        }
+    }
+    0
+}
+
 include!("clock_part1.rs");
 include!("clock_part2.rs");

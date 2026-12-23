@@ -433,6 +433,14 @@ fn cursor_size_support() -> String {
     }
 }
 
+fn charge_limit_support() -> String {
+    match charge_limit_read() {
+        Some(n) => format!("{n}"),
+        None if charge_limit_recorded() => "unknown".into(),
+        None => "100".into(),
+    }
+}
+
 fn clock_support() -> String {
     match clock_read() {
         Some(n) => format!("{n}"),
@@ -456,6 +464,7 @@ fn support_card() -> Vec<(String, String)> {
         ("battery-saver".into(), one_of(Some(battery_saver()), &["on", "off"])),
         ("text-size".into(), text_size_support()),
         ("cursor-size".into(), cursor_size_support()),
+        ("charge-limit".into(), charge_limit_support()),
         ("size-note".into(), "text and cursor sizes apply to the settings files; restart Plasma to see them everywhere".into()),
     ];
     for (label, key) in [("build name", "NAME"), ("build id", "ID"),
@@ -500,6 +509,7 @@ struct ShowRead {
     text_size: Option<String>,
     cursor_size: Option<String>,
     clock: Option<String>,
+    charge_limit: Option<String>,
     profile: Option<String>,
     kwin: Option<Result<KWinNight, String>>,
 }
@@ -516,6 +526,7 @@ fn show_read() -> ShowRead {
         text_size: text_size_read().map(|n| n.to_string()),
         cursor_size: cursor_size_read().map(|n| n.to_string()),
         clock: clock_read().map(|n| n.to_string()),
+        charge_limit: charge_limit_read().map(|n| n.to_string()),
         profile: read_key(&setup_conf(), "DESKTOP_PROFILE"),
         kwin,
     }
@@ -543,6 +554,13 @@ fn show() {
         println!("clock: unknown (TimeFormat is not a 12-hour or 24-hour format)");
     } else {
         println!("clock: 24-hour (default)");
+    }
+    if let Some(limit) = &read.charge_limit {
+        println!("charge limit: {limit}%");
+    } else if charge_limit_recorded() {
+        println!("charge limit: unknown (recorded value is not 80 or 100)");
+    } else {
+        println!("charge limit: 100% (default)");
     }
     if let Some(kwin) = &read.kwin {
         match kwin {
@@ -588,6 +606,7 @@ fn show_json() -> i32 {
         format!("\"textSize\":{}", json_opt(&read.text_size)),
         format!("\"cursorSize\":{}", json_opt(&read.cursor_size)),
         format!("\"clock\":{}", json_opt(&read.clock)),
+        format!("\"chargeLimit\":{}", json_opt(&read.charge_limit)),
         format!("\"profile\":{}", json_opt(&read.profile)),
     ];
     if let Some(kwin) = &read.kwin {
