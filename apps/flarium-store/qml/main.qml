@@ -42,6 +42,10 @@ PlasmoidItem {
     property var wishlistData: ({ok: true, packages: [], error: null})
     property bool wishlistBusy: false
     property string wishlistMessage: ""
+    property var spaceData: ({ok: true, error: null, totalRecordedBytes: null, ranked: [], unrecorded: [], rankedCount: 0, freeSpace: null, freeSpaceError: null})
+    property int spaceTop: 10
+    property bool spaceLoading: false
+    property string spaceError: ""
 
     Shortcut {
         sequence: "Esc"
@@ -64,6 +68,7 @@ PlasmoidItem {
         root.loadWishlist()
         if (root.appData && root.appData.startPage === "history") root.showPage("history")
         if (root.appData && root.appData.startPage === "wishlist") root.showPage("wishlist")
+        if (root.appData && root.appData.startPage === "space") root.showPage("space")
     }
 
     // Test automation (boot proof only): when the Store was started with
@@ -153,6 +158,7 @@ PlasmoidItem {
         root.planOpen = false
         if (p === "history") root.loadHistory()
         if (p === "wishlist") root.loadWishlist()
+        if (p === "space") root.loadSpace()
     }
     // Wishlist reads and writes the same wishlist.json in the user state dir
     // that `flarium-store wishlist` uses, over the local Store bridge only.
@@ -411,6 +417,71 @@ PlasmoidItem {
         for (var key in fs) parts.push(key + ": " + root.sizeText(fs[key]))
         return parts.length ? parts.join("; ") : "Not recorded by AirCake."
     }
+    // Space page: rows come from the Store bridge, which builds them from
+    // the same report as `flarium-store space`. The page never sorts or
+    // invents sizes; it only shows the rows in the order it receives.
+    function loadSpace() {
+        if (!root.appData || !root.appData.bridgePort) {
+            root.spaceError = "Space needs the Store backend."
+            return
+        }
+        root.spaceLoading = true
+        root.spaceError = ""
+        var xhr = new XMLHttpRequest()
+        xhr.open("GET", "http://127.0.0.1:" + root.appData.bridgePort + "/space?top=" + root.spaceTop)
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.spaceLoading = false
+            if (xhr.status === 200) {
+                try {
+                    root.spaceData = JSON.parse(xhr.responseText)
+                    root.logState("space loaded")
+                } catch (e) {
+                    root.spaceError = "Space failed: bad reply from the Store backend"
+                    root.logState(root.spaceError)
+                }
+            } else {
+                root.spaceError = "Space failed: could not reach the Store backend (HTTP " + xhr.status + ")"
+                root.logState(root.spaceError)
+            }
+        }
+        xhr.send()
+    }
+    function setSpaceTop(n) {
+        root.spaceTop = n
+        root.loadSpace()
+    }
+    function spaceRows() {
+        return (root.spaceData && root.spaceData.ranked) ? root.spaceData.ranked : []
+    }
+    function spaceUnrecorded() {
+        return (root.spaceData && root.spaceData.unrecorded) ? root.spaceData.unrecorded : []
+    }
+    function spaceRankedCount() {
+        if (root.spaceData && typeof root.spaceData.rankedCount === "number") return root.spaceData.rankedCount
+        return root.spaceRows().length
+    }
+    function spaceRemaining() {
+        return Math.max(0, root.spaceRankedCount() - root.spaceRows().length)
+    }
+    function spaceLoadError() {
+        if (root.spaceError !== "") return root.spaceError
+        if (root.spaceData && root.spaceData.error) return root.spaceData.error
+        return ""
+    }
+    function spaceTotalText() {
+        if (!root.spaceData || typeof root.spaceData.totalRecordedBytes !== "number") return "Not recorded by AirCake."
+        return root.sizeText(root.spaceData.totalRecordedBytes)
+    }
+    function spaceFreeSpaceText() {
+        return root.freeSpaceText(root.spaceData ? root.spaceData.freeSpace : null)
+    }
+    function spaceFreeSpaceError() {
+        return (root.spaceData && root.spaceData.freeSpaceError) ? root.spaceData.freeSpaceError : ""
+    }
+    function spaceShare(row) {
+        return (row && typeof row.sharePercent === "number") ? row.sharePercent.toFixed(1) + "%" : "-"
+    }
     function fitText() {
         if (!root.planData || !root.planData.fit) return "AirCake did not report whether this install fits."
         var fit = root.planData.fit
@@ -562,6 +633,13 @@ PlasmoidItem {
                     border.color: "#a9ddf5"; border.width: 1
                     Text { anchors.centerIn: parent; text: "WISHLIST (" + root.wishlistCount() + ")"; color: root.page === "wishlist" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                     MouseArea { anchors.fill: parent; onClicked: root.showPage("wishlist") }
+                }
+                Rectangle {
+                    width: 96; height: 34; radius: 6
+                    color: root.page === "space" ? "#f2762e" : "#14364e"
+                    border.color: "#a9ddf5"; border.width: 1
+                    Text { anchors.centerIn: parent; text: "SPACE"; color: root.page === "space" ? "#0f2b3d" : "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                    MouseArea { anchors.fill: parent; onClicked: root.showPage("space") }
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
@@ -835,6 +913,181 @@ PlasmoidItem {
                 color: "#b9d2e0"; font.pixelSize: 12
                 text: root.wishlistCount() + (root.wishlistCount() === 1 ? " saved package" : " saved packages")
                     + " in wishlist.json — saved locally, never uploaded, nothing installed"
+            }
+
+            // Space page: same rows as `flarium-store space`, biggest
+            // recorded installed size first. Unrecorded packages are named
+            // but not ranked. Total and free space sit at the top.
+            Rectangle {
+                visible: root.page === "space" && root.spaceLoadError() !== ""
+                Layout.fillWidth: true
+                height: spaceErrorCol.height + 20
+                radius: 8
+                color: "#5a1f1f"
+                border.color: "#ff8a7a"
+                border.width: 1
+                ColumnLayout {
+                    id: spaceErrorCol
+                    x: 12; y: 10
+                    width: parent.width - 24
+                    spacing: 4
+                    Text {
+                        text: "Cannot read Space diet"
+                        color: "#ffd6cf"; font.pixelSize: 14; font.bold: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: "#ffd6cf"; font.pixelSize: 12
+                        text: root.spaceLoadError()
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.page === "space" && root.spaceLoadError() === ""
+                Layout.fillWidth: true
+                height: spaceHead.height + 24
+                radius: 8
+                color: "#14364e"
+                border.color: "#2a5a7a"
+                border.width: 1
+                ColumnLayout {
+                    id: spaceHead
+                    x: 14; y: 12
+                    width: parent.width - 28
+                    spacing: 8
+                    RowLayout {
+                        spacing: 24
+                        Text {
+                            text: "Total installed size (recorded): " + root.spaceTotalText()
+                            color: "#fff7ed"; font.pixelSize: 15; font.bold: true
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Free space: " + root.spaceFreeSpaceText()
+                            color: "#a9ddf5"; font.pixelSize: 13
+                            elide: Text.ElideRight
+                        }
+                    }
+                    RowLayout {
+                        spacing: 10
+                        Text {
+                            text: "Show biggest:"
+                            color: "#b9d2e0"; font.pixelSize: 12
+                        }
+                        Repeater {
+                            model: [5, 10, 20]
+                            delegate: Rectangle {
+                                width: 72; height: 30; radius: 4
+                                color: root.spaceTop === modelData ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"; border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "TOP " + modelData
+                                    color: root.spaceTop === modelData ? "#0f2b3d" : "#fff7ed"
+                                    font.bold: true; font.pixelSize: 11
+                                }
+                                MouseArea { anchors.fill: parent; onClicked: root.setSpaceTop(modelData) }
+                            }
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            visible: root.spaceLoading
+                            text: "Reading db.json..."
+                            color: "#a9ddf5"; font.pixelSize: 12
+                        }
+                    }
+                    Text {
+                        visible: root.spaceFreeSpaceError() !== ""
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: "#ffb27a"; font.pixelSize: 11
+                        text: "AirCake could not report free space: " + root.spaceFreeSpaceError()
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.page === "space" && root.spaceLoadError() === ""
+                    && !root.spaceLoading && root.spaceRows().length === 0 && root.spaceUnrecorded().length === 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 8
+                color: "#14364e"
+                border.color: "#2a5a7a"
+                Text {
+                    anchors.centerIn: parent
+                    text: "No installed packages recorded yet."
+                    color: "#fff7ed"; font.pixelSize: 15
+                }
+            }
+            ListView {
+                id: spaceList
+                visible: root.page === "space" && root.spaceLoadError() === "" && root.spaceRows().length > 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 8
+                model: root.spaceRows()
+                delegate: Rectangle {
+                    width: spaceList.width
+                    height: 54
+                    radius: 8
+                    color: "#14364e"
+                    border.color: "#2a5a7a"
+                    border.width: 1
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: 12; spacing: 14
+                        Text {
+                            Layout.fillWidth: true
+                            text: modelData.name + "  " + (modelData.version || "")
+                            color: "#fff7ed"; font.pixelSize: 15; font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            text: root.sizeText(modelData.installedBytes) + " installed"
+                            color: "#fff7ed"; font.pixelSize: 14
+                        }
+                        Text {
+                            text: root.spaceShare(modelData)
+                            color: "#a9ddf5"; font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+            Text {
+                visible: root.page === "space" && root.spaceLoadError() === "" && root.spaceRemaining() > 0
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                color: "#b9d2e0"; font.pixelSize: 12
+                text: "... and " + root.spaceRemaining() + " more with a recorded size (choose TOP 5, 10 or 20)"
+            }
+            Rectangle {
+                visible: root.page === "space" && root.spaceLoadError() === "" && root.spaceUnrecorded().length > 0
+                Layout.fillWidth: true
+                height: spaceUnrecCol.height + 22
+                radius: 8
+                color: "#14364e"
+                border.color: "#ffb27a"
+                border.width: 1
+                ColumnLayout {
+                    id: spaceUnrecCol
+                    x: 14; y: 10
+                    width: parent.width - 28
+                    spacing: 4
+                    Text {
+                        text: "No recorded installed size (not ranked)"
+                        color: "#ffb27a"; font.pixelSize: 13; font.bold: true
+                    }
+                    Repeater {
+                        model: root.spaceUnrecorded()
+                        delegate: Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: "#b9d2e0"; font.pixelSize: 12
+                            text: modelData + " — unrecorded"
+                        }
+                    }
+                }
             }
 
             // History page: chain state, read errors, then receipts newest first.

@@ -680,7 +680,93 @@ fn new_cli(as_json: bool, peek: bool) -> i32 {
 // "Space diet": biggest installed packages first, ranked only by the
 // installed (unpacked) size AirCake recorded in db.json. Download size is
 // never substituted -- a package with no recorded installed size is named
-// as unrecorded, not ranked on a guess. Read-only; removes nothing.
+// as unrecorded, not ranked on a guess. Read-only; removes nothing. The
+// CLI and the window page both build their rows from this report, so the
+// numbers and order cannot drift apart.
+struct SpaceRow {
+    name: String,
+    version: String,
+    bytes: i64,
+}
+
+struct SpaceReport {
+    total: i64,
+    ranked: Vec<SpaceRow>,
+    unrecorded: Vec<String>,
+}
+
+fn build_space_report() -> Result<SpaceReport, String> {
+    let db = aircake_dir().join("db.json");
+    if !db.is_file() {
+        return Err(format!("no installed-package record at {}", db.display()));
+    }
+    let installed = load_installed();
+    let mut ranked: Vec<SpaceRow> = Vec::new();
+    let mut unrecorded: Vec<String> = Vec::new();
+    for (name, version, _offline, _dl, un) in &installed {
+        match un {
+            Some(bytes) => ranked.push(SpaceRow { name: name.clone(), version: version.clone(), bytes: *bytes }),
+            None => unrecorded.push(name.clone()),
+        }
+    }
+    ranked.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    unrecorded.sort();
+    let total: i64 = ranked.iter().map(|r| r.bytes).sum();
+    Ok(SpaceReport { total, ranked, unrecorded })
+}
+
+fn space_parts_json(report: &SpaceReport, top: usize) -> (String, String) {
+    let shown = &report.ranked[..report.ranked.len().min(top)];
+    let rows = shown.iter().map(|row| format!(
+        "{{\"name\":{},\"version\":{},\"installedBytes\":{},\"sharePercent\":{}}}",
+        json_escape(&row.name), json_escape(&row.version), row.bytes,
+        if report.total > 0 { format!("{:.1}", row.bytes as f64 * 100.0 / report.total as f64) } else { "null".into() }
+    )).collect::<Vec<_>>().join(",");
+    let unrec = report.unrecorded.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
+    (rows, unrec)
+}
+
+fn space_json(report: &SpaceReport, top: usize) -> String {
+    let (rows, unrec) = space_parts_json(report, top);
+    format!("{{\"totalRecordedBytes\":{},\"ranked\":[{}],\"unrecorded\":[{}]}}", report.total, rows, unrec)
+}
+
+// Free space for the Space page is read the same way the plan view reads
+// it: from AirCake's dry-run plan free_space field. It never invents a
+// number when AirCake cannot answer.
+fn space_free_space_json(report: &SpaceReport) -> (String, Option<String>) {
+    let package = report.ranked.first().map(|row| row.name.clone())
+        .or_else(|| report.unrecorded.first().cloned());
+    let Some(package) = package else { return ("null".into(), None); };
+    match details::plan_raw_for(&package) {
+        Ok(raw) => match Parser::parse(raw.trim()) {
+            Some(plan) => match plan.get("free_space") {
+                Some(fs @ Json::Obj(_)) => (json_text(fs), None),
+                _ => ("null".into(), Some("AirCake's plan has no free_space record".into())),
+            },
+            None => ("null".into(), Some("AirCake's plan did not return JSON".into())),
+        },
+        Err(e) => ("null".into(), Some(e)),
+    }
+}
+
+// Window bridge view for the Space page. Same report/order/sizes as
+// `flarium-store space --json --top n`, plus the free space and an error
+// slot instead of a made-up value.
+fn space_view_json(top: usize) -> String {
+    match build_space_report() {
+        Ok(report) => {
+            let (rows, unrec) = space_parts_json(&report, top);
+            let (free_space, free_error) = space_free_space_json(&report);
+            let free_error_json = free_error.as_ref().map(|e| json_escape(e)).unwrap_or_else(|| "null".into());
+            format!("{{\"ok\":true,\"error\":null,\"totalRecordedBytes\":{},\"ranked\":[{}],\"unrecorded\":[{}],\"rankedCount\":{},\"freeSpace\":{},\"freeSpaceError\":{}}}",
+                report.total, rows, unrec, report.ranked.len(), free_space, free_error_json)
+        }
+        Err(e) => format!("{{\"ok\":false,\"error\":{},\"totalRecordedBytes\":null,\"ranked\":[],\"unrecorded\":[],\"rankedCount\":0,\"freeSpace\":null,\"freeSpaceError\":null}}",
+            json_escape(&e)),
+    }
+}
+
 fn space_cli(args: &[String]) -> i32 {
     let mut as_json = false;
     let mut top: usize = 10;
@@ -702,49 +788,29 @@ fn space_cli(args: &[String]) -> i32 {
         }
         i += 1;
     }
-    let db = aircake_dir().join("db.json");
-    if !db.is_file() {
-        eprintln!("flarium-store: no installed-package record at {}", db.display());
-        return 1;
-    }
-    let installed = load_installed();
-    let mut ranked: Vec<(&String, &String, i64)> = Vec::new();
-    let mut unrecorded: Vec<&String> = Vec::new();
-    for (name, version, _offline, _dl, un) in &installed {
-        match un {
-            Some(bytes) => ranked.push((name, version, *bytes)),
-            None => unrecorded.push(name),
-        }
-    }
-    ranked.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(b.0)));
-    unrecorded.sort();
-    let total: i64 = ranked.iter().map(|(_, _, b)| *b).sum();
-    let shown = &ranked[..ranked.len().min(top)];
+    let report = match build_space_report() {
+        Ok(report) => report,
+        Err(e) => { eprintln!("flarium-store: {e}"); return 1; }
+    };
     if as_json {
-        let rows = shown.iter().map(|(n, v, b)| format!(
-            "{{\"name\":{},\"version\":{},\"installedBytes\":{},\"sharePercent\":{}}}",
-            json_escape(n), json_escape(v), b,
-            if total > 0 { format!("{:.1}", *b as f64 * 100.0 / total as f64) } else { "null".into() }
-        )).collect::<Vec<_>>().join(",");
-        let unrec = unrecorded.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",");
-        println!("{{\"totalRecordedBytes\":{total},\"ranked\":[{rows}],\"unrecorded\":[{unrec}]}}");
+        println!("{}", space_json(&report, top));
         return 0;
     }
-    if installed.is_empty() {
+    if report.ranked.is_empty() && report.unrecorded.is_empty() {
         println!("No installed packages recorded yet.");
         return 0;
     }
-    println!("Biggest installed packages (recorded installed size, {} total recorded):", human_size(total));
-    for (name, version, bytes) in shown {
-        let share = if total > 0 { format!("{:.1}%", *bytes as f64 * 100.0 / total as f64) } else { "-".into() };
-        println!("{}\t{}\t{}\t{}", name, version, human_size(*bytes), share);
+    let shown = &report.ranked[..report.ranked.len().min(top)];
+    println!("Biggest installed packages (recorded installed size, {} total recorded):", human_size(report.total));
+    for row in shown {
+        let share = if report.total > 0 { format!("{:.1}%", row.bytes as f64 * 100.0 / report.total as f64) } else { "-".into() };
+        println!("{}\t{}\t{}\t{}", row.name, row.version, human_size(row.bytes), share);
     }
-    if ranked.len() > shown.len() {
-        println!("... and {} more with a recorded size (use --top to see more)", ranked.len() - shown.len());
+    if report.ranked.len() > shown.len() {
+        println!("... and {} more with a recorded size (use --top to see more)", report.ranked.len() - shown.len());
     }
-    if !unrecorded.is_empty() {
-        println!("No recorded installed size (not ranked): {}",
-            unrecorded.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "));
+    if !report.unrecorded.is_empty() {
+        println!("No recorded installed size (not ranked): {}", report.unrecorded.join(", "));
     }
     0
 }
@@ -1057,6 +1123,7 @@ fn state_json(port: u16, token: &str) -> String {
     let start_page = match env::var("FLARIUM_STORE_PAGE").unwrap_or_default().as_str() {
         "history" => "history",
         "wishlist" => "wishlist",
+        "space" => "space",
         _ => "packages",
     };
     format!("{{\"indexAvailable\":{},\"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestDelay\":{},\"startPage\":{},\"history\":{},\"packages\":{}}}",
@@ -1378,6 +1445,21 @@ fn serve_client(mut stream: TcpStream, token: &str) {
         write_http(&mut stream, "200 OK", &history_json());
         return;
     }
+    if method == "GET" && (path == "/space" || path.starts_with("/space?")) {
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let top = match query_param(query, "top") {
+            None => 10,
+            Some(raw) => match raw.parse::<usize>() {
+                Ok(n) if n >= 1 => n,
+                _ => {
+                    write_http(&mut stream, "400 Bad Request", "{\"ok\":false,\"error\":\"space top must be a whole number of 1 or more\",\"ranked\":[],\"unrecorded\":[]}");
+                    return;
+                }
+            },
+        };
+        write_http(&mut stream, "200 OK", &space_view_json(top));
+        return;
+    }
     if method == "GET" && path == "/wishlist" {
         write_http(&mut stream, "200 OK", &wishlist_view_json());
         return;
@@ -1529,6 +1611,14 @@ fn open_window() -> i32 {
             }
         }
     });
+
+    // Test hook: run only the real local bridge so tests can read the same
+    // JSON the window page reads, then wait to be stopped.
+    if env::var("FLARIUM_STORE_BRIDGE_STDOUT").map(|v| v == "1").unwrap_or(false) {
+        println!("{{\"bridgePort\":{port},\"bridgeToken\":{}}}", json_escape(&token));
+        let _ = std::io::stdout().flush();
+        loop { thread::sleep(Duration::from_secs(60)); }
+    }
 
     let mut child = match Command::new("plasmawindowed").arg(PLUGIN)
         .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
