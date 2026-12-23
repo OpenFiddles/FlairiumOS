@@ -745,5 +745,98 @@ fn cmd_charge_limit(json: bool) -> i32 {
     0
 }
 
+// USB power honesty: which USB devices the kernel is allowed to sleep.
+// EmberKen compiles autosuspend in (no USB_AUTOSUSPEND switch exists in
+// this kernel; only the default delay, 2s) and USB/HID are built in, so
+// the live truth is per-device sysfs: power/control is "auto" (may
+// sleep when idle) or "on" (always on). This command only reads --
+// it changes nothing -- and says unknown plainly instead of guessing
+// or echoing junk. Interfaces (names with ':') are not devices.
+fn usb_devices_dir() -> PathBuf {
+    if let Ok(p) = env::var("FLARIUM_USB_DEVICES_DIR") { return PathBuf::from(p); }
+    PathBuf::from("/sys/bus/usb/devices")
+}
+
+struct UsbPower { id: String, name: String, control: Option<String>,
+                  delay_ms: Option<i64>, status: Option<String> }
+
+fn usb_power_rows() -> Option<Vec<UsbPower>> {
+    let entries = fs::read_dir(usb_devices_dir()).ok()?;
+    let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    let mut rows = Vec::new();
+    for dir in dirs {
+        let id = match dir.file_name().and_then(|n| n.to_str()) {
+            Some(n) if !n.contains(':') => n.to_string(),
+            _ => continue,
+        };
+        if !dir.join("idVendor").is_file() { continue; }
+        let read = |f: &str| fs::read_to_string(dir.join(f)).ok()
+            .map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        let name = read("product").unwrap_or_else(|| "unnamed USB device".into());
+        let control = match read("power/control").as_deref() {
+            Some("auto") => Some("auto".to_string()),
+            Some("on") => Some("on".to_string()),
+            _ => None,
+        };
+        let delay_ms = read("power/autosuspend_delay_ms")
+            .and_then(|v| v.parse::<i64>().ok());
+        let status = match read("power/runtime_status").as_deref() {
+            Some(v @ ("active" | "suspended" | "suspending" | "resuming" | "error")) =>
+                Some(v.to_string()),
+            _ => None,
+        };
+        rows.push(UsbPower { id, name, control, delay_ms, status });
+    }
+    Some(rows)
+}
+
+fn cmd_usb_power(json: bool) -> i32 {
+    let rows = match usb_power_rows() {
+        Some(r) => r,
+        None => {
+            if json { println!("{{\"devices\":[],\"error\":\"cannot read USB devices\"}}"); }
+            else { eprintln!("usb power: cannot read {} -- cannot tell which devices may sleep",
+                             usb_devices_dir().display()); }
+            return 1;
+        }
+    };
+    let may = rows.iter().filter(|r| r.control.as_deref() == Some("auto")).count();
+    let always = rows.iter().filter(|r| r.control.as_deref() == Some("on")).count();
+    let unknown = rows.len() - may - always;
+    if json {
+        let devs: Vec<String> = rows.iter().map(|r| format!(
+            "{{\"id\":{},\"name\":{},\"control\":{},\"may_sleep\":{},\"autosuspend_delay_ms\":{},\"runtime_status\":{}}}",
+            json_escape(&r.id), json_escape(&r.name),
+            r.control.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
+            match r.control.as_deref() { Some("auto") => "true", Some("on") => "false", _ => "null" },
+            r.delay_ms.map(|n| n.to_string()).unwrap_or_else(|| "null".into()),
+            r.status.as_deref().map(json_escape).unwrap_or_else(|| "null".into()),
+        )).collect();
+        println!("{{\"devices\":[{}],\"may_sleep\":{may},\"always_on\":{always},\"unknown\":{unknown}}}",
+                 devs.join(","));
+    } else if rows.is_empty() {
+        println!("usb power: no USB devices found");
+    } else {
+        println!("usb power: {} device(s) -- {may} may sleep when idle, {always} always on, {unknown} unknown",
+                 rows.len());
+        for r in &rows {
+            let verdict = match r.control.as_deref() {
+                Some("auto") => match r.delay_ms {
+                    Some(ms) if ms >= 0 => format!("may sleep after {}s idle", ms as f64 / 1000.0),
+                    Some(_) => "allowed to sleep, but its idle delay is off, so it stays awake".into(),
+                    None => "may sleep when idle".into(),
+                },
+                Some("on") => "always on".into(),
+                _ => "unknown (kernel exposes no power control)".into(),
+            };
+            let now = r.status.as_deref().map(|s| format!(", now {s}")).unwrap_or_default();
+            println!("  {} {} -- {verdict}{now}", r.id, r.name);
+        }
+        println!("read-only: nothing was changed; a sleeping device wakes on use, and always-on is the safe choice for keyboards and storage you are using");
+    }
+    0
+}
+
 include!("clock_part1.rs");
 include!("clock_part2.rs");

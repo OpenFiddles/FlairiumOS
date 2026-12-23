@@ -467,6 +467,22 @@ current limit (or `unknown`) and the saved-only honesty. Honest limit: some firm
 sysfs threshold on reboot, so the saved preference is the owner's
 standing word until it is re-applied.
 
+**USB power.** `flarium-settings usb-power [--json]` is read-only: it
+lists each USB device under `/sys/bus/usb/devices` (interfaces are not
+devices) and says in plain words whether the kernel may sleep it when
+idle (`power/control` = `auto`, with its idle delay; a negative delay
+means allowed but effectively never) or keeps it always on (`on`),
+plus its current runtime status when the kernel reports one. A device
+with no readable power control reads `unknown`, never a guess, and
+junk values are never echoed. `--json` prints the same rows with
+`may_sleep` true/false/null and may-sleep/always-on/unknown counts.
+Extra words exit 2; an unreadable USB tree exits 1 saying it cannot
+tell. EmberKen compiles autosuspend in (this kernel has no
+`USB_AUTOSUSPEND` switch, only the 2-second default delay), so this
+per-device read is the live truth. Honest limit: it reports the
+kernel's permission, not a promise a given device sleeps or wakes
+cleanly — that is hardware proof, still owed.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
