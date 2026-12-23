@@ -361,9 +361,10 @@ overwrites the remembered choices, and hostile stored values fall back
 to defaults instead of being echoed. Night colour is deliberately left
 alone — a tint is comfort, not a battery saving. The state also appears
 in `show`, the support card, and the window's data/action bridge
-(`batterySaver` / action `battery-saver`); the window does not show a
-toggle for it yet, and nothing yet reads `UPDATE_NUDGES` to suppress a
-nudge — this records the owner's profile honestly first.
+(`batterySaver` / action `battery-saver`); the Settings window Battery
+page has SAVER ON / SAVER OFF buttons that show the recorded state and
+send the same action, and nothing yet reads `UPDATE_NUDGES` to suppress
+a nudge — this records the owner's profile honestly first.
 
 **Motion and nudges, directly.** `flarium-settings motion
 [full|reduced] [--json]` and `flarium-settings nudges [on|quiet]
@@ -373,9 +374,12 @@ side effect of that toggle. Setting one while battery-saver is on also
 updates the remembered choice (`BATTERY_SAVER_PREV_*`), so turning
 battery-saver off later restores the owner's latest word, never a stale
 one. Bad values exit 2 and change nothing. The window bridge accepts
-`motion` / `nudges` actions; the window does not show toggles for them
-yet, and the honest limits from battery-saver still apply (QML/KWin do
-not read `MOTION=reduced` yet, nothing reads `UPDATE_NUDGES` yet).
+`motion` / `nudges` actions, and the Settings window Battery page has
+Full / Reduced and On / Quiet controls wired to them, highlighting the
+recorded value the same way as the charge limit. The page says plainly
+that these values are recorded only: the shell does not read
+`MOTION=reduced` yet and nothing that shows a nudge reads
+`UPDATE_NUDGES` yet.
 
 **Text size step.** `flarium-settings text-size [100|125|150] [--json]
 [--dry-run]` (a trailing `%` is accepted) records `TEXT_SIZE` in
