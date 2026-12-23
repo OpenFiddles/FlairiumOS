@@ -627,8 +627,17 @@ shot fitted (never stretched, never upscaled) into a square cell
 `-sheet.png` beside the first shot. No text is burned in; the command
 prints the numbered filename map with each shot's real size instead.
 Originals untouched, overwrite and bad `--cols`/`--cell` refused by
-name. The window does not offer sheet yet — CLI first, same as
-crop-ratio.
+name. The camera face has a SHEET button beside REDACT: it builds a
+sheet from the shots the filmstrip shows through the same sheet code
+(fewer than two shots is refused with a plain line) and opens a sheet
+stage. The stage shows the finished sheet scaled to fit the window with
+the numbered filename map in a scrollable list under it, plus controls
+for columns (1 to the shot count) and cell size (16-1024 px) that refuse
+out-of-range or non-whole choices with the same words as the command,
+and a BUILD SHEET button to rebuild. The sheet goes where the CLI puts
+it, `-sheet.png` beside the first shot, and never overwrites an
+original. BACK returns to the camera face and keeps the filmstrip
+selection where it was.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the
