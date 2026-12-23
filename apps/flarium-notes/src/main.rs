@@ -299,6 +299,64 @@ fn duplicate_note(key: &str, title: Option<&str>) -> Result<(String, String), St
     Ok((id, title))
 }
 
+
+/// Merge two live notes into one fresh note: each source becomes a
+/// `## <title>` section separated by `---`, in the order given, so
+/// where every line came from stays obvious. Both originals are left
+/// untouched (deleting them afterwards is the owner's call, via the
+/// undoable trash), and neither pin is copied. Without an explicit
+/// title the merged note is "<a> + <b>", then "<a> + <b> 2", and so
+/// on, so titles never collide; an explicit title another live note
+/// already uses is refused, keeping title lookup unambiguous.
+/// Merging a note with itself and merging a trashed note are refused.
+/// Returns (new id, new title, source ids).
+fn merge_notes(a_key: &str, b_key: &str, title: Option<&str>)
+    -> Result<(String, String, Vec<String>), String> {
+    let notes = load_notes();
+    let a = find_note(&notes, a_key)
+        .ok_or_else(|| format!("note not found: {a_key}"))?;
+    let b = find_note(&notes, b_key)
+        .ok_or_else(|| format!("note not found: {b_key}"))?;
+    if a.id == b.id {
+        return Err(format!("cannot merge \"{}\" with itself", a.title));
+    }
+    let taken = |t: &str| notes.iter().any(|n| n.title.eq_ignore_ascii_case(t));
+    let title = match title.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => {
+            if t.contains('\n') || t.contains('\r') {
+                return Err("a note title is one line".to_string());
+            }
+            if taken(t) {
+                return Err(format!("another note is already called \"{t}\""));
+            }
+            t.to_string()
+        }
+        None => {
+            let base = format!("{} + {}", a.title, b.title);
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while taken(&candidate) {
+                candidate = format!("{base} {n}");
+                n += 1;
+            }
+            candidate
+        }
+    };
+    let section = |n: &Note| {
+        let body = n.body.trim_end();
+        if body.is_empty() {
+            format!("## {}\n", n.title)
+        } else {
+            format!("## {}\n\n{body}\n", n.title)
+        }
+    };
+    let body = format!("{}\n---\n\n{}", section(&a), section(&b));
+    let id = new_id(&title);
+    write_note(&id, &title, &body)
+        .map_err(|e| format!("cannot merge {} + {}: {e}", a.id, b.id))?;
+    Ok((id, title, vec![a.id, b.id]))
+}
+
 /// Rename a live note in place: only the title line changes. The id
 /// deliberately stays the same, so its pin and anything referring to
 /// the id keep working, and the body is preserved byte for byte after
@@ -446,6 +504,7 @@ usage: flarium-notes [--window [file]]\n\
        flarium-notes pin <id|title>    (pinned notes list first)\n\
        flarium-notes unpin <id|title>\n\
        flarium-notes duplicate <id|title> [new title]  (copy as a template)\n\
+       flarium-notes merge <id|title> <id|title> [--title <new title>] [--json]  (originals kept)\n\
        flarium-notes rename <id|title> <new title>  (same note, same id)\n\
        flarium-notes export <id|title> [output-dir]  (plain .md, never overwrites)\n\
        flarium-notes export --all [output-dir] [--json]  (back up every live note)\n\
@@ -747,6 +806,54 @@ fn main() {
             let title = if args.len() > 2 { Some(args[2..].join(" ")) } else { None };
             match duplicate_note(key, title.as_deref()) {
                 Ok((id, title)) => { println!("duplicated {id}\t{title}"); 0 }
+                Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
+            }
+        }
+
+        Some("merge") => {
+            let mut json = false;
+            let mut title: Option<String> = None;
+            let mut pos: Vec<String> = Vec::new();
+            let mut bad: Option<String> = None;
+            let mut i = 1;
+            while i < args.len() {
+                let a = &args[i];
+                if a == "--json" {
+                    json = true;
+                } else if a == "--title" {
+                    if i + 1 >= args.len() {
+                        bad = Some("merge --title needs a new title".to_string());
+                        break;
+                    }
+                    title = Some(args[i + 1..].join(" "));
+                    break;
+                } else if a.starts_with("--") {
+                    bad = Some(format!("unknown merge option: {a}"));
+                    break;
+                } else {
+                    pos.push(a.clone());
+                }
+                i += 1;
+            }
+            if let Some(msg) = bad {
+                eprintln!("flarium-notes: {msg}");
+                exit(2);
+            }
+            if pos.len() != 2 {
+                eprintln!("flarium-notes: merge needs <id|title> <id|title> [--title <new title>] [--json]");
+                exit(2);
+            }
+            match merge_notes(&pos[0], &pos[1], title.as_deref()) {
+                Ok((id, title, sources)) => {
+                    if json {
+                        println!("{{\"id\":{},\"title\":{},\"sources\":[{},{}]}}",
+                            json_escape(&id), json_escape(&title),
+                            json_escape(&sources[0]), json_escape(&sources[1]));
+                    } else {
+                        println!("merged {id}\t{title}");
+                    }
+                    0
+                }
                 Err(e) => { eprintln!("flarium-notes: {e}"); 1 }
             }
         }

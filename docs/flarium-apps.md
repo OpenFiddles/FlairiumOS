@@ -37,6 +37,7 @@ The Rust backend owns the notes store under
 `show <id|title>`, `new <title> [body]`, `save <id> <title> [body]`,
 `delete <id>`, `trash`, `trash --empty [--older-than <days>] [--dry-run] [--json]`, `restore <id|title>`, `pin <id|title>`,
 `unpin <id|title>`, `duplicate <id|title> [new title]`,
+`merge <id|title> <id|title> [--title <new title>] [--json]`,
 `rename <id|title> <new title>`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
 `search <text>`, `replace <old> <new> [--write] [--json]`,
@@ -88,6 +89,14 @@ resurrects one silently. `duplicate` copies a live note as a template:
 same body, fresh id, original untouched, pin deliberately not copied;
 without a title the copy is "<title> copy", then "copy 2", so titles
 never collide. Trashed notes cannot be duplicated — restore first.
+`merge` combines two live notes into one fresh note, each source a
+`## <title>` section separated by `---` in the order given, so where
+every line came from stays obvious; both originals are kept (trash
+them yourself afterwards if you want) and neither pin is copied.
+Without `--title` the merged note is "<a> + <b>", then "<a> + <b> 2",
+so titles never collide; an explicit title another live note already
+uses, merging a note with itself, and merging a trashed note are all
+refused. `--json` reports the new `id`, `title` and source ids.
 `rename` retitles a live note in place: only the title line changes,
 the id (and therefore its pin) stays the same and the body is kept
 byte for byte. Taking another live note's title is refused so title
