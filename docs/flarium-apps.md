@@ -78,6 +78,11 @@ lists just that tag's notes, and an unused tag says so plainly.
 Nothing is stored — the index is read from the bodies each time, so
 it cannot drift. Trashed notes stay out and `--json` counts them as
 `skippedTrash`.
+The window shows the same rows in its index column (top 8, with a
+plain "+N more" line when there are more); tapping a tag filters the
+note list to that tag, tapping it again clears, and each note's
+subtitle lists its own tags. With no tags it says so and how to
+start one.
 `goal <id|title> <target-words> [--json]` reports word-goal progress
 for one live note — words so far, target, remaining, floored percent
 (never capped, so 150/100 reads 150%) and whether it is reached. It is

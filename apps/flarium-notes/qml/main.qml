@@ -24,6 +24,16 @@ PlasmoidItem {
     property string fileName: ""
     property bool trashMode: false
     property bool confirmEmpty: false
+    property string tagFilter: ""
+
+    function filteredNotes() {
+        var all = root.appData.notes || []
+        if (root.tagFilter === "") return all
+        var out = []
+        for (var i = 0; i < all.length; i++)
+            if ((all[i].tags || []).indexOf(root.tagFilter) >= 0) out.push(all[i])
+        return out
+    }
 
     function loadNote(n) {
         fileMode = false
@@ -123,7 +133,7 @@ PlasmoidItem {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 6
-                        model: root.trashMode ? (root.appData.trash || []) : (root.appData.notes || [])
+                        model: root.trashMode ? (root.appData.trash || []) : root.filteredNotes()
                         delegate: Rectangle {
                             width: ListView.view.width
                             height: 46
@@ -157,11 +167,56 @@ PlasmoidItem {
                                             ? " \u00b7 checklist " + modelData.checklist_done
                                                 + "/" + modelData.checklist_total + " done"
                                             : "")
+                                        + ((modelData.tags || []).length > 0
+                                            ? " \u00b7 #" + modelData.tags.join(" #") : "")
                                     color: !root.fileMode && root.noteId === modelData.id ? "#0f2b3d" : "#a9ddf5"
                                     font.pixelSize: 10
                                 }
                             }
                             MouseArea { anchors.fill: parent; onClicked: if (!root.trashMode) root.loadNote(modelData) }
+                        }
+                    }
+                    ColumnLayout {
+                        visible: !root.fileMode && !root.trashMode
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Text {
+                            text: (root.appData.tags || []).length === 0
+                                ? "TAGS \u00b7 none yet (write #word in a note)"
+                                : root.tagFilter === "" ? "TAGS \u00b7 tap to filter"
+                                : "TAGS \u00b7 showing #" + root.tagFilter + " only, tap it to clear"
+                            color: "#ffb27a"; font.pixelSize: 10; font.bold: true
+                            wrapMode: Text.Wrap; Layout.fillWidth: true
+                        }
+                        Repeater {
+                            model: (root.appData.tags || []).slice(0, 8)
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                height: 22
+                                radius: 4
+                                color: root.tagFilter === modelData.tag ? "#f2762e" : "#1d4a66"
+                                border.color: "#2a5a7a"
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.left: parent.left; anchors.leftMargin: 10
+                                    text: "#" + modelData.tag + "  \u00b7  " + modelData.count
+                                        + (modelData.count === 1 ? " note" : " notes")
+                                    color: root.tagFilter === modelData.tag ? "#0f2b3d" : "#fff7ed"
+                                    font.pixelSize: 11
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: root.tagFilter =
+                                        root.tagFilter === modelData.tag ? "" : modelData.tag
+                                }
+                            }
+                        }
+                        Text {
+                            visible: (root.appData.tags || []).length > 8
+                            text: "+ " + ((root.appData.tags || []).length - 8)
+                                + " more tag(s) \u00b7 flarium-notes tags lists them all"
+                            color: "#a9ddf5"; font.pixelSize: 10
+                            wrapMode: Text.Wrap; Layout.fillWidth: true
                         }
                     }
                     Rectangle {

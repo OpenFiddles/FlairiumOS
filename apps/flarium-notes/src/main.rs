@@ -598,8 +598,10 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
         if i > 0 { s.push(','); }
         let (words, _, _, reading_seconds) = note_stats(&n.body);
         let (checklist_done, checklist_total) = checklist_progress(&n.body);
-        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{}}}",
-            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, checklist_done, checklist_total, n.pinned));
+        let note_tags: Vec<String> = tags::note_tags(&n.body).iter()
+            .map(|t| json_escape(t)).collect();
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{},\"tags\":[{}]}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, checklist_done, checklist_total, n.pinned, note_tags.join(",")));
     }
     s.push_str("],\"trash\":[");
     for (i, n) in load_trash().iter().enumerate() {
@@ -607,7 +609,9 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
         s.push_str(&format!("{{\"id\":{},\"title\":{}}}",
             json_escape(&n.id), json_escape(&n.title)));
     }
-    s.push_str("],\"file\":");
+    s.push_str("],\"tags\":");
+    s.push_str(&tags::window_tags_json(notes));
+    s.push_str(",\"file\":");
     match file {
         Some(f) => s.push_str(&format!("{{\"path\":{},\"name\":{},\"body\":{}}}",
             json_escape(&f.path), json_escape(&f.name), json_escape(&f.body))),

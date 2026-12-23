@@ -73,6 +73,25 @@ struct TagRow {
     notes: Vec<(String, String)>, // (id, title)
 }
 
+/// Tag index as window JSON: `[{"tag":..,"count":n,"ids":[..]}]`,
+/// most-used first — the same rows the CLI prints, so the window
+/// filter and `tags` can never disagree.
+pub fn window_tags_json(notes: &[Note]) -> String {
+    let mut out = String::from("[");
+    for (i, r) in tag_index(notes).iter().enumerate() {
+        if i > 0 { out.push(','); }
+        out.push_str(&format!("{{\"tag\":{},\"count\":{},\"ids\":[",
+            json_escape(&r.tag), r.notes.len()));
+        for (k, (id, _)) in r.notes.iter().enumerate() {
+            if k > 0 { out.push(','); }
+            out.push_str(&json_escape(id));
+        }
+        out.push_str("]}");
+    }
+    out.push(']');
+    out
+}
+
 fn tag_index(notes: &[Note]) -> Vec<TagRow> {
     let mut map: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
     for n in notes {
