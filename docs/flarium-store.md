@@ -99,5 +99,8 @@ with no recorded installed size is named as unrecorded and not ranked,
 so the list never guesses. `--json` prints the same verdict for the
 window (`totalRecordedBytes`, `ranked`, `unrecorded`). Read-only — it
 removes nothing; removing stays the owner's explicit `remove`. With no
-installed-package record it says so and exits 1. The window view is not
-wired yet; this is the honest engine underneath it.
+installed-package record it says so and exits 1. The Store window has a
+Space page that reads the same report from the local bridge, shows the
+recorded total and the free space from AirCake's dry-run plan, and lets
+you show the top 5, 10 or 20 rows. Unrecorded packages are listed
+separately as unrecorded and are not ranked.
