@@ -258,6 +258,83 @@ fn json_boxes(raw: &str, key: &str) -> Result<Vec<(u32, u32, u32, u32)>, String>
     Ok(out)
 }
 
+// Parse `"inputs": ["path", ...]` from the window action JSON.
+fn json_strings(raw: &str, key: &str) -> Result<Vec<String>, String> {
+    let needle = format!("\"{}\"", key);
+    let mut i = raw.find(&needle).ok_or_else(|| format!("missing {key}"))? + needle.len();
+    let b = raw.as_bytes();
+    let skip = |i: &mut usize| {
+        while *i < b.len() && (b[*i] as char).is_ascii_whitespace() { *i += 1; }
+    };
+    skip(&mut i);
+    if i >= b.len() || b[i] != b':' { return Err(format!("{key} must be an array of paths")); }
+    i += 1; skip(&mut i);
+    if i >= b.len() || b[i] != b'[' { return Err(format!("{key} must be an array of paths")); }
+    i += 1;
+    let mut out = Vec::new();
+    loop {
+        skip(&mut i);
+        if i >= b.len() { return Err(format!("{key} array does not end")); }
+        if b[i] == b']' { break; }
+        if b[i] != b'"' { return Err(format!("{key} must be an array of paths")); }
+        i += 1;
+        let mut s = String::new();
+        let mut closed = false;
+        while i < b.len() {
+            let c = raw[i..].chars().next().unwrap();
+            i += c.len_utf8();
+            match c {
+                '"' => { closed = true; break; }
+                '\\' => {
+                    if i >= b.len() { break; }
+                    let e = raw[i..].chars().next().unwrap();
+                    i += e.len_utf8();
+                    match e {
+                        'n' => s.push('\n'), 'r' => s.push('\r'), 't' => s.push('\t'),
+                        '"' => s.push('"'), '\\' => s.push('\\'), '/' => s.push('/'),
+                        other => s.push(other),
+                    }
+                }
+                c => s.push(c),
+            }
+        }
+        if !closed { return Err(format!("{key} has an unterminated path")); }
+        out.push(s);
+        skip(&mut i);
+        if i < b.len() && b[i] == b',' { i += 1; continue; }
+        if i < b.len() && b[i] == b']' { break; }
+        return Err(format!("{key} array is malformed"));
+    }
+    Ok(out)
+}
+
+// Parse an optional whole-number field such as `"cols": 2`.
+fn json_uint_opt(raw: &str, key: &str) -> Result<Option<u32>, String> {
+    let needle = format!("\"{}\"", key);
+    let Some(pos) = raw.find(&needle) else { return Ok(None); };
+    let b = raw.as_bytes();
+    let mut i = pos + needle.len();
+    while i < b.len() && (b[i] as char).is_ascii_whitespace() { i += 1; }
+    if i >= b.len() || b[i] != b':' {
+        return Err(format!("flarium-shot: --{key} must be a whole number"));
+    }
+    i += 1;
+    while i < b.len() && (b[i] as char).is_ascii_whitespace() { i += 1; }
+    let start = i;
+    while i < b.len() && b[i].is_ascii_digit() { i += 1; }
+    if start == i {
+        return Err(format!("flarium-shot: --{key} must be a whole number"));
+    }
+    let mut j = i;
+    while j < b.len() && (b[j] as char).is_ascii_whitespace() { j += 1; }
+    if j < b.len() && b[j] != b',' && b[j] != b'}' {
+        return Err(format!("flarium-shot: --{key} must be a whole number, not {}", &raw[start..j]));
+    }
+    let s = &raw[start..i];
+    s.parse::<u32>().map(Some)
+        .map_err(|_| format!("flarium-shot: --{key} must be a whole number, not {s}"))
+}
+
 // Parse `"delay": <secs>` from the window action JSON. Absent means
 // the old 3s default; present-but-wrong (fractional, negative, a
 // string, over 60) is refused by name, never silently defaulted —
@@ -418,6 +495,46 @@ fn action_response(raw: &str, opened: Option<&Path>) -> (String, i32) {
                     }
                 }
             }
+        }
+        "sheet" => {
+            let built = (|| -> Result<sheet::SheetDone, (i32, String)> {
+                let raw_inputs = json_strings(raw, "inputs")
+                    .map_err(|e| (2, format!("flarium-shot: {e}")))?;
+                let inputs: Vec<PathBuf> = raw_inputs.into_iter().map(PathBuf::from).collect();
+                for p in &inputs {
+                    if let Err(e) = allowed_input(p, opened) {
+                        return Err((2, format!("flarium-shot: {e}")));
+                    }
+                }
+                let cols = json_uint_opt(raw, "cols").map_err(|e| (2, e))?;
+                let cell = json_uint_opt(raw, "cell").map_err(|e| (2, e))?.unwrap_or(320);
+                let out = json_field(raw, "out").filter(|s| !s.is_empty()).map(PathBuf::from);
+                sheet::build_sheet(&inputs, cols, cell, out)
+            })();
+            return match built {
+                Ok(done) => {
+                    let map_json = format!("[{}]", done.map.iter()
+                        .map(|l| json_escape(l)).collect::<Vec<_>>().join(","));
+                    let json = format!(
+                        "{{\"ok\":true,\"message\":{},\"output\":{},\"shots\":{},\"dir\":{},\"map\":{}}}",
+                        json_escape(&done.message),
+                        json_escape(&done.out.display().to_string()),
+                        shots_json(opened),
+                        json_escape(&shot_dir().display().to_string()),
+                        map_json,
+                    );
+                    (json, 0)
+                }
+                Err((code, msg)) => {
+                    let json = format!(
+                        "{{\"ok\":false,\"message\":{},\"output\":\"\",\"shots\":{},\"dir\":{},\"map\":[]}}",
+                        json_escape(&msg),
+                        shots_json(opened),
+                        json_escape(&shot_dir().display().to_string()),
+                    );
+                    (json, code)
+                }
+            };
         }
         "refresh" => (true, "Shots refreshed.".into(), String::new()),
         other => (false, format!("flarium-shot: unknown action: {other}"), String::new()),
