@@ -70,6 +70,7 @@ PlasmoidItem {
             if (a === "night") root.page = "night"
             else if (a === "appearance") root.page = "appearance"
             else if (a === "charge-limit") root.page = "battery"
+            else if (a === "text-size" || a === "cursor-size") root.page = "accessibility"
             root.runAction(a, v)
         }
     }
@@ -84,6 +85,7 @@ PlasmoidItem {
             if (a2 === "night") root.page = "night"
             else if (a2 === "appearance") root.page = "appearance"
             else if (a2 === "charge-limit") root.page = "battery"
+            else if (a2 === "text-size" || a2 === "cursor-size") root.page = "accessibility"
             root.runAction(a2, v2)
         }
     }
@@ -189,6 +191,7 @@ PlasmoidItem {
                             { id: "appearance", label: "Appearance" },
                             { id: "night", label: "Night Light" },
                             { id: "battery", label: "Battery" },
+                            { id: "accessibility", label: "Accessibility" },
                             { id: "updates", label: "Updates" },
                             { id: "wallpaper", label: "Wallpaper" },
                             { id: "about", label: "About" },
@@ -242,6 +245,7 @@ PlasmoidItem {
                         text: root.page === "appearance" ? "Appearance"
                             : root.page === "night" ? "Night Light"
                             : root.page === "battery" ? "Battery"
+                            : root.page === "accessibility" ? "Accessibility"
                             : root.page === "about" ? "About" : "Settings"
                         color: "#ffb27a"; font.pixelSize: 28; font.bold: true
                     }
@@ -392,6 +396,96 @@ PlasmoidItem {
                             }
                         }
                         Text { text: "Honest limit: motion and update nudges are recorded only. The shell does not read these values yet, and nothing that shows a nudge reads them yet."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    }
+
+                    // Accessibility page: text size, cursor size and motion.
+                    ColumnLayout {
+                        visible: root.page === "accessibility"
+                        spacing: 8
+                        Text {
+                            text: root.appData.textSize === "unknown"
+                                ? "Text size: unknown (saved value is not 100, 125 or 150)"
+                                : "Text size: " + root.appData.textSize + "%"
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.textSize === "100" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "100%"; color: root.appData.textSize === "100" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("text-size", "100") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.textSize === "125" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "125%"; color: root.appData.textSize === "125" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("text-size", "125") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.textSize === "150" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "150%"; color: root.appData.textSize === "150" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("text-size", "150") }
+                            }
+                        }
+                        Text { text: "Scales the Plasma font sizes in kdeglobals and reads them back; 100% puts the original sizes back. A running Plasma session may keep the old fonts until it restarts."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Text {
+                            text: root.appData.cursorSize === "unknown"
+                                ? "Cursor size: unknown (saved value is not 24, 32 or 48)"
+                                : "Cursor size: " + root.appData.cursorSize + "px"
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.cursorSize === "24" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "24PX"; color: root.appData.cursorSize === "24" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("cursor-size", "24") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.cursorSize === "32" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "32PX"; color: root.appData.cursorSize === "32" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("cursor-size", "32") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.cursorSize === "48" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "48PX"; color: root.appData.cursorSize === "48" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("cursor-size", "48") }
+                            }
+                        }
+                        Text { text: "Writes cursorSize in kcminputrc and reads it back, for little screens and TV distance. A running Plasma session may keep the old pointer until it restarts."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Text {
+                            text: "Motion: " + root.appData.motion
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.motion === "full" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "FULL"; color: root.appData.motion === "full" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("motion", "full") }
+                            }
+                            Rectangle {
+                                width: 140; height: 42; radius: 6
+                                color: root.appData.motion === "reduced" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "REDUCED"; color: root.appData.motion === "reduced" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("motion", "reduced") }
+                            }
+                        }
+                        Text { text: "Same motion setting as the Battery page. Honest limit: motion is recorded only for now; the shell does not read it yet, so reduced motion does not calm animations yet."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // About page.

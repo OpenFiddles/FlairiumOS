@@ -401,7 +401,9 @@ anything. In-between or junk values exit 2 and change nothing; a junk
 stored value reads `unknown` / `null` and is never written or echoed.
 The step also appears in `show`, `show --json` (`textSize`), the support
 card, and the window bridge accepts a `text-size` action and reports the
-applied result. Honest limit: a running Plasma session may keep the old
+applied result. The Settings window Accessibility page has 100% / 125% /
+150% buttons showing the current step (or `unknown`) and the restart
+Plasma honesty. Honest limit: a running Plasma session may keep the old
 fonts until it restarts — saved and applied to the settings files;
 restart Plasma to see it everywhere.
 
@@ -420,7 +422,10 @@ would change without writing anything. In-between or junk values exit 2
 and change nothing, and a junk stored value reads `unknown` / `null` and
 is never written or echoed. The step also appears in `show`, `show
 --json` (`cursorSize`), the support card, and the window bridge accepts a
-`cursor-size` action and reports the applied result. Honest limit: a
+`cursor-size` action and reports the applied result; the Accessibility
+page has 24px / 32px / 48px buttons beside the text-size ones, plus the
+same full/reduced motion control as the Battery page (recorded only,
+the shell does not read it yet). Honest limit: a
 running Plasma session may keep the old pointer until it restarts —
 saved and applied to the settings files; restart Plasma to see it
 everywhere.
