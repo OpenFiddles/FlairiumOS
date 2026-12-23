@@ -23,6 +23,11 @@ PlasmoidItem {
     property var boxes: []
     property int boxW: 0
     property int boxH: 0
+    property string sheetCols: "2"
+    property string sheetCell: "320"
+    property string sheetPath: ""
+    property var sheetMap: []
+    property int sheetToken: 0
     property bool dragging: false
     property int dragX0: 0
     property int dragY0: 0
@@ -72,6 +77,91 @@ PlasmoidItem {
         root.dragging = false
         root.stage = 1
         root.setStatus(true, "Drag a box on the shot. Add as many boxes as you need.")
+    }
+
+    function openSheet() {
+        if (root.busy) return
+        var shots = root.appData.shots || []
+        if (shots.length < 2) {
+            root.setStatus(false, "Pick at least two shots from the filmstrip first.")
+            return
+        }
+        root.sheetCols = String(Math.ceil(Math.sqrt(shots.length)))
+        root.sheetCell = "320"
+        root.sheetPath = ""
+        root.sheetMap = []
+        root.stage = 2
+        root.setStatus(true, "Building sheet from " + shots.length + " shots...")
+        root.buildSheet()
+    }
+
+    function buildSheet() {
+        if (root.busy) return
+        var shots = root.appData.shots || []
+        if (shots.length < 2) {
+            root.setStatus(false, "Pick at least two shots from the filmstrip first.")
+            return
+        }
+        var whole = /^[0-9]+$/
+        var ct = root.sheetCols
+        var st = root.sheetCell
+        if (!whole.test(ct)) {
+            root.setStatus(false, "flarium-shot: --cols must be a whole number, not " + ct)
+            return
+        }
+        var cols = parseInt(ct, 10)
+        if (cols < 1 || cols > shots.length) {
+            root.setStatus(false, "flarium-shot: --cols must be 1-" + shots.length + ", not " + cols)
+            return
+        }
+        if (!whole.test(st)) {
+            root.setStatus(false, "flarium-shot: --cell must be a whole number, not " + st)
+            return
+        }
+        var cell = parseInt(st, 10)
+        if (cell < 16 || cell > 1024) {
+            root.setStatus(false, "flarium-shot: --cell must be 16-1024 px, not " + cell)
+            return
+        }
+        var port = root.appData.bridgePort
+        if (!port) {
+            root.setStatus(false, "Shot backend is not available.")
+            return
+        }
+        var inputs = []
+        for (var i = 0; i < shots.length; i++) inputs.push(shots[i].path)
+        root.busy = true
+        root.setStatus(true, "Working: building sheet from " + shots.length + " shots...")
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.busy = false
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    root.setStatus(!!r.ok, r.message || (r.ok ? "Done." : "Sheet failed."))
+                    if (r.ok) {
+                        root.sheetPath = r.output || ""
+                        root.sheetMap = r.map || []
+                        root.sheetToken = root.sheetToken + 1
+                    }
+                    root.applyShots(r)
+                } catch (e) {
+                    root.setStatus(false, "Sheet failed: bad reply from the backend")
+                }
+            } else {
+                root.setStatus(false, "Sheet failed: could not reach the backend (HTTP " + xhr.status + ")")
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: root.appData.bridgeToken,
+            action: "sheet",
+            inputs: inputs,
+            cols: cols,
+            cell: cell
+        }))
     }
 
     function backToCamera() {
@@ -200,7 +290,7 @@ PlasmoidItem {
                 Text { text: "Flair Shot"; color: "#ffb27a"; font.pixelSize: 24; font.bold: true }
                 Text { text: "saves to " + root.appData.dir; color: "#b9d2e0"; font.pixelSize: 12 }
                 Item { Layout.fillWidth: true }
-                Text { text: root.stage === 1 ? "REDACT" : ("MODE: " + root.mode.toUpperCase()); color: "#a9ddf5"; font.pixelSize: 12; font.bold: true }
+                Text { text: root.stage === 1 ? "REDACT" : root.stage === 2 ? "SHEET" : ("MODE: " + root.mode.toUpperCase()); color: "#a9ddf5"; font.pixelSize: 12; font.bold: true }
             }
 
             // Status banner: backend result or refusal, in its own words.
@@ -320,6 +410,12 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             Text { text: "RECENT SHOTS"; color: "#ffb27a"; font.pixelSize: 11; font.bold: true; font.letterSpacing: 2 }
                             Item { Layout.fillWidth: true }
+                            Rectangle {
+                                width: 96; height: 26; radius: 13
+                                color: "#a9ddf5"; border.color: "#fff7ed"
+                                Text { anchors.centerIn: parent; text: "SHEET"; color: "#0f2b3d"; font.pixelSize: 11; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.openSheet() }
+                            }
                             Rectangle {
                                 width: 96; height: 26; radius: 13
                                 color: "#f2762e"; border.color: "#fff7ed"
@@ -525,6 +621,126 @@ PlasmoidItem {
                                 border.color: "#fff7ed"
                                 Text { anchors.centerIn: parent; text: "PIXELATE"; color: root.busy ? "#b9d2e0" : "#0f2b3d"; font.pixelSize: 13; font.bold: true; font.letterSpacing: 2 }
                                 MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.pixelate() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Sheet stage -------------------------------------------------
+            ColumnLayout {
+                visible: root.stage === 2
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 12
+
+                onVisibleChanged: if (visible) {
+                    sheetColsInput.text = root.sheetCols
+                    sheetCellInput.text = root.sheetCell
+                }
+
+                RowLayout {
+                    spacing: 10
+                    Rectangle {
+                        width: 70; height: 28; radius: 14
+                        color: "#14364e"; border.color: "#a9ddf5"
+                        Text { anchors.centerIn: parent; text: "BACK"; color: "#fff7ed"; font.pixelSize: 11; font.bold: true }
+                        MouseArea { anchors.fill: parent; onClicked: root.backToCamera() }
+                    }
+                    Text { text: "SHEET STAGE"; color: "#ffb27a"; font.pixelSize: 13; font.bold: true; font.letterSpacing: 2 }
+                    Item { Layout.fillWidth: true }
+                    Text { text: "COLUMNS"; color: "#b9d2e0"; font.pixelSize: 11; font.bold: true }
+                    Rectangle {
+                        width: 64; height: 28; radius: 6
+                        color: "#081b27"; border.color: "#a9ddf5"
+                        TextInput {
+                            id: sheetColsInput
+                            anchors.fill: parent; anchors.margins: 5
+                            verticalAlignment: TextInput.AlignVCenter
+                            horizontalAlignment: TextInput.AlignHCenter
+                            color: "#fff7ed"; font.pixelSize: 12
+                            selectByMouse: true
+                            text: root.sheetCols
+                            onTextEdited: root.sheetCols = text
+                        }
+                    }
+                    Text { text: "CELL (PX)"; color: "#b9d2e0"; font.pixelSize: 11; font.bold: true }
+                    Rectangle {
+                        width: 76; height: 28; radius: 6
+                        color: "#081b27"; border.color: "#a9ddf5"
+                        TextInput {
+                            id: sheetCellInput
+                            anchors.fill: parent; anchors.margins: 5
+                            verticalAlignment: TextInput.AlignVCenter
+                            horizontalAlignment: TextInput.AlignHCenter
+                            color: "#fff7ed"; font.pixelSize: 12
+                            selectByMouse: true
+                            text: root.sheetCell
+                            onTextEdited: root.sheetCell = text
+                        }
+                    }
+                    Rectangle {
+                        width: 96; height: 28; radius: 14
+                        color: root.busy ? "#14364e" : "#f2762e"
+                        border.color: "#fff7ed"
+                        Text { anchors.centerIn: parent; text: "BUILD SHEET"; color: root.busy ? "#b9d2e0" : "#0f2b3d"; font.pixelSize: 10; font.bold: true }
+                        MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.buildSheet() }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: "#081b27"
+                    radius: 12
+                    border.color: "#a9ddf5"; border.width: 2
+                    clip: true
+
+                    Item {
+                        id: sheetStage
+                        anchors.fill: parent
+                        anchors.margins: 14
+
+                        Image {
+                            id: sheetPreview
+                            anchors.fill: parent
+                            source: (root.stage === 2 && root.sheetPath !== "")
+                                ? encodeURI("file://" + root.sheetPath) + "#" + root.sheetToken : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: false
+                            cache: false
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            visible: root.sheetPath === ""
+                            text: "No sheet yet. Press BUILD SHEET to try again."
+                            color: "#b9d2e0"; font.pixelSize: 12
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 118
+                    color: "#14364e"
+                    radius: 8
+                    border.color: "#2a5a7a"
+
+                    ColumnLayout {
+                        anchors.fill: parent; anchors.margins: 8; spacing: 4
+                        Text { text: "NUMBERED FILENAME MAP"; color: "#ffb27a"; font.pixelSize: 11; font.bold: true; font.letterSpacing: 2 }
+                        ListView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 2
+                            model: root.sheetMap
+                            delegate: Text {
+                                width: ListView.view ? ListView.view.width : 800
+                                elide: Text.ElideMiddle
+                                text: modelData
+                                color: "#fff7ed"; font.pixelSize: 11
                             }
                         }
                     }
