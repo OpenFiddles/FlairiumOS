@@ -599,7 +599,27 @@ Shot owns UX, naming (`~/Pictures/Screenshots/shot-<epoch>.png`), and the
 recent list.
 CLI: `full|window|region [out.png]`, `delayed [secs] [out.png]`,
 `timer <secs> [out.png]`, `list`,
-`redact <in.png> <x,y,w,h> [out.png]`. Redact pixelates a rectangle
+`discard <file> [--json]`,
+`redact <in.png> <x,y,w,h> [out.png]`. `list` prints the shots still in
+the folder and says so in its last line; a discarded shot no longer
+appears.
+`discard <file> [--json]` moves a bad shot to the freedesktop trash
+under `$XDG_DATA_HOME/Trash` (default `~/.local/share/Trash`): the
+file goes to `files/` and a matching `info/<name>.trashinfo` carries
+`Path` and `DeletionDate`. It never deletes permanently, never
+empties the trash, and has no flag to bypass the trash. Only `.png`
+files directly inside the shot folder (`FLARIUM_SHOT_DIR` if set) are
+accepted; anything else is refused by name with a non-zero exit and a
+plain reason. A name already in the trash gets a free name instead of
+being overwritten. One line says where the shot went, and `--json`
+prints the source, trashed path and trash info path. If the move or
+the info write fails, the original stays in place and no half state
+is left behind. The camera face has a DISCARD button beside REDACT
+and SHEET: it arms once (the button reads CONFIRM DISCARD, BACK or
+picking another shot cancels), then uses the same backend discard path
+as the CLI. The status banner says where the shot went or the refusal
+in plain words, and the filmstrip drops the discarded shot and keeps
+the rest of the selection. Redact pixelates a rectangle
 (12px block averages — averaged blocks cannot be un-blurred back into
 text) into a new `-redacted.png` and never touches the original; it
 refuses to overwrite it. It decodes 8-bit gray/gray+alpha/RGB/RGBA
