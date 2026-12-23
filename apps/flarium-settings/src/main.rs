@@ -791,6 +791,43 @@ fn usb_power_rows() -> Option<Vec<UsbPower>> {
     Some(rows)
 }
 
+fn usb_verdict(r: &UsbPower) -> String {
+    match r.control.as_deref() {
+        Some("auto") => match r.delay_ms {
+            Some(ms) if ms >= 0 => format!("may sleep after {}s idle", ms as f64 / 1000.0),
+            Some(_) => "allowed to sleep, but its idle delay is off, so it stays awake".into(),
+            None => "may sleep when idle".into(),
+        },
+        Some("on") => "always on".into(),
+        _ => "unknown (kernel exposes no power control)".into(),
+    }
+}
+
+// The same rows as plain text for the Settings window USB Power page.
+// Read-only like the CLI; capped so a hub full of devices cannot push
+// the page off screen, with the hidden count named, never dropped.
+fn usb_power_text() -> String {
+    let rows = match usb_power_rows() {
+        Some(r) => r,
+        None => return "Cannot read USB devices, so Settings cannot tell which may sleep.".into(),
+    };
+    if rows.is_empty() { return "No USB devices found.".into(); }
+    let may = rows.iter().filter(|r| r.control.as_deref() == Some("auto")).count();
+    let always = rows.iter().filter(|r| r.control.as_deref() == Some("on")).count();
+    let unknown = rows.len() - may - always;
+    let mut out = format!("{} device(s) -- {may} may sleep when idle, {always} always on, {unknown} unknown",
+                          rows.len());
+    for r in rows.iter().take(12) {
+        let now = r.status.as_deref().map(|v| format!(", now {v}")).unwrap_or_default();
+        out.push_str(&format!("\n{} {} -- {}{now}", r.id, r.name, usb_verdict(r)));
+    }
+    if rows.len() > 12 {
+        out.push_str(&format!("\n... and {} more (flarium-settings usb-power lists every one)",
+                              rows.len() - 12));
+    }
+    out
+}
+
 fn cmd_usb_power(json: bool) -> i32 {
     let rows = match usb_power_rows() {
         Some(r) => r,
@@ -821,17 +858,8 @@ fn cmd_usb_power(json: bool) -> i32 {
         println!("usb power: {} device(s) -- {may} may sleep when idle, {always} always on, {unknown} unknown",
                  rows.len());
         for r in &rows {
-            let verdict = match r.control.as_deref() {
-                Some("auto") => match r.delay_ms {
-                    Some(ms) if ms >= 0 => format!("may sleep after {}s idle", ms as f64 / 1000.0),
-                    Some(_) => "allowed to sleep, but its idle delay is off, so it stays awake".into(),
-                    None => "may sleep when idle".into(),
-                },
-                Some("on") => "always on".into(),
-                _ => "unknown (kernel exposes no power control)".into(),
-            };
             let now = r.status.as_deref().map(|s| format!(", now {s}")).unwrap_or_default();
-            println!("  {} {} -- {verdict}{now}", r.id, r.name);
+            println!("  {} {} -- {}{now}", r.id, r.name, usb_verdict(r));
         }
         println!("read-only: nothing was changed; a sleeping device wakes on use, and always-on is the safe choice for keyboards and storage you are using");
     }

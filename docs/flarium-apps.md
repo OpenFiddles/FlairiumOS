@@ -483,7 +483,10 @@ with no readable power control reads `unknown`, never a guess, and
 junk values are never echoed. `--json` prints the same rows with
 `may_sleep` true/false/null and may-sleep/always-on/unknown counts.
 Extra words exit 2; an unreadable USB tree exits 1 saying it cannot
-tell. EmberKen compiles autosuspend in (this kernel has no
+tell. The Settings window has a read-only USB Power page showing the
+same rows (first 12 devices, hidden count named) with a Refresh
+button; there is no toggle, because this page reports the kernel's
+permission and changes nothing. EmberKen compiles autosuspend in (this kernel has no
 `USB_AUTOSUSPEND` switch, only the 2-second default delay), so this
 per-device read is the live truth. Honest limit: it reports the
 kernel's permission, not a promise a given device sleeps or wakes
