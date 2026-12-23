@@ -269,6 +269,7 @@ transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `battery-saver [on|off] [--json]`, `motion [full|reduced] [--json]`,
 `nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json] [--dry-run]`,
 `cursor-size [24|32|48] [--json] [--dry-run]`,
+`clock [12|24] [--json] [--dry-run]`,
 `support-card [--json]`, `update`.
 
 **Where the settings live.** The chosen appearance is stored in
@@ -393,13 +394,30 @@ running Plasma session may keep the old pointer until it restarts —
 saved and applied to the settings files; restart Plasma to see it
 everywhere.
 
+**Clock format.** `flarium-settings clock [12|24] [--json] [--dry-run]`
+writes `TimeFormat` under `[General]` in `~/.config/kdeglobals`:
+`%H:%M` for 24-hour and `%I:%M %p` for 12-hour. Every other key and
+section in the file is kept intact. It uses `kwriteconfig6`/`kwriteconfig5`
+when present and writes the ini file directly otherwise, then reads the
+value back and fails loudly with the entry named if it did not land.
+No argument shows the current value (`24-hour (default)` when no
+`TimeFormat` is set, `unknown` when it is some other format), `--json`
+prints `{"clock":12}`; `clock 12 --json` prints the applied result
+(`clock`, `applied`, `dry_run`, `file`, `written`, `restart_needed`,
+`message`), and `--dry-run` says which file and key it would change
+without writing anything. Junk values exit 2 and change nothing. The
+value also appears in `show`, `show --json` (`clock`), and the window
+bridge accepts a `clock` action. Honest limit: a running Plasma session
+may keep the old clock format until it restarts — restart Plasma to see
+it everywhere.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
-`nudges`, `textSize`, `cursorSize`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
+`nudges`, `textSize`, `cursorSize`, `clock`, `profile`, and when KWin runs, `kwinNight` with `enabled`,
 `running`, `mode` and `currentTemperature`. Both outputs come from the
-same read, so they cannot disagree; plain `show` keeps its text lines
-byte for byte. A setting that cannot be read (including a missing
+same read, so they cannot disagree; plain `show` keeps its existing text
+lines and adds the `clock` line. A setting that cannot be read (including a missing
 config file) is `null`, never an empty string or a made-up default,
 and `show --json` still exits 0. Extra words after `show` are refused
 with exit 2.

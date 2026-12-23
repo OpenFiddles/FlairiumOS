@@ -31,6 +31,7 @@ PlasmoidItem {
         if (action === "night") return "turning night colour " + value
         if (action === "text-size") return "changing text size to " + value + "%"
         if (action === "cursor-size") return "changing cursor size to " + value + "px"
+        if (action === "clock") return "changing clock to " + value + "-hour"
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "refresh") return "refreshing values"
@@ -114,6 +115,7 @@ PlasmoidItem {
                         night: r.night || old.night,
                         textSize: r.textSize || old.textSize,
                         cursorSize: r.cursorSize || old.cursorSize,
+                        clock: r.clock || old.clock,
                         profile: r.profile || old.profile,
                         about: r.about || old.about,
                         wallpaper: r.wallpaper || old.wallpaper,
