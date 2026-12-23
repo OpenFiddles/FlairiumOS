@@ -452,7 +452,9 @@ hardware threshold or `not exposed`; `--json` prints
 `--json` prints the applied result. Junk values exit 2 and change
 nothing; `--dry-run` writes nothing. The value also appears in `show`,
 `show --json` (`chargeLimit`), the support card, and the window bridge
-accepts a `charge-limit` action. Honest limit: some firmware resets the
+accepts a `charge-limit` action, and the Settings window has a
+Battery page with 80% Longevity / 100% Full buttons showing the
+current limit (or `unknown`) and the saved-only honesty. Honest limit: some firmware resets the
 sysfs threshold on reboot, so the saved preference is the owner's
 standing word until it is re-applied.
 

@@ -32,6 +32,7 @@ PlasmoidItem {
         if (action === "text-size") return "changing text size to " + value + "%"
         if (action === "cursor-size") return "changing cursor size to " + value + "px"
         if (action === "clock") return "changing clock to " + value + "-hour"
+        if (action === "charge-limit") return "setting charge limit to " + value + "%"
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "refresh") return "refreshing values"
@@ -65,6 +66,7 @@ PlasmoidItem {
             var v = root.appData.autotestValue || ""
             if (a === "night") root.page = "night"
             else if (a === "appearance") root.page = "appearance"
+            else if (a === "charge-limit") root.page = "battery"
             root.runAction(a, v)
         }
     }
@@ -78,6 +80,7 @@ PlasmoidItem {
             var v2 = root.appData.autotestValue2 || ""
             if (a2 === "night") root.page = "night"
             else if (a2 === "appearance") root.page = "appearance"
+            else if (a2 === "charge-limit") root.page = "battery"
             root.runAction(a2, v2)
         }
     }
@@ -116,6 +119,8 @@ PlasmoidItem {
                         textSize: r.textSize || old.textSize,
                         cursorSize: r.cursorSize || old.cursorSize,
                         clock: r.clock || old.clock,
+                        batterySaver: r.batterySaver || old.batterySaver,
+                        chargeLimit: r.chargeLimit || old.chargeLimit,
                         profile: r.profile || old.profile,
                         about: r.about || old.about,
                         wallpaper: r.wallpaper || old.wallpaper,
@@ -178,6 +183,7 @@ PlasmoidItem {
                         model: [
                             { id: "appearance", label: "Appearance" },
                             { id: "night", label: "Night Light" },
+                            { id: "battery", label: "Battery" },
                             { id: "updates", label: "Updates" },
                             { id: "wallpaper", label: "Wallpaper" },
                             { id: "about", label: "About" },
@@ -230,6 +236,7 @@ PlasmoidItem {
                     Text {
                         text: root.page === "appearance" ? "Appearance"
                             : root.page === "night" ? "Night Light"
+                            : root.page === "battery" ? "Battery"
                             : root.page === "about" ? "About" : "Settings"
                         color: "#ffb27a"; font.pixelSize: 28; font.bold: true
                     }
@@ -283,6 +290,36 @@ PlasmoidItem {
                             }
                         }
                         Text { text: "Writes KWin's NightColor setting in ~/.config/kwinrc and checks KWin really has it running."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                    }
+
+                    // Battery page: charge limit for battery longevity.
+                    ColumnLayout {
+                        visible: root.page === "battery"
+                        spacing: 12
+                        Text {
+                            text: root.appData.chargeLimit === "unknown"
+                                ? "Charge limit: unknown (saved value is not 80 or 100)"
+                                : "Charge limit: " + root.appData.chargeLimit + "%"
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 170; height: 46; radius: 6
+                                color: root.appData.chargeLimit === "80" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "80% LONGEVITY"; color: root.appData.chargeLimit === "80" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("charge-limit", "80") }
+                            }
+                            Rectangle {
+                                width: 170; height: 46; radius: 6
+                                color: root.appData.chargeLimit === "100" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "100% FULL"; color: root.appData.chargeLimit === "100" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("charge-limit", "100") }
+                            }
+                        }
+                        Text { text: "80% is kinder to the battery for mostly-plugged-in days. It only counts as applied when the battery exposes a charge threshold; on hardware without one the choice is saved and the result says so plainly, never a fake success. Some firmware resets the threshold on reboot."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // About page.
