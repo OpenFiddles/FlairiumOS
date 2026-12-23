@@ -164,6 +164,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot redact <in.png> <x,y,w,h> [out.png]\n\
        flarium-shot annotate <in.png> <x1,y1,x2,y2> [out.png]\n\
        flarium-shot crop <in.png> <x,y,w,h> [out.png]\n\
+       flarium-shot crop-ratio <in.png> <W:H|thumbnail|square|portrait|story> [out.png] [--anchor center|left|right|top|bottom]\n\
        flarium-shot frame <in.png> [pad] [out.png]\n\
        flarium-shot grid <in.png> [out.png]\n\
        flarium-shot rotate <in.png> <90|180|270> [out.png]\n\
@@ -687,6 +688,7 @@ fn main() {
                 std::path::Path::new(input), region, args.get(3).map(PathBuf::from)),
             _ => { eprintln!("usage: flarium-shot crop <in.png> <x,y,w,h> [out.png]"); 2 }
         },
+        Some("crop-ratio") => crop::cmd_crop_ratio(&args[1..]),
         Some("frame") => match args.get(1) {
             Some(input) => frame::cmd_frame(
                 std::path::Path::new(input), args.get(2).map(|s| s.as_str()),

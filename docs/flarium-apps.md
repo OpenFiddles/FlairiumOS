@@ -587,6 +587,13 @@ new `-cropped.png`, original untouched, overwrite refused; a region
 hanging off the edge is clamped and said so, a region missing the image
 entirely is refused by name. The window does not offer crop yet — CLI
 first, same as annotate.
+`crop-ratio <in.png> <W:H|thumbnail|square|portrait|story> [out.png]
+[--anchor center|left|right|top|bottom]` keeps the largest rectangle
+of that shape that fits the shot (thumbnail 16:9, square 1:1, portrait
+4:5, story 9:16) into a new `-<W>x<H>.png`, centered unless an anchor
+keeps one edge; never stretched, original untouched, overwrite and
+bad ratios/anchors refused by name. The window does not offer
+crop-ratio yet — CLI first, same as crop.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the
