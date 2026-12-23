@@ -677,6 +677,114 @@ fn new_cli(as_json: bool, peek: bool) -> i32 {
     0
 }
 
+
+// "Update-check honesty card": how old is the cached index, in plain
+// words. This reads only the local index-cache.json timestamp and package
+// count -- it never contacts the network, so it can say "checked 3 days
+// ago" or "never checked", but never "you are up to date". Only a real
+// `flarium-store update` can tell that. FLARIUM_STORE_NOW_EPOCH overrides
+// "now" for tests, like the other FLARIUM_* scratch overrides.
+fn freshness_now() -> u64 {
+    if let Ok(raw) = env::var("FLARIUM_STORE_NOW_EPOCH") {
+        if let Ok(n) = raw.parse::<u64>() { return n; }
+    }
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn age_label(age: u64) -> String {
+    if age < 60 { "less than a minute ago".into() }
+    else if age < 3600 {
+        let m = age / 60;
+        format!("{m} minute{} ago", if m == 1 { "" } else { "s" })
+    } else if age < 86400 {
+        let h = age / 3600;
+        format!("{h} hour{} ago", if h == 1 { "" } else { "s" })
+    } else {
+        let d = age / 86400;
+        format!("{d} day{} ago", if d == 1 { "" } else { "s" })
+    }
+}
+
+fn freshness_cli(args: &[String]) -> i32 {
+    let mut as_json = false;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => as_json = true,
+            other => {
+                eprintln!("flarium-store: unknown freshness option: {other}");
+                return 2;
+            }
+        }
+    }
+    let path = aircake_dir().join("index-cache.json");
+    let now = freshness_now();
+    // state: never-checked | unreadable | cached
+    // freshness: never | unknown | fresh (<=1d) | aging (<=7d) | stale
+    let (state, freshness, checked_at, age, count, exit) = match fs::metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            ("never-checked", "never", None, None, None, 0)
+        }
+        Err(_) => ("unreadable", "unknown", None, None, None, 1),
+        Ok(meta) => {
+            let mtime = meta.modified().ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs());
+            let age = mtime.and_then(|m| now.checked_sub(m));
+            let count = load_json_file(&path)
+                .and_then(|json| package_map(&json).cloned())
+                .and_then(|map| match map {
+                    Json::Obj(items) => Some(items.len()),
+                    _ => None,
+                });
+            match count {
+                Some(n) => {
+                    let band = match age {
+                        None => "unknown",
+                        Some(a) if a <= 86400 => "fresh",
+                        Some(a) if a <= 7 * 86400 => "aging",
+                        Some(_) => "stale",
+                    };
+                    ("cached", band, mtime, age, Some(n), 0)
+                }
+                None => ("unreadable", "unknown", mtime, age, None, 1),
+            }
+        }
+    };
+    if as_json {
+        let num = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "null".into());
+        println!("{{\"state\":{},\"freshness\":{},\"checkedAtEpoch\":{},\"ageSeconds\":{},\"packageCount\":{},\"upToDate\":null}}",
+            json_escape(state), json_escape(freshness), num(checked_at), num(age),
+            count.map(|n| n.to_string()).unwrap_or_else(|| "null".into()));
+        return exit;
+    }
+    match state {
+        "never-checked" => {
+            println!("Never checked for updates on this record: no cached package index yet.");
+            println!("Run: flarium-store update");
+        }
+        "unreadable" => {
+            println!("A cached package index is present but could not be read, so its freshness is unknown.");
+            println!("Run: flarium-store update");
+        }
+        _ => {
+            match age {
+                Some(a) => println!("Package index last checked {}.", age_label(a)),
+                None => println!("Package index timestamp is in the future, so its age is unknown."),
+            }
+            if let Some(n) = count {
+                println!("{n} package{} in the cached index.", if n == 1 { "" } else { "s" });
+            }
+            if freshness == "stale" {
+                println!("That is over a week old -- run: flarium-store update");
+            }
+        }
+    }
+    println!("This card only reads the local cache; it does not contact the network and cannot say whether packages are up to date.");
+    exit
+}
+
 // "Space diet": biggest installed packages first, ranked only by the
 // installed (unpacked) size AirCake recorded in db.json. Download size is
 // never substituted -- a package with no recorded installed size is named
@@ -1054,6 +1162,7 @@ usage: flarium-store [--window]\n\
        flarium-store history [--json]\n\
        flarium-store new [--json] [--peek]\n\
        flarium-store space [--json] [--top <n>]\n\
+       flarium-store freshness [--json]\n\
        flarium-store wishlist [list] [--json]\n\
        flarium-store wishlist <add|remove> <package>\n\
        flarium-store --privileged <update|install|remove> [package]\n\
@@ -1750,6 +1859,7 @@ fn main() {
             args.iter().skip(1).any(|a| a == "--json"),
             args.iter().skip(1).any(|a| a == "--peek")),
         Some("space") => space_cli(&args[1..]),
+        Some("freshness") => freshness_cli(&args[1..]),
         Some("wishlist") => wishlist_cli(&args[1..]),
         Some(other) => { eprintln!("flarium-store: unknown command: {other}"); usage(); 2 }
     };

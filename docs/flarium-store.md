@@ -17,6 +17,7 @@ flarium-store update
 flarium-store history [--json]
 flarium-store new [--json] [--peek]
 flarium-store space [--json] [--top <n>]
+flarium-store freshness [--json]
 flarium-store --privileged <update|install|remove> [package]
 flarium-store --version
 ```
@@ -104,3 +105,18 @@ Space page that reads the same report from the local bridge, shows the
 recorded total and the free space from AirCake's dry-run plan, and lets
 you show the top 5, 10 or 20 rows. Unrecorded packages are listed
 separately as unrecorded and are not ranked.
+
+## Update-check honesty card
+
+`flarium-store freshness` answers "when did I last check for updates?"
+from the local cached index only: **never checked** when there is no
+cached index yet, **unreadable** (exit 1) when a cache is present but
+cannot be parsed, otherwise how long ago it was checked, how many
+packages it holds, and an age band (`fresh` up to a day, `aging` up to
+a week, `stale` after that; a timestamp in the future is `unknown`,
+never a negative age). `--json` prints the same verdict for the window
+(`state`, `freshness`, `checkedAtEpoch`, `ageSeconds`, `packageCount`,
+`upToDate`). It never contacts the network, so `upToDate` is always
+`null`: a fresh cache does not prove packages are up to date, only a
+real `flarium-store update` can tell. Read-only — it writes nothing.
+The window card is not wired yet; this is the honest engine underneath.
