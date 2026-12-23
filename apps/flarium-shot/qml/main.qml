@@ -34,6 +34,7 @@ PlasmoidItem {
     property int dragX1: 0
     property int dragY1: 0
     property bool busy: false
+    property bool discardArmed: false
     property bool statusOk: true
     property string statusText: ""
 
@@ -167,7 +168,56 @@ PlasmoidItem {
     function backToCamera() {
         root.stage = 0
         root.dragging = false
+        root.discardArmed = false
         root.statusText = ""
+    }
+
+    // Discard asks once, then moves the selected shot to the trash
+    // through the same backend action as the CLI. Never a hard delete.
+    function discardSelected() {
+        if (root.busy) return
+        var path = root.currentPath()
+        var name = root.currentName()
+        if (path === "") {
+            root.setStatus(false, "Pick a shot from the filmstrip first.")
+            return
+        }
+        if (!root.discardArmed) {
+            root.discardArmed = true
+            root.setStatus(true, "Press CONFIRM DISCARD to move " + name + " to the trash. BACK or picking another shot cancels.")
+            return
+        }
+        root.discardArmed = false
+        var port = root.appData.bridgePort
+        if (!port) {
+            root.setStatus(false, "Shot backend is not available.")
+            return
+        }
+        root.busy = true
+        root.setStatus(true, "Working: moving " + name + " to the trash...")
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.busy = false
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    root.setStatus(!!r.ok, r.message || (r.ok ? "Shot moved to the trash." : "Discard failed."))
+                    root.applyShots(r)
+                } catch (e) {
+                    root.setStatus(false, "Discard failed: bad reply from the backend")
+                }
+            } else {
+                root.setStatus(false, "Discard failed: could not reach the backend (HTTP " + xhr.status + ")")
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: root.appData.bridgeToken,
+            action: "discard",
+            input: path
+        }))
     }
 
     function removeBox(i) {
@@ -185,7 +235,7 @@ PlasmoidItem {
             bridgePort: old.bridgePort,
             bridgeToken: old.bridgeToken
         }
-        if (root.selectedShot >= r.shots.length) root.selectedShot = 0
+        if (root.selectedShot >= r.shots.length) root.selectedShot = Math.max(0, r.shots.length - 1)
     }
 
     // Capture still runs one action and closes the window.
@@ -411,6 +461,19 @@ PlasmoidItem {
                             Text { text: "RECENT SHOTS"; color: "#ffb27a"; font.pixelSize: 11; font.bold: true; font.letterSpacing: 2 }
                             Item { Layout.fillWidth: true }
                             Rectangle {
+                                visible: root.discardArmed
+                                width: 70; height: 26; radius: 13
+                                color: "#14364e"; border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "BACK"; color: "#fff7ed"; font.pixelSize: 11; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.backToCamera() }
+                            }
+                            Rectangle {
+                                width: root.discardArmed ? 150 : 96; height: 26; radius: 13
+                                color: "#ff8a7a"; border.color: "#fff7ed"
+                                Text { anchors.centerIn: parent; text: root.discardArmed ? "CONFIRM DISCARD" : "DISCARD"; color: "#0f2b3d"; font.pixelSize: 11; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.discardSelected() }
+                            }
+                            Rectangle {
                                 width: 96; height: 26; radius: 13
                                 color: "#a9ddf5"; border.color: "#fff7ed"
                                 Text { anchors.centerIn: parent; text: "SHEET"; color: "#0f2b3d"; font.pixelSize: 11; font.bold: true }
@@ -441,7 +504,7 @@ PlasmoidItem {
                                     text: modelData.name
                                     color: "#fff7ed"; font.pixelSize: 11
                                 }
-                                MouseArea { anchors.fill: parent; onClicked: root.selectedShot = index }
+                                MouseArea { anchors.fill: parent; onClicked: { root.discardArmed = false; root.selectedShot = index } }
                             }
                         }
                     }
