@@ -1,0 +1,39 @@
+name: Apply update-notify source patch
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "update-notify.patch"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install Rust
+        run: |
+          if ! command -v rustc >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Apply patch and rebuild static binary
+        run: |
+          git apply --index update-notify.patch
+          rustc --edition=2021 -O -C target-feature=+crt-static -C strip=symbols \
+            rootfs-kde/flarium-update-notify.rs -o rootfs-kde/flarium-update-notify
+          chmod 0755 rootfs-kde/flarium-update-notify
+      - name: Commit changes
+        run: |
+          git config user.name "OpenFiddles Bot"
+          git config user.email "bot@openfiddles.local"
+          git rm -f update-notify.patch .github/workflows/rebuild-update-notify.yml
+          git add rootfs-kde/flarium-update-notify
+          git commit -m "update-notify: honour UPDATE_NUDGES and QUIET_HOURS from Flair Settings"
+          git push origin main
