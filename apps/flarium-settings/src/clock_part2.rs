@@ -15,6 +15,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings usb-power [--json]\n\
        flarium-settings ports [--json]\n\
        flarium-settings watchdog [--json]\n\
+       flarium-settings tpm [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -632,6 +633,11 @@ fn main() {
             None => cmd_watchdog(false),
             Some("--json") if args.len() == 2 => cmd_watchdog(true),
             _ => { eprintln!("flarium-settings: watchdog takes only --json (it is read-only and never opens the device)"); 2 }
+        },
+        Some("tpm") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_tpm(false),
+            Some("--json") if args.len() == 2 => cmd_tpm(true),
+            _ => { eprintln!("flarium-settings: tpm takes only --json (it is read-only and never opens the device)"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),

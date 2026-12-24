@@ -598,6 +598,23 @@ protection — a watchdog only helps if something pets it while the
 system is healthy, and no real watchdog was armed or petted here;
 that proof is still owed on real hardware.
 
+**TPM.** `flarium-settings tpm [--json]` is read-only: it lists
+`/dev/tpmN` and `/dev/tpmrmN` (the resource-manager door to the same
+chip) and pairs each with the kernel's sysfs version report
+(`/sys/class/tpm/tpmN/tpm_version_major`): TPM 2.0 vs TPM 1.2-era in
+plain words, junk sysfs values reading unknown/null, never echoed.
+EmberKen builds the common TPM drivers in, so a machine that offers
+one should show it here; none found says plainly that disk
+encryption would rely on a passphrase alone. It never opens the
+device and sends no TPM commands, and an entry that is not a
+character device is named not usable. `--json` prints the same rows
+with `count`, `usable`, and `opened: false`. Extra words exit 2; an
+unreadable device directory exits 1. Honest limit: presence is not
+readiness — the chip may be disabled in firmware, unowned, or
+unusable for sealing a key, a passphrase/recovery path must always
+be left for the owner, and no real TPM was talked to here; that
+proof is still owed on real hardware.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,

@@ -1077,6 +1077,94 @@ fn cmd_watchdog(json: bool) -> i32 {
     0
 }
 
+// TPM honesty: is there a trusted-platform chip the installer could
+// offer to seal a disk-encryption key to, in plain words. EmberKen
+// builds TIS/CRB in (config.d/46-tpm-early). This command NEVER opens
+// /dev/tpm0 or /dev/tpmrm0 and sends no TPM commands -- it only lists
+// the device directory (metadata) and reads the kernel's sysfs
+// version report (/sys/class/tpm/tpmN/tpm_version_major). Presence
+// is not a promise: the chip may be disabled in firmware, unowned,
+// or unusable for sealing, and a passphrase/recovery path must
+// always be left for the owner.
+fn tpm_sys_dir() -> PathBuf {
+    if let Ok(p) = env::var("FLARIUM_TPM_DIR") { return PathBuf::from(p); }
+    PathBuf::from("/sys/class/tpm")
+}
+
+struct Tpm { name: String, num: u64, resource_manager: bool,
+             is_char: bool, version_major: Option<u64> }
+
+fn tpms() -> Option<Vec<Tpm>> {
+    use std::os::unix::fs::FileTypeExt;
+    let entries = fs::read_dir(dev_dir()).ok()?;
+    let mut rows = Vec::new();
+    for e in entries.flatten() {
+        let name = match e.file_name().into_string() { Ok(n) => n, Err(_) => continue };
+        let (rest, resource_manager) = if let Some(r) = name.strip_prefix("tpmrm") {
+            (r, true)
+        } else if let Some(r) = name.strip_prefix("tpm") {
+            (r, false)
+        } else { continue };
+        if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) { continue; }
+        let num = match rest.parse::<u64>() { Ok(n) => n, Err(_) => continue };
+        let md = fs::symlink_metadata(e.path()).ok();
+        let is_char = md.as_ref().map(|m| m.file_type().is_char_device()).unwrap_or(false);
+        // /dev/tpmrmN is the resource-manager door to the same tpmN.
+        let sys = tpm_sys_dir().join(format!("tpm{num}"));
+        let version_major = wd_sys_field(&sys, "tpm_version_major")
+            .and_then(|v| v.parse::<u64>().ok()).filter(|v| *v == 1 || *v == 2);
+        rows.push(Tpm { name, num, resource_manager, is_char, version_major });
+    }
+    rows.sort_by(|a, b| a.num.cmp(&b.num)
+        .then(a.resource_manager.cmp(&b.resource_manager)).then(a.name.cmp(&b.name)));
+    Some(rows)
+}
+
+fn cmd_tpm(json: bool) -> i32 {
+    let rows = match tpms() {
+        Some(r) => r,
+        None => {
+            if json { println!("{{\"tpms\":[],\"count\":0,\"usable\":0,\"opened\":false,\"error\":\"cannot read device directory\"}}"); }
+            else { eprintln!("tpm: cannot read {} -- cannot tell whether a TPM exists", dev_dir().display()); }
+            return 1;
+        }
+    };
+    let usable = rows.iter().filter(|r| r.is_char).count();
+    if json {
+        let items: Vec<String> = rows.iter().map(|r| format!(
+            "{{\"path\":{},\"name\":{},\"kind\":{},\"character_device\":{},\"version_major\":{}}}",
+            json_escape(&dev_dir().join(&r.name).display().to_string()),
+            json_escape(&r.name),
+            json_escape(if r.resource_manager { "resource-manager" } else { "device" }),
+            r.is_char,
+            r.version_major.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+        )).collect();
+        println!("{{\"tpms\":[{}],\"count\":{},\"usable\":{usable},\"opened\":false}}",
+                 items.join(","), rows.len());
+    } else if rows.is_empty() {
+        println!("tpm: none found -- no /dev/tpm0, so disk encryption here would rely on a passphrase alone (EmberKen builds the common TPM drivers in; no device here means the hardware/firmware offers none or has it switched off)");
+    } else {
+        println!("tpm: {} found, {usable} usable", rows.len());
+        for r in &rows {
+            if !r.is_char {
+                println!("  {} -- not a character device -- not a usable TPM", dev_dir().join(&r.name).display());
+                continue;
+            }
+            let door = if r.resource_manager {
+                "resource-manager door (the shared, safer way in)"
+            } else { "direct device door" };
+            let version = match r.version_major {
+                Some(2) => "TPM 2.0".to_string(),
+                Some(1) => "TPM 1.2-era".to_string(),
+                _ => "version unknown".to_string(),
+            };
+            println!("  {} -- {version}; {door}", dev_dir().join(&r.name).display());
+        }
+        println!("read-only: nothing was opened and no TPM commands were sent; a TPM being present does not promise it is enabled, owned, or ready to seal a key, and a passphrase/recovery path must always be left for the owner");
+    }
+    0
+}
+
 include!("../../../rootfs-kde/flarium-settings-keys.rs");
 include!("clock_part1.rs");
 include!("clock_part2.rs");
