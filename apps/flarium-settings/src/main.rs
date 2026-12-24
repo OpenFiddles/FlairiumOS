@@ -850,6 +850,99 @@ fn cmd_usb_power(json: bool) -> i32 {
     0
 }
 
+
+// Maker ports honesty: which /dev/ttyACM* and /dev/ttyUSB* serial
+// ports exist right now, in plain words. EmberKen builds CDC-ACM and
+// the common USB-serial bridges in (config.d/43-usb-serial-early), so
+// a plugged-in board should appear here with no extra driver hunt.
+// This command only lists the directory and reads metadata -- it
+// never opens a port, because opening one can reset a board (DTR) --
+// and it reports permission bits as bits, never claiming "you can
+// use it" when it did not check who you are.
+fn dev_dir() -> PathBuf {
+    if let Ok(p) = env::var("FLARIUM_DEV_DIR") { return PathBuf::from(p); }
+    PathBuf::from("/dev")
+}
+
+struct MakerPort { name: String, kind: &'static str, num: u64,
+                   is_char: bool, mode: Option<u32> }
+
+fn maker_ports() -> Option<Vec<MakerPort>> {
+    use std::os::unix::fs::FileTypeExt;
+    let entries = fs::read_dir(dev_dir()).ok()?;
+    let mut rows = Vec::new();
+    for e in entries.flatten() {
+        let name = match e.file_name().into_string() { Ok(n) => n, Err(_) => continue };
+        let (kind, rest) = if let Some(r) = name.strip_prefix("ttyACM") {
+            ("acm", r)
+        } else if let Some(r) = name.strip_prefix("ttyUSB") {
+            ("usb-bridge", r)
+        } else { continue };
+        if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) { continue; }
+        let num: u64 = rest.parse().unwrap_or(u64::MAX);
+        // symlink_metadata: a symlink to a port is named as such by
+        // is_char staying false, never followed into opening anything.
+        let md = fs::symlink_metadata(e.path()).ok();
+        let is_char = md.as_ref().map(|m| m.file_type().is_char_device()).unwrap_or(false);
+        let mode = md.as_ref().map(|m| m.permissions().mode() & 0o777);
+        rows.push(MakerPort { name, kind, num, is_char, mode });
+    }
+    rows.sort_by(|a, b| a.kind.cmp(b.kind).then(a.num.cmp(&b.num)).then(a.name.cmp(&b.name)));
+    Some(rows)
+}
+
+fn port_access(mode: Option<u32>) -> String {
+    let m = match mode { Some(m) => m, None => return "permissions unknown".into() };
+    let who = |shift: u32, label: &str| -> Option<String> {
+        let bits = (m >> shift) & 0o7;
+        match bits {
+            0 => None,
+            0o6 | 0o7 => Some(format!("{label} can read/write")),
+            0o4 | 0o5 => Some(format!("{label} can read")),
+            0o2 | 0o3 => Some(format!("{label} can write")),
+            _ => Some(format!("{label} has unusual access")),
+        }
+    };
+    let parts: Vec<String> = [who(6, "owner"), who(3, "group"), who(0, "everyone else")]
+        .into_iter().flatten().collect();
+    if parts.is_empty() { "nobody has read/write access".into() } else { parts.join(", ") }
+}
+
+fn cmd_ports(json: bool) -> i32 {
+    let rows = match maker_ports() {
+        Some(r) => r,
+        None => {
+            if json { println!("{{\"ports\":[],\"count\":0,\"usable\":0,\"opened\":false,\"error\":\"cannot read device directory\"}}"); }
+            else { eprintln!("maker ports: cannot read {} -- cannot tell which ports exist", dev_dir().display()); }
+            return 1;
+        }
+    };
+    let usable = rows.iter().filter(|r| r.is_char).count();
+    if json {
+        let ports: Vec<String> = rows.iter().map(|r| format!(
+            "{{\"path\":{},\"name\":{},\"kind\":{},\"character_device\":{},\"mode\":{},\"access\":{}}}",
+            json_escape(&dev_dir().join(&r.name).display().to_string()),
+            json_escape(&r.name), json_escape(r.kind), r.is_char,
+            r.mode.map(|m| json_escape(&format!("{m:04o}"))).unwrap_or_else(|| "null".into()),
+            json_escape(&port_access(r.mode)),
+        )).collect();
+        println!("{{\"ports\":[{}],\"count\":{},\"usable\":{usable},\"opened\":false}}",
+                 ports.join(","), rows.len());
+    } else if rows.is_empty() {
+        println!("maker ports: none found -- plug in a board and it should appear as /dev/ttyACM0 or /dev/ttyUSB0 (EmberKen builds CDC-ACM and the common USB-serial bridges in, no extra driver hunt)");
+    } else {
+        println!("maker ports: {} found, {usable} usable", rows.len());
+        for r in &rows {
+            let what = if r.kind == "acm" { "USB serial board (CDC-ACM)" }
+                       else { "USB serial bridge (dongle/board)" };
+            let state = if r.is_char { what } else { "not a character device -- not a usable port" };
+            println!("  {} -- {state}; {}", dev_dir().join(&r.name).display(), port_access(r.mode));
+        }
+        println!("read-only: nothing was opened (opening a port can reset a board); access above is the permission bits, not a promise your user is in the right group");
+    }
+    0
+}
+
 include!("../../../rootfs-kde/flarium-settings-keys.rs");
 include!("clock_part1.rs");
 include!("clock_part2.rs");

@@ -561,6 +561,20 @@ per-device read is the live truth. Honest limit: it reports the
 kernel's permission, not a promise a given device sleeps or wakes
 cleanly — that is hardware proof, still owed.
 
+**Maker ports.** `flarium-settings ports [--json]` is read-only: it
+lists `/dev/ttyACM*` (CDC-ACM boards) and `/dev/ttyUSB*` (USB-serial
+bridge dongles/boards) in numeric order, in plain words, with each
+entry's permission bits spelled out (owner/group/everyone-else can
+read/write). EmberKen builds CDC-ACM and the common bridges in, so a
+plugged-in board should appear with no extra driver hunt; none found
+says exactly that. It never opens a port — opening one can reset a
+board — and an entry that is not a character device is named not
+usable, never dressed up as a port. `--json` prints the same rows
+with `count`, `usable`, and `opened: false`. Extra words exit 2; an
+unreadable device directory exits 1. Honest limit: permission bits
+are not a promise your user is in the right group, and no board was
+talked to — that proof is still owed on real hardware.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,
