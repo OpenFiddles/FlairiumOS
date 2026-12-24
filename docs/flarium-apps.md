@@ -433,8 +433,12 @@ means nudges on and no quiet window, and junk is never echoed. The
 wording; the watcher now honours the window. Junk stored values read
 `unknown` / `null` and are never echoed; bad values exit 2 and change
 nothing. The window also
-appears in `show` / `show --json` (`quietHours`); the Settings window
-does not show it yet.
+appears in `show` / `show --json` (`quietHours`). The Settings window
+Battery page shows it beside update nudges (`quietHours` in the bridge
+data, junk reads `unknown` and is never echoed) with Off /
+22:00-07:00 / 23:00-08:00 presets wired to the same setter; a custom
+window stays CLI-only, and the page says the watcher delays rather
+than drops the nudge.
 
 **Text size step.** `flarium-settings text-size [100|125|150] [--json]
 [--dry-run]` (a trailing `%` is accepted) records `TEXT_SIZE` in

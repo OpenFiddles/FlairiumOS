@@ -164,6 +164,9 @@ fn cmd_quiet_hours(json: bool, at: Option<u16>) -> i32 {
     0
 }
 
+fn quiet_hours_window() -> String {
+    quiet_hours_label().unwrap_or_else(|| "unknown".into())
+}
 
 // Appearance / night read-back. Every other toggle answers with no
 // argument (and --json for scripts); these two used to error instead,

@@ -79,11 +79,12 @@ fn data_json(port: u16, token: &str) -> String {
     let profile = read_key(&setup_conf(), "DESKTOP_PROFILE").unwrap_or_else(|| "full".into());
     let auto = autotest_on();
     format!(
-        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"usbPower\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
+        "{{\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"quietHours\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"usbPower\":{},\"profile\":{},\"about\":{},\"wallpaper\":{},\
 \"bridgePort\":{},\"bridgeToken\":{},\"autotest\":{},\"autotestAction\":{},\"autotestValue\":{},\
 \"autotestAction2\":{},\"autotestValue2\":{},\"autotestDelay\":{},\"autotestStepDelay\":{}}}",
         json_escape(&appearance()), json_escape(&night()), json_escape(&battery_saver()),
         json_escape(&motion_setting()), json_escape(&nudges_setting()),
+        json_escape(&quiet_hours_window()),
         json_escape(&text_size_support()), json_escape(&cursor_size_support()),
         json_escape(&clock_support()), json_escape(&charge_limit_support()),
         json_escape(&usb_power_text()),
@@ -143,6 +144,10 @@ fn action_response(raw: &str) -> String {
             Ok(m) => (true, m),
             Err(e) => (false, format!("Update nudges change to '{value}' failed: {e}")),
         },
+        "quiet-hours" => match set_quiet_hours(&value) {
+            Ok(m) => (true, m),
+            Err(e) => (false, format!("Quiet hours change to '{value}' failed: {e}")),
+        },
         "text-size" => match set_text_size(&value, false) {
             Ok(out) => (true, out.message),
             Err(e) => (false, format!("Text size change to '{value}' failed: {e}")),
@@ -175,7 +180,7 @@ fn action_response(raw: &str) -> String {
     let mut message = message;
     if message.len() > 8000 { message.truncate(8000); }
     format!(
-        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"usbPower\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
+        "{{\"ok\":{},\"message\":{},\"appearance\":{},\"night\":{},\"batterySaver\":{},\"motion\":{},\"nudges\":{},\"quietHours\":{},\"textSize\":{},\"cursorSize\":{},\"clock\":{},\"chargeLimit\":{},\"usbPower\":{},\"profile\":{},\"about\":{},\"wallpaper\":{}}}",
         if ok { "true" } else { "false" },
         json_escape(&message),
         json_escape(&appearance()),
@@ -183,6 +188,7 @@ fn action_response(raw: &str) -> String {
         json_escape(&battery_saver()),
         json_escape(&motion_setting()),
         json_escape(&nudges_setting()),
+        json_escape(&quiet_hours_window()),
         json_escape(&text_size_support()),
         json_escape(&cursor_size_support()),
         json_escape(&clock_support()), json_escape(&charge_limit_support()),

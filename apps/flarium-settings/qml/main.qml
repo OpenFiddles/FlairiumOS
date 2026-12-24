@@ -36,6 +36,7 @@ PlasmoidItem {
         if (action === "battery-saver") return "turning battery saver " + value
         if (action === "motion") return "setting motion to " + value
         if (action === "nudges") return "setting update nudges " + value
+        if (action === "quiet-hours") return value === "off" ? "turning quiet hours off" : "setting quiet hours to " + value
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "usb-power") return "reading USB power (read-only)"
@@ -70,7 +71,7 @@ PlasmoidItem {
             var v = root.appData.autotestValue || ""
             if (a === "night") root.page = "night"
             else if (a === "appearance") root.page = "appearance"
-            else if (a === "charge-limit") root.page = "battery"
+            else if (a === "charge-limit" || a === "quiet-hours") root.page = "battery"
             else if (a === "usb-power") root.page = "usb"
             else if (a === "text-size" || a === "cursor-size") root.page = "accessibility"
             root.runAction(a, v)
@@ -86,7 +87,7 @@ PlasmoidItem {
             var v2 = root.appData.autotestValue2 || ""
             if (a2 === "night") root.page = "night"
             else if (a2 === "appearance") root.page = "appearance"
-            else if (a2 === "charge-limit") root.page = "battery"
+            else if (a2 === "charge-limit" || a2 === "quiet-hours") root.page = "battery"
             else if (a2 === "usb-power") root.page = "usb"
             else if (a2 === "text-size" || a2 === "cursor-size") root.page = "accessibility"
             root.runAction(a2, v2)
@@ -130,6 +131,7 @@ PlasmoidItem {
                         batterySaver: r.batterySaver || old.batterySaver,
                         motion: r.motion || old.motion,
                         nudges: r.nudges || old.nudges,
+                        quietHours: r.quietHours || old.quietHours,
                         chargeLimit: r.chargeLimit || old.chargeLimit,
                         usbPower: r.usbPower || old.usbPower,
                         profile: r.profile || old.profile,
@@ -401,7 +403,38 @@ PlasmoidItem {
                                 MouseArea { anchors.fill: parent; onClicked: root.runAction("nudges", "quiet") }
                             }
                         }
-                        Text { text: "Honest limit: motion and update nudges are recorded only. The shell does not read these values yet, and nothing that shows a nudge reads them yet."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Text { text: "Honest limit: motion is recorded only; the shell does not read it yet. Update nudges are read by the update watcher: quiet shows no nudge."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Text {
+                            text: root.appData.quietHours === "unknown"
+                                ? "Quiet hours: unknown (saved value is not off or HH:MM-HH:MM)"
+                                : "Quiet hours: " + root.appData.quietHours
+                            color: "#fff7ed"; font.pixelSize: 15
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Rectangle {
+                                width: 110; height: 42; radius: 6
+                                color: root.appData.quietHours === "off" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "OFF"; color: root.appData.quietHours === "off" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("quiet-hours", "off") }
+                            }
+                            Rectangle {
+                                width: 170; height: 42; radius: 6
+                                color: root.appData.quietHours === "22:00-07:00" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "22:00-07:00"; color: root.appData.quietHours === "22:00-07:00" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("quiet-hours", "22:00-07:00") }
+                            }
+                            Rectangle {
+                                width: 170; height: 42; radius: 6
+                                color: root.appData.quietHours === "23:00-08:00" ? "#f2762e" : "#1d4a66"
+                                border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "23:00-08:00"; color: root.appData.quietHours === "23:00-08:00" ? "#0f2b3d" : "#fff7ed"; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.runAction("quiet-hours", "23:00-08:00") }
+                            }
+                        }
+                        Text { text: "Inside quiet hours the update watcher delays its nudge until the window ends; it never drops it forever. Presets only here; a custom window is flarium-settings quiet-hours HH:MM-HH:MM."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                     }
 
                     // USB Power page: read-only may-sleep vs always-on rows,

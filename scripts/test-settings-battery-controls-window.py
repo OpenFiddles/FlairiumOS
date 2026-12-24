@@ -4,7 +4,7 @@
 Checks the QML has a battery-saver on/off switch, Full/Reduced motion
 choice and On/Quiet nudges choice wired to the bridge `battery-saver`,
 `motion` and `nudges` actions, highlights the recorded value, names the
-recorded-only honesty, keeps all three across the appData refresh, and
+motion-recorded / nudges-watcher honesty, keeps all three across the appData refresh, and
 round-trips the CLI against a temporary settings file. No window can be
 opened here, so this does not claim on-screen proof.
 """
@@ -70,9 +70,9 @@ check("working labels name the actions",
       '"turning battery saver " + value' in qml
       and '"setting motion to " + value' in qml
       and '"setting update nudges " + value' in qml)
-check("recorded-only honesty on the page",
-      "The shell does not read these values yet" in qml
-      and "nothing that shows a nudge reads them yet" in qml)
+check("motion-recorded / nudges-watcher honesty on the page",
+      "motion is recorded only; the shell does not read it yet" in qml
+      and "Update nudges are read by the update watcher" in qml)
 
 cargo = shutil.which("cargo") or os.path.expanduser("~/.cargo/bin/cargo")
 if not os.path.exists(cargo):
