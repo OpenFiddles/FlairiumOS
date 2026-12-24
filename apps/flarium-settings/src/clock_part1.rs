@@ -110,6 +110,109 @@ fn cmd_nudges(json: bool) -> i32 {
     0
 }
 
+// Quiet hours: a recorded nudges-off window, e.g. 22:00-07:00 (wraps
+// midnight). Recorded only for now -- nothing that shows a nudge reads
+// QUIET_HOURS yet, and the command says so instead of promising silence.
+// `--at HH:MM` answers whether a given local time falls inside (start
+// inclusive, end exclusive) so scripts and, later, the shell can ask
+// without this tool guessing the timezone. Junk stored values read
+// unknown/null and are never echoed; a zero-length window is refused
+// (all day or no day would be a guess).
+fn parse_hhmm(s: &str) -> Option<u16> {
+    let b = s.as_bytes();
+    if b.len() != 5 || b[2] != b':' { return None; }
+    if !b.iter().enumerate().all(|(i, c)| i == 2 || c.is_ascii_digit()) { return None; }
+    let h: u16 = s[..2].parse().ok()?;
+    let m: u16 = s[3..].parse().ok()?;
+    if h > 23 || m > 59 { return None; }
+    Some(h * 60 + m)
+}
+
+fn fmt_hhmm(mins: u16) -> String { format!("{:02}:{:02}", mins / 60, mins % 60) }
+
+// Some(None) = off, Some(Some((start, end))) = window, None = junk stored.
+fn quiet_hours_read() -> Option<Option<(u16, u16)>> {
+    match read_key(&settings_file(), "QUIET_HOURS").as_deref() {
+        None => Some(None),
+        Some("off") => Some(None),
+        Some(v) => {
+            let (a, b) = v.split_once('-')?;
+            let (start, end) = (parse_hhmm(a)?, parse_hhmm(b)?);
+            if start == end { return None; }
+            Some(Some((start, end)))
+        }
+    }
+}
+
+fn quiet_hours_recorded() -> bool {
+    read_key(&settings_file(), "QUIET_HOURS").is_some()
+}
+
+fn quiet_hours_label() -> Option<String> {
+    match quiet_hours_read()? {
+        None => Some("off".into()),
+        Some((start, end)) => Some(format!("{}-{}", fmt_hhmm(start), fmt_hhmm(end))),
+    }
+}
+
+fn quiet_active(start: u16, end: u16, at: u16) -> bool {
+    if start < end { at >= start && at < end } else { at >= start || at < end }
+}
+
+fn set_quiet_hours(value: &str) -> Result<String, String> {
+    let stored = if value == "off" {
+        "off".to_string()
+    } else {
+        let (a, b) = value.split_once('-')
+            .ok_or("quiet-hours needs off or HH:MM-HH:MM")?;
+        let start = parse_hhmm(a).ok_or("quiet-hours needs off or HH:MM-HH:MM")?;
+        let end = parse_hhmm(b).ok_or("quiet-hours needs off or HH:MM-HH:MM")?;
+        if start == end {
+            return Err("quiet-hours start and end must differ".into());
+        }
+        format!("{}-{}", fmt_hhmm(start), fmt_hhmm(end))
+    };
+    write_key(&settings_file(), "QUIET_HOURS", &stored)
+        .map_err(|e| format!("cannot save settings: {e}"))?;
+    if stored == "off" {
+        Ok("quiet hours: off".into())
+    } else {
+        Ok(format!("quiet hours: {stored} (recorded only; nothing silences nudges yet)"))
+    }
+}
+
+fn cmd_quiet_hours(json: bool, at: Option<u16>) -> i32 {
+    let label = quiet_hours_label();
+    let active: Option<bool> = match (quiet_hours_read(), at) {
+        (Some(None), Some(_)) => Some(false),
+        (Some(Some((start, end))), Some(t)) => Some(quiet_active(start, end, t)),
+        _ => None,
+    };
+    if json {
+        let hours = match &label {
+            Some(v) => json_escape(v),
+            None => "null".into(),
+        };
+        let active = match active {
+            Some(v) => v.to_string(),
+            None => "null".into(),
+        };
+        println!("{{\"quiet_hours\":{hours},\"active\":{active}}}");
+    } else {
+        match &label {
+            Some(v) if v == "off" && !quiet_hours_recorded() =>
+                println!("quiet hours: off (default)"),
+            Some(v) if v == "off" => println!("quiet hours: off"),
+            Some(v) => println!("quiet hours: {v} (recorded only; nothing silences nudges yet)"),
+            None => println!("quiet hours: unknown (recorded value is not off or HH:MM-HH:MM)"),
+        }
+        if let (Some(t), Some(on)) = (at, active) {
+            println!("{} is {} quiet hours", fmt_hhmm(t), if on { "inside" } else { "outside" });
+        }
+    }
+    0
+}
+
 
 // Appearance / night read-back. Every other toggle answers with no
 // argument (and --json for scripts); these two used to error instead,
@@ -546,6 +649,11 @@ fn show() {
     println!("colour scheme: {}", scheme);
     println!("night: {}", night);
     println!("battery-saver: {} (motion {}, update nudges {})", battery, motion, nudges);
+    match quiet_hours_label() {
+        Some(v) if v == "off" && !quiet_hours_recorded() => println!("quiet hours: off (default)"),
+        Some(v) => println!("quiet hours: {v}"),
+        None => println!("quiet hours: unknown (recorded value is not off or HH:MM-HH:MM)"),
+    }
     println!("text size: {}%", read.text_size.clone().unwrap_or_else(|| "100".into()));
     println!("cursor size: {}px", read.cursor_size.clone().unwrap_or_else(|| "24".into()));
     if let Some(clock) = &read.clock {
@@ -607,6 +715,7 @@ fn show_json() -> i32 {
         format!("\"cursorSize\":{}", json_opt(&read.cursor_size)),
         format!("\"clock\":{}", json_opt(&read.clock)),
         format!("\"chargeLimit\":{}", json_opt(&read.charge_limit)),
+        format!("\"quietHours\":{}", json_opt(&quiet_hours_label())),
         format!("\"profile\":{}", json_opt(&read.profile)),
     ];
     if let Some(kwin) = &read.kwin {

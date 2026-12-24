@@ -327,7 +327,8 @@ out to KDE System Settings for the other forty pages during
 transition. CLI: `show [--json]`, `appearance [ember|breeze] [--json]`,
 `night [on|off] [--json]`,
 `battery-saver [on|off] [--json]`, `motion [full|reduced] [--json]`,
-`nudges [on|quiet] [--json]`, `text-size [100|125|150] [--json] [--dry-run]`,
+`nudges [on|quiet] [--json]`,
+`quiet-hours [off|HH:MM-HH:MM] [--json] [--at HH:MM]`, `text-size [100|125|150] [--json] [--dry-run]`,
 `cursor-size [24|32|48] [--json] [--dry-run]`,
 `clock [12|24] [--json] [--dry-run]`,
 `charge-limit [80|100] [--json] [--dry-run]`,
@@ -414,6 +415,18 @@ recorded value the same way as the charge limit. The page says plainly
 that these values are recorded only: the shell does not read
 `MOTION=reduced` yet and nothing that shows a nudge reads
 `UPDATE_NUDGES` yet.
+
+**Quiet hours.** `flarium-settings quiet-hours [off|HH:MM-HH:MM]
+[--json] [--at HH:MM]` records a nudges-off window as `QUIET_HOURS` in
+`settings.conf` (`22:00-07:00` wraps midnight; start inclusive, end
+exclusive; a zero-length window is refused). `--at HH:MM` answers
+whether that local time falls inside, so scripts — and later the shell —
+can ask without the tool guessing a timezone. It is recorded only for
+now: nothing that shows a nudge reads `QUIET_HOURS` yet, and the command
+says so plainly. Junk stored values read `unknown` / `null` and are
+never echoed; bad values exit 2 and change nothing. The window also
+appears in `show` / `show --json` (`quietHours`); the Settings window
+does not show it yet.
 
 **Text size step.** `flarium-settings text-size [100|125|150] [--json]
 [--dry-run]` (a trailing `%` is accepted) records `TEXT_SIZE` in

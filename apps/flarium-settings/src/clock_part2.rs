@@ -7,6 +7,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings battery-saver [on|off] [--json]\n\
        flarium-settings motion [full|reduced] [--json]\n\
        flarium-settings nudges [on|quiet] [--json]\n\
+       flarium-settings quiet-hours [off|HH:MM-HH:MM] [--json] [--at HH:MM]\n\
        flarium-settings text-size [100|125|150] [--json] [--dry-run]\n\
        flarium-settings cursor-size [24|32|48] [--json] [--dry-run]\n\
        flarium-settings clock [12|24] [--json] [--dry-run]\n\
@@ -467,6 +468,51 @@ fn main() {
             },
             _ => { eprintln!("flarium-settings: nudges takes on, quiet or --json"); 2 }
         },
+        Some("quiet-hours") => {
+            let mut value: Option<&str> = None;
+            let mut json = false;
+            let mut at: Option<u16> = None;
+            let mut bad = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--json" if !json => json = true,
+                    "--at" if at.is_none() => {
+                        i += 1;
+                        match args.get(i).and_then(|v| parse_hhmm(v)) {
+                            Some(t) => at = Some(t),
+                            None => bad = true,
+                        }
+                    }
+                    v if value.is_none() && !v.starts_with("--") => value = Some(v),
+                    _ => bad = true,
+                }
+                i += 1;
+            }
+            if bad {
+                eprintln!("flarium-settings: quiet-hours takes off, HH:MM-HH:MM, --json or --at HH:MM");
+                2
+            } else if let Some(v) = value {
+                if at.is_some() {
+                    eprintln!("flarium-settings: quiet-hours --at only checks, it does not set");
+                    2
+                } else {
+                    match set_quiet_hours(v) {
+                        Ok(msg) => {
+                            if json {
+                                println!("{{\"quiet_hours\":{}}}", json_escape(&quiet_hours_label().unwrap_or_default()));
+                            } else {
+                                println!("{msg}");
+                            }
+                            0
+                        }
+                        Err(e) => { eprintln!("flarium-settings: quiet-hours {v} FAILED: {e}"); 2 }
+                    }
+                }
+            } else {
+                cmd_quiet_hours(json, at)
+            }
+        }
         Some("text-size") => match parse_size_args(&args[1..], "text-size") {
             Err(e) => { eprintln!("flarium-settings: {e}"); 2 }
             Ok((None, json, false)) => cmd_text_size(json),
