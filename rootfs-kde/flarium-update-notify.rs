@@ -27,7 +27,13 @@
 // flarium-install.rs. The paths and commands can be pointed elsewhere for
 // tests (FLARIUM_UPDATE_NOTIFY_STATE, FLARIUM_UPDATE_CMD,
 // FLARIUM_UPDATE_NOTIFY_PIDFILE, FLARIUM_UPDATE_NOTIFY_INTERVAL,
-// FLARIUM_UPDATE_NOTIFY_OPEN_CMD).
+// FLARIUM_UPDATE_NOTIFY_OPEN_CMD, FLARIUM_UPDATE_NOTIFY_NOW).
+//
+// The watcher honours Flair Settings before it shows anything:
+// UPDATE_NUDGES=quiet shows nothing and exits 0; a recorded QUIET_HOURS
+// window holds the notification until the window ends, then shows it if
+// updates are still available. Missing or junk settings mean nudges on and
+// no quiet window, and junk values are never echoed.
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
@@ -36,6 +42,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+include!("flarium-settings-keys.rs");
 
 const DEFAULT_STATE: &str = "/run/flarium/update-notify.state";
 const DEFAULT_UPDATE_CMD: &str = "/usr/local/bin/flarium-update";
@@ -429,12 +437,86 @@ fn open_software_update() {
     }
 }
 
+fn now_minutes() -> Option<u16> {
+    if let Ok(v) = env::var("FLARIUM_UPDATE_NOTIFY_NOW") {
+        if !v.is_empty() {
+            return parse_hhmm(v.trim());
+        }
+    }
+    let out = Command::new("date").arg("+%H:%M").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_hhmm(String::from_utf8_lossy(&out.stdout).trim())
+}
+
+// Read the owner's update choices once for this watcher. UPDATE_NUDGES=quiet
+// ends the watcher at once: no nudge now and no retry later. Missing files,
+// missing keys and junk values fall back to nudges on and no quiet window;
+// junk is described plainly and never echoed.
+fn read_watch_settings(path: &PathBuf) -> Option<(u16, u16)> {
+    let exists = path.is_file();
+    if !exists {
+        logln("settings: no settings file; update nudges on, no quiet window (defaults)");
+        return None;
+    }
+    match read_key(path, "UPDATE_NUDGES").as_deref() {
+        Some("quiet") => {
+            logln("settings: UPDATE_NUDGES=quiet; the owner asked for no update nudges; nothing shown");
+            std::process::exit(0);
+        }
+        Some("on") => logln("settings: UPDATE_NUDGES=on"),
+        None => logln("settings: UPDATE_NUDGES is not set; update nudges on (default)"),
+        Some(_) => logln("settings: UPDATE_NUDGES has an unrecognized value; update nudges on (default)"),
+    }
+    match read_key(path, "QUIET_HOURS").as_deref() {
+        None => {
+            logln("settings: QUIET_HOURS is not set; no quiet window (default)");
+            None
+        }
+        Some("off") => {
+            logln("settings: QUIET_HOURS=off; no quiet window");
+            None
+        }
+        Some(_) => match quiet_hours_read() {
+            Some(Some((start, end))) => {
+                logln(&format!("settings: QUIET_HOURS={}-{}", fmt_hhmm(start), fmt_hhmm(end)));
+                Some((start, end))
+            }
+            _ => {
+                logln("settings: QUIET_HOURS has an unrecognized value; no quiet window (default)");
+                None
+            }
+        },
+    }
+}
+
 fn cmd_watch() {
     let path = state_path();
+    let quiet_window = read_watch_settings(&settings_file());
     let mut last_logged = String::new();
+    let mut holding_window = String::new();
     loop {
         if let Some(state) = read_state(&path) {
             if state.status == "ok" && state.aircake > 0 {
+                if let Some((start, end)) = quiet_window {
+                    if let Some(at) = now_minutes() {
+                        if quiet_active(start, end, at) {
+                            let label = format!("{}-{}", fmt_hhmm(start), fmt_hhmm(end));
+                            if holding_window != label {
+                                logln(&format!(
+                                    "quiet hours {label}: inside window at {}; holding the update notification until {}",
+                                    fmt_hhmm(at),
+                                    fmt_hhmm(end)
+                                ));
+                                holding_window = label;
+                            }
+                            thread::sleep(Duration::from_millis(1000));
+                            continue;
+                        }
+                    }
+                    holding_window.clear();
+                }
                 logln(&format!(
                     "updates available: aircake={} (from {})",
                     state.aircake,
@@ -494,7 +576,9 @@ fn usage() {
          \x20 FLARIUM_UPDATE_CMD               updater (default {DEFAULT_UPDATE_CMD})\n\
          \x20 FLARIUM_UPDATE_NOTIFY_INTERVAL   daemon seconds between checks (default {DEFAULT_INTERVAL_SECS})\n\
          \x20 FLARIUM_UPDATE_NOTIFY_PIDFILE    daemon pid file (default {DEFAULT_PIDFILE})\n\
-         \x20 FLARIUM_UPDATE_NOTIFY_OPEN_CMD   command to open Software Update (tests only)"
+         \x20 FLARIUM_UPDATE_NOTIFY_OPEN_CMD   command to open Software Update (tests only)\n\
+         \x20 FLARIUM_SETTINGS_FILE           settings file (default ~/.config/flarium/settings.conf)\n\
+         \x20 FLARIUM_UPDATE_NOTIFY_NOW       HH:MM clock for quiet-hours tests (tests only)"
     );
 }
 

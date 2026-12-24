@@ -28,11 +28,6 @@ fn home_file(rel: &str) -> PathBuf {
     PathBuf::from(home).join(rel)
 }
 
-fn settings_file() -> PathBuf {
-    if let Ok(p) = env::var("FLARIUM_SETTINGS_FILE") { return PathBuf::from(p); }
-    home_file(".config/flarium/settings.conf")
-}
-
 fn kdeglobals_file() -> PathBuf {
     home_file(".config/kdeglobals")
 }
@@ -57,17 +52,6 @@ fn apply_tool() -> String {
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "plasma-apply-colorscheme".into())
-}
-
-fn read_key(path: &PathBuf, key: &str) -> Option<String> {
-    let text = fs::read_to_string(path).ok()?;
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some(rest) = line.strip_prefix(&format!("{key}=")) {
-            return Some(rest.trim().trim_matches('"').to_string());
-        }
-    }
-    None
 }
 
 fn write_key(path: &PathBuf, key: &str, value: &str) -> std::io::Result<()> {
@@ -866,5 +850,6 @@ fn cmd_usb_power(json: bool) -> i32 {
     0
 }
 
+include!("../../../rootfs-kde/flarium-settings-keys.rs");
 include!("clock_part1.rs");
 include!("clock_part2.rs");

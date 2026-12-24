@@ -398,8 +398,9 @@ alone — a tint is comfort, not a battery saving. The state also appears
 in `show`, the support card, and the window's data/action bridge
 (`batterySaver` / action `battery-saver`); the Settings window Battery
 page has SAVER ON / SAVER OFF buttons that show the recorded state and
-send the same action, and nothing yet reads `UPDATE_NUDGES` to suppress
-a nudge — this records the owner's profile honestly first.
+send the same action. `flarium-update-notify watch` now reads
+`UPDATE_NUDGES` before showing a nudge: `quiet` shows nothing and exits 0,
+so battery-saver really silences update notifications.
 
 **Motion and nudges, directly.** `flarium-settings motion
 [full|reduced] [--json]` and `flarium-settings nudges [on|quiet]
@@ -412,19 +413,26 @@ one. Bad values exit 2 and change nothing. The window bridge accepts
 `motion` / `nudges` actions, and the Settings window Battery page has
 Full / Reduced and On / Quiet controls wired to them, highlighting the
 recorded value the same way as the charge limit. The page says plainly
-that these values are recorded only: the shell does not read
-`MOTION=reduced` yet and nothing that shows a nudge reads
-`UPDATE_NUDGES` yet.
+that motion is recorded only: the shell does not read `MOTION=reduced`
+yet. `UPDATE_NUDGES` is no longer recorded only — `flarium-update-notify
+watch` reads it: `quiet` shows no update nudge and exits 0, while `on`,
+a missing key or a junk value keeps the default nudge on.
 
 **Quiet hours.** `flarium-settings quiet-hours [off|HH:MM-HH:MM]
 [--json] [--at HH:MM]` records a nudges-off window as `QUIET_HOURS` in
 `settings.conf` (`22:00-07:00` wraps midnight; start inclusive, end
 exclusive; a zero-length window is refused). `--at HH:MM` answers
 whether that local time falls inside, so scripts — and later the shell —
-can ask without the tool guessing a timezone. It is recorded only for
-now: nothing that shows a nudge reads `QUIET_HOURS` yet, and the command
-says so plainly. Junk stored values read `unknown` / `null` and are
-never echoed; bad values exit 2 and change nothing. The window also
+can ask without the tool guessing a timezone. `flarium-update-notify
+watch` reads `QUIET_HOURS`: inside the window it shows nothing, logs the
+window, and stays alive until the window ends; it then shows the one
+nudge if updates are still available. A quiet window delays the nudge;
+it never drops it forever. A missing file, a missing key or a junk value
+means nudges on and no quiet window, and junk is never echoed. The
+`flarium-settings quiet-hours` output still keeps its old "recorded only"
+wording; the watcher now honours the window. Junk stored values read
+`unknown` / `null` and are never echoed; bad values exit 2 and change
+nothing. The window also
 appears in `show` / `show --json` (`quietHours`); the Settings window
 does not show it yet.
 
