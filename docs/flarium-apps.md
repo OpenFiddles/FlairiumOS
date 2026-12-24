@@ -41,7 +41,8 @@ The Rust backend owns the notes store under
 `rename <id|title> <new title>`, `export <id|title> [output-dir]`,
 `import <file.md|.txt> [title]`,
 `search <text>`, `replace <old> <new> [--write] [--json]`,
-`stats [id|title] [--json]`, `outline <id|title> [--json]`, `tags [tag] [--json]`,
+`stats [id|title] [--json]`, `goal <id|title> <target-words> [--json]`,
+`outline <id|title> [--json]`, `tags [tag] [--json]`,
 `--window [file]`, `open <file>`.
 `replace` finds the exact text `<old>` across every live note and
 previews the change without writing; `--write` rewrites the notes that
@@ -57,7 +58,13 @@ did change) and how many trashed notes were skipped.
 indented by level with 1-based line numbers, so a section is easy to
 jump to; headings inside fenced code blocks, a `#` with no space
 after it, and empty headings are plain text, not sections, and a note
-with no headings says so plainly.
+with no headings says so plainly. The window has an OUTLINE button
+beside the editor that opens a scrollable outline panel for the text
+in the editor, indented by level with each heading's line number and
+the same plain line when there are no headings. The panel reads the
+editor text each time it opens and uses the same heading rule as
+`outline`, and it closes when the note selection moves so it never
+shows another note's headings.
 `stats` counts words/chars/lines per live note (trashed notes excluded)
 with a reading-time estimate at 200 words a minute, rounded up; an
 empty note reads in 0 seconds, never "under a minute". It also reports
@@ -88,7 +95,13 @@ for one live note — words so far, target, remaining, floored percent
 (never capped, so 150/100 reads 150%) and whether it is reached. It is
 read-only: the target is given each time and nothing is stored. A
 zero, negative or non-numeric target and extra words are refused
-(exit 2); an unknown or trashed note exits 1.
+(exit 2); an unknown or trashed note exits 1. The window's editor
+face has a word-goal control (target field and GOAL button) that
+shows words so far, target, remaining, the floored percent and a
+plain line when the goal is reached. It counts with the same word
+counter as `goal` and `stats` and refuses a bad target with the same
+words as the command. The target is entered each time and is not
+stored, and the window says so.
 Counts are local only — nothing leaves the machine. Delete is undoable: it moves the note
 into `.trash/` inside the notes store (the window button says TRASH),
 `trash` lists what is in there, and `restore` brings a note back —

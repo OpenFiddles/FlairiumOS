@@ -2,9 +2,14 @@
 //! Std-only Rust backend: notes store + CLI + QML window via plasmawindowed.
 use std::env;
 use std::fs;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod export;
 mod replace;
@@ -485,6 +490,32 @@ fn reading_label(words: usize, reading_seconds: usize) -> String {
     }
 }
 
+/// Parse a word-goal target: a positive whole number of words.
+/// The CLI and the window share this rule and its refusal words.
+fn parse_goal_target(raw: &str) -> Result<usize, String> {
+    match raw.parse() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err("goal target must be a positive whole number of words".to_string()),
+    }
+}
+
+/// Word-goal progress: remaining words, floored (never capped) percent,
+/// and whether the target is reached. Shared by the CLI and the window.
+fn goal_progress(words: usize, target: usize) -> (usize, usize, bool) {
+    let remaining = target.saturating_sub(words);
+    let percent = words.saturating_mul(100) / target;
+    (remaining, percent, words >= target)
+}
+
+fn goal_line(words: usize, target: usize, remaining: usize, percent: usize, reached: bool) -> String {
+    if reached {
+        format!("{words}/{target} words ({percent}%) — goal reached{}",
+            if words > target { format!(", {} over", words - target) } else { String::new() })
+    } else {
+        format!("{words}/{target} words ({percent}%) — {remaining} to go")
+    }
+}
+
 /// Headings in a note body, for a jump-to outline of a long note.
 /// Markdown ATX headings (`#`..`######` + space) only; a `#` with no
 /// space, seven-plus hashes, or an empty heading is plain text, not a
@@ -592,7 +623,7 @@ fn qml_path() -> Option<PathBuf> {
     if local.is_file() { Some(local) } else { None }
 }
 
-fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
+fn data_json(notes: &[Note], file: Option<&OpenFile>, bridge_port: u16, bridge_token: &str) -> String {
     let mut s = String::from("{\"notes\":[");
     for (i, n) in notes.iter().enumerate() {
         if i > 0 { s.push(','); }
@@ -617,8 +648,136 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>) -> String {
             json_escape(&f.path), json_escape(&f.name), json_escape(&f.body))),
         None => s.push_str("null"),
     }
+    s.push_str(&format!(",\"bridgePort\":{},\"bridgeToken\":{}",
+        bridge_port, json_escape(bridge_token)));
     s.push('}');
     s
+}
+
+/// Handle a window bridge request for the live editor text. Outline and
+/// goal read the body the editor sends now, so edits show up on the
+/// next open, and they use the same Rust rules as the CLI commands.
+fn window_action_response(raw: &str) -> (String, i32) {
+    let action = json_field(raw, "action").unwrap_or_default();
+    match action.as_str() {
+        "outline" => {
+            let body = json_field(raw, "body").unwrap_or_default();
+            let headings = note_outline(&body);
+            let mut s = String::from("{\"ok\":true,\"headings\":[");
+            for (i, (level, text, line)) in headings.iter().enumerate() {
+                if i > 0 { s.push(','); }
+                s.push_str(&format!("{{\"level\":{},\"text\":{},\"line\":{}}}",
+                    level, json_escape(text), line));
+            }
+            s.push_str("]}");
+            (s, 0)
+        }
+        "goal" => {
+            let body = json_field(raw, "body").unwrap_or_default();
+            let raw_target = json_field(raw, "target").unwrap_or_default();
+            let target = match parse_goal_target(&raw_target) {
+                Ok(t) => t,
+                Err(e) => {
+                    let msg = format!("flarium-notes: {e}");
+                    return (format!("{{\"ok\":false,\"message\":{}}}", json_escape(&msg)), 2);
+                }
+            };
+            let (words, _, _, _) = note_stats(&body);
+            let (remaining, percent, reached) = goal_progress(words, target);
+            let line = goal_line(words, target, remaining, percent, reached);
+            (format!("{{\"ok\":true,\"words\":{},\"target\":{},\"remaining\":{},\"percent\":{},\"reached\":{},\"message\":{}}}",
+                words, target, remaining, percent, reached, json_escape(&line)), 0)
+        }
+        other => {
+            let msg = format!("flarium-notes: unknown action: {other}");
+            (format!("{{\"ok\":false,\"message\":{}}}", json_escape(&msg)), 2)
+        }
+    }
+}
+
+fn token_matches(a: &str, b: &str) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff = 0u8;
+    for (x, y) in a.bytes().zip(b.bytes()) { diff |= x ^ y; }
+    diff == 0
+}
+
+fn write_http(stream: &mut TcpStream, status: &str, body: &str) {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nConnection: close\r\n\r\n",
+        body.len());
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+    let _ = stream.flush();
+}
+
+fn serve_client(mut stream: TcpStream, token: &str) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut header_end = None;
+    let mut content_length = 0usize;
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if header_end.is_none() {
+                    if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        header_end = Some(pos + 4);
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_lowercase();
+                        for line in head.lines() {
+                            if let Some(v) = line.strip_prefix("content-length:") {
+                                content_length = v.trim().parse().unwrap_or(0);
+                            }
+                        }
+                    }
+                }
+                if let Some(end) = header_end {
+                    if buf.len() >= end + content_length { break; }
+                }
+                if buf.len() > 65536 { break; }
+            }
+            Err(_) => break,
+        }
+    }
+    let Some(end) = header_end else { return; };
+    let head = String::from_utf8_lossy(&buf[..end - 4]).to_string();
+    let first = head.lines().next().unwrap_or("");
+    let mut parts = first.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    if method == "OPTIONS" {
+        write_http(&mut stream, "204 No Content", "");
+        return;
+    }
+    if method != "POST" || path != "/action" {
+        write_http(&mut stream, "404 Not Found", "{\"ok\":false,\"message\":\"not found\"}");
+        return;
+    }
+    let body = String::from_utf8_lossy(&buf[end..end + content_length.min(buf.len().saturating_sub(end))]).to_string();
+    let got = json_field(&body, "token").unwrap_or_default();
+    if !token_matches(&got, token) {
+        write_http(&mut stream, "403 Forbidden", "{\"ok\":false,\"message\":\"bad token\"}");
+        return;
+    }
+    let (response, _) = window_action_response(&body);
+    write_http(&mut stream, "200 OK", &response);
+}
+
+fn make_token() -> String {
+    let mut bytes = [0u8; 16];
+    if let Ok(mut f) = fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut bytes);
+    }
+    let mut out = String::new();
+    for b in bytes { out.push_str(&format!("{:02x}", b)); }
+    if out.chars().all(|c| c == '0') {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        out = format!("{:032x}", nanos ^ (std::process::id() as u128));
+    }
+    out
 }
 
 fn handle_action(raw: &str) -> i32 {
@@ -694,8 +853,17 @@ fn open_window(file_arg: Option<String>) -> i32 {
         eprintln!("flarium-notes: {} has no @FLARIUM_DATA@", src.display());
         return 1;
     }
+    let listener = match TcpListener::bind("127.0.0.1:0") {
+        Ok(l) => l,
+        Err(e) => { eprintln!("flarium-notes: cannot bind local bridge: {e}"); return 1; }
+    };
+    let port = match listener.local_addr() {
+        Ok(a) => a.port(),
+        Err(e) => { eprintln!("flarium-notes: cannot read bridge address: {e}"); return 1; }
+    };
+    let token = make_token();
     let notes = load_notes();
-    let qml = template.replace("@FLARIUM_DATA@", &data_json(&notes, open_file.as_ref()));
+    let qml = template.replace("@FLARIUM_DATA@", &data_json(&notes, open_file.as_ref(), port, &token));
     let home = env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     let xdg = env::var("XDG_DATA_HOME").unwrap_or_else(|_| format!("{home}/.local/share"));
     let pkg = PathBuf::from(xdg).join("plasma/plasmoids").join(PLUGIN);
@@ -713,13 +881,35 @@ fn open_window(file_arg: Option<String>) -> i32 {
         eprintln!("flarium-notes: cannot write metadata: {e}");
         return 1;
     }
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_thread = stop.clone();
+    let token_thread = token.clone();
+    let server = thread::spawn(move || {
+        let _ = listener.set_nonblocking(true);
+        while !stop_thread.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    serve_client(stream, &token_thread);
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    });
     let out = match Command::new("plasmawindowed").arg(PLUGIN).output() {
         Ok(o) => o,
         Err(e) => {
             eprintln!("flarium-notes: cannot start plasmawindowed: {e}");
+            stop.store(true, Ordering::Relaxed);
+            let _ = server.join();
             return 1;
         }
     };
+    stop.store(true, Ordering::Relaxed);
+    let _ = server.join();
     let combined = format!("{}{}",
         String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     for line in combined.lines() {
@@ -1112,26 +1302,21 @@ fn main() {
                 eprintln!("flarium-notes: goal needs a note id or title and a target word count");
                 exit(2);
             }
-            let target: usize = match pos[1].parse() {
-                Ok(n) if n > 0 => n,
-                _ => { eprintln!("flarium-notes: goal target must be a positive whole number of words"); exit(2); }
+            let target = match parse_goal_target(pos[1]) {
+                Ok(n) => n,
+                Err(e) => { eprintln!("flarium-notes: {e}"); exit(2); }
             };
             let notes = load_notes();
             let Some(n) = find_note(&notes, pos[0]) else {
                 eprintln!("flarium-notes: note not found: {}", pos[0]); exit(1);
             };
             let (words, _, _, _) = note_stats(&n.body);
-            let remaining = target.saturating_sub(words);
-            let percent = words.saturating_mul(100) / target;
-            let reached = words >= target;
+            let (remaining, percent, reached) = goal_progress(words, target);
             if json {
                 println!("{{\"id\":{},\"title\":{},\"words\":{},\"target\":{},\"remaining\":{},\"percent\":{},\"reached\":{}}}",
                     json_escape(&n.id), json_escape(&n.title), words, target, remaining, percent, reached);
-            } else if reached {
-                println!("{}: {words}/{target} words ({percent}%) — goal reached{}", n.title,
-                    if words > target { format!(", {} over", words - target) } else { String::new() });
             } else {
-                println!("{}: {words}/{target} words ({percent}%) — {remaining} to go", n.title);
+                println!("{}: {}", n.title, goal_line(words, target, remaining, percent, reached));
             }
             0
         }

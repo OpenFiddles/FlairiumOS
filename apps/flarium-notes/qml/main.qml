@@ -25,6 +25,14 @@ PlasmoidItem {
     property bool trashMode: false
     property bool confirmEmpty: false
     property string tagFilter: ""
+    property bool outlineOpen: false
+    property var outlineHeadings: []
+    property string outlineError: ""
+    property int outlineSeq: 0
+    property string goalTarget: ""
+    property string goalText: ""
+    property string goalError: ""
+    property int goalSeq: 0
 
     function filteredNotes() {
         var all = root.appData.notes || []
@@ -35,6 +43,16 @@ PlasmoidItem {
         return out
     }
 
+    function clearNotePanels() {
+        outlineSeq = outlineSeq + 1
+        outlineOpen = false
+        outlineHeadings = []
+        outlineError = ""
+        goalSeq = goalSeq + 1
+        goalTarget = ""
+        goalText = ""
+        goalError = ""
+    }
     function loadNote(n) {
         fileMode = false
         trashMode = false
@@ -44,6 +62,7 @@ PlasmoidItem {
         noteId = n.id || ""
         noteTitle = n.title || ""
         noteBody = n.body || ""
+        clearNotePanels()
     }
     function loadFile(f) {
         fileMode = true
@@ -54,6 +73,82 @@ PlasmoidItem {
         noteId = ""
         noteTitle = fileName
         noteBody = f.body || ""
+        clearNotePanels()
+    }
+    function openOutline() {
+        var seq = root.outlineSeq + 1
+        root.outlineSeq = seq
+        root.outlineOpen = true
+        root.outlineHeadings = []
+        root.outlineError = ""
+        var port = root.appData.bridgePort
+        if (!port) {
+            root.outlineError = "outline backend is not available"
+            return
+        }
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (seq !== root.outlineSeq) return
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    if (!r.ok) {
+                        root.outlineError = r.message || "outline failed"
+                        return
+                    }
+                    root.outlineHeadings = r.headings || []
+                } catch (e) {
+                    root.outlineError = "outline failed: bad reply from the backend"
+                }
+            } else {
+                root.outlineError = "outline failed: could not reach the backend"
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: root.appData.bridgeToken,
+            action: "outline",
+            body: root.noteBody
+        }))
+    }
+    function requestGoal() {
+        var seq = root.goalSeq + 1
+        root.goalSeq = seq
+        var port = root.appData.bridgePort
+        if (!port) {
+            root.goalError = "goal backend is not available"
+            return
+        }
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            if (seq !== root.goalSeq) return
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    if (!r.ok) {
+                        root.goalError = r.message || "goal failed"
+                        return
+                    }
+                    root.goalError = ""
+                    root.goalText = r.message || ""
+                } catch (e) {
+                    root.goalError = "goal failed: bad reply from the backend"
+                }
+            } else {
+                root.goalError = "goal failed: could not reach the backend"
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: root.appData.bridgeToken,
+            action: "goal",
+            target: root.goalTarget,
+            body: root.noteBody
+        }))
     }
     function send(action, extra) {
         var obj = { action: action }
@@ -392,6 +487,48 @@ PlasmoidItem {
                         onTextChanged: if (activeFocus) root.noteBody = text
                     }
                     RowLayout {
+                        spacing: 8
+                        Text { text: "WORD GOAL"; color: "#f2762e"; font.pixelSize: 11; font.bold: true }
+                        Rectangle {
+                            width: 110; height: 30; radius: 4
+                            color: "#fff7ed"; border.color: "#a9ddf5"; border.width: 1
+                            TextInput {
+                                id: goalTargetInput
+                                anchors.fill: parent
+                                anchors.leftMargin: 6; anchors.rightMargin: 6
+                                verticalAlignment: TextInput.AlignVCenter
+                                text: root.goalTarget
+                                color: "#0f2b3d"; font.pixelSize: 12
+                                selectByMouse: true
+                                onTextChanged: if (activeFocus) root.goalTarget = text
+                            }
+                        }
+                        Rectangle {
+                            width: 70; height: 30; radius: 4; color: "#f2762e"
+                            Text { anchors.centerIn: parent; text: "GOAL"; color: "#0f2b3d"; font.bold: true; font.pixelSize: 11 }
+                            MouseArea { anchors.fill: parent; onClicked: root.requestGoal() }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.goalText !== ""
+                            text: root.goalText
+                            color: "#14364e"; font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Text {
+                        visible: root.goalError !== ""
+                        Layout.fillWidth: true
+                        text: root.goalError
+                        color: "#5a1f1f"; font.pixelSize: 12; font.bold: true
+                        wrapMode: Text.Wrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Word goal is not stored \u2014 enter a target each time."
+                        color: "#4f6f82"; font.pixelSize: 10
+                    }
+                    RowLayout {
                         spacing: 10
                         Rectangle {
                             visible: root.fileMode
@@ -423,8 +560,73 @@ PlasmoidItem {
                             Text { anchors.centerIn: parent; text: "TRASH"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; onClicked: if (root.noteId !== "") root.send("delete", { id: root.noteId }) }
                         }
+                        Rectangle {
+                            width: 110; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "OUTLINE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: root.openOutline() }
+                        }
                         Item { Layout.fillWidth: true }
                         Text { text: "Flair Notes"; color: "#b9d2e0"; font.pixelSize: 12 }
+                    }
+                }
+
+                // Outline panel: scrollable headings for the editor text,
+                // indented by level with 1-based line numbers. Closed when
+                // the selection moves so it never shows another note.
+                Rectangle {
+                    visible: root.outlineOpen && !root.trashMode
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 18
+                    anchors.topMargin: 20
+                    anchors.bottomMargin: 18
+                    width: 250
+                    radius: 6
+                    color: "#14364e"
+                    border.color: "#ffb27a"
+                    border.width: 1
+                    z: 2
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "OUTLINE"; color: "#ffb27a"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2 }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                width: 54; height: 24; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "CLOSE"; color: "#fff7ed"; font.pixelSize: 10; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.outlineOpen = false }
+                            }
+                        }
+                        ListView {
+                            visible: root.outlineHeadings.length > 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 4
+                            model: root.outlineHeadings
+                            delegate: Text {
+                                width: ListView.view.width
+                                text: modelData.text + "  (line " + modelData.line + ")"
+                                leftPadding: Math.max(0, (modelData.level - 1) * 12)
+                                color: "#fff7ed"
+                                font.pixelSize: 12
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        Text {
+                            visible: root.outlineHeadings.length === 0
+                            Layout.fillWidth: true
+                            text: root.outlineError !== ""
+                                ? root.outlineError
+                                : "No headings yet (add a line starting with # )"
+                            color: root.outlineError !== "" ? "#ffb27a" : "#a9ddf5"
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                        }
                     }
                 }
             }
