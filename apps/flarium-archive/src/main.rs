@@ -686,6 +686,80 @@ fn diff_archives(old: &str, new: &str, json: bool) -> Result<bool, String> {
     Ok(identical)
 }
 
+/// Find identical content stored more than once in one archive, by real
+/// SHA-256 (same hashing rules as `checksums`). Read-only: nothing is
+/// extracted or removed, it only reports. Wasted bytes count every copy
+/// past the first, so keeping one copy would free that much unpacked
+/// space (the packed archive may compress duplicates away already, so
+/// this is unpacked waste, said plainly). Entries that cannot be hashed
+/// (folders, links, zip/7z duplicate names) are counted and disclosed,
+/// never guessed into a group. Empty files do group together, with
+/// zero waste. Finding duplicates is a report, not an error: exit 0.
+fn duplicates(archive: &str, json: bool) -> Result<(), String> {
+    let (_, _, rows) = checksum_rows(archive)?;
+    let hashed = rows.iter().filter(|r| r.sha.is_some()).count();
+    let not_hashed = rows.len() - hashed;
+    // Group hashed rows by hash, keeping first-seen order for now.
+    let mut groups: Vec<(String, Option<u64>, Vec<String>)> = Vec::new();
+    for r in &rows {
+        if let Some(sha) = &r.sha {
+            match groups.iter_mut().find(|(g, _, _)| g == sha) {
+                Some((_, _, names)) => names.push(r.name.clone()),
+                None => groups.push((sha.clone(), r.size, vec![r.name.clone()])),
+            }
+        }
+    }
+    let mut groups: Vec<_> = groups.into_iter().filter(|(_, _, n)| n.len() > 1).collect();
+    for (_, _, names) in &mut groups { names.sort(); }
+    let wasted = |size: Option<u64>, copies: usize| size.map(|v| v * (copies as u64 - 1));
+    groups.sort_by(|a, b| {
+        wasted(b.1, b.2.len()).unwrap_or(0).cmp(&wasted(a.1, a.2.len()).unwrap_or(0))
+            .then_with(|| a.2[0].cmp(&b.2[0]))
+    });
+    let extra: usize = groups.iter().map(|(_, _, n)| n.len() - 1).sum();
+    let total_wasted: u64 = groups.iter().filter_map(|(_, s, n)| wasted(*s, n.len())).sum();
+    let waste_unknown = groups.iter().any(|(_, s, _)| s.is_none());
+    if json {
+        let mut out = format!("{{\"archive\":{},\"entries\":{},\"hashed\":{},\"not_hashed\":{},\"duplicate_groups\":{},\"extra_copies\":{},\"wasted_bytes\":{},\"waste_unknown\":{},\"groups\":[",
+            json_escape(archive), rows.len(), hashed, not_hashed, groups.len(), extra, total_wasted, waste_unknown);
+        for (i, (sha, size, names)) in groups.iter().enumerate() {
+            if i > 0 { out.push(','); }
+            out.push_str(&format!("{{\"sha256\":{},\"size\":{},\"copies\":{},\"wasted_bytes\":{},\"names\":[{}]}}",
+                json_escape(sha),
+                size.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                names.len(),
+                wasted(*size, names.len()).map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+                names.iter().map(|n| json_escape(n)).collect::<Vec<_>>().join(",")));
+        }
+        out.push_str("]}");
+        println!("{out}");
+        return Ok(());
+    }
+    println!("# duplicates in {archive}");
+    for (_, size, names) in &groups {
+        let each = size.map(|v| format!(", {} each", human(v))).unwrap_or_default();
+        let waste = wasted(*size, names.len())
+            .map(|v| format!(", {} wasted", human(v)))
+            .unwrap_or_else(|| ", wasted unknown (no recorded size)".into());
+        println!("= {} ({} copies{each}{waste})", names[0], names.len());
+        for n in &names[1..] { println!("  = {n}"); }
+    }
+    if groups.is_empty() {
+        println!("# no duplicate content: {hashed} hashed files all differ; nothing was extracted or removed");
+    } else {
+        println!("# {} duplicate {}, {extra} extra {}, {} unpacked wasted if one copy of each is kept; nothing was extracted or removed",
+            groups.len(), if groups.len() == 1 { "group" } else { "groups" },
+            if extra == 1 { "copy" } else { "copies" }, human(total_wasted));
+        if waste_unknown {
+            println!("# some groups have no recorded size, so the wasted total is a floor, not exact");
+        }
+    }
+    if not_hashed > 0 {
+        println!("# {not_hashed} entries were not hashed (folders, links, or duplicate names) and cannot be checked for duplicates");
+    }
+    Ok(())
+}
+
 struct CardRow { name: String, sha: Option<String>, note: String }
 
 fn is_sha256(s: &str) -> bool {
@@ -1759,6 +1833,7 @@ usage: flarium-archive [--window [archive]]\n\
        flarium-archive checksums <archive> [--json]\n\
        flarium-archive verify <archive> <card> [--json]\n\
        flarium-archive diff <old-archive> <new-archive> [--json]\n\
+       flarium-archive duplicates <archive> [--json]\n\
        flarium-archive split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]\n\
        flarium-archive join <card.split.json> [--out <path>] [--json]\n\
        flarium-archive extract <archive> [dest]\n\
@@ -2036,6 +2111,20 @@ fn main() {
                 match diff_archives(positional[0], positional[1], json) {
                     Ok(true) => 0,
                     Ok(false) => 1,
+                    Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
+                }
+            }
+        },
+        Some("duplicates") => {
+            let json = args.iter().any(|a| a == "--json");
+            let positional: Vec<&String> = args[1..].iter().filter(|a| *a != "--json").collect();
+            if args[1..].iter().any(|a| a.starts_with("--") && *a != "--json") {
+                eprintln!("flarium-archive: duplicates takes --json only"); 2
+            } else if positional.len() != 1 {
+                eprintln!("flarium-archive: duplicates needs one archive"); 2
+            } else {
+                match duplicates(positional[0], json) {
+                    Ok(()) => 0,
                     Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
                 }
             }

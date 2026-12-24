@@ -785,6 +785,13 @@ SHA-256, nothing extracted; same-size edits are caught by hash,
 folders/links and zip/7z duplicate names compare by kind/size and
 the summary says how many compared that way, tar duplicates compare
 per occurrence, identical exits 0 and any difference exits 1),
+`duplicates <archive> [--json]` (read-only twin hunt inside one archive:
+identical content under different names grouped by real SHA-256, with
+unpacked wasted bytes if one copy of each were kept -- the packed file
+may already compress twins away, so waste is unpacked, said plainly;
+empty files group at zero waste, folders/links and zip/7z duplicate
+names are counted as not hashed and never guessed into a group, and
+finding twins is a report that exits 0, nothing extracted or removed),
 `split <archive> --size <bytes|KB|MB|GB> [--out <dir>] [--json]` (split
 for a small USB stick: numbered `.part001` pieces plus a
 `.split.json` rejoin card carrying per-part and whole-archive SHA-256;
