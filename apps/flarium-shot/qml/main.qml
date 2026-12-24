@@ -546,12 +546,31 @@ PlasmoidItem {
                                 color: root.selectedShot === index ? "#2a5a7a" : "#1d4a66"
                                 border.color: root.selectedShot === index ? "#ffb27a" : "#a9ddf5"
                                 border.width: root.selectedShot === index ? 2 : 1
-                                Text {
+                                Column {
                                     anchors.fill: parent; anchors.margins: 6
-                                    verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideMiddle
-                                    text: modelData.name
-                                    color: "#fff7ed"; font.pixelSize: 11
+                                    spacing: 2
+                                    Text {
+                                        width: parent.width
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideMiddle
+                                        text: modelData.name
+                                        color: "#fff7ed"; font.pixelSize: 11
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                        // Counted from chunk headers only;
+                                        // contents are never read or shown.
+                                        text: (modelData.metadataChunks === null || modelData.metadataChunks === undefined)
+                                            ? "metadata unknown"
+                                            : modelData.metadataChunks === 0
+                                                ? "already clean"
+                                                : modelData.metadataChunks + " metadata chunk"
+                                                  + (modelData.metadataChunks === 1 ? "" : "s")
+                                                  + " \u00b7 CLEAN strips"
+                                        color: "#a9ddf5"; font.pixelSize: 10
+                                    }
                                 }
                                 MouseArea { anchors.fill: parent; onClicked: { root.discardArmed = false; root.selectedShot = index } }
                             }

@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use crate::png::crc32;
@@ -85,6 +86,61 @@ pub fn clean_png(data: &[u8]) -> Result<Cleaned, String> {
         return Err("incomplete PNG (needs IHDR, IDAT and IEND)".into());
     }
     Ok(Cleaned { bytes: out, removed, removed_bytes })
+}
+
+/// Filmstrip hint: how many metadata chunks CLEAN would strip, counted
+/// by walking chunk headers only (bodies are skipped with seek, never
+/// read, so contents cannot leak and big shots stay cheap). `None`
+/// means unknown: unreadable, not a PNG, truncated, trailing data, or
+/// an unknown critical chunk clean would refuse. Checksums are not
+/// verified here -- CLEAN itself still verifies before writing.
+pub fn metadata_hint(path: &Path) -> Option<usize> {
+    let mut f = fs::File::open(path).ok()?;
+    let file_len = f.metadata().ok()?.len();
+    let mut sig = [0u8; 8];
+    f.read_exact(&mut sig).ok()?;
+    if &sig != SIGNATURE {
+        return None;
+    }
+    let (mut seen_ihdr, mut seen_idat, mut seen_iend) = (false, false, false);
+    let mut count = 0usize;
+    let mut pos = 8u64;
+    while pos < file_len {
+        if seen_iend || pos + 12 > file_len {
+            return None;
+        }
+        f.seek(SeekFrom::Start(pos)).ok()?;
+        let mut head = [0u8; 8];
+        f.read_exact(&mut head).ok()?;
+        let len = u32::from_be_bytes(head[..4].try_into().unwrap()) as u64;
+        let kind: &[u8; 4] = head[4..8].try_into().unwrap();
+        let end = pos.checked_add(12)?.checked_add(len)?;
+        if end > file_len {
+            return None;
+        }
+        if !seen_ihdr && kind != b"IHDR" {
+            return None;
+        }
+        match kind {
+            b"IHDR" => seen_ihdr = true,
+            b"IDAT" => seen_idat = true,
+            b"IEND" => seen_iend = true,
+            _ => {}
+        }
+        if KEEP.contains(&kind) {
+            // Rendering chunk: kept, not counted.
+        } else if kind[0].is_ascii_uppercase() {
+            return None;
+        } else {
+            count += 1;
+        }
+        pos = end;
+    }
+    if seen_ihdr && seen_idat && seen_iend {
+        Some(count)
+    } else {
+        None
+    }
 }
 
 pub fn default_clean_out(input: &Path) -> PathBuf {

@@ -738,7 +738,12 @@ data, and unknown critical chunks are refused. The window offers the
 same clean as a CLEAN button beside the filmstrip: it cleans the
 selected shot into `-clean.png` through the same code, only for shots
 in the shots directory or opened with the window, and the status line
-names the removed chunk kinds and counts, never their contents.
+names the removed chunk kinds and counts, never their contents. Each
+filmstrip card also shows the count before you tap: "N metadata chunks
+· CLEAN strips", "already clean", or "metadata unknown" for a file the
+header walk cannot vouch for. The hint walks chunk headers only
+(bodies skipped, contents never read); CLEAN itself still verifies
+checksums before writing anything.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the

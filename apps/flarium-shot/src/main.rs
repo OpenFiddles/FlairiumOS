@@ -392,7 +392,11 @@ fn shots_json(opened: Option<&Path>) -> String {
     for (i, p) in files.iter().take(24).enumerate() {
         if i > 0 { s.push(','); }
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("shot.png");
-        s.push_str(&format!("{{\"name\":{},\"path\":{}}}", json_escape(name), json_escape(&p.display().to_string())));
+        let hint = match clean::metadata_hint(p) {
+            Some(n) => n.to_string(),
+            None => "null".to_string(),
+        };
+        s.push_str(&format!("{{\"name\":{},\"path\":{},\"metadataChunks\":{}}}", json_escape(name), json_escape(&p.display().to_string()), hint));
     }
     s.push(']');
     s
