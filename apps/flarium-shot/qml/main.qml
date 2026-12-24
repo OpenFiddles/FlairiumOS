@@ -220,6 +220,49 @@ PlasmoidItem {
         }))
     }
 
+    // Clean strips metadata into a new -clean.png beside the selected
+    // shot through the same backend action as the CLI. The original
+    // is never touched and removed contents are never shown.
+    function cleanSelected() {
+        if (root.busy) return
+        var path = root.currentPath()
+        var name = root.currentName()
+        if (path === "") {
+            root.setStatus(false, "Pick a shot from the filmstrip first.")
+            return
+        }
+        var port = root.appData.bridgePort
+        if (!port) {
+            root.setStatus(false, "Shot backend is not available.")
+            return
+        }
+        root.busy = true
+        root.setStatus(true, "Working: stripping metadata from " + name + " (original untouched)...")
+        var xhr = new XMLHttpRequest()
+        xhr.open("POST", "http://127.0.0.1:" + port + "/action")
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return
+            root.busy = false
+            if (xhr.status === 200) {
+                try {
+                    var r = JSON.parse(xhr.responseText)
+                    root.setStatus(!!r.ok, r.message || (r.ok ? "Clean copy saved." : "Clean failed."))
+                    root.applyShots(r)
+                } catch (e) {
+                    root.setStatus(false, "Clean failed: bad reply from the backend")
+                }
+            } else {
+                root.setStatus(false, "Clean failed: could not reach the backend (HTTP " + xhr.status + ")")
+            }
+        }
+        xhr.send(JSON.stringify({
+            token: root.appData.bridgeToken,
+            action: "clean",
+            input: path
+        }))
+    }
+
     function removeBox(i) {
         var list = root.boxes.slice()
         list.splice(i, 1)
@@ -472,6 +515,12 @@ PlasmoidItem {
                                 color: "#ff8a7a"; border.color: "#fff7ed"
                                 Text { anchors.centerIn: parent; text: root.discardArmed ? "CONFIRM DISCARD" : "DISCARD"; color: "#0f2b3d"; font.pixelSize: 11; font.bold: true }
                                 MouseArea { anchors.fill: parent; onClicked: root.discardSelected() }
+                            }
+                            Rectangle {
+                                width: 96; height: 26; radius: 13
+                                color: root.busy ? "#14364e" : "#a9ddf5"; border.color: "#fff7ed"
+                                Text { anchors.centerIn: parent; text: "CLEAN"; color: root.busy ? "#b9d2e0" : "#0f2b3d"; font.pixelSize: 11; font.bold: true }
+                                MouseArea { anchors.fill: parent; enabled: !root.busy; onClicked: root.cleanSelected() }
                             }
                             Rectangle {
                                 width: 96; height: 26; radius: 13

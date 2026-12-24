@@ -579,6 +579,38 @@ fn action_response(raw: &str, opened: Option<&Path>) -> (String, i32) {
                 }
             };
         }
+        "clean" => {
+            let input = json_field(raw, "input").unwrap_or_default();
+            if input.is_empty() {
+                (false, "flarium-shot: clean needs an input path".into(), String::new())
+            } else {
+                let path = Path::new(&input);
+                match allowed_input(path, opened) {
+                    Err(e) => (false, format!("flarium-shot: {e}"), String::new()),
+                    Ok(_) => match clean::clean_to_default(path) {
+                        Ok(done) => {
+                            let total: usize = done.removed.values().sum();
+                            let message = if total == 0 {
+                                format!("already clean: no metadata chunks -> {} (original untouched)", done.out.display())
+                            } else {
+                                let kinds: Vec<String> = done.removed.iter()
+                                    .map(|(k, n)| format!("{k} x{n}")).collect();
+                                format!(
+                                    "cleaned {} metadata chunk{} ({}, {} bytes) -> {} (pixels unchanged, original untouched)",
+                                    total,
+                                    if total == 1 { "" } else { "s" },
+                                    kinds.join(", "),
+                                    done.removed_bytes,
+                                    done.out.display()
+                                )
+                            };
+                            (true, message, done.out.display().to_string())
+                        }
+                        Err(e) => (false, format!("flarium-shot: {e}"), String::new()),
+                    },
+                }
+            }
+        }
         "refresh" => (true, "Shots refreshed.".into(), String::new()),
         other => (false, format!("flarium-shot: unknown action: {other}"), String::new()),
     };

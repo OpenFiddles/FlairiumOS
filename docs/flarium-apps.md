@@ -729,8 +729,11 @@ the file do not travel with the picture. Only chunks needed to render
 the same picture are kept, pixels are byte-for-byte the same image
 data, removed contents are never echoed (kinds and counts only), the
 original is untouched, and overwrite, corrupt checksums, trailing
-data, and unknown critical chunks are refused. The window does not
-offer clean yet — CLI first, same as frame.
+data, and unknown critical chunks are refused. The window offers the
+same clean as a CLEAN button beside the filmstrip: it cleans the
+selected shot into `-clean.png` through the same code, only for shots
+in the shots directory or opened with the window, and the status line
+names the removed chunk kinds and counts, never their contents.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the

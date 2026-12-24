@@ -92,6 +92,27 @@ pub fn default_clean_out(input: &Path) -> PathBuf {
     input.with_file_name(format!("{stem}-clean.png"))
 }
 
+pub struct CleanDone {
+    pub out: PathBuf,
+    pub removed: BTreeMap<String, usize>,
+    pub removed_bytes: usize,
+}
+
+/// Window path: clean into the default `-clean.png` beside the shot,
+/// same rules as the CLI. The original is never written.
+pub fn clean_to_default(input: &Path) -> Result<CleanDone, String> {
+    let out = default_clean_out(input);
+    let data = fs::read(input)
+        .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+    let cleaned = clean_png(&data)?;
+    if let Some(parent) = out.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::write(&out, &cleaned.bytes)
+        .map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    Ok(CleanDone { out, removed: cleaned.removed, removed_bytes: cleaned.removed_bytes })
+}
+
 /// `flarium-shot clean <in.png> [out.png] [--json]`
 pub fn cmd_clean(args: &[String]) -> i32 {
     let mut json = false;
