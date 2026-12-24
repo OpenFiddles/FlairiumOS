@@ -574,7 +574,10 @@ says exactly that. It never opens a port — opening one can reset a
 board — and an entry that is not a character device is named not
 usable, never dressed up as a port. `--json` prints the same rows
 with `count`, `usable`, and `opened: false`. Extra words exit 2; an
-unreadable device directory exits 1. Honest limit: permission bits
+unreadable device directory exits 1. The Settings window has a
+read-only Maker Ports page showing the same rows (first 12 ports,
+hidden count named) with a Refresh button and no open/connect
+control. Honest limit: permission bits
 are not a promise your user is in the right group, and no board was
 talked to — that proof is still owed on real hardware.
 

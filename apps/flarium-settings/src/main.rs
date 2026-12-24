@@ -908,6 +908,33 @@ fn port_access(mode: Option<u32>) -> String {
     if parts.is_empty() { "nobody has read/write access".into() } else { parts.join(", ") }
 }
 
+// The same rows as plain text for the Settings window Maker Ports
+// page. Read-only like the CLI (never opens a port); capped so a hub
+// full of boards cannot push the page off screen, hidden count named.
+fn ports_text() -> String {
+    let rows = match maker_ports() {
+        Some(r) => r,
+        None => return "Cannot read the device directory, so Settings cannot tell which maker ports exist.".into(),
+    };
+    if rows.is_empty() {
+        return "No maker ports found -- plug in a board and it should appear as /dev/ttyACM0 or /dev/ttyUSB0 (EmberKen builds CDC-ACM and the common USB-serial bridges in, no extra driver hunt).".into();
+    }
+    let usable = rows.iter().filter(|r| r.is_char).count();
+    let mut out = format!("{} found, {usable} usable", rows.len());
+    for r in rows.iter().take(12) {
+        let what = if r.kind == "acm" { "USB serial board (CDC-ACM)" }
+                   else { "USB serial bridge (dongle/board)" };
+        let state = if r.is_char { what } else { "not a character device -- not a usable port" };
+        out.push_str(&format!("\n{} -- {state}; {}",
+                              dev_dir().join(&r.name).display(), port_access(r.mode)));
+    }
+    if rows.len() > 12 {
+        out.push_str(&format!("\n... and {} more (flarium-settings ports lists every one)",
+                              rows.len() - 12));
+    }
+    out
+}
+
 fn cmd_ports(json: bool) -> i32 {
     let rows = match maker_ports() {
         Some(r) => r,

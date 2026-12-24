@@ -40,6 +40,7 @@ PlasmoidItem {
         if (action === "updates") return "checking for updates"
         if (action === "wallpaper") return "applying the Flarium wallpaper"
         if (action === "usb-power") return "reading USB power (read-only)"
+        if (action === "ports") return "reading maker ports (read-only, opening nothing)"
         if (action === "refresh") return "refreshing values"
         if (action === "about") return "reading build information"
         return action
@@ -73,6 +74,7 @@ PlasmoidItem {
             else if (a === "appearance") root.page = "appearance"
             else if (a === "charge-limit" || a === "quiet-hours") root.page = "battery"
             else if (a === "usb-power") root.page = "usb"
+            else if (a === "ports") root.page = "ports"
             else if (a === "text-size" || a === "cursor-size") root.page = "accessibility"
             root.runAction(a, v)
         }
@@ -89,6 +91,7 @@ PlasmoidItem {
             else if (a2 === "appearance") root.page = "appearance"
             else if (a2 === "charge-limit" || a2 === "quiet-hours") root.page = "battery"
             else if (a2 === "usb-power") root.page = "usb"
+            else if (a2 === "ports") root.page = "ports"
             else if (a2 === "text-size" || a2 === "cursor-size") root.page = "accessibility"
             root.runAction(a2, v2)
         }
@@ -134,6 +137,7 @@ PlasmoidItem {
                         quietHours: r.quietHours || old.quietHours,
                         chargeLimit: r.chargeLimit || old.chargeLimit,
                         usbPower: r.usbPower || old.usbPower,
+                        makerPorts: r.makerPorts || old.makerPorts,
                         profile: r.profile || old.profile,
                         about: r.about || old.about,
                         wallpaper: r.wallpaper || old.wallpaper,
@@ -198,6 +202,7 @@ PlasmoidItem {
                             { id: "night", label: "Night Light" },
                             { id: "battery", label: "Battery" },
                             { id: "usb", label: "USB Power" },
+                            { id: "ports", label: "Maker Ports" },
                             { id: "accessibility", label: "Accessibility" },
                             { id: "updates", label: "Updates" },
                             { id: "wallpaper", label: "Wallpaper" },
@@ -253,6 +258,7 @@ PlasmoidItem {
                             : root.page === "night" ? "Night Light"
                             : root.page === "battery" ? "Battery"
                             : root.page === "usb" ? "USB Power"
+                            : root.page === "ports" ? "Maker Ports"
                             : root.page === "accessibility" ? "Accessibility"
                             : root.page === "about" ? "About" : "Settings"
                         color: "#ffb27a"; font.pixelSize: 28; font.bold: true
@@ -454,6 +460,27 @@ PlasmoidItem {
                             color: "#1d4a66"; border.color: "#a9ddf5"
                             Text { anchors.centerIn: parent; text: "REFRESH"; color: "#fff7ed"; font.bold: true }
                             MouseArea { anchors.fill: parent; onClicked: root.runAction("usb-power", "") }
+                        }
+                    }
+
+                    // Maker Ports page: read-only ttyACM/ttyUSB rows,
+                    // the same words `flarium-settings ports` prints.
+                    // Nothing is opened -- opening can reset a board.
+                    ColumnLayout {
+                        visible: root.page === "ports"
+                        spacing: 10
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.appData.makerPorts
+                            color: "#fff7ed"; font.pixelSize: 13; font.family: "monospace"
+                            wrapMode: Text.WordWrap
+                        }
+                        Text { text: "Read-only: this page opens nothing, because opening a port can reset a board. Access above is the permission bits, not a promise your user is in the right group. Plug a board in, then refresh."; color: "#b9d2e0"; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        Rectangle {
+                            width: 170; height: 42; radius: 6
+                            color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "REFRESH"; color: "#fff7ed"; font.bold: true }
+                            MouseArea { anchors.fill: parent; onClicked: root.runAction("ports", "") }
                         }
                     }
 
