@@ -43,6 +43,7 @@ The Rust backend owns the notes store under
 `search <text>`, `replace <old> <new> [--write] [--json]`,
 `stats [id|title] [--json]`, `goal <id|title> <target-words> [--json]`,
 `outline <id|title> [--json]`, `tags [tag] [--json]`,
+`links [id|title] [--json]`,
 `--window [file]`, `open <file>`.
 `replace` finds the exact text `<old>` across every live note and
 previews the change without writing; `--write` rewrites the notes that
@@ -90,6 +91,16 @@ plain "+N more" line when there are more); tapping a tag filters the
 note list to that tag, tapping it again clears, and each note's
 subtitle lists its own tags. With no tags it says so and how to
 start one.
+`links [id|title] [--json]` is a read-only [[Title]] link index:
+`[[Title]]` and `[[Title|label]]` in a body link that live note
+(case-insensitive title match); links inside fenced code blocks
+never count and repeats count once. With a note it lists that
+note's outgoing links plus its "linked from" backlinks; with no
+argument it lists every link in the notebook with a broken count.
+A target with no live note is broken and named, a target shared by
+several live notes is ambiguous with all matches named — neither
+is guessed or hidden. Nothing is stored; trashed notes stay out
+both ways and `--json` counts them as `skippedTrash`.
 `goal <id|title> <target-words> [--json]` reports word-goal progress
 for one live note — words so far, target, remaining, floored percent
 (never capped, so 150/100 reads 150%) and whether it is reached. It is
