@@ -2,6 +2,7 @@
 //! Captures X11 directly over the X11 wire protocol and Wayland through the
 //! xdg-desktop-portal Screenshot API (D-Bus). Std-only Rust + QML window.
 mod annotate;
+mod clean;
 mod compare;
 mod crop;
 mod discard;
@@ -175,6 +176,7 @@ usage: flarium-shot [--window]\n\
        flarium-shot compare <before.png> <after.png> [out.png]\n\
        flarium-shot sheet <in.png> <in.png>... [--cols <n>] [--cell <px>] [--out <out.png>]\n\
        flarium-shot resize <in.png> <width|WxH> [out.png] [--allow-larger] [--json]\n\
+       flarium-shot clean <in.png> [out.png] [--json]   (strip metadata before sharing)\n\
        flarium-shot --version\n\
 X11 region: drag on the screen, or set FLARIUM_SHOT_REGION=x,y,w,h.\n\
 Wayland: uses the xdg-desktop-portal Screenshot dialog.");
@@ -878,6 +880,7 @@ fn main() {
         },
         Some("sheet") => sheet::cmd_sheet(&args[1..]),
         Some("resize") => resize::cmd_resize(&args[1..]),
+        Some("clean") => clean::cmd_clean(&args[1..]),
         Some("list") => {
             for p in recent() { println!("{}", p.display()); }
             println!("Note: list shows only shots still in the folder.");

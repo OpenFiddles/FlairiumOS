@@ -711,6 +711,15 @@ and a BUILD SHEET button to rebuild. The sheet goes where the CLI puts
 it, `-sheet.png` beside the first shot, and never overwrites an
 original. BACK returns to the camera face and keeps the filmstrip
 selection where it was.
+`clean <in.png> [out.png] [--json]` strips metadata chunks (text,
+EXIF, time, and other non-rendering ancillary chunks) into a new
+`-clean.png` before sharing, so paths/software/timestamps hidden in
+the file do not travel with the picture. Only chunks needed to render
+the same picture are kept, pixels are byte-for-byte the same image
+data, removed contents are never echoed (kinds and counts only), the
+original is untouched, and overwrite, corrupt checksums, trailing
+data, and unknown critical chunks are refused. The window does not
+offer clean yet — CLI first, same as frame.
 `frame <in.png> [pad] [out.png]` pads a shot with a solid baby-sky
 `#a9ddf5` border for sharing into a new `-framed.png`, original
 untouched, overwrite refused; pad defaults to a twentieth of the
