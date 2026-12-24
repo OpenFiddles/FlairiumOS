@@ -68,6 +68,22 @@ fn outgoing_json(notes: &[Note], n: &Note) -> String {
     s
 }
 
+/// Window rows for one note: same outgoing JSON as the CLI.
+pub fn window_links_json(notes: &[Note], n: &Note) -> String {
+    outgoing_json(notes, n)
+}
+
+/// Window backlinks for one note: same rows as the CLI.
+pub fn window_backlinks_json(notes: &[Note], n: &Note) -> String {
+    let mut s = String::from("[");
+    for (i, b) in backlinks(notes, n).iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push_str(&note_json(b));
+    }
+    s.push(']');
+    s
+}
+
 fn backlinks<'a>(notes: &'a [Note], n: &Note) -> Vec<&'a Note> {
     notes.iter().filter(|src| src.id != n.id
         && note_links(&src.body).iter().any(|t| t.eq_ignore_ascii_case(&n.title)))

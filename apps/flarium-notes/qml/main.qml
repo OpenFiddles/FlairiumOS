@@ -33,6 +33,7 @@ PlasmoidItem {
     property string goalText: ""
     property string goalError: ""
     property int goalSeq: 0
+    property bool linksOpen: false
 
     function filteredNotes() {
         var all = root.appData.notes || []
@@ -52,6 +53,18 @@ PlasmoidItem {
         goalTarget = ""
         goalText = ""
         goalError = ""
+        linksOpen = false
+    }
+    function currentNote() {
+        var all = root.appData.notes || []
+        for (var i = 0; i < all.length; i++)
+            if (all[i].id === root.noteId) return all[i]
+        return null
+    }
+    function openNoteById(id) {
+        var all = root.appData.notes || []
+        for (var i = 0; i < all.length; i++)
+            if (all[i].id === id) { root.loadNote(all[i]); return }
     }
     function loadNote(n) {
         fileMode = false
@@ -79,6 +92,7 @@ PlasmoidItem {
         var seq = root.outlineSeq + 1
         root.outlineSeq = seq
         root.outlineOpen = true
+        root.linksOpen = false
         root.outlineHeadings = []
         root.outlineError = ""
         var port = root.appData.bridgePort
@@ -565,6 +579,12 @@ PlasmoidItem {
                             Text { anchors.centerIn: parent; text: "OUTLINE"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
                             MouseArea { anchors.fill: parent; onClicked: root.openOutline() }
                         }
+                        Rectangle {
+                            visible: !root.fileMode
+                            width: 110; height: 38; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                            Text { anchors.centerIn: parent; text: "LINKS"; color: "#fff7ed"; font.bold: true; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; onClicked: { root.linksOpen = !root.linksOpen; if (root.linksOpen) root.outlineOpen = false } }
+                        }
                         Item { Layout.fillWidth: true }
                         Text { text: "Flair Notes"; color: "#b9d2e0"; font.pixelSize: 12 }
                     }
@@ -627,6 +647,101 @@ PlasmoidItem {
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
                         }
+                    }
+                }
+
+                // Links panel: outgoing [[Title]] + backlinks for the open
+                // note, from saved bodies (same rows as `links --json`).
+                // Broken/ambiguous are named, never guessed; tapping an
+                // ok target or a backlink opens that note.
+                Rectangle {
+                    visible: root.linksOpen && !root.trashMode && !root.fileMode
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 18
+                    anchors.topMargin: 20
+                    anchors.bottomMargin: 18
+                    width: 250
+                    radius: 6
+                    color: "#14364e"
+                    border.color: "#ffb27a"
+                    border.width: 1
+                    z: 2
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { text: "LINKS"; color: "#ffb27a"; font.pixelSize: 12; font.bold: true; font.letterSpacing: 2 }
+                            Item { Layout.fillWidth: true }
+                            Rectangle {
+                                width: 54; height: 24; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                                Text { anchors.centerIn: parent; text: "CLOSE"; color: "#fff7ed"; font.pixelSize: 10; font.bold: true }
+                                MouseArea { anchors.fill: parent; onClicked: root.linksOpen = false }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "From saved notes \u2014 SAVE, then reopen to refresh."
+                            color: "#a9ddf5"; font.pixelSize: 10; wrapMode: Text.Wrap
+                        }
+                        Text { text: "LINKS TO"; color: "#ffb27a"; font.pixelSize: 11; font.bold: true }
+                        Text {
+                            visible: !root.currentNote() || (root.currentNote().links || []).length === 0
+                            Layout.fillWidth: true
+                            text: "Nowhere yet (write [[Title]] to link a note)"
+                            color: "#a9ddf5"; font.pixelSize: 12; wrapMode: Text.Wrap
+                        }
+                        Repeater {
+                            model: root.currentNote() ? (root.currentNote().links || []) : []
+                            delegate: ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "[[" + modelData.target + "]]"
+                                        + (modelData.status === "broken" ? " \u00b7 broken (no live note with that title)"
+                                        : modelData.status === "ambiguous" ? " \u00b7 ambiguous (" + modelData.notes.length + " notes share that title), tap one:"
+                                        : " \u00b7 tap to open")
+                                    color: modelData.status === "ok" ? "#fff7ed" : "#ffb27a"
+                                    font.pixelSize: 12; wrapMode: Text.Wrap
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        enabled: modelData.status === "ok"
+                                        onClicked: root.openNoteById(modelData.notes[0].id)
+                                    }
+                                }
+                                Repeater {
+                                    model: modelData.status === "ambiguous" ? modelData.notes : []
+                                    delegate: Text {
+                                        Layout.fillWidth: true
+                                        leftPadding: 14
+                                        text: "\u2192 " + modelData.title
+                                        color: "#a9ddf5"; font.pixelSize: 12; wrapMode: Text.Wrap
+                                        MouseArea { anchors.fill: parent; onClicked: root.openNoteById(modelData.id) }
+                                    }
+                                }
+                            }
+                        }
+                        Text { text: "LINKED FROM"; color: "#ffb27a"; font.pixelSize: 11; font.bold: true }
+                        Text {
+                            visible: !root.currentNote() || (root.currentNote().backlinks || []).length === 0
+                            Layout.fillWidth: true
+                            text: "Nobody yet"
+                            color: "#a9ddf5"; font.pixelSize: 12; wrapMode: Text.Wrap
+                        }
+                        Repeater {
+                            model: root.currentNote() ? (root.currentNote().backlinks || []) : []
+                            delegate: Text {
+                                Layout.fillWidth: true
+                                text: "\u2192 " + modelData.title
+                                color: "#fff7ed"; font.pixelSize: 12; wrapMode: Text.Wrap
+                                MouseArea { anchors.fill: parent; onClicked: root.openNoteById(modelData.id) }
+                            }
+                        }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }

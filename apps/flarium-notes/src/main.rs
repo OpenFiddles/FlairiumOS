@@ -633,8 +633,9 @@ fn data_json(notes: &[Note], file: Option<&OpenFile>, bridge_port: u16, bridge_t
         let (checklist_done, checklist_total) = checklist_progress(&n.body);
         let note_tags: Vec<String> = tags::note_tags(&n.body).iter()
             .map(|t| json_escape(t)).collect();
-        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{},\"tags\":[{}]}}",
-            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, checklist_done, checklist_total, n.pinned, note_tags.join(",")));
+        s.push_str(&format!("{{\"id\":{},\"title\":{},\"body\":{},\"words\":{},\"reading_seconds\":{},\"checklist_done\":{},\"checklist_total\":{},\"pinned\":{},\"tags\":[{}],\"links\":{},\"backlinks\":{}}}",
+            json_escape(&n.id), json_escape(&n.title), json_escape(&n.body), words, reading_seconds, checklist_done, checklist_total, n.pinned, note_tags.join(","),
+            links::window_links_json(notes, n), links::window_backlinks_json(notes, n)));
     }
     s.push_str("],\"trash\":[");
     for (i, n) in load_trash().iter().enumerate() {

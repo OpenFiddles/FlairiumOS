@@ -101,6 +101,11 @@ A target with no live note is broken and named, a target shared by
 several live notes is ambiguous with all matches named — neither
 is guessed or hidden. Nothing is stored; trashed notes stay out
 both ways and `--json` counts them as `skippedTrash`.
+The window's LINKS panel shows the open note's outgoing links and
+backlinks from the saved bodies (the same rows as `links --json`,
+and it says SAVE then reopen to refresh); broken and ambiguous
+targets are named, and tapping an ok target, an ambiguous match,
+or a backlink opens that note.
 `goal <id|title> <target-words> [--json]` reports word-goal progress
 for one live note — words so far, target, remaining, floored percent
 (never capped, so 150/100 reads 150%) and whether it is reached. It is
