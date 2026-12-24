@@ -23,6 +23,7 @@ PlasmoidItem {
     property string openedName: ""
     property var openedEntries: []
     property string openedLargest: ""
+    property string openedDuplicates: ""
 
     Component.onCompleted: {
         if (appData.opened && appData.opened.path) {
@@ -30,6 +31,7 @@ PlasmoidItem {
             openedName = appData.opened.name || "archive"
             openedEntries = appData.opened.entries || []
             openedLargest = appData.opened.largest || ""
+            openedDuplicates = appData.opened.duplicates || ""
             selected = openedPath
             selectedName = openedName
         }
@@ -120,6 +122,13 @@ PlasmoidItem {
                                 visible: root.openedLargest !== ""
                                 text: root.openedLargest
                                 color: "#ffb27a"; font.pixelSize: 11
+                                wrapMode: Text.Wrap
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.openedDuplicates !== ""
+                                text: root.openedDuplicates
+                                color: "#b9d2e0"; font.pixelSize: 11
                                 wrapMode: Text.Wrap
                             }
                             ListView {
@@ -228,6 +237,12 @@ PlasmoidItem {
                         opacity: root.selected === "" ? 0.45 : 1
                         Text { anchors.centerIn: parent; text: "LARGEST"; color: "#fff7ed"; font.bold: true }
                         MouseArea { anchors.fill: parent; onClicked: if (root.selected !== "") root.send("largest", root.selected) }
+                    }
+                    Rectangle {
+                        width: 132; height: 44; radius: 4; color: "#1d4a66"; border.color: "#a9ddf5"
+                        opacity: root.selected === "" ? 0.45 : 1
+                        Text { anchors.centerIn: parent; text: "DUPLICATES"; color: "#fff7ed"; font.bold: true }
+                        MouseArea { anchors.fill: parent; onClicked: if (root.selected !== "") root.send("duplicates", root.selected) }
                     }
                     Rectangle {
                         width: 132; height: 44; radius: 4; color: "#f2762e"

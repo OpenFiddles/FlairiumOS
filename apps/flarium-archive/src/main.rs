@@ -695,7 +695,21 @@ fn diff_archives(old: &str, new: &str, json: bool) -> Result<bool, String> {
 /// (folders, links, zip/7z duplicate names) are counted and disclosed,
 /// never guessed into a group. Empty files do group together, with
 /// zero waste. Finding duplicates is a report, not an error: exit 0.
-fn duplicates(archive: &str, json: bool) -> Result<(), String> {
+struct DuplicatesReport {
+    entries: usize,
+    hashed: usize,
+    not_hashed: usize,
+    groups: Vec<(String, Option<u64>, Vec<String>)>,
+    extra: usize,
+    total_wasted: u64,
+    waste_unknown: bool,
+}
+
+fn duplicates_wasted(size: Option<u64>, copies: usize) -> Option<u64> {
+    size.map(|v| v * (copies as u64 - 1))
+}
+
+fn duplicates_report(archive: &str) -> Result<DuplicatesReport, String> {
     let (_, _, rows) = checksum_rows(archive)?;
     let hashed = rows.iter().filter(|r| r.sha.is_some()).count();
     let not_hashed = rows.len() - hashed;
@@ -711,17 +725,66 @@ fn duplicates(archive: &str, json: bool) -> Result<(), String> {
     }
     let mut groups: Vec<_> = groups.into_iter().filter(|(_, _, n)| n.len() > 1).collect();
     for (_, _, names) in &mut groups { names.sort(); }
-    let wasted = |size: Option<u64>, copies: usize| size.map(|v| v * (copies as u64 - 1));
     groups.sort_by(|a, b| {
-        wasted(b.1, b.2.len()).unwrap_or(0).cmp(&wasted(a.1, a.2.len()).unwrap_or(0))
+        duplicates_wasted(b.1, b.2.len()).unwrap_or(0)
+            .cmp(&duplicates_wasted(a.1, a.2.len()).unwrap_or(0))
             .then_with(|| a.2[0].cmp(&b.2[0]))
     });
     let extra: usize = groups.iter().map(|(_, _, n)| n.len() - 1).sum();
-    let total_wasted: u64 = groups.iter().filter_map(|(_, s, n)| wasted(*s, n.len())).sum();
+    let total_wasted: u64 = groups.iter()
+        .filter_map(|(_, s, n)| duplicates_wasted(*s, n.len())).sum();
     let waste_unknown = groups.iter().any(|(_, s, _)| s.is_none());
+    Ok(DuplicatesReport {
+        entries: rows.len(), hashed, not_hashed, groups, extra,
+        total_wasted, waste_unknown,
+    })
+}
+
+/// The window's duplicates rows: same groups as the CLI, top five,
+/// plain words. Only run when the DUPLICATES button asks -- hashing
+/// reads every file, so opening an archive never pays for it.
+fn duplicates_window_text(archive: &str) -> String {
+    match duplicates_report(archive) {
+        Ok(r) => {
+            let mut lines = vec![format!(
+                "DUPLICATES (read-only, hashed on request): {} group{}, {} extra {}, {} unpacked wasted",
+                r.groups.len(), if r.groups.len() == 1 { "" } else { "s" },
+                r.extra, if r.extra == 1 { "copy" } else { "copies" },
+                human_plain(r.total_wasted))];
+            if r.groups.is_empty() {
+                lines.push(format!("no duplicate content: {} hashed files all differ", r.hashed));
+            }
+            for (_, size, names) in r.groups.iter().take(5) {
+                let each = size.map(|v| format!(", {} each", human_plain(v))).unwrap_or_default();
+                lines.push(format!("= {} ({} copies{each})", names[0], names.len()));
+                for n in names[1..].iter().take(3) { lines.push(format!("  = {n}")); }
+                if names.len() > 4 {
+                    lines.push(format!("  + {} more copies of this one", names.len() - 4));
+                }
+            }
+            if r.groups.len() > 5 {
+                lines.push(format!("+ {} more groups below the top 5", r.groups.len() - 5));
+            }
+            if r.waste_unknown {
+                lines.push("some groups have no recorded size, so wasted is a floor, not exact".to_string());
+            }
+            if r.not_hashed > 0 {
+                lines.push(format!("{} entries were not hashed and cannot be checked", r.not_hashed));
+            }
+            lines.join("\n")
+        }
+        Err(e) => format!("DUPLICATES unavailable: {e} (nothing extracted, nothing changed)"),
+    }
+}
+
+fn duplicates(archive: &str, json: bool) -> Result<(), String> {
+    let r = duplicates_report(archive)?;
+    let (hashed, not_hashed, groups, extra, total_wasted, waste_unknown) =
+        (r.hashed, r.not_hashed, &r.groups, r.extra, r.total_wasted, r.waste_unknown);
+    let wasted = duplicates_wasted;
     if json {
         let mut out = format!("{{\"archive\":{},\"entries\":{},\"hashed\":{},\"not_hashed\":{},\"duplicate_groups\":{},\"extra_copies\":{},\"wasted_bytes\":{},\"waste_unknown\":{},\"groups\":[",
-            json_escape(archive), rows.len(), hashed, not_hashed, groups.len(), extra, total_wasted, waste_unknown);
+            json_escape(archive), r.entries, hashed, not_hashed, groups.len(), extra, total_wasted, waste_unknown);
         for (i, (sha, size, names)) in groups.iter().enumerate() {
             if i > 0 { out.push(','); }
             out.push_str(&format!("{{\"sha256\":{},\"size\":{},\"copies\":{},\"wasted_bytes\":{},\"names\":[{}]}}",
@@ -736,7 +799,7 @@ fn duplicates(archive: &str, json: bool) -> Result<(), String> {
         return Ok(());
     }
     println!("# duplicates in {archive}");
-    for (_, size, names) in &groups {
+    for (_, size, names) in groups {
         let each = size.map(|v| format!(", {} each", human(v))).unwrap_or_default();
         let waste = wasted(*size, names.len())
             .map(|v| format!(", {} wasted", human(v)))
@@ -1915,8 +1978,9 @@ fn data_json(opened: Option<(&str, &[String])>) -> String {
                 if i > 0 { s.push(','); }
                 s.push_str(&json_escape(e));
             }
-            s.push_str(&format!("],\"largest\":{}}}",
-                json_escape(&largest_window_text(path))));
+            s.push_str(&format!("],\"largest\":{},\"duplicates\":{}}}",
+                json_escape(&largest_window_text(path)),
+                json_escape("DUPLICATES: not checked yet -- hashing reads every file, so it only runs when you press DUPLICATES")));
         }
         None => s.push_str("null"),
     }
@@ -1960,6 +2024,11 @@ fn handle_action(raw: &str) -> i32 {
                 Ok(()) => 0,
                 Err(e) => { eprintln!("flarium-archive: {e}"); 1 }
             }
+        }
+        "duplicates" => {
+            let Some(path) = json_field(raw, "path") else { eprintln!("flarium-archive: duplicates needs a path"); return 2; };
+            println!("{}", duplicates_window_text(&path));
+            0
         }
         "refresh" => 0,
         other => { eprintln!("flarium-archive: unknown action: {other}"); 2 }
