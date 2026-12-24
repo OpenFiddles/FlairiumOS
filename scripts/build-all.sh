@@ -114,6 +114,7 @@ if [ "$CHECK" = 1 ]; then
              rootfs-kde/flarium-session \
              rootfs-kde/flarium-login rootfs-kde/flarium-x11 \
              rootfs-kde/flarium-update-notify.rs rootfs-kde/flarium-update-notify \
+             rootfs-kde/flarium-settings-keys.rs \
              rootfs-kde/flarium-network rootfs-kde/flarium-runtimes \
              rootfs-kde/flarium-setup rootfs-kde/flarium-mode \
              scripts/kde-packages.sh \

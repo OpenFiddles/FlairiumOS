@@ -1,0 +1,38 @@
+name: Rebuild update notifier binary
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rootfs-kde/flarium-update-notify.rs"
+      - "rootfs-kde/flarium-settings-keys.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Install Rust
+        run: |
+          if ! command -v rustc >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Rebuild static binary
+        run: |
+          rustc --edition=2021 -O -C target-feature=+crt-static -C strip=symbols \
+            rootfs-kde/flarium-update-notify.rs -o rootfs-kde/flarium-update-notify
+          chmod 0755 rootfs-kde/flarium-update-notify
+      - name: Commit binary if changed
+        run: |
+          git config user.name "OpenFiddles Bot"
+          git config user.email "bot@openfiddles.local"
+          git add rootfs-kde/flarium-update-notify
+          git diff --cached --quiet || git commit -m "update-notify: rebuild static binary"
+          git push origin main
