@@ -75,7 +75,10 @@ bullets and nested indents count, `[X]` is done) as `checklist_done` /
 blocks, inline in a sentence, or malformed (`- []`, `- [ ]nospace`)
 never count, and plain output only mentions a checklist when a note
 has one. The window's note list shows the same word count, reading
-time and checklist progress under each title.
+time and checklist progress under each title. Under the editor, a live
+count (words/chars/lines plus reading time, same rules) updates as you
+type and adds "unsaved edits" while the editor text differs from the
+saved note.
 `tags [tag] [--json]` is a read-only #tag index over live notes:
 a tag is `#word` starting a word and holding a letter, so headings
 (`# Title`), issue numbers (`#123`), mid-word hashes (`C#`) and

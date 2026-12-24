@@ -164,6 +164,38 @@ PlasmoidItem {
             body: root.noteBody
         }))
     }
+    // live-stats-start
+    // Live editor counts, mirroring the Rust `stats` rules in
+    // note_stats(): words are whitespace-separated, chars are Unicode
+    // code points, a trailing newline adds no line, reading time is
+    // 200 words a minute rounded up (empty is never "under a minute").
+    function liveStatsText(body) {
+        var t = body || ""
+        var trimmed = t.trim()
+        var words = trimmed === "" ? 0 : trimmed.split(/\s+/).length
+        var chars = 0
+        for (var i = 0; i < t.length; i++) {
+            var c = t.charCodeAt(i)
+            if (c >= 0xD800 && c <= 0xDBFF) i++ // surrogate pair = 1 char
+            chars++
+        }
+        var lines = 0
+        if (t !== "") {
+            lines = t.split("\n").length
+            if (t.charAt(t.length - 1) === "\n") lines--
+        }
+        var reading = ""
+        if (words > 0) {
+            var secs = Math.ceil(words * 60 / 200)
+            reading = secs < 60 ? ", under a minute to read"
+                : ", about " + Math.ceil(secs / 60) + " min to read"
+        }
+        return words + (words === 1 ? " word" : " words")
+            + " \u00b7 " + chars + (chars === 1 ? " char" : " chars")
+            + " \u00b7 " + lines + (lines === 1 ? " line" : " lines")
+            + reading
+    }
+    // live-stats-end
     function send(action, extra) {
         var obj = { action: action }
         if (extra) for (var k in extra) obj[k] = extra[k]
@@ -499,6 +531,15 @@ PlasmoidItem {
                         wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         onTextChanged: if (activeFocus) root.noteBody = text
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.liveStatsText(root.noteBody)
+                            + (!root.fileMode && root.currentNote()
+                                && root.currentNote().body !== root.noteBody
+                                ? " \u00b7 unsaved edits" : "")
+                        color: "#4f6f82"; font.pixelSize: 11
+                        elide: Text.ElideRight
                     }
                     RowLayout {
                         spacing: 8
