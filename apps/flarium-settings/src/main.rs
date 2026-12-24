@@ -970,6 +970,113 @@ fn cmd_ports(json: bool) -> i32 {
     0
 }
 
+// Watchdog honesty: is there a hardware/software watchdog that can
+// reset a hung machine, in plain words. EmberKen builds the common
+// x86 watchdogs in (config.d/45-watchdog-early). This command NEVER
+// opens /dev/watchdog -- opening it starts the countdown, and if
+// nobody pets it the machine resets. It only lists the device
+// directory (metadata) and reads the kernel's sysfs report
+// (/sys/class/watchdog/watchdogN: identity/timeout/state/nowayout).
+fn watchdog_sys_dir() -> PathBuf {
+    if let Ok(p) = env::var("FLARIUM_WATCHDOG_DIR") { return PathBuf::from(p); }
+    PathBuf::from("/sys/class/watchdog")
+}
+
+struct Watchdog { name: String, num: Option<u64>, is_char: bool,
+                  identity: Option<String>, timeout: Option<u64>,
+                  state: Option<String>, nowayout: Option<bool> }
+
+fn wd_clean_identity(raw: Option<String>) -> Option<String> {
+    let t = raw?.trim().to_string();
+    if t.is_empty() || t.len() > 64 { return None; }
+    if t.chars().all(|c| c.is_ascii_alphanumeric() || " -_./+()".contains(c)) {
+        Some(t)
+    } else { None }
+}
+
+fn wd_sys_field(dir: &std::path::Path, file: &str) -> Option<String> {
+    fs::read_to_string(dir.join(file)).ok().map(|v| v.trim().to_string())
+}
+
+fn watchdogs() -> Option<Vec<Watchdog>> {
+    use std::os::unix::fs::FileTypeExt;
+    let entries = fs::read_dir(dev_dir()).ok()?;
+    let mut rows = Vec::new();
+    for e in entries.flatten() {
+        let name = match e.file_name().into_string() { Ok(n) => n, Err(_) => continue };
+        let num = if name == "watchdog" { None }
+            else if let Some(rest) = name.strip_prefix("watchdog") {
+                if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) { continue; }
+                match rest.parse::<u64>() { Ok(n) => Some(n), Err(_) => continue }
+            } else { continue };
+        let md = fs::symlink_metadata(e.path()).ok();
+        let is_char = md.as_ref().map(|m| m.file_type().is_char_device()).unwrap_or(false);
+        // /dev/watchdog is the kernel's alias for watchdog0.
+        let sys = watchdog_sys_dir().join(format!("watchdog{}", num.unwrap_or(0)));
+        let identity = wd_clean_identity(wd_sys_field(&sys, "identity"));
+        let timeout = wd_sys_field(&sys, "timeout")
+            .and_then(|v| v.parse::<u64>().ok()).filter(|v| *v > 0 && *v <= 86400);
+        let state = wd_sys_field(&sys, "state")
+            .filter(|v| v == "active" || v == "inactive");
+        let nowayout = wd_sys_field(&sys, "nowayout")
+            .and_then(|v| match v.as_str() { "1" => Some(true), "0" => Some(false), _ => None });
+        rows.push(Watchdog { name, num, is_char, identity, timeout, state, nowayout });
+    }
+    rows.sort_by(|a, b| a.num.cmp(&b.num).then(a.name.cmp(&b.name)));
+    Some(rows)
+}
+
+fn cmd_watchdog(json: bool) -> i32 {
+    let rows = match watchdogs() {
+        Some(r) => r,
+        None => {
+            if json { println!("{{\"watchdogs\":[],\"count\":0,\"usable\":0,\"opened\":false,\"error\":\"cannot read device directory\"}}"); }
+            else { eprintln!("watchdog: cannot read {} -- cannot tell whether a watchdog exists", dev_dir().display()); }
+            return 1;
+        }
+    };
+    let usable = rows.iter().filter(|r| r.is_char).count();
+    if json {
+        let items: Vec<String> = rows.iter().map(|r| format!(
+            "{{\"path\":{},\"name\":{},\"character_device\":{},\"identity\":{},\"timeout_seconds\":{},\"state\":{},\"nowayout\":{}}}",
+            json_escape(&dev_dir().join(&r.name).display().to_string()),
+            json_escape(&r.name), r.is_char,
+            r.identity.as_ref().map(|v| json_escape(v)).unwrap_or_else(|| "null".into()),
+            r.timeout.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+            r.state.as_ref().map(|v| json_escape(v)).unwrap_or_else(|| "null".into()),
+            r.nowayout.map(|v| v.to_string()).unwrap_or_else(|| "null".into()),
+        )).collect();
+        println!("{{\"watchdogs\":[{}],\"count\":{},\"usable\":{usable},\"opened\":false}}",
+                 items.join(","), rows.len());
+    } else if rows.is_empty() {
+        println!("watchdog: none found -- no /dev/watchdog, so nothing can reset this machine if it hangs (EmberKen builds the common x86 watchdogs in; no device here means the hardware/firmware offers none)");
+    } else {
+        println!("watchdog: {} found, {usable} usable", rows.len());
+        for r in &rows {
+            if !r.is_char {
+                println!("  {} -- not a character device -- not a usable watchdog", dev_dir().join(&r.name).display());
+                continue;
+            }
+            let who = r.identity.as_deref().unwrap_or("identity unknown");
+            let secs = r.timeout.map(|v| format!("resets after {v}s unpetted"))
+                .unwrap_or_else(|| "timeout unknown".into());
+            let state = match r.state.as_deref() {
+                Some("active") => "currently counting",
+                Some("inactive") => "not counting right now",
+                _ => "state unknown",
+            };
+            let way = match r.nowayout {
+                Some(true) => "once started it cannot be stopped (nowayout)",
+                Some(false) => "can be disarmed by its owner (no nowayout)",
+                None => "nowayout unknown",
+            };
+            println!("  {} -- {who}; {secs}; {state}; {way}", dev_dir().join(&r.name).display());
+        }
+        println!("read-only: nothing was opened (opening a watchdog starts its countdown); a watchdog only helps if something pets it while the system is healthy");
+    }
+    0
+}
+
 include!("../../../rootfs-kde/flarium-settings-keys.rs");
 include!("clock_part1.rs");
 include!("clock_part2.rs");

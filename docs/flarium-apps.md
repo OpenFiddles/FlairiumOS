@@ -581,6 +581,23 @@ control. Honest limit: permission bits
 are not a promise your user is in the right group, and no board was
 talked to — that proof is still owed on real hardware.
 
+**Watchdog.** `flarium-settings watchdog [--json]` is read-only: it
+lists `/dev/watchdog` and `/dev/watchdogN` and pairs each with the
+kernel's sysfs report (`/sys/class/watchdog/watchdogN`): identity,
+timeout in seconds, `active`/`inactive` state, and nowayout (once
+started it cannot be stopped, vs owner-disarmable) — in plain words,
+junk sysfs values reading unknown/null, never echoed. EmberKen
+builds the common x86 watchdogs in, so a machine that offers one
+should show it here; none found says plainly that nothing can reset
+a hung machine. It never opens the device — opening a watchdog
+starts its reset countdown — and an entry that is not a character
+device is named not usable. `--json` prints the same rows with
+`count`, `usable`, and `opened: false`. Extra words exit 2; an
+unreadable device directory exits 1. Honest limit: presence is not
+protection — a watchdog only helps if something pets it while the
+system is healthy, and no real watchdog was armed or petted here;
+that proof is still owed on real hardware.
+
 **Whole-desktop read-back.** `flarium-settings show --json` prints one
 JSON object with every setting plain `show` reports, each on its own
 key: `appearance`, `colorScheme`, `night`, `batterySaver`, `motion`,

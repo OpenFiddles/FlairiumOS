@@ -14,6 +14,7 @@ usage: flarium-settings [--window]\n\
        flarium-settings charge-limit [80|100] [--json] [--dry-run]\n\
        flarium-settings usb-power [--json]\n\
        flarium-settings ports [--json]\n\
+       flarium-settings watchdog [--json]\n\
        flarium-settings support-card [--json]\n\
        flarium-settings update\n\
        flarium-settings --version");
@@ -626,6 +627,11 @@ fn main() {
             None => cmd_ports(false),
             Some("--json") if args.len() == 2 => cmd_ports(true),
             _ => { eprintln!("flarium-settings: ports takes only --json (it is read-only)"); 2 }
+        },
+        Some("watchdog") => match args.get(1).map(|s| s.as_str()) {
+            None => cmd_watchdog(false),
+            Some("--json") if args.len() == 2 => cmd_watchdog(true),
+            _ => { eprintln!("flarium-settings: watchdog takes only --json (it is read-only and never opens the device)"); 2 }
         },
         Some("support-card") => match args.get(1).map(|s| s.as_str()) {
             None => cmd_support_card(false),
